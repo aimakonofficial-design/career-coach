@@ -1,10 +1,15 @@
 {
   "id": "w01-fixture-course",
   "week": 1,
-  "phase": "p0",
   "hours": 10,
-  "title": { "en": "Fixture course", "ru": "Тестовый курс" },
-  "goal": { "en": "Exercise the content pipeline.", "ru": "Проверить конвейер контента." },
+  "title": {
+    "en": "Fixture course",
+    "ru": "Тестовый курс"
+  },
+  "goal": {
+    "en": "Exercise the content pipeline.",
+    "ru": "Проверить конвейер контента."
+  },
   "deliverables": {
     "en": [
       {
@@ -23,6 +28,13 @@
       }
     ]
   },
-  "project": { "en": { "deliverables": ["Repository link"] }, "ru": null },
-  "prerequisites": []
+  "project": {
+    "en": {
+      "deliverables": ["Repository link"]
+    },
+    "ru": null
+  },
+  "prerequisites": [],
+  "home_track": "fixture",
+  "home_track_phase": "p0"
 }

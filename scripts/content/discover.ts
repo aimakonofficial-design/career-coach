@@ -1,6 +1,6 @@
 /**
  * Reads the content tree from disk and applies the file-level rules:
- *   F1 every file is valid UTF-8 without a BOM, and every .json parses
+ *   F1 every file is valid UTF-8 without a BOM; every .json parses and repeats no key
  *   F2 every .json matches its schema
  *   F3 required files exist                 F4 screens.en.json missing ("lessons pending")
  *   F5 translation without English; unknown file; not a regular file
@@ -12,6 +12,7 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import path from "node:path";
 import type { Finding } from "../../src/content/findings";
+import { findDuplicateKeys } from "../../src/content/json";
 import { createSchemaValidators, type SchemaValidators } from "../../src/content/schema-validator";
 import type { ContentTree, CourseEntry } from "../../src/content/tree";
 import { contentKinds, type ContentKind, type ContentSourceByKind } from "../../src/content/types";
@@ -114,6 +115,11 @@ export function discover(
       add("error", "F1", course, file, `is not valid JSON: ${(error as Error).message}`);
       return null;
     }
+    const duplicates = findDuplicateKeys(text);
+    for (const pointer of duplicates) {
+      add("error", "F1", course, file, "this key appears twice in the same object", pointer);
+    }
+    if (duplicates.length > 0) return null;
     const issues = schemas.check(kind, data);
     for (const issue of issues) add("error", "F2", course, file, issue.message, issue.path || "/");
     return issues.length === 0 ? (data as ContentSourceByKind[K]) : null;

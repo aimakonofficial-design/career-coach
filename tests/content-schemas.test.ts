@@ -267,15 +267,23 @@ describe("practice and track schemas reject", () => {
       "/visibility must be one of: public, internal",
     ]);
   });
-  it("a track that lists a course twice", () => {
-    const result = lines(
-      validators.check("track", {
-        ...track(),
-        courses: ["w01-fixture-course", "w01-fixture-course"],
-      }),
-    );
+  it("a phase that lists a course twice, and a phase without its course list", () => {
+    const twice = track() as { phases: { courses: string[] }[] };
+    twice.phases[0]!.courses.push("w01-fixture-course");
+    const result = lines(validators.check("track", twice));
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatch(/^\/courses must NOT have duplicate items/);
+    expect(result[0]).toMatch(/^\/phases\/0\/courses must NOT have duplicate items/);
+
+    const missing = track() as { phases: Record<string, unknown>[] };
+    delete missing.phases[0]!.courses;
+    expect(lines(validators.check("track", missing))).toEqual(['/phases/0 missing "courses"']);
+  });
+  it("the old model: a top-level course list on a track, a phase on a course", () => {
+    expect(
+      lines(validators.check("track", { ...track(), courses: ["w01-fixture-course"] })),
+    ).toEqual([' unknown key "courses"']);
+    const course = { ...fixture<Record<string, unknown>>("course.json"), phase: "p0" };
+    expect(lines(validators.check("course", course))).toEqual([' unknown key "phase"']);
   });
 });
 

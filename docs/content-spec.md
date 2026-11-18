@@ -15,13 +15,13 @@ does not add rules of its own. Where the sources leave something open, it is lis
 
 One folder per course under `content/courses/<id>/` [SPEC 6]:
 
-| File                     | What it is                                                                | Written by                           | State in the package today                                     |
-| ------------------------ | ------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------- |
-| `course.json`            | id, week, phase, hours, title, goal, deliverables, project, prerequisites | content-curriculum-designer          | 62 of 62                                                       |
-| `lesson.<locale>.html`   | The long reference lesson                                                 | content-lesson-writer, per section 2 | en and ru for all 62                                           |
-| `quiz.<locale>.json`     | 10 items                                                                  | content-quiz-writer, per section 3   | en and ru for all 62                                           |
-| `practice.<locale>.json` | Extra coding tasks                                                        | content-lesson-writer, per section 4 | en and ru for all 62                                           |
-| `screens.<locale>.json`  | The short two-pane lessons                                                | content-lesson-writer, per section 5 | English only, course 1 only (11 screens); no `tests` field yet |
+| File                     | What it is                                                                                                                                                       | Written by                           | State in the package today                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------- |
+| `course.json`            | id, week, hours, title, goal, deliverables, project, prerequisites, `home_track` and `home_track_phase` (information only; phases are defined in the track file) | content-curriculum-designer          | 62 of 62                                                       |
+| `lesson.<locale>.html`   | The long reference lesson                                                                                                                                        | content-lesson-writer, per section 2 | en and ru for all 62                                           |
+| `quiz.<locale>.json`     | 10 items                                                                                                                                                         | content-quiz-writer, per section 3   | en and ru for all 62                                           |
+| `practice.<locale>.json` | Extra coding tasks                                                                                                                                               | content-lesson-writer, per section 4 | en and ru for all 62                                           |
+| `screens.<locale>.json`  | The short two-pane lessons                                                                                                                                       | content-lesson-writer, per section 5 | English only, course 1 only (11 screens); no `tests` field yet |
 
 Locales are en, ru and uz [OD]. No Uzbek content file exists yet.
 

@@ -116,6 +116,21 @@ describe("discover", () => {
     ]);
   });
 
+  it("F1: a key repeated in one object is an error with its location", () => {
+    const root = tree((dir) =>
+      writeFileSync(
+        path.join(dir, "practice.en.json"),
+        '[{"title":"a","task":"t","starter":"s","checks":"c","title":"b"},{"x":{"k":1,"k":2}}]',
+      ),
+    );
+    const { tree: loaded, findings } = discover(root, schemas);
+    expect(brief(findings, "error")).toEqual([
+      `error F1 courses/${course}/practice.en.json /0/title: this key appears twice in the same object`,
+      `error F1 courses/${course}/practice.en.json /1/x/k: this key appears twice in the same object`,
+    ]);
+    expect(loaded.courses[0]?.practice.en).toBeUndefined();
+  });
+
   it("F2: reports each schema problem with its location and leaves the file out", () => {
     const root = tree((dir) =>
       writeFileSync(path.join(dir, "practice.en.json"), '[{"title":"x"}]'),
