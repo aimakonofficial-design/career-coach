@@ -7,7 +7,11 @@ import type {
   TrackSource,
 } from "./types";
 
-/** Files that parsed and matched their schema. Anything else is absent and reported. */
+/**
+ * Files that parsed and matched their schema. Anything else is absent and
+ * reported. Invariant kept by discovery: a `ru` or `uz` value is present only
+ * when the `en` value is, so rules that compare with English can rely on it.
+ */
 export type PerLocale<T> = Partial<Record<ContentLocale, T>>;
 
 export type CourseEntry = {
@@ -24,6 +28,3 @@ export type CourseEntry = {
 export type TrackEntry = { file: string; track: TrackSource };
 
 export type ContentTree = { tracks: TrackEntry[]; courses: CourseEntry[] };
-
-export const localizedKinds = ["quiz", "practice", "screens"] as const;
-export type LocalizedKind = (typeof localizedKinds)[number];

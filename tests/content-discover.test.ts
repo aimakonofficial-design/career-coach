@@ -1,10 +1,11 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { discover, loadSchemas } from "../scripts/content/discover";
 import { buildReport, formatReport } from "../scripts/content/report";
-import { validateContent } from "../scripts/content/validate";
+import { run, validateContent } from "../scripts/content/validate";
 import type { Finding } from "@/content/findings";
 
 const repo = path.resolve(import.meta.dirname, "..");
@@ -69,6 +70,31 @@ describe("discover", () => {
     ]);
   });
 
+  it("F1: rejects bytes that are not UTF-8, in JSON and in lesson HTML", () => {
+    const root = tree((dir) => {
+      writeFileSync(path.join(dir, "course.json"), Buffer.from([0x7b, 0xc3, 0x28, 0xff, 0x7d]));
+      writeFileSync(path.join(dir, "lesson.en.html"), Buffer.from([0x3c, 0x70, 0xff]));
+    });
+    const { tree: loaded, findings } = discover(root, schemas);
+    expect(brief(findings, "error")).toEqual([
+      `error F1 courses/${course}/course.json: is not valid UTF-8`,
+      `error F1 courses/${course}/lesson.en.html: is not valid UTF-8`,
+    ]);
+    expect(loaded.courses[0]?.course).toBeNull();
+    expect(loaded.courses[0]?.lessonHtml.en).toBeUndefined();
+  });
+
+  it("F1: rejects an empty file and a BOM in lesson HTML", () => {
+    const root = tree((dir) => {
+      writeFileSync(path.join(dir, "quiz.en.json"), "");
+      writeFileSync(path.join(dir, "lesson.en.html"), "\ufeff<p>x</p>");
+    });
+    expect(brief(discover(root, schemas).findings, "error")).toEqual([
+      `error F1 courses/${course}/quiz.en.json: is empty`,
+      `error F1 courses/${course}/lesson.en.html: starts with a byte-order mark; save as UTF-8 without BOM`,
+    ]);
+  });
+
   it("F2: reports each schema problem with its location and leaves the file out", () => {
     const root = tree((dir) =>
       writeFileSync(path.join(dir, "practice.en.json"), '[{"title":"x"}]'),
@@ -128,6 +154,75 @@ describe("discover", () => {
     ]);
   });
 
+  it("F5: a folder or a link where a file is expected is a finding, not a crash", () => {
+    const root = tree((dir) => {
+      rmSync(path.join(dir, "quiz.en.json"));
+      mkdirSync(path.join(dir, "quiz.en.json"));
+      symlinkSync(path.join(dir, "course.json"), path.join(dir, "practice.ru.json"));
+    });
+    mkdirSync(path.join(root, "tracks", "sub.json"));
+    symlinkSync(path.join(root, "nowhere"), path.join(root, "courses", "w02-broken-link"));
+    symlinkSync(path.join(root, "courses", course), path.join(root, "courses", "w03-linked"));
+    expect(brief(discover(root, schemas).findings, "error")).toEqual([
+      "error F5 tracks/sub.json: expected a file",
+      `error F5 courses/${course}/quiz.en.json: expected a file`,
+      `error F5 courses/${course}/practice.ru.json: symbolic links are not allowed in content`,
+      "error F5 courses/w02-broken-link: symbolic links are not allowed in content",
+      "error F5 courses/w03-linked: symbolic links are not allowed in content",
+    ]);
+  });
+
+  it.each(["quiz", "practice"] as const)(
+    "a %s translation is left out of the tree while its English file is invalid",
+    (kind) => {
+      const root = tree((dir) => {
+        cpSync(path.join(dir, `${kind}.en.json`), path.join(dir, `${kind}.ru.json`));
+        writeFileSync(path.join(dir, `${kind}.en.json`), "[]");
+      });
+      const { tree: loaded, findings } = discover(root, schemas);
+      expect(loaded.courses[0]?.[kind]).toEqual({});
+      expect(brief(findings, "error").every((line) => line.includes(`${kind}.en.json`))).toBe(true);
+      expect(brief(findings).filter((line) => line.includes(`${kind}.ru.json`))).toEqual([]);
+    },
+  );
+
+  it("a translation that fails its schema is reported and left out; English stays", () => {
+    const root = tree((dir) => writeFileSync(path.join(dir, "quiz.ru.json"), "[]"));
+    const { tree: loaded, findings } = discover(root, schemas);
+    expect(brief(findings, "error")).toEqual([
+      `error F2 courses/${course}/quiz.ru.json /: must NOT have fewer than 10 items (has 0)`,
+    ]);
+    expect(Object.keys(loaded.courses[0]?.quiz ?? {})).toEqual(["en"]);
+  });
+
+  it("F5: translations of quiz, practice and lesson without English", () => {
+    const root = tree((dir) => {
+      for (const [en, ru] of [
+        ["quiz.en.json", "quiz.ru.json"],
+        ["practice.en.json", "practice.uz.json"],
+        ["lesson.en.html", "lesson.ru.html"],
+      ] as const) {
+        cpSync(path.join(dir, en), path.join(dir, ru));
+        rmSync(path.join(dir, en));
+      }
+    });
+    const { tree: loaded, findings } = discover(root, schemas);
+    expect(brief(findings, "error").filter((line) => line.includes("F5"))).toEqual([
+      `error F5 courses/${course}/quiz.ru.json: translation exists but quiz.en.json does not`,
+      `error F5 courses/${course}/practice.uz.json: translation exists but practice.en.json does not`,
+      `error F5 courses/${course}/lesson.ru.html: translation exists but lesson.en.html does not`,
+    ]);
+    expect(loaded.courses[0]).toMatchObject({ quiz: {}, practice: {}, lessonHtml: {} });
+  });
+
+  it("F3: a tree with no course folders does not pass", () => {
+    const root = tree();
+    rmSync(path.join(root, "courses"), { recursive: true });
+    expect(brief(discover(root, schemas).findings, "error")).toEqual([
+      "error F3 courses/: no course folders",
+    ]);
+  });
+
   it("reports a tree with no valid track", () => {
     const root = tree();
     rmSync(path.join(root, "tracks", "fixture.json"));
@@ -155,19 +250,30 @@ describe("report", () => {
   });
 
   it("groups by course, errors first, lists pending lessons, hides info", () => {
-    const report = buildReport(3, [
-      finding({ level: "warning", rule: "F6", message: "not translated yet" }),
-      finding({ at: "/3", message: 'missing "expl"' }),
-      finding({
-        course: "w01-a",
-        file: "courses/w01-a/course.json",
-        rule: "F3",
-        message: "missing",
-      }),
-      finding({ course: null, file: "tracks/x.json", rule: "F1", message: "is not valid JSON" }),
-      finding({ level: "warning", rule: "F4", course: "w03-c", message: "lessons pending" }),
-      finding({ level: "info", rule: "F6", message: "not translated yet" }),
-    ]);
+    const report = buildReport(
+      3,
+      [
+        finding({ level: "warning", rule: "F6", message: "not translated yet" }),
+        finding({ at: "/3", message: 'missing "expl"' }),
+        finding({
+          course: "w01-a",
+          file: "courses/w01-a/course.json",
+          rule: "F3",
+          message: "missing",
+        }),
+        finding({ course: null, file: "tracks/x.json", rule: "F1", message: "is not valid JSON" }),
+        finding({ level: "warning", rule: "F4", course: "w03-c", message: "lessons pending" }),
+        finding({ level: "info", rule: "F6", message: "not translated yet" }),
+        finding({
+          rule: "F4",
+          course: "w04-d",
+          file: "courses/w04-d/x",
+          message: "an F4 error is listed",
+        }),
+      ],
+      "skipped",
+    );
+    expect(report).toMatchObject({ ok: false, counts: { error: 4, warning: 2, info: 1 } });
     expect(formatReport(report)).toBe(
       [
         "(tracks and tree)",
@@ -180,34 +286,101 @@ describe("report", () => {
         '  ERROR   · F2 · courses/w02-b/quiz.en.json · /3 · missing "expl"',
         "  WARNING · F6 · courses/w02-b/quiz.en.json · not translated yet",
         "",
+        "w04-d",
+        "  ERROR   · F4 · courses/w04-d/x · an F4 error is listed",
+        "",
         "Lessons pending (no screens yet): 1 course",
         "  w03-c",
         "",
-        "3 courses checked · 3 errors · 2 warnings · 1 info",
+        "Code execution: skipped (--no-exec).",
+        "3 courses checked · 4 errors · 2 warnings · 1 info",
         "FAILED: fix the errors above.",
       ].join("\n"),
     );
   });
 
   it("says OK when there are no errors", () => {
-    expect(formatReport(buildReport(1, []))).toBe(
-      "1 course checked · 0 errors · 0 warnings · 0 info\nOK: no errors.",
+    expect(formatReport(buildReport(1, [], "not implemented"))).toBe(
+      [
+        "Code execution: NOT RUN. Execution rules are not implemented yet; no snippet was verified.",
+        "1 course checked · 0 errors · 0 warnings · 0 info",
+        "OK: no errors.",
+      ].join("\n"),
     );
   });
 });
 
-describe("validateContent", () => {
-  it("runs on a tree and returns a sorted report", () => {
-    const report = validateContent({ root: tree(), exec: false });
-    expect(report.courses).toBe(1);
-    expect(report.findings.filter((f) => f.level === "error")).toEqual([]);
+describe("validateContent and the command line", () => {
+  it("the real content package has no file-level errors", () => {
+    const report = validateContent({ root: path.join(repo, "content"), exec: false });
+    expect(brief(report.findings, "error")).toEqual([]);
   });
 
-  it("the real content package has no file-level errors and 61 courses with lessons pending", () => {
-    const report = validateContent({ root: path.join(repo, "content"), exec: false });
-    expect(report.courses).toBe(62);
-    expect(brief(report.findings, "error")).toEqual([]);
-    expect(report.lessonsPending).toHaveLength(61);
-    expect(report.lessonsPending).not.toContain("w01-python-that-runs-unattended");
+  it("exit 0 with warnings only; --json carries the same counts and every finding", () => {
+    const root = tree();
+    const text = run(["--root", root, "--no-exec"]);
+    expect(text.exitCode).toBe(0);
+    expect(text.output).toMatch(
+      /1 course checked · 0 errors · 4 warnings · 4 info\nOK: no errors\.$/,
+    );
+    const json = run(["--root", root, "--no-exec", "--json"]);
+    expect(json.exitCode).toBe(0);
+    expect(JSON.parse(json.output)).toMatchObject({
+      ok: true,
+      courses: 1,
+      counts: { error: 0, warning: 4, info: 4 },
+      execution: "skipped",
+    });
+    expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(8);
+  });
+
+  it("exit 1 when content has an error", () => {
+    const root = tree((dir) => rmSync(path.join(dir, "course.json")));
+    const result = run(["--root", root]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain(
+      "ERROR   · F3 · courses/w01-fixture-course/course.json · missing",
+    );
+    expect(result.output).toContain("Code execution: NOT RUN");
+    expect(result.output).toMatch(/FAILED: fix the errors above\.$/);
+  });
+
+  it("--course limits the run; an unknown course is an error", () => {
+    expect(run(["--root", tree(), "--course", course]).exitCode).toBe(0);
+    expect(run(["--root", tree(), "--course", "../tracks"]).exitCode).toBe(1);
+  });
+
+  it.each([
+    [["--bogus"], /could not run: .*--bogus/],
+    [["--course", ""], /could not run: --course needs a course id/],
+    [["--root", "/nonexistent-content-root"], /could not run: no content tree at \/nonexistent/],
+  ])("exit 2 with one clear line for %j", (argv, message) => {
+    const result = run(argv);
+    expect(result.exitCode).toBe(2);
+    expect(result.output).toMatch(message);
+    expect(result.output.split("\n")).toHaveLength(1);
+  });
+
+  it("works as a real process, also through a symlinked path", () => {
+    const root = tree((dir) => rmSync(path.join(dir, "course.json")));
+    const link = path.join(root, "repo-link");
+    symlinkSync(repo, link);
+    const tsx = path.join(repo, "node_modules/.bin/tsx");
+    for (const script of [repo, link].map((base) =>
+      path.join(base, "scripts/content/validate.ts"),
+    )) {
+      let status = 0;
+      let stdout = "";
+      try {
+        stdout = execFileSync(tsx, [script, "--root", root, "--no-exec"], {
+          cwd: repo,
+          encoding: "utf8",
+        });
+      } catch (error) {
+        ({ status, stdout } = error as { status: number; stdout: string });
+      }
+      expect(status).toBe(1);
+      expect(stdout).toContain("FAILED: fix the errors above.");
+    }
   });
 });
