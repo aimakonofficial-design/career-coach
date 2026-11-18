@@ -1,0 +1,248 @@
+[
+ {
+  "title": "О чём эта неделя",
+  "concept": "<p>Есть два вида программ на Python. Первый — скрипт, который ты запускаешь, смотришь на него и правишь руками, когда он ломается. Второй — программа, которая шесть часов работает на арендованной машине, пока ты спишь, сама переживает обрыв сети в 3 часа ночи и выдаёт результат, которому можно доверять без перепроверки.</p><p>Каждая работа на этом пути требует второго вида. Эта неделя учит четырём привычкам, которые к нему ведут: обрабатывать данные по одному кусочку (генераторы), помечать, чего ждёт функция (аннотации типов), писать маленькие автоматические проверки (тесты) и заставлять программы отчитываться о работе и переживать сбои (логирование, повторы, возобновление).</p><p>Ничто из этого не про ИИ. Но именно это лаборатория проверяет, прежде чем доверить тебе дорогой запуск обучения.</p>",
+  "example": null,
+  "exercise": null
+ },
+ {
+  "title": "Генераторы: по одному элементу",
+  "concept": "<p>Допустим, у тебя текстовый файл на 2 ГБ и 8 ГБ памяти. <code>open(path).readlines()</code> пытается построить список всех строк сразу; с накладными расходами Python на каждую строку это может потребовать 6–10 ГБ, и программа умирает.</p><p>Тебе почти никогда не нужны все строки сразу. Нужны одна за другой. <strong>Генератор</strong> — функция, которая выдаёт элементы по запросу и забывает каждый после того, как ты его взяла. Память остаётся крошечной, каким бы большим ни был вход.</p><p>Функция становится генератором, когда внутри неё есть <code>yield</code> вместо <code>return</code>. <code>return</code> отдаёт одно значение и заканчивает. <code>yield</code> отдаёт одно значение, <em>делает паузу</em> и ждёт, когда попросят следующее.</p>",
+  "example": {
+   "code": "def first_n(n):\n    i = 0\n    while i < n:\n        yield i\n        i += 1\n\ng = first_n(3)      # creates a generator; NOTHING runs yet\nprint(next(g))      # runs until the first yield -> 0\nprint(next(g))      # resumes, runs to the next yield -> 1\nprint(list(g))      # pulls whatever is left -> [2]",
+   "explain": [
+    "<code>yield i</code> отдаёт одно значение и останавливает функцию прямо здесь.",
+    "<code>g = first_n(3)</code> не выполняет тело. Он создаёт объект-генератор. Это факт, в котором чаще всего ошибаются новички.",
+    "<code>next(g)</code> возобновляет функцию до следующего <code>yield</code>.",
+    "<code>list(g)</code> вытягивает остаток. Генератор можно пройти только один раз; после этого он пуст."
+   ],
+   "output": "0\n1\n[2]",
+   "runnable": true
+  },
+  "exercise": {
+   "instructions": [
+    "Напиши функцию-генератор <code>countdown(n)</code>, которая выдаёт <code>n, n-1, ..., 1</code>.",
+    "Она должна использовать <code>yield</code>, а не строить список.",
+    "Для <code>n = 0</code> она не должна выдавать ничего."
+   ],
+   "starter": "def countdown(n):\n    # your code here\n    ...\n",
+   "solution": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n",
+   "checks": "list(countdown(5)) == [5, 4, 3, 2, 1]; list(countdown(0)) == []; the function body contains yield and does not call list() or build a list.",
+   "tests": "assert list(countdown(5)) == [5, 4, 3, 2, 1]\nassert list(countdown(1)) == [1]\nassert list(countdown(0)) == []\nimport inspect, types\nassert isinstance(countdown(3), types.GeneratorType), 'countdown must be a generator (use yield)'\nassert 'yield' in inspect.getsource(countdown)"
+  }
+ },
+ {
+  "title": "Цепочка генераторов в пайплайн",
+  "concept": "<p>Настоящая обработка данных — несколько шагов подряд: прочитать, разбить на слова, выбросить короткие документы, посчитать. С генераторами каждый шаг берёт элементы у предыдущего и передаёт следующему по одному. Весь пайплайн почти не использует память, какими бы большими ни были данные.</p><p>Заметь, что <code>drop_short</code> ниже не вызывает <code>yield</code> для списков, не прошедших проверку. Так фильтруют в генераторе: просто не делают yield.</p>",
+  "example": {
+   "code": "def tokenize(lines):\n    for line in lines:\n        yield line.split()\n\ndef drop_short(token_lists, min_len=5):\n    for toks in token_lists:\n        if len(toks) >= min_len:\n            yield toks\n\nlines = [\"a b c d e\", \"a b\", \"one two three four five six\"]\npipeline = drop_short(tokenize(lines))   # nothing has run yet\nprint(sum(1 for _ in pipeline))          # pulls items through -> 2",
+   "explain": [
+    "<code>line.split()</code> превращает <code>\"a b c\"</code> в <code>[\"a\", \"b\", \"c\"]</code>.",
+    "<code>drop_short(tokenize(lines))</code> строит цепочку изнутри наружу. Это описание работы, а не сама работа.",
+    "<code>sum(1 for _ in pipeline)</code> наконец протягивает элементы, прибавляя 1 за каждый, дошедший до конца. Подчёркивание — принятое имя для значения, которое не используешь.",
+    "Результат: 2, потому что в <code>\"a b\"</code> только 2 слова и она отбрасывается граничной проверкой <code>&gt;= 5</code>."
+   ],
+   "output": "2",
+   "runnable": true
+  },
+  "exercise": {
+   "instructions": [
+    "Напиши генератор <code>evens(numbers)</code>, который принимает любой итерируемый объект целых чисел и выдаёт только чётные.",
+    "Затем соедини его со своим <code>countdown</code>: <code>list(evens(countdown(10)))</code> должен дать <code>[10, 8, 6, 4, 2]</code>.",
+    "Подсказка: <code>x % 2 == 0</code> проверяет чётность."
+   ],
+   "starter": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n\ndef evens(numbers):\n    # your code here\n    ...\n",
+   "solution": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n\ndef evens(numbers):\n    for x in numbers:\n        if x % 2 == 0:\n            yield x\n",
+   "checks": "list(evens(countdown(10))) == [10, 8, 6, 4, 2]; list(evens([1, 3, 5])) == []; list(evens([])) == []; evens uses yield.",
+   "tests": "assert list(evens(countdown(10))) == [10, 8, 6, 4, 2]\nassert list(evens([1, 3, 5])) == []\nassert list(evens([])) == []\nassert list(evens(iter([2, 4]))) == [2, 4]\nimport inspect, types\nassert isinstance(evens([2]), types.GeneratorType), 'evens must be a generator (use yield)'"
+  }
+ },
+ {
+  "title": "Ленивое чтение огромного файла",
+  "concept": "<p>Файловый объект в Python сам ленивый: <code>for line in f</code> читает с диска одну строку за итерацию, никогда весь файл. Соедини это с <code>yield</code> — и можно стримить файл любого размера.</p><p>Две детали важны. <code>with open(...) as f</code> гарантирует, что файл закроется по выходу из блока, даже при ошибке. <code>encoding=\"utf-8\"</code> говорит, как превращать байты в текст; указывай всегда, иначе Windows и Linux прочитают один файл по-разному.</p><p>Строки приходят с символом перевода строки в конце. <code>rstrip(\"\\n\")</code> убирает его справа.</p>",
+  "example": {
+   "code": "def read_lines(path):\n    with open(path, encoding=\"utf-8\") as f:\n        for line in f:\n            yield line.rstrip(\"\\n\")\n\n# usage (on a real file):\n# for line in read_lines(\"corpus_2gb.txt\"):\n#     ...   # memory stays flat the whole time",
+   "explain": [
+    "Блок <code>with</code> владеет файлом; когда генератор завершается (или собирается сборщиком мусора), файл закрывается.",
+    "<code>for line in f</code> — ленивая часть: одна строка за итерацию.",
+    "<code>yield line.rstrip(\"\\n\")</code> отдаёт одну чистую строку и останавливается, пока не попросят следующую."
+   ],
+   "output": null,
+   "runnable": false,
+   "why_not_runnable": "нужен реальный файл на диске"
+  },
+  "exercise": {
+   "instructions": [
+    "Напиши генератор <code>nonempty(lines)</code>, который принимает итерируемый объект строк, убирает пробелы с обоих концов каждой (<code>str.strip()</code>) и выдаёт только строки, не пустые после очистки.",
+    "Это тот шаг очистки, который ты поставила бы сразу после <code>read_lines</code>."
+   ],
+   "starter": "def nonempty(lines):\n    # your code here\n    ...\n",
+   "solution": "def nonempty(lines):\n    for line in lines:\n        s = line.strip()\n        if s:\n            yield s\n",
+   "checks": "list(nonempty(['  a ', '', '  ', 'b\\n'])) == ['a', 'b']; list(nonempty([])) == []; uses yield; strips both ends (leading and trailing spaces removed).",
+   "tests": "assert list(nonempty(['  a ', '', '  ', 'b\\n'])) == ['a', 'b']\nassert list(nonempty([])) == []\nassert list(nonempty(['\\t x \\t'])) == ['x']\nimport types\nassert isinstance(nonempty(['a']), types.GeneratorType), 'nonempty must be a generator (use yield)'"
+  }
+ },
+ {
+  "title": "itertools: стандартные детали для пайплайнов",
+  "concept": "<p>Одни и те же операции над генераторами нужны снова и снова: взять первые N элементов, склеить два потока, сгруппировать в батчи. В модуле <code>itertools</code> стандартной библиотеки они есть, и все работают лениво.</p><p>Выучи эти пять: <code>islice(gen, n)</code> берёт первые n элементов; <code>chain(a, b)</code> склеивает; <code>batched(gen, k)</code> (Python 3.12+) группирует в кортежи по k; <code>count()</code> считает бесконечно; <code>groupby</code> группирует подряд идущие равные элементы.</p>",
+  "example": {
+   "code": "from itertools import islice, chain, batched\n\ndef naturals():\n    n = 1\n    while True:          # infinite! only safe because it is lazy\n        yield n\n        n += 1\n\nprint(list(islice(naturals(), 4)))          # [1, 2, 3, 4]\nprint(list(chain([1, 2], [3])))              # [1, 2, 3]\nprint(list(batched(range(7), 3)))            # [(0, 1, 2), (3, 4, 5), (6,)]",
+   "explain": [
+    "<code>naturals()</code> никогда не заканчивается. Это нормально: ничего не выполняется, пока кто-то не тянет, а <code>islice</code> перестаёт тянуть после 4.",
+    "<code>chain</code> выдаёт всё из первого итерируемого, затем всё из второго.",
+    "<code>batched</code> группирует в кортежи по 3; последний короче, если элементы закончились. Именно так делают мини-батчи из потока примеров."
+   ],
+   "output": "[1, 2, 3, 4]\n[1, 2, 3]\n[(0, 1, 2), (3, 4, 5), (6,)]",
+   "runnable": true
+  },
+  "exercise": {
+   "instructions": [
+    "Напиши <code>first_k_evens(k)</code>, которая возвращает <em>список</em> первых <code>k</code> чётных чисел, начиная с 2, используя бесконечный генератор и <code>islice</code>.",
+    "Не используй цикл со счётчиком внутри самой <code>first_k_evens</code>; пусть останавливает <code>islice</code>."
+   ],
+   "starter": "from itertools import islice\n\ndef evens_forever():\n    n = 2\n    while True:\n        yield n\n        n += 2\n\ndef first_k_evens(k):\n    # your code here\n    ...\n",
+   "solution": "from itertools import islice\n\ndef evens_forever():\n    n = 2\n    while True:\n        yield n\n        n += 2\n\ndef first_k_evens(k):\n    return list(islice(evens_forever(), k))\n",
+   "checks": "first_k_evens(3) == [2, 4, 6]; first_k_evens(0) == []; uses islice; does not hand-write a counting loop inside first_k_evens.",
+   "tests": "assert first_k_evens(3) == [2, 4, 6]\nassert first_k_evens(0) == []\nassert first_k_evens(1) == [2]\nimport inspect, re\nsrc = inspect.getsource(first_k_evens)\nassert 'islice' in src, 'use itertools.islice to stop the infinite generator'\nassert not re.search(r'\\b(while|for)\\b', src), 'let islice do the stopping; no loop inside first_k_evens'"
+  }
+ },
+ {
+  "title": "Аннотации типов: поймать ошибки до запуска",
+  "concept": "<p>Python позволяет передать что угодно в любую функцию. <code>total_chars(\"hello\")</code> и <code>total_chars([\"hello\"])</code> оба запускаются; один из них, скорее всего, ошибка, и узнаешь ты об этом, только когда что-то упадёт позже, возможно, через часы работы.</p><p>Аннотации типов — пометки рядом с каждым параметром о том, каким должно быть значение. Сам Python их игнорирует. Отдельный инструмент, <strong>mypy</strong>, читает их и сообщает о противоречиях, не запуская ничего: проверка орфографии для типов.</p><p>Современный синтаксис, который будешь использовать постоянно: <code>list[int]</code>, <code>dict[str, float]</code>, <code>str | None</code> (строка или None) и <code>Iterator[str]</code> из <code>typing</code> для «потока строк».</p>",
+  "example": {
+   "code": "from pathlib import Path\nfrom typing import Iterator\n\ndef read_lines(path: Path) -> Iterator[str]:\n    with path.open(encoding=\"utf-8\") as f:\n        for line in f:\n            yield line.rstrip(\"\\n\")\n\ndef total_chars(lines: Iterator[str]) -> int:\n    return sum(len(l) for l in lines)\n\ntotal_chars(read_lines(\"x.txt\"))   # BUG: passing a str, not a Path",
+   "explain": [
+    "<code>path: Path</code> говорит, что аргумент должен быть объектом <code>Path</code>; <code>-&gt; Iterator[str]</code> — что функция выдаёт поток строк.",
+    "Последняя строка передаёт строку <code>\"x.txt\"</code>. Python запустил бы это и упал внутри <code>path.open</code> (у строк нет <code>.open</code>).",
+    "<code>mypy script.py</code> сообщает, не запуская: <code>Argument 1 to \"read_lines\" has incompatible type \"str\"; expected \"Path\"</code>. Исправление: <code>Path(\"x.txt\")</code>."
+   ],
+   "output": null,
+   "runnable": false,
+   "why_not_runnable": "последняя строка — намеренный баг, который ловит mypy"
+  },
+  "exercise": {
+   "instructions": [
+    "Добавь полные аннотации типов к <code>drop_short</code>: вход — итерируемый объект списков строк, <code>min_len</code> — int, функция выдаёт списки строк.",
+    "Используй <code>Iterable</code> и <code>Iterator</code> из <code>typing</code> (или <code>collections.abc</code>)."
+   ],
+   "starter": "from typing import Iterable, Iterator\n\ndef drop_short(token_lists, min_len=5):\n    for toks in token_lists:\n        if len(toks) >= min_len:\n            yield toks\n",
+   "solution": "from typing import Iterable, Iterator\n\ndef drop_short(token_lists: Iterable[list[str]], min_len: int = 5) -> Iterator[list[str]]:\n    for toks in token_lists:\n        if len(toks) >= min_len:\n            yield toks\n",
+   "checks": "Signature annotates token_lists as Iterable[list[str]] (or equivalent such as Iterable[List[str]]), min_len as int, and the return as Iterator[list[str]] (Generator[...] also acceptable); behavior unchanged: list(drop_short([['a']*4, ['b']*5])) == [['b']*5].",
+   "tests": "import inspect, typing\nhints = typing.get_type_hints(drop_short)\nassert 'token_lists' in hints and 'min_len' in hints and 'return' in hints, 'annotate both parameters and the return type'\nassert hints['min_len'] is int\nassert 'Iterable' in str(hints['token_lists']) or 'Iterator' in str(hints['token_lists'])\nassert 'Iterator' in str(hints['return']) or 'Generator' in str(hints['return'])\nassert list(drop_short([['a']*4, ['b']*5])) == [['b']*5]"
+  }
+ },
+ {
+  "title": "Тесты: минимальная проверка, которая поймала бы баг",
+  "concept": "<p>Ты меняешь одну функцию, и ломается что-то несвязанное. Ты не замечаешь неделю. Тест — крошечная программа, которая вызывает твою функцию с известным входом и проверяет выход. Инструмент <strong>pytest</strong> находит каждый файл с именем <code>test_*.py</code> и запускает каждую функцию <code>test_*</code> в нём одной командой: <code>pytest -q</code>.</p><p>Баги живут почти всегда в двух местах: на <strong>границе</strong> (оставляем документы не короче 5 слов: а ровно 5?) и в <strong>пустом случае</strong> (ноль документов). Всегда пиши эти два теста.</p><p><code>assert X == Y</code> молча проходит при равенстве и падает с понятным сообщением при неравенстве. Оборачивай генераторы в <code>list()</code> перед сравнением; генератор напрямую сравнить нельзя.</p>",
+  "example": {
+   "code": "# file: test_pipeline.py\nfrom pipeline import drop_short\n\ndef test_boundary_exactly_min_len_is_kept():\n    docs = [[\"a\"] * 4, [\"b\"] * 5]\n    assert list(drop_short(docs, min_len=5)) == [[\"b\"] * 5]\n\ndef test_empty_input_gives_empty_output():\n    assert list(drop_short([])) == []",
+   "explain": [
+    "<code>[\"a\"] * 4</code> быстро делает «документ» из 4 слов.",
+    "Первый тест проверяет границу: 4 слова отбрасываются, ровно 5 остаются.",
+    "Запусти <code>pytest -q</code>: ожидаемый вывод <code>2 passed</code>. Поменяй <code>&gt;=</code> на <code>&gt;</code> в <code>drop_short</code> — первый тест упадёт и покажет неверное значение. В этом смысл."
+   ],
+   "output": null,
+   "runnable": false,
+   "why_not_runnable": "файл тестов; запускается через pytest"
+  },
+  "exercise": {
+   "instructions": [
+    "Напиши два pytest-теста для своего генератора <code>evens</code>: один для границы, где на входе одно чётное и одно нечётное число, и один для пустого входа.",
+    "Назови их <code>test_evens_keeps_even_drops_odd</code> и <code>test_evens_empty</code>. В каждом должен быть <code>assert</code>."
+   ],
+   "starter": "def evens(numbers):\n    for x in numbers:\n        if x % 2 == 0:\n            yield x\n\ndef test_evens_keeps_even_drops_odd():\n    ...\n\ndef test_evens_empty():\n    ...\n",
+   "solution": "def evens(numbers):\n    for x in numbers:\n        if x % 2 == 0:\n            yield x\n\ndef test_evens_keeps_even_drops_odd():\n    assert list(evens([2, 3])) == [2]\n\ndef test_evens_empty():\n    assert list(evens([])) == []\n",
+   "checks": "Both test functions exist with the exact names, each contains at least one assert comparing list(evens(...)) to the expected list; the first includes at least one even and one odd input and expects only the even values; the second asserts list(evens([])) == []. Both tests would pass against the given evens.",
+   "tests": "import inspect, re\nassert callable(test_evens_keeps_even_drops_odd) and callable(test_evens_empty)\nsrc1 = inspect.getsource(test_evens_keeps_even_drops_odd); src2 = inspect.getsource(test_evens_empty)\nassert 'assert' in src1 and 'assert' in src2, 'each test needs an assert'\nassert 'evens(' in src1 and 'evens(' in src2\ntest_evens_keeps_even_drops_odd()\ntest_evens_empty()\nnums = [int(x) for x in re.findall(r'-?\\d+', src1)]\nassert any(n % 2 == 0 for n in nums) and any(n % 2 == 1 for n in nums), 'include at least one even and one odd number'"
+  }
+ },
+ {
+  "title": "Логирование и флаги командной строки",
+  "concept": "<p><code>print()</code> — для экспериментов. Программе, которая работает, пока ты спишь, нужен дневник: что сделала, когда и получилось ли. Модуль <code>logging</code> добавляет метки времени и уровни важности (DEBUG, INFO, WARNING, ERROR) и умеет писать одновременно в файл и на экран.</p><p>Настройки должны быть в командной строке, а не в коде. <code>argparse</code> превращает <code>python label.py --db work.db --limit 500 --resume</code> в объект Python с <code>.db</code>, <code>.limit</code>, <code>.resume</code> и бесплатно даёт <code>--help</code>.</p>",
+  "example": {
+   "code": "import logging, argparse\n\nlogging.basicConfig(level=logging.INFO,\n    format=\"%(asctime)s %(levelname)s %(name)s: %(message)s\",\n    handlers=[logging.FileHandler(\"run.log\"), logging.StreamHandler()])\nlog = logging.getLogger(\"labeler\")\n\np = argparse.ArgumentParser()\np.add_argument(\"--db\", required=True)\np.add_argument(\"--limit\", type=int, default=10_000)\np.add_argument(\"--resume\", action=\"store_true\")\nargs = p.parse_args([\"--db\", \"work.db\", \"--limit\", \"500\"])\nlog.info(\"starting with db=%s limit=%d resume=%s\", args.db, args.limit, args.resume)",
+   "explain": [
+    "<code>level=logging.INFO</code> показывает INFO и выше, скрывает DEBUG. Подробность прибавляется и убавляется без удаления кода.",
+    "Два обработчика: файл <code>run.log</code> и экран. Метки времени позволяют восстановить, что случилось в 3 ночи.",
+    "<code>required=True</code> не даёт стартовать без <code>--db</code>. <code>type=int</code> превращает «500» в 500. <code>action=\"store_true\"</code> — флаг: есть — значит True.",
+    "<code>log.info(\"...%s...\", value)</code>: значения передаются отдельно, а не через f-строки, чтобы форматирование пропускалось при выключенном уровне.",
+    "Вывод (одна строка, с твоей меткой времени): <code>... INFO labeler: starting with db=work.db limit=500 resume=False</code>",
+    "Вывод логирования идёт в stderr и в run.log, а не в stdout; строка начинается с метки времени, которая каждый раз разная, поэтому сравнивается только часть после неё."
+   ],
+   "output": "INFO labeler: starting with db=work.db limit=500 resume=False",
+   "runnable": true,
+   "output_match": "endswith",
+   "output_stream": "stderr"
+  },
+  "exercise": {
+   "instructions": [
+    "Напиши <code>build_parser()</code>, которая возвращает <code>argparse.ArgumentParser</code> с тремя аргументами: <code>--db</code> (обязательная строка), <code>--limit</code> (int, по умолчанию 10000), <code>--resume</code> (булев флаг).",
+    "Тогда <code>build_parser().parse_args([\"--db\", \"x.db\"])</code> должен дать <code>limit == 10000</code> и <code>resume is False</code>."
+   ],
+   "starter": "import argparse\n\ndef build_parser():\n    p = argparse.ArgumentParser()\n    # add the three arguments here\n    return p\n",
+   "solution": "import argparse\n\ndef build_parser():\n    p = argparse.ArgumentParser()\n    p.add_argument(\"--db\", required=True)\n    p.add_argument(\"--limit\", type=int, default=10_000)\n    p.add_argument(\"--resume\", action=\"store_true\")\n    return p\n",
+   "checks": "a = build_parser().parse_args(['--db','x.db']); a.db == 'x.db' and a.limit == 10000 and a.resume is False; build_parser().parse_args(['--db','y','--limit','5','--resume']).limit == 5 and .resume is True; parse_args([]) raises SystemExit because --db is required.",
+   "tests": "a = build_parser().parse_args(['--db', 'x.db'])\nassert a.db == 'x.db' and a.limit == 10000 and a.resume is False\nb = build_parser().parse_args(['--db', 'y', '--limit', '5', '--resume'])\nassert b.limit == 5 and b.resume is True and isinstance(b.limit, int)\ntry:\n    build_parser().parse_args([])\n    raise AssertionError('--db must be required')\nexcept SystemExit:\n    pass"
+  }
+ },
+ {
+  "title": "Повторы с экспоненциальной задержкой",
+  "concept": "<p>Сетевой вызов падает, потому что сервер был ненадолго занят. Правильно — подождать и попробовать снова. Но если 1 000 программ повторяют немедленно, они перегружают сервер ещё больше. Поэтому каждый повтор ждёт <em>дольше</em> предыдущего: 0.5 с, 1 с, 2 с, 4 с. Это экспоненциальная задержка. Небольшая случайная добавка (джиттер) не даёт всем повторить в один миг.</p><p>Повторяй только временное (таймауты, лимиты, ошибки 5xx). Ловля любого <code>Exception</code> повторяла бы и твои собственные баги, которые никогда не исправятся сами.</p><p>Чтобы функция могла повторять <em>любую</em> операцию, операцию передают как функцию: <code>with_retries(lambda: call_api(text))</code>. Без <code>lambda</code> <code>call_api(text)</code> выполнился бы один раз, сразу, ещё до начала <code>with_retries</code>.</p>",
+  "example": {
+   "code": "import time, random\n\ndef with_retries(fn, attempts=5, base=0.5):\n    for i in range(attempts):\n        try:\n            return fn()\n        except TimeoutError as e:\n            if i == attempts - 1:\n                raise\n            delay = base * 2 ** i + random.random() * 0.1\n            print(f\"attempt {i+1} failed ({e}); retrying in {delay:.1f}s\")\n            time.sleep(delay)",
+   "explain": [
+    "<code>fn</code> — функция без аргументов; вызываем её как <code>fn()</code>.",
+    "<code>try: return fn()</code>: при успехе вернуть немедленно.",
+    "<code>except TimeoutError</code>: повторяется только эта ошибка.",
+    "<code>if i == attempts - 1: raise</code>: на последней попытке сдаться и пробросить ошибку дальше.",
+    "<code>2 ** i</code> — это 1, 2, 4, 8, 16; умноженное на 0.5 даёт удваивающиеся задержки. <code>random.random() * 0.1</code> добавляет до 0.1 с джиттера."
+   ],
+   "output": null,
+   "runnable": false,
+   "why_not_runnable": "спит и использует random; показан для чтения"
+  },
+  "exercise": {
+   "instructions": [
+    "Реализуй <code>with_retries(fn, attempts=5, base=0.5)</code>, как описано. Реальный <code>time.sleep</code> можно пропустить (или оставить), чтобы проверки шли быстро.",
+    "<code>TimeoutError</code> повторяется; любое другое исключение пробрасывается немедленно без повтора; после <code>attempts</code> неудач последний <code>TimeoutError</code> пробрасывается."
+   ],
+   "starter": "def with_retries(fn, attempts=5, base=0.5):\n    # your code here\n    ...\n",
+   "solution": "def with_retries(fn, attempts=5, base=0.5):\n    for i in range(attempts):\n        try:\n            return fn()\n        except TimeoutError:\n            if i == attempts - 1:\n                raise\n",
+   "checks": "with_retries(lambda: 7) == 7; a fn that raises TimeoutError twice then returns 'ok' gives 'ok' and was called 3 times; a fn that always raises TimeoutError raises TimeoutError after exactly `attempts` calls; a fn raising ValueError is called exactly once and ValueError propagates.",
+   "tests": "assert with_retries(lambda: 7) == 7\ncalls = []\ndef flaky():\n    calls.append(1)\n    if len(calls) < 3: raise TimeoutError('slow')\n    return 'ok'\nassert with_retries(flaky) == 'ok' and len(calls) == 3\nn = []\ndef always():\n    n.append(1); raise TimeoutError('never')\ntry:\n    with_retries(always, attempts=4); raise AssertionError('should re-raise after the last attempt')\nexcept TimeoutError:\n    assert len(n) == 4, 'exactly attempts calls'\nm = []\ndef bad():\n    m.append(1); raise ValueError('bug')\ntry:\n    with_retries(bad); raise AssertionError('ValueError must propagate')\nexcept ValueError:\n    assert len(m) == 1, 'other exceptions are not retried'"
+  }
+ },
+ {
+  "title": "Возобновляемость: продолжить с места остановки",
+  "concept": "<p>Если программу убили после 7 000 из 10 000 элементов, перезапуск должен обработать только оставшиеся 3 000. Паттерн, который ты знаешь из SQL и встретишь снова как чекпоинты обучения: дать каждому элементу стабильный id, сохранять результат сразу по готовности по этому id, а при старте пропускать id, у которых результат уже есть.</p><p>Для готовых id используй <code>set</code>. Проверка <code>x in done</code> на списке перебирает все элементы; на множестве это поиск по хэшу, быстрый даже на миллионах id.</p>",
+  "example": {
+   "code": "import sqlite3, json\n\ncon = sqlite3.connect(\"work.db\")\ncon.execute(\"CREATE TABLE IF NOT EXISTS results(id INTEGER PRIMARY KEY, output TEXT)\")\ndone = {row[0] for row in con.execute(\"SELECT id FROM results\")}\nitems = con.execute(\"SELECT id, text FROM items ORDER BY id\").fetchall()\ntodo = [(i, t) for i, t in items if i not in done]\n\nfor id_, text in todo:\n    out = with_retries(lambda: call_api(text))\n    con.execute(\"INSERT INTO results VALUES (?, ?)\", (id_, json.dumps(out)))\n    con.commit()     # permanent immediately; a crash loses at most this one item",
+   "explain": [
+    "<code>CREATE TABLE IF NOT EXISTS</code> создаёт таблицу только в первый раз.",
+    "<code>{row[0] for row in ...}</code> — set comprehension: множество уже готовых id.",
+    "<code>todo</code> оставляет только элементы, чьего id нет в <code>done</code>. При свежем старте это всё; после падения — только остаток.",
+    "<code>INSERT ... VALUES (?, ?)</code> с кортежем — безопасный способ вставки; никогда не собирай SQL форматированием строк.",
+    "<code>con.commit()</code> на каждую строку — медленно, но надёжно. На следующей неделе ты будешь коммитить пакетами ради скорости."
+   ],
+   "output": null,
+   "runnable": false,
+   "why_not_runnable": "нужна таблица items в work.db"
+  },
+  "exercise": {
+   "instructions": [
+    "Напиши <code>todo_items(items, done)</code>, где <code>items</code> — список кортежей <code>(id, text)</code>, а <code>done</code> — множество id.",
+    "Верни список <code>(id, text)</code>, чьих id нет в <code>done</code>, сохраняя исходный порядок."
+   ],
+   "starter": "def todo_items(items, done):\n    # your code here\n    ...\n",
+   "solution": "def todo_items(items, done):\n    return [(i, t) for i, t in items if i not in done]\n",
+   "checks": "todo_items([(1,'a'),(2,'b'),(4,'d')], {1,2}) == [(4,'d')]; todo_items([], set()) == []; todo_items([(3,'c'),(1,'a')], set()) == [(3,'c'),(1,'a')] (order preserved).",
+   "tests": "assert todo_items([(1,'a'),(2,'b'),(4,'d')], {1,2}) == [(4,'d')]\nassert todo_items([], set()) == []\nassert todo_items([(3,'c'),(1,'a')], set()) == [(3,'c'),(1,'a')]\nassert todo_items([(1,'a')], {1}) == []"
+  }
+ },
+ {
+  "title": "Проект недели: устойчивый пакетный скрипт",
+  "concept": "<p>У тебя теперь есть все детали. Проект недели собирает их в <code>label.py</code>, программу, которая могла бы часами работать без присмотра:</p><ol><li>Флаги <code>--db</code>, <code>--limit</code>, <code>--resume</code> через твой <code>build_parser</code>.</li><li>Если таблицы <code>items</code> нет, создать её и заполнить <code>--limit</code> строками фальшивого текста (<code>f\"document number {i}\"</code>).</li><li><em>Фальшивый</em> <code>call_api(text)</code>: спит 0.05 с, с вероятностью 10% бросает <code>TimeoutError</code>, иначе возвращает <code>{\"length\": len(text), \"upper\": text.upper()}</code>. Фальшивка позволяет тестировать обработку сбоев без реального сервиса и затрат.</li><li>Обработать каждый элемент, которого ещё нет в <code>results</code>, через <code>with_retries</code>, коммитя после каждой строки и логируя прогресс каждые 100 элементов в <code>run.log</code> и на экран.</li><li>В конце залогировать успехи, окончательные провалы и общее время в секундах.</li></ol><p>Проверь, как инженер: запусти, нажми Ctrl-C через 3 секунды, запусти снова с <code>--resume</code> и убедись по логам, что скрипт продолжил. Затем поставь вероятность сбоя 60% и убедись, что появляются повторы и скрипт всё равно заканчивает.</p><p>Ожидаемо: 10 000 элементов по 0.05 с — около 8–9 минут последовательно. Запиши это число; на следующей неделе та же работа займёт меньше минуты.</p><p>Затем отметь результаты недели ниже и сдай тест.</p>",
+  "example": null,
+  "exercise": null
+ }
+]

@@ -71,7 +71,7 @@ The lesson screen is the product. Everything else exists to get people to it and
 
 **Quiz.** 10 questions, pass mark 7: six multiple-choice and four "what does this code print" with a text box. Passing unlocks the next course. Test-out: any course can be passed by quiz alone.
 
-**Lesson-level rules for authors** (these are what make lessons good, and the content tool must enforce them): under 250 words of explanation per lesson; exactly one new concept; the example must run; every exercise reuses something built on the previous screen; instructions numbered, each a single action; expected output shown; the whole course ends in something public.
+**Lesson-level rules for authors** (these are what make lessons good, and the content tool must enforce them): the concept text of a lesson is under 250 words, counted as the visible words of the \`concept\` HTML with tags stripped, excluding the example code, the example's per-line bullets, and the exercise instructions (this is the one definition the validator uses); exactly one new concept; the example must run; every exercise reuses something built on the previous screen; instructions numbered, each a single action; expected output shown; the whole course ends in something public.
 
 ## 4. What makes it better than Dataquest
 
@@ -149,6 +149,23 @@ The screen format is what we already use, with one addition, the hidden tests th
 ```
 
 What already exists and drops straight in: 62 courses with lesson text, quizzes (all 248 output-prediction snippets executed and verified) and practice tasks, in English and Russian; Course 1 as 11 screens. What has to be written: screens for courses 2–62 (about 600), Course 0 for beginners, and the Data Scientist and AI Engineer track courses that are not in the Frontier Track (roughly 25 new courses). All of it is produced with the same pipeline used so far: a writing spec, parallel writers, every snippet executed, then translation with byte-identical code.
+
+The quiz format, which the validator enforces as a JSON schema (`content/schemas/quiz.schema.json`): an array of exactly 10 items, 6 multiple-choice arrays and 4 output-prediction objects, in any order.
+
+```json
+[
+  ["Why add exponential backoff to API retries?",
+   ["To make requests faster", "To avoid hammering a struggling server", "Because Python requires it", "To reduce memory use"],
+   1,
+   "Backoff spaces retries out so transient failures resolve."],
+  {"t": "out",
+   "code": "base = 0.5\nfor i in range(3):\n    print(base * 2 ** i)",
+   "answers": ["0.5\n1.0\n2.0"],
+   "expl": "2 ** i is 1, 2, 4; times 0.5 gives 0.5, 1.0, 2.0."}
+]
+```
+
+Rules the schema and validator enforce: a multiple-choice item is `[question: string, options: string[4], correctIndex: 0..3, explanation: string]`; an output item has `t` equal to `"out"`, `code` of at most 12 lines that runs with the standard library (numpy or torch only when the course is about them), `answers` as a non-empty list of accepted stdout strings compared after trimming each line and collapsing whitespace, and `expl`. Across the 6 multiple-choice items at least three different correct positions must appear. The validator executes every `code` and requires its stdout to equal `answers[0]`. Pass mark is `ceil(10 * 2 / 3) = 7`. Localized files must have identical `code`, `answers` and `correctIndex` to the English file; only the text differs.
 
 An authoring CLI in the repo validates a course: JSON parses, 10 quiz items, every example and test runs green against the solution, no lesson over 250 words, every URL responds and is free. Content cannot be published to the site unless the validator passes.
 
@@ -306,7 +323,7 @@ The goal is momentum, not compulsion. Every mechanic below either shortens the t
 
 - The app opens on the exact lesson the learner left, with one sentence of context ("You were building the retry function; the tests still fail on the last case"). No home page in the way.
 - A daily 5-minute review (5 questions from past courses, spaced repetition) is the low-effort re-entry; finishing it shows the next lesson one click away.
-- The Monday report is short, personal and honest: what you did, where you stand against your date, the single thing to do this week. It is the only scheduled email. Reminders are opt-in and at most one per day.
+- The Monday report is short, personal and honest: what you did, where you stand against your date, the single thing to do this week. It is the only recurring email. Two exceptions, both finite: the onboarding sequence (five emails in the first two weeks, each teaching one thing about using the platform, none selling) and one single re-entry note after 30 days of inactivity that shows the learner's exact resume point and offers a one-click reschedule, with no guilt and no discount. Reminders beyond these are opt-in and at most one per day.
 - Rescheduling is one click when life interferes; a learner who falls behind sees a recomputed plan, not a wall of overdue items. Overdue is the fastest way to lose someone.
 - Streaks are shown but never punished: a missed day shows "7 of the last 10 days" rather than resetting a counter to zero.
 
@@ -343,7 +360,7 @@ The loop for each plan item: architect plans, you approve, implementer builds, q
 
 ## 15. Content and growth agents
 
-The engineering agents build the product. Two more teams of agents produce what goes into it and what brings people to it. They live in the same repo under `.claude/agents/content/` and `.claude/agents/growth/`, with their own specs in `docs/content-spec.md` (the writing and translation specs already in the package) and `docs/growth-spec.md`.
+The engineering agents build the product. More teams of agents produce what goes into it, what brings people to it, and the business around it. Claude Code discovers agents only as files directly in `.claude/agents/`, so they are flat files with a team prefix in the name (`content-lesson-writer.md`, `growth-seo-writer.md`, `business-lawyer.md`); the team folders named below are a naming convention, not directories, with their own specs in `docs/content-spec.md` (the writing and translation specs already in the package) and `docs/growth-spec.md`.
 
 **Content team** (this is the pipeline that produced the 62 existing courses; it should be formalized so a new course is a command, not a project):
 
