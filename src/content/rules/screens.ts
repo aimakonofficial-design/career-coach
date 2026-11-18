@@ -7,7 +7,8 @@ import { CONCEPT_WORD_LIMIT, countWords } from "../words";
 /**
  * S1 a screen's `concept` has at most 250 visible words
  * S2 a translation has the same screens: the same parts on each screen, the
- *    same code (comments may differ) and byte-identical outputs and settings
+ *    same code (comments may differ) and byte-identical outputs and settings;
+ *    a different number of explain bullets or instructions is a warning
  */
 export function screenRules(entry: CourseEntry): Finding[] {
   const findings: Finding[] = [];
@@ -15,9 +16,9 @@ export function screenRules(entry: CourseEntry): Finding[] {
 
   for (const locale of Object.keys(entry.screens) as ContentLocale[]) {
     const screens = entry.screens[locale]!;
-    const add = (rule: string, message: string, at?: string) =>
+    const add = (rule: string, message: string, at?: string, level: Finding["level"] = "error") =>
       findings.push({
-        level: "error",
+        level,
         rule,
         course: entry.id,
         file: `courses/${entry.id}/screens.${locale}.json`,
@@ -40,46 +41,60 @@ export function screenRules(entry: CourseEntry): Finding[] {
     }
     screens.forEach((screen, index) => {
       for (const problem of parity(english[index]!, screen)) {
-        add("S2", problem.message, `/${index}/${problem.at}`);
+        add("S2", problem.message, `/${index}/${problem.at}`, problem.level);
       }
     });
   }
   return findings;
 }
 
-type Problem = { at: string; message: string };
+type Problem = { at: string; message: string; level?: "warning" };
+
+const show = (value: unknown) => (value === undefined ? "nothing" : JSON.stringify(value));
 
 function parity(english: ScreenSource, screen: ScreenSource): Problem[] {
   const problems: Problem[] = [];
   const code = (at: string, a: string | undefined, b: string | undefined) => {
-    const same = a === undefined || b === undefined ? a === b : sameCodeIgnoringComments(a, b);
-    if (!same) {
-      problems.push({
-        at,
-        message: "must be the same code as in English (only comments may differ)",
-      });
+    if (a !== undefined && b === undefined) {
+      problems.push({ at, message: "is missing in this translation; English has it" });
+    } else if (a === undefined && b !== undefined) {
+      problems.push({ at, message: "is not in the English file, so it must not be here either" });
+    } else if (a !== undefined && b !== undefined && !sameCodeIgnoringComments(a, b)) {
+      const message = "must be the same code as in English (only comments may differ)";
+      problems.push({ at, message });
     }
   };
   const exact = (at: string, a: unknown, b: unknown) => {
-    if (a !== b) problems.push({ at, message: "must be identical to English" });
+    if (a !== b) {
+      problems.push({
+        at,
+        message: `must be identical to English: has ${show(b)}, English has ${show(a)}`,
+      });
+    }
+  };
+  const count = (at: string, a: unknown[], b: unknown[]) => {
+    if (a.length !== b.length) {
+      const message = `has ${b.length} items, English has ${a.length}; a step may have been lost`;
+      problems.push({ at, message, level: "warning" });
+    }
   };
 
   for (const part of ["example", "exercise"] as const) {
     if ((english[part] === null) !== (screen[part] === null)) {
-      problems.push({
-        at: part,
-        message: `English ${english[part] ? "has" : "has no"} ${part} on this screen`,
-      });
+      const message = `English ${english[part] ? "has" : "has no"} ${part} on this screen`;
+      problems.push({ at: part, message });
     }
   }
   if (english.example && screen.example) {
     code("example/code", english.example.code, screen.example.code);
+    count("example/explain", english.example.explain, screen.example.explain);
     exact("example/output", english.example.output, screen.example.output);
     exact("example/runnable", english.example.runnable, screen.example.runnable);
     exact("example/output_stream", english.example.output_stream, screen.example.output_stream);
     exact("example/output_match", english.example.output_match, screen.example.output_match);
   }
   if (english.exercise && screen.exercise) {
+    count("exercise/instructions", english.exercise.instructions, screen.exercise.instructions);
     code("exercise/starter", english.exercise.starter, screen.exercise.starter);
     code("exercise/solution", english.exercise.solution, screen.exercise.solution);
     code("exercise/tests", english.exercise.tests, screen.exercise.tests);

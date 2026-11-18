@@ -7,6 +7,8 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { findDuplicateKeys } from "../../src/content/json";
+import { isHostName } from "../../src/content/links";
 import { structureRules } from "../../src/content/rules";
 import { discover, loadSchemas } from "./discover";
 import { buildReport, formatReport, type Report } from "./report";
@@ -31,18 +33,28 @@ const usage = `Usage: pnpm content:validate [options]
   --help          show this text
 Exit codes: 0 no errors · 1 content has errors · 2 the validator could not run`;
 
-/** content/validation/hosts.json: `{ "hosts": ["arxiv.org", ...] }`. */
+/** validation/hosts.json: `{ "hosts": ["arxiv.org", ...] }`, bare lower-case host names. */
 export function loadFreeHosts(root: string): Set<string> {
   const file = path.join(root, "validation", "hosts.json");
+  let text: string;
   let data: unknown;
   try {
-    data = JSON.parse(readFileSync(file, "utf8"));
+    text = readFileSync(file, "utf8");
+    data = JSON.parse(text);
   } catch (error) {
     throw new Error(`cannot load the list of free hosts ${file}: ${(error as Error).message}`);
   }
-  const hosts = (data as { hosts?: unknown }).hosts;
-  if (!Array.isArray(hosts) || !hosts.every((host) => typeof host === "string")) {
-    throw new Error(`${file} must contain a "hosts" list of host names`);
+  const repeated = findDuplicateKeys(text);
+  if (repeated.length > 0) throw new Error(`${file} repeats the key ${repeated[0]}`);
+  const hosts =
+    typeof data === "object" && data !== null ? (data as { hosts?: unknown }).hosts : null;
+  if (!Array.isArray(hosts)) throw new Error(`${file} must contain a "hosts" list of host names`);
+  const bad = hosts.find((host) => !isHostName(host));
+  if (bad !== undefined) {
+    throw new Error(
+      `${file}: ${JSON.stringify(bad)} is not a host name. ` +
+        'Write it bare and in lower case, like "docs.python.org" (no https://, no path, no spaces)',
+    );
   }
   return new Set(hosts as string[]);
 }

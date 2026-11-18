@@ -1,12 +1,20 @@
 /**
  * Counts the visible words of an HTML fragment, the one definition the
  * validator uses for the 250-word limit on a screen's `concept` (SPEC section 3):
- * tags are stripped, entities decoded, and a word is a run of non-space
- * characters that contains at least one letter or digit.
+ * tags and comments are removed, entities decoded, and a word is a run of
+ * non-space characters that contains at least one letter or digit. So
+ * "state-of-the-art", "don't", "3.14" and "read/write" are one word each, and
+ * a dash or an arrow standing alone is none.
  */
-const BLOCK_TAGS = "p|div|br|li|ul|ol|pre|blockquote|table|tr|td|th|h[1-6]|hr|section|article";
-const blockTag = new RegExp(`<\\s*/?\\s*(?:${BLOCK_TAGS})\\b[^>]*>`, "gi");
-const anyTag = /<[^>]*>/g;
+import { scanHtml } from "./html-scan";
+
+const blockTags = new Set(
+  "p div br li ul ol pre blockquote table tr td th h1 h2 h3 h4 h5 h6 hr section article dl dt dd".split(
+    " ",
+  ),
+);
+/** Elements whose text a browser does not show. */
+const hiddenElements = new Set(["script", "style"]);
 
 const namedEntities: Record<string, string> = {
   amp: "&",
@@ -15,11 +23,32 @@ const namedEntities: Record<string, string> = {
   quot: '"',
   apos: "'",
   nbsp: " ",
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+  rarr: "→",
+  larr: "←",
+  times: "×",
+  laquo: "«",
+  raquo: "»",
+  ldquo: "“",
+  rdquo: "”",
+  lsquo: "‘",
+  rsquo: "’",
+  minus: "−",
+  le: "≤",
+  ge: "≥",
+  ne: "≠",
+  middot: "·",
+  bull: "•",
+  copy: "©",
+  deg: "°",
 };
 
+/** Unknown names and impossible code points are left as written. */
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, body: string) => {
-    if (body[0] !== "#") return namedEntities[body.toLowerCase()] ?? whole;
+    if (body[0] !== "#") return namedEntities[body] ?? namedEntities[body.toLowerCase()] ?? whole;
     const code =
       body[1]?.toLowerCase() === "x" ? parseInt(body.slice(2), 16) : Number(body.slice(1));
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
@@ -28,7 +57,22 @@ export function decodeEntities(text: string): string {
 
 /** Block tags separate words; inline tags (<code>, <em>, ...) do not split one. */
 export function visibleText(html: string): string {
-  return decodeEntities(html.replace(blockTag, " ").replace(anyTag, ""));
+  let out = "";
+  let hidden: string | null = null;
+  for (const token of scanHtml(html)) {
+    if (token.type === "text") {
+      if (hidden === null) out += token.text;
+    } else if (token.type === "tag") {
+      if (hidden !== null) {
+        if (token.closing && token.name === hidden) hidden = null;
+      } else if (hiddenElements.has(token.name) && !token.closing) {
+        hidden = token.name;
+      } else if (blockTags.has(token.name)) {
+        out += " ";
+      }
+    }
+  }
+  return decodeEntities(out);
 }
 
 export function countWords(html: string): number {

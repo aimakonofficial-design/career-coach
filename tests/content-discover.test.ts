@@ -473,6 +473,23 @@ describe("validateContent and the command line", () => {
     writeFileSync(path.join(root, "validation", "hosts.json"), '{"hosts":"docs.python.org"}');
     expect(run(["--root", root])).toMatchObject({ exitCode: 2 });
     expect(run(["--root", root]).output).toMatch(/hosts\.json must contain a "hosts" list/);
+    const hostsFile = path.join(root, "validation", "hosts.json");
+    for (const [content, message] of [
+      ["null", /must contain a "hosts" list/],
+      ['{"hosts":["docs.python.org", 5]}', /hosts\.json: 5 is not a host name/],
+      [
+        '{"hosts":["https://docs.python.org"]}',
+        /"https:\/\/docs\.python\.org" is not a host name\. Write it bare/,
+      ],
+      ['{"hosts":["Docs.Python.org"]}', /"Docs\.Python\.org" is not a host name/],
+      ['{"hosts":[],"hosts":["docs.python.org"]}', /repeats the key \/hosts/],
+    ] as const) {
+      writeFileSync(hostsFile, content);
+      const result = run(["--root", root]);
+      expect(result.exitCode).toBe(2);
+      expect(result.output).toMatch(message);
+      expect(result.output.split("\n")).toHaveLength(1);
+    }
     rmSync(path.join(root, "validation"), { recursive: true });
     expect(run(["--root", root]).output).toMatch(
       /could not run: cannot load the list of free hosts /,
@@ -489,7 +506,7 @@ describe("validateContent and the command line", () => {
     const result = run(["--root", root, "--no-exec"]);
     expect(result.exitCode).toBe(1);
     expect(result.output).toContain(
-      'ERROR   · U3 · courses/w01-fixture-course/lesson.en.html · new host "example.org"',
+      'ERROR   · U3 · courses/w01-fixture-course/lesson.en.html · "https://example.org/x": host "example.org" is not on the list',
     );
   });
 

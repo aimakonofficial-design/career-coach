@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Finding } from "@/content/findings";
 import { sameCodeIgnoringComments, stripPythonComments } from "@/content/python";
 import { structureRules } from "@/content/rules";
+import { extractHrefs } from "@/content/links";
 import { countWords } from "@/content/words";
 import type { ContentTree, CourseEntry } from "@/content/tree";
 import type {
@@ -446,7 +447,7 @@ describe("screen rules", () => {
           third!.example!.output_stream = "stdout";
           delete third!.example!.output_match;
           third!.exercise!.runtime = "torch";
-          fourth!.example!.runnable = true;
+          third!.example!.runnable = false;
           fourth!.example = null;
           ruScreens[0]!.exercise = structuredClone(second!.exercise);
         }),
@@ -454,13 +455,14 @@ describe("screen rules", () => {
     ).toEqual(
       [
         `error S2 ${ru} /0/exercise: English has no exercise on this screen`,
-        `error S2 ${ru} /1/example/output: must be identical to English`,
+        `error S2 ${ru} /1/example/output: must be identical to English: has "8 ", English has "8"`,
         `error S2 ${ru} /1/exercise/solution: must be the same code as in English (only comments may differ)`,
         `error S2 ${ru} /1/exercise/starter: must be the same code as in English (only comments may differ)`,
         `error S2 ${ru} /1/exercise/tests: must be the same code as in English (only comments may differ)`,
-        `error S2 ${ru} /2/example/output_match: must be identical to English`,
-        `error S2 ${ru} /2/example/output_stream: must be identical to English`,
-        `error S2 ${ru} /2/exercise/runtime: must be identical to English`,
+        `error S2 ${ru} /2/example/output_match: must be identical to English: has nothing, English has "endswith"`,
+        `error S2 ${ru} /2/example/runnable: must be identical to English: has false, English has true`,
+        `error S2 ${ru} /2/example/output_stream: must be identical to English: has "stdout", English has "stderr"`,
+        `error S2 ${ru} /2/exercise/runtime: must be identical to English: has "torch", English has nothing`,
         `error S2 ${ru} /3/example: English has example on this screen`,
       ].sort(),
     );
@@ -468,7 +470,28 @@ describe("screen rules", () => {
 
   it("S2: tests present in English and missing in the translation is a difference", () => {
     expect(withScreens((ruScreens) => void delete ruScreens[1]!.exercise!.tests)).toEqual([
-      `error S2 ${ru} /1/exercise/tests: must be the same code as in English (only comments may differ)`,
+      `error S2 ${ru} /1/exercise/tests: is missing in this translation; English has it`,
+    ]);
+    expect(withScreens((_ru, enScreens) => void delete enScreens[1]!.exercise!.tests)).toEqual([
+      `error S2 ${ru} /1/exercise/tests: is not in the English file, so it must not be here either`,
+    ]);
+  });
+
+  it("S2: a translation with more screens than English is reported once", () => {
+    expect(withScreens((ruScreens) => void ruScreens.push(structuredClone(ruScreens[0]!)))).toEqual(
+      [`error S2 ${ru}: has 5 screens, English has 4`],
+    );
+  });
+
+  it("S2: a different number of explain bullets or instructions is a warning", () => {
+    expect(
+      withScreens((ruScreens) => {
+        ruScreens[1]!.example!.explain.pop();
+        ruScreens[1]!.exercise!.instructions.push("Ещё шаг.");
+      }),
+    ).toEqual([
+      `warning S2 ${ru} /1/example/explain: has 1 items, English has 2; a step may have been lost`,
+      `warning S2 ${ru} /1/exercise/instructions: has 2 items, English has 1; a step may have been lost`,
     ]);
   });
 
@@ -477,7 +500,7 @@ describe("screen rules", () => {
       withScreens((ruScreens, _en, e) => {
         ruScreens[1]!.title = "Удвоение числа";
         ruScreens[1]!.concept = "<p>Функция принимает значение.</p>";
-        ruScreens[1]!.example!.explain = ["Печатает 8."];
+        ruScreens[1]!.example!.explain = ["Имя функции.", "Печатает 8."];
         ruScreens[1]!.exercise!.instructions = ["Напиши <code>triple(n)</code>."];
         ruScreens[1]!.exercise!.checks = "triple(2) равно 6.";
         e.screens.uz = screens();
@@ -500,7 +523,7 @@ describe("link rules", () => {
         e.course!.deliverables.ru![0]!.resources[0]![1] = "http://docs.python.org/3/";
       }),
     ).toEqual([
-      `error U3 ${courseFile} /deliverables/en/0/resources/1/1: new host "paid.example.com": confirm the resource is free, then add the host to content/validation/hosts.json`,
+      `error U3 ${courseFile} /deliverables/en/0/resources/1/1: "https://paid.example.com/course": host "paid.example.com" is not on the list of free hosts. Confirm the resource is free, then add the host to validation/hosts.json`,
       `warning U2 ${courseFile} /deliverables/ru/0/resources/0/1: "http://docs.python.org/3/" uses http://; use https:// if the site supports it`,
     ]);
   });
@@ -517,17 +540,72 @@ describe("link rules", () => {
         e.screens.en[1]!.exercise!.instructions[0] = '<a href="ftp://docs.python.org/x">x</a>';
       }),
     ).toEqual([
-      `error U1 courses/${id}/lesson.en.html: "/relative" is not an absolute web address`,
-      `error U1 courses/${id}/screens.en.json /1/concept: "javascript:alert(1)" must start with https:// (or http://)`,
+      `error U1 courses/${id}/lesson.en.html: "/relative" is not an absolute web address; it must start with https:// (or http://)`,
+      `error U1 courses/${id}/screens.en.json /1/concept: "javascript:alert(1)" is not an absolute web address; it must start with https:// (or http://)`,
       `error U1 courses/${id}/screens.en.json /1/example/explain/0: "https://user:pw@docs.python.org/" must not contain a user name or password`,
-      `error U1 courses/${id}/screens.en.json /1/exercise/instructions/0: "ftp://docs.python.org/x" must start with https:// (or http://)`,
+      `error U1 courses/${id}/screens.en.json /1/exercise/instructions/0: "ftp://docs.python.org/x" is not an absolute web address; it must start with https:// (or http://)`,
+    ]);
+  });
+
+  it("checks links in translated lesson and screens files too", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.ru = '<a href="https://example.net/a">x</a>';
+        e.screens.en = read<ScreensSource>(`courses/${id}/screens.en.json`);
+        e.screens.ru = read<ScreensSource>(`courses/${id}/screens.en.json`);
+        e.screens.ru[0]!.concept = '<p><a href="https://example.net/b">x</a></p>';
+      }).map((line) => line.split(":")[0]),
+    ).toEqual([
+      `error U3 courses/${id}/lesson.ru.html`,
+      `error U3 courses/${id}/screens.ru.json /0/concept`,
+    ]);
+  });
+
+  it("rejects https: without slashes and a user name without a password", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.en =
+          '<a href="https:docs.python.org/x">a</a><a href="https://user@docs.python.org/">b</a>';
+      }),
+    ).toEqual([
+      `error U1 courses/${id}/lesson.en.html: "https:docs.python.org/x" is not an absolute web address; it must start with https:// (or http://)`,
+      `error U1 courses/${id}/lesson.en.html: "https://user@docs.python.org/" must not contain a user name or password`,
     ]);
   });
 
   it("a bare # is not a link target", () => {
     expect(links((e) => void (e.lessonHtml.en = '<a href="#">top</a>'))).toEqual([
-      `error U1 courses/${id}/lesson.en.html: "#" is not an absolute web address`,
+      `error U1 courses/${id}/lesson.en.html: "#" is not an absolute web address; it must start with https:// (or http://)`,
     ]);
+  });
+});
+
+describe("extractHrefs", () => {
+  it.each([
+    ['<a href="https://a.org/x">t</a>', ["https://a.org/x"]],
+    [
+      "<a href='https://a.org/?a=1&amp;b=2&#38;c=3&#x26;d=4'>t</a>",
+      ["https://a.org/?a=1&b=2&c=3&d=4"],
+    ],
+    ["<a href=https://a.org/unquoted>t</a>", ["https://a.org/unquoted"]],
+    ['<A CLASS="x" HREF="https://a.org/upper">t</A>', ["https://a.org/upper"]],
+    ['<a\n  title="a > b"\n  href="https://a.org/after-gt">t</a>', ["https://a.org/after-gt"]],
+    [
+      '<a title=\'say "hi" href="https://a.org/fake"\' href="https://a.org/real">t</a>',
+      ["https://a.org/real"],
+    ],
+    ['<a data-href="https://a.org/data" href="#real">t</a>', ["#real"]],
+    ['<a href=" https://a.org/spaces ">t</a>', ["https://a.org/spaces"]],
+    ['<a href="https://a.org/first" href="https://a.org/second">t</a>', ["https://a.org/first"]],
+    ['<!-- <a href="https://a.org/comment">t</a> -->', []],
+    ['<pre><code>&lt;a href="https://a.org/escaped"&gt;</code></pre>', []],
+    ['<area href="https://a.org/area"><link href="https://a.org/link">', []],
+    ['see https://a.org/plain and <a name="x">anchor</a>', []],
+    ['<a href="">empty</a><a href>none</a>', ["", ""]],
+    ['a < b <a href="https://a.org/after-stray">t</a>', ["https://a.org/after-stray"]],
+    ['<a href="https://a.org/unterminated', ["https://a.org/unterminated"]],
+  ])("%s", (html, expected) => {
+    expect(extractHrefs(html)).toEqual(expected);
   });
 });
 
@@ -537,7 +615,12 @@ describe("countWords", () => {
     ["<p>one</p><p>two</p>", 2],
     ["re<em>use</em> the <code>yield</code>ed value", 4],
     ["<ul><li>a</li><li>b</li></ul>", 2],
-    ["x &amp; y &lt; z &#8212; &mdash; ok", 5],
+    ["x &amp; y &lt; z &#8212; &mdash; ok", 4],
+    ["до &mdash; после &hellip; &rarr; &times; конец", 3],
+    ["If a < b then stop. one two three. Later b > a again.", 12],
+    ["x <!-- hidden > still hidden --> y", 2],
+    ["<style>p { color: red }</style>one<script>var two = 2;</script>", 1],
+    ["state-of-the-art don't 3.14 read/write https://a.b/c", 5],
     ["a&nbsp;b a&#160;b a&#xA0;b", 6],
     ["Напиши функцию <code>f(x)</code> — быстро!", 4],
     ["... --- ? !", 0],
