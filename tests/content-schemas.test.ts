@@ -93,10 +93,11 @@ describe("quiz schema rejects, with exactly one actionable line", () => {
       (q: Loose[]) => void (q[6]!.answers = []),
       "/6/answers must NOT have fewer than 1 items (has 0)",
     ],
+    ["an empty question", (q: Loose[]) => void (q[0]![0] = ""), "/0/0 must not be blank"],
     [
-      "an empty question",
-      (q: Loose[]) => void (q[0]![0] = ""),
-      "/0/0 must NOT have fewer than 1 characters",
+      "a question that is only spaces",
+      (q: Loose[]) => void (q[0]![0] = " \n\t"),
+      "/0/0 must not be blank",
     ],
     [
       "an item that is neither form",
@@ -233,6 +234,11 @@ describe("screens schema", () => {
   });
   it("rejects a screen without the example key", () => {
     expect(check((s) => void delete loose(s[0]).example)).toEqual(['/0 missing "example"']);
+  });
+  it("rejects tests that are only blank lines", () => {
+    expect(check((s) => void (s[1]!.exercise!.tests = "\n\n"))).toEqual([
+      "/1/exercise/tests must not be blank",
+    ]);
   });
   it("rejects an empty file", () => {
     expect(lines(validators.check("screens", []))).toEqual([

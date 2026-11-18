@@ -12,19 +12,19 @@
     "properties": {
       "title": {
         "type": "string",
-        "minLength": 1
+        "pattern": "\\S"
       },
       "task": {
         "type": "string",
-        "minLength": 1
+        "pattern": "\\S"
       },
       "starter": {
         "type": "string",
-        "minLength": 1
+        "pattern": "\\S"
       },
       "checks": {
         "type": "string",
-        "minLength": 1
+        "pattern": "\\S"
       }
     }
   },

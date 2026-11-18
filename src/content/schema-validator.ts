@@ -27,6 +27,9 @@ function describe(error: ErrorObject): string {
       return `must be one of: ${(params.allowedValues as unknown[]).join(", ")}`;
     case "false schema":
       return `"${error.instancePath.split("/").pop()}" is not allowed here`;
+    case "pattern":
+      // "\\S" is how the schemas say "not empty and not only spaces".
+      return params.pattern === "\\S" ? "must not be blank" : String(error.message);
     case "const":
       return `must be ${JSON.stringify(params.allowedValue)}`;
     case "minItems":

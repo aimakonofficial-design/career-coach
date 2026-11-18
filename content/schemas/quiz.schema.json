@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "quiz.schema.json",
   "title": "quiz.<locale>.json",
-  "description": "PROVISIONAL: derived from the 124 quiz files in the package and content/README.md. The owner's schema text in the updated SPEC section 6 had not reached the repository when this was written; reconcile before this is treated as final. The 6 + 4 split is checked by validator rule Q2, not here.",
+  "description": "SPEC section 6. Exactly 10 items: 6 multiple-choice arrays and 4 output-prediction objects, in any order. The 6 + 4 split, at least three different correct positions, the 12-line limit on code and executing every snippet are validator rules, not schema rules.",
   "type": "array",
   "minItems": 10,
   "maxItems": 10,
@@ -20,7 +20,7 @@
   "$defs": {
     "text": {
       "type": "string",
-      "minLength": 1
+      "pattern": "\\S"
     },
     "multipleChoice": {
       "description": "[question, [4 options], correctIndex, explanation]",

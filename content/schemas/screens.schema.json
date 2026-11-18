@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "screens.schema.json",
   "title": "screens.<locale>.json",
-  "description": "PROVISIONAL for the fields runnable, why_not_runnable, output_stream and output_match: written from the owner's description of 2026-11-18, before the updated SPEC section 6 and the updated Course 1 file reached the repository. `tests` and `runnable` are optional here so that a file is readable while it is being written; the validator makes a missing `tests` (rule S3) or a missing `runnable` an error.",
+  "description": "SPEC sections 3 and 6, plus the example fields runnable, why_not_runnable, output_stream and output_match as used in Course 1 (the reference course). `tests` and `runnable` are optional here so that a file is readable while it is being written; the validator makes a missing `tests` (rule S3) or a missing `runnable` an error.",
   "type": "array",
   "minItems": 1,
   "items": {
@@ -11,7 +11,7 @@
   "$defs": {
     "text": {
       "type": "string",
-      "minLength": 1
+      "pattern": "\\S"
     },
     "screen": {
       "type": "object",
