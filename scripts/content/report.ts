@@ -35,6 +35,13 @@ export function buildReport(
   };
 }
 
+/** Keeps a finding on one line: control characters (newlines, escapes) are shown, not sent. */
+const oneLine = (text: string) =>
+  text.replace(/[\u0000-\u001f\u007f]/g, (c) => JSON.stringify(c).slice(1, -1));
+/** File names are quoted when they have edge spaces or control characters, so those are visible. */
+const showFile = (file: string) =>
+  oneLine(file) !== file || file !== file.trim() ? JSON.stringify(file) : file;
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
@@ -53,15 +60,16 @@ export function formatReport(report: Report): string {
       group = finding.course;
       lines.push("", group ?? "(tracks and tree)");
     }
-    const parts = [finding.level.toUpperCase().padEnd(7), finding.rule, finding.file ?? "-"];
-    if (finding.at) parts.push(finding.at);
-    lines.push(`  ${parts.join(" · ")} · ${finding.message}`);
+    const file = finding.file === null ? "-" : showFile(finding.file);
+    const parts = [finding.level.toUpperCase().padEnd(7), finding.rule, file];
+    if (finding.at) parts.push(oneLine(finding.at));
+    lines.push(`  ${parts.join(" · ")} · ${oneLine(finding.message)}`);
   }
 
   const pending = report.lessonsPending;
   if (pending.length > 0) {
     lines.push("", `Lessons pending (no screens yet): ${plural(pending.length, "course")}`);
-    lines.push(`  ${pending.join(", ")}`);
+    lines.push(`  ${pending.map(oneLine).join(", ")}`);
   }
 
   const { counts } = report;

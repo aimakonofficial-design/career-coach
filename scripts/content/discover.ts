@@ -25,14 +25,22 @@ const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 export type DiscoverResult = { tree: ContentTree; findings: Finding[] };
 
 export function loadSchemas(root: string): SchemaValidators {
-  const read = (kind: ContentKind) =>
-    JSON.parse(readFileSync(path.join(root, "schemas", `${kind}.schema.json`), "utf8")) as object;
-  return createSchemaValidators(
-    Object.fromEntries(contentKinds.map((kind) => [kind, read(kind)])) as Record<
-      ContentKind,
-      object
-    >,
-  );
+  const read = (kind: ContentKind): object => {
+    const file = path.join(root, "schemas", `${kind}.schema.json`);
+    try {
+      return JSON.parse(readFileSync(file, "utf8")) as object;
+    } catch (error) {
+      throw new Error(`cannot load schema ${file}: ${(error as Error).message}`);
+    }
+  };
+  const schemas = Object.fromEntries(contentKinds.map((kind) => [kind, read(kind)]));
+  try {
+    return createSchemaValidators(schemas as Record<ContentKind, object>);
+  } catch (error) {
+    throw new Error(
+      `a schema in ${path.join(root, "schemas")} is invalid: ${(error as Error).message}`,
+    );
+  }
 }
 
 /** Directory entries by name, without dotfiles, in a stable order. */
@@ -62,11 +70,23 @@ export function discover(
 
   /** F1 for any text file. Returns null (and reports) when the file cannot be used. */
   function readText(file: string, course: string | null): string | null {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(path.join(root, file));
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+      add("error", "F1", course, file, `cannot be read (${code})`);
+      return null;
+    }
     let text: string;
     try {
-      text = utf8.decode(readFileSync(path.join(root, file)));
+      text = utf8.decode(bytes);
     } catch {
-      add("error", "F1", course, file, "is not valid UTF-8");
+      add("error", "F1", course, file, "is not valid UTF-8; save as UTF-8 without BOM");
+      return null;
+    }
+    if (text.includes("\u0000")) {
+      add("error", "F1", course, file, "contains NUL bytes (UTF-16?); save as UTF-8 without BOM");
       return null;
     }
     if (text.charCodeAt(0) === 0xfeff) {
@@ -207,9 +227,12 @@ export function discover(
       }
     }
 
-    for (const name of names.keys()) {
-      if (!allowedExtras.has(name))
+    for (const [name, entry] of names) {
+      if (!allowedExtras.has(name)) {
         add("error", "F5", id, rel(name), "unknown file in a course folder");
+      } else if (!entry.isFile()) {
+        add("error", "F5", id, rel(name), notAFile(entry));
+      }
     }
     courses.push(course);
   }

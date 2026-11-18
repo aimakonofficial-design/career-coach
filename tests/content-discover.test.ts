@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -77,8 +85,8 @@ describe("discover", () => {
     });
     const { tree: loaded, findings } = discover(root, schemas);
     expect(brief(findings, "error")).toEqual([
-      `error F1 courses/${course}/course.json: is not valid UTF-8`,
-      `error F1 courses/${course}/lesson.en.html: is not valid UTF-8`,
+      `error F1 courses/${course}/course.json: is not valid UTF-8; save as UTF-8 without BOM`,
+      `error F1 courses/${course}/lesson.en.html: is not valid UTF-8; save as UTF-8 without BOM`,
     ]);
     expect(loaded.courses[0]?.course).toBeNull();
     expect(loaded.courses[0]?.lessonHtml.en).toBeUndefined();
@@ -92,6 +100,19 @@ describe("discover", () => {
     expect(brief(discover(root, schemas).findings, "error")).toEqual([
       `error F1 courses/${course}/quiz.en.json: is empty`,
       `error F1 courses/${course}/lesson.en.html: starts with a byte-order mark; save as UTF-8 without BOM`,
+    ]);
+  });
+
+  it("F1: UTF-16 and unreadable files are findings with a plain message", () => {
+    const root = tree((dir) => {
+      writeFileSync(path.join(dir, "quiz.en.json"), Buffer.from("[]", "utf16le"));
+      chmodSync(path.join(dir, "practice.en.json"), 0o000);
+      mkdirSync(path.join(dir, "review-log.md"));
+    });
+    expect(brief(discover(root, schemas).findings, "error")).toEqual([
+      `error F1 courses/${course}/quiz.en.json: contains NUL bytes (UTF-16?); save as UTF-8 without BOM`,
+      `error F1 courses/${course}/practice.en.json: cannot be read (EACCES)`,
+      `error F5 courses/${course}/review-log.md: expected a file`,
     ]);
   });
 
@@ -299,6 +320,24 @@ describe("report", () => {
     );
   });
 
+  it("keeps every finding on one line and makes odd file names visible", () => {
+    const text = formatReport(
+      buildReport(
+        1,
+        [
+          finding({ file: "courses/w02-b/quiz.en.json ", message: "unknown file" }),
+          finding({ file: "courses/w02-b/a\u001b[31m\nb", message: "line one\nline two\u0000" }),
+        ],
+        "skipped",
+      ),
+    );
+    expect(text.split("\n").slice(0, 3)).toEqual([
+      "w02-b",
+      '  ERROR   · F2 · "courses/w02-b/a\\u001b[31m\\nb" · line one\\nline two\\u0000',
+      '  ERROR   · F2 · "courses/w02-b/quiz.en.json " · unknown file',
+    ]);
+  });
+
   it("says OK when there are no errors", () => {
     expect(formatReport(buildReport(1, [], "not implemented"))).toBe(
       [
@@ -354,11 +393,27 @@ describe("validateContent and the command line", () => {
     [["--bogus"], /could not run: .*--bogus/],
     [["--course", ""], /could not run: --course needs a course id/],
     [["--root", "/nonexistent-content-root"], /could not run: no content tree at \/nonexistent/],
+    [["--root", ""], /could not run: --root needs a folder/],
+    [["stray"], /could not run: .*stray/],
   ])("exit 2 with one clear line for %j", (argv, message) => {
     const result = run(argv);
     expect(result.exitCode).toBe(2);
     expect(result.output).toMatch(message);
     expect(result.output.split("\n")).toHaveLength(1);
+  });
+
+  it("names a broken schema file in one line", () => {
+    const root = tree();
+    writeFileSync(path.join(root, "schemas", "quiz.schema.json"), "{ nope");
+    const result = run(["--root", root]);
+    expect(result.exitCode).toBe(2);
+    expect(result.output).toMatch(/could not run: cannot load schema .*quiz\.schema\.json: /);
+    expect(result.output.split("\n")).toHaveLength(1);
+  });
+
+  it("--help prints usage and exits 0", () => {
+    expect(run(["--help"])).toMatchObject({ exitCode: 0 });
+    expect(run(["-h"]).output).toContain("Usage: pnpm content:validate");
   });
 
   it("works as a real process, also through a symlinked path", () => {
