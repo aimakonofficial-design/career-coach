@@ -120,19 +120,24 @@ export function discover(
   }
 
   const tracks: ContentTree["tracks"] = [];
+  let brokenTracks = 0;
   for (const [name, entry] of entries(path.join(root, "tracks"))) {
     const file = `tracks/${name}`;
-    if (!entry.isFile()) add("error", "F5", null, file, notAFile(entry));
-    else if (!name.endsWith(".json")) add("error", "F5", null, file, "unknown file");
-    else {
-      const track = readJson("track", file, null);
-      if (track) tracks.push({ file, track });
-    }
+    const track = !entry.isFile()
+      ? (add("error", "F5", null, file, notAFile(entry)), null)
+      : !name.endsWith(".json")
+        ? (add("error", "F5", null, file, "unknown file"), null)
+        : readJson("track", file, null);
+    if (track) tracks.push({ file, track });
+    else brokenTracks += 1;
   }
-  if (tracks.length === 0) add("error", "F3", null, "tracks/", "no valid track file");
+  // A broken track file is its own finding; "no track" is only for a tree without any.
+  if (tracks.length === 0 && brokenTracks === 0) {
+    add("error", "F3", null, "tracks/", "no track file");
+  }
 
   const courses: CourseEntry[] = [];
-  let courseFolders = 0;
+  const courseIds: string[] = [];
   for (const [id, folder] of entries(path.join(root, "courses"))) {
     const dir = `courses/${id}`;
     if (!folder.isDirectory()) {
@@ -140,7 +145,7 @@ export function discover(
       add("error", "F5", null, dir, why);
       continue;
     }
-    courseFolders += 1;
+    courseIds.push(id);
     if (options.course !== undefined && options.course !== id) continue;
 
     const names = entries(path.join(root, dir));
@@ -237,11 +242,11 @@ export function discover(
     courses.push(course);
   }
 
-  if (courseFolders === 0) {
+  if (courseIds.length === 0) {
     add("error", "F3", null, "courses/", "no course folders");
   } else if (options.course !== undefined && courses.length === 0) {
     add("error", "F3", options.course, `courses/${options.course}`, "no such course folder");
   }
 
-  return { tree: { tracks, courses }, findings };
+  return { tree: { tracks, brokenTracks, courses, courseIds }, findings };
 }

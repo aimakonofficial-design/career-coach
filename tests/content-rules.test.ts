@@ -1,0 +1,363 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Finding } from "@/content/findings";
+import { sameCodeIgnoringComments, stripPythonComments } from "@/content/python";
+import { structureRules } from "@/content/rules";
+import type { ContentTree, CourseEntry } from "@/content/tree";
+import type {
+  CourseSource,
+  PracticeSource,
+  QuizMultipleChoiceSource,
+  QuizOutputSource,
+  QuizSource,
+  TrackSource,
+} from "@/content/types";
+
+const dir = path.resolve(import.meta.dirname, "fixtures/content");
+const id = "w01-fixture-course";
+const read = <T>(file: string) => JSON.parse(readFileSync(path.join(dir, file), "utf8")) as T;
+
+/** A fresh, valid in-memory tree: one track, one course, English plus a Russian copy. */
+function tree(change?: (entry: CourseEntry, tree: ContentTree) => void): ContentTree {
+  const quiz = () => read<QuizSource>(`courses/${id}/quiz.en.json`);
+  const practice = () => read<PracticeSource>(`courses/${id}/practice.en.json`);
+  const entry: CourseEntry = {
+    id,
+    course: read<CourseSource>(`courses/${id}/course.json`),
+    quiz: { en: quiz(), ru: quiz() },
+    practice: { en: practice(), ru: practice() },
+    screens: {},
+    lessonHtml: {},
+  };
+  const result: ContentTree = {
+    tracks: [{ file: "tracks/fixture.json", track: read<TrackSource>("tracks/fixture.json") }],
+    brokenTracks: 0,
+    courses: [entry],
+    courseIds: [id],
+  };
+  change?.(entry, result);
+  return result;
+}
+
+const brief = (findings: Finding[]) =>
+  findings.map((f) => `${f.level} ${f.rule} ${f.file}${f.at ? ` ${f.at}` : ""}: ${f.message}`);
+const run = (change?: Parameters<typeof tree>[0]) => brief(structureRules(tree(change)));
+const courseFile = `courses/${id}/course.json`;
+const choice = (quiz: QuizSource | undefined, i: number) => quiz![i] as QuizMultipleChoiceSource;
+const output = (quiz: QuizSource | undefined, i: number) => quiz![i] as QuizOutputSource;
+
+it("the valid fixture has one finding: the Russian project checklist is missing", () => {
+  expect(run()).toEqual([
+    `warning C3 ${courseFile} /project/ru: English has a project checklist; this locale has none`,
+  ]);
+});
+
+describe("course rules", () => {
+  const errors = (change: Parameters<typeof tree>[0]) =>
+    run(change).filter((line) => line.startsWith("error"));
+
+  it("C1: id must equal the folder name", () => {
+    expect(errors((e) => void (e.course!.id = "w01-renamed"))).toEqual([
+      `error C1 ${courseFile} /id: id "w01-renamed" must equal the folder name "${id}"`,
+    ]);
+  });
+
+  it("C1: phase must exist in the track", () => {
+    expect(errors((e) => void (e.course!.phase = "p9"))).toEqual([
+      `error C1 ${courseFile} /phase: phase "p9" is not a phase of tracks/fixture.json`,
+    ]);
+  });
+
+  it("C1: prerequisites must exist and come earlier in the track", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.push("w02-later");
+        t.tracks[0]!.track.courses.push("w02-later");
+        e.course!.prerequisites = ["w00-missing", "w02-later", id];
+      }),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-missing" does not exist`,
+      `error C1 ${courseFile} /prerequisites/1: prerequisite "w02-later" must come earlier in tracks/fixture.json`,
+      `error C1 ${courseFile} /prerequisites/2: prerequisite "${id}" must come earlier in tracks/fixture.json`,
+    ]);
+  });
+
+  it("C1: a prerequisite that exists but is not in the course's track", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-elsewhere");
+        e.course!.prerequisites = ["w00-elsewhere"];
+      }).filter((line) => line.includes(" C1 ")),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-elsewhere" is not in tracks/fixture.json, which lists this course`,
+    ]);
+  });
+
+  it("C1: with two tracks, each track that lists the course is checked", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-intro");
+        t.tracks[0]!.track.courses.unshift("w00-intro");
+        t.tracks.push({
+          file: "tracks/second.json",
+          track: { ...t.tracks[0]!.track, id: "second", courses: [id, "w00-intro"] },
+        });
+        e.course!.prerequisites = ["w00-intro"];
+      }),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-intro" must come earlier in tracks/second.json`,
+    ]);
+  });
+
+  it("C1: an earlier prerequisite is fine, also when only one course is being checked", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-intro");
+        t.tracks[0]!.track.courses.unshift("w00-intro");
+        e.course!.prerequisites = ["w00-intro"];
+      }),
+    ).toEqual([]);
+  });
+
+  it("C2: a track must list only existing courses, and every course must be in a track", () => {
+    expect(errors((_e, t) => void (t.tracks[0]!.track.courses = ["w09-ghost"]))).toEqual([
+      'error C2 tracks/fixture.json /courses/0: lists "w09-ghost", but there is no such course folder',
+      `error C2 ${courseFile}: is not listed in any track`,
+    ]);
+  });
+
+  it("C2: does not call a course unlisted while another track file is broken", () => {
+    expect(
+      errors((_e, t) => {
+        t.tracks[0]!.track.courses = [];
+        t.brokenTracks = 1;
+      }),
+    ).toEqual([]);
+  });
+
+  it("C2: says nothing about tracks when no track loaded (already reported as F3)", () => {
+    expect(errors((_e, t) => void (t.tracks = []))).toEqual([]);
+  });
+
+  it("C3: deliverables must match English in number, kind and resource URLs", () => {
+    expect(
+      errors((e) => void e.course!.deliverables.ru!.push(e.course!.deliverables.ru![0]!)),
+    ).toEqual([`error C3 ${courseFile} /deliverables/ru: has 2 deliverables, English has 1`]);
+    expect(errors((e) => void (e.course!.deliverables.ru![0]!.kind = "read"))).toEqual([
+      `error C3 ${courseFile} /deliverables/ru/0: kind and resource URLs must be the same as in English`,
+    ]);
+    expect(
+      errors(
+        (e) => void (e.course!.deliverables.ru![0]!.resources[0]![1] = "https://example.org/"),
+      ),
+    ).toEqual([
+      `error C3 ${courseFile} /deliverables/ru/0: kind and resource URLs must be the same as in English`,
+    ]);
+  });
+
+  it("C3: translated titles, notes and link labels may differ; an untranslated locale is not a finding", () => {
+    expect(
+      run((e) => {
+        e.course!.deliverables.ru![0]!.resources[0]![0] = "Документация Python";
+        e.course!.project = { en: null };
+        delete e.course!.deliverables.ru;
+      }),
+    ).toEqual([]);
+  });
+
+  it("skips a course whose course.json did not load", () => {
+    expect(run((e) => void (e.course = null))).toEqual([]);
+  });
+});
+
+describe("quiz rules", () => {
+  const quizErrors = (change: Parameters<typeof tree>[0]) =>
+    run(change).filter((line) => line.includes("/quiz."));
+  const en = `courses/${id}/quiz.en.json`;
+  const ru = `courses/${id}/quiz.ru.json`;
+
+  it("Q2: needs exactly 6 multiple-choice and 4 output items", () => {
+    expect(
+      quizErrors((e) => {
+        for (const locale of ["en", "ru"] as const) e.quiz[locale]![6] = e.quiz[locale]![5]!;
+      }),
+    ).toEqual([
+      `error Q2 ${en}: needs 6 multiple-choice and 4 output items; has 7 and 3`,
+      `error Q2 ${ru}: needs 6 multiple-choice and 4 output items; has 7 and 3`,
+    ]);
+  });
+
+  it("Q5: the correct option must be in at least three different positions", () => {
+    expect(
+      quizErrors((e) => {
+        [1, 1, 2, 1, 1, 1].forEach((index, i) => {
+          choice(e.quiz.en, i)[2] = index as 1 | 2;
+          choice(e.quiz.ru, i)[2] = index as 1 | 2;
+        });
+      }),
+    ).toEqual([
+      `error Q5 ${en}: the correct option must be in at least 3 different positions across the multiple-choice items; correctIndex values are 1, 1, 2, 1, 1, 1`,
+      `error Q5 ${ru}: the correct option must be in at least 3 different positions across the multiple-choice items; correctIndex values are 1, 1, 2, 1, 1, 1`,
+    ]);
+  });
+
+  it("Q6: output code may have at most 12 lines", () => {
+    const code = (lines: number) =>
+      Array.from({ length: lines }, (_, i) => `x${i} = ${i}`).join("\n");
+    expect(
+      quizErrors((e) => {
+        for (const locale of ["en", "ru"] as const) {
+          output(e.quiz[locale], 6).code = code(12) + "\n";
+          output(e.quiz[locale], 7).code = code(13);
+          output(e.quiz[locale], 8).code = code(13).replaceAll("\n", "\r\n");
+          output(e.quiz[locale], 9).code = code(12).replaceAll("\n", "\r\n") + "\r\n";
+        }
+      }),
+    ).toEqual([
+      `error Q6 ${en} /7/code: code has 13 lines; the limit is 12`,
+      `error Q6 ${en} /8/code: code has 13 lines; the limit is 12`,
+      `error Q6 ${ru} /7/code: code has 13 lines; the limit is 12`,
+      `error Q6 ${ru} /8/code: code has 13 lines; the limit is 12`,
+    ]);
+  });
+
+  it("Q4: an accepted answer that differs by more than spacing is a warning", () => {
+    expect(
+      quizErrors((e) => {
+        for (const locale of ["en", "ru"] as const)
+          output(e.quiz[locale], 9).answers.push("(2, 1)");
+      }),
+    ).toEqual([
+      `warning Q4 ${en} /9/answers: an accepted answer differs from answers[0] by more than spacing`,
+      `warning Q4 ${ru} /9/answers: an accepted answer differs from answers[0] by more than spacing`,
+    ]);
+  });
+
+  it("Q3: a translation must keep item kinds, correctIndex, code and answers", () => {
+    expect(
+      quizErrors((e) => {
+        const quiz = e.quiz.ru!;
+        choice(quiz, 0)[2] = 3; // still three distinct positions overall
+        output(quiz, 6).code = "print(1 + 1)  # два";
+        output(quiz, 7).answers = ["aa "];
+        [quiz[5], quiz[8]] = [quiz[8]!, quiz[5]!];
+      }),
+    ).toEqual([
+      `error Q3 ${ru} /0/2: correctIndex is 3, English has 0`,
+      `error Q3 ${ru} /5: must be the same kind of item as in English`,
+      `error Q3 ${ru} /6/code: code must be byte-identical to English`,
+      `error Q3 ${ru} /7/answers: answers must be byte-identical to English`,
+      `error Q3 ${ru} /8: must be the same kind of item as in English`,
+    ]);
+  });
+
+  it("Q3: every accepted answer is compared, not only the first; Uzbek is checked too", () => {
+    expect(
+      quizErrors((e) => {
+        const uz = structuredClone(e.quiz.en!);
+        output(uz, 9).answers[1] = "(1 ,2)";
+        choice(uz, 1)[2] = 0;
+        e.quiz.uz = uz;
+      }),
+    ).toEqual([
+      `error Q3 courses/${id}/quiz.uz.json /1/2: correctIndex is 0, English has 1`,
+      `error Q3 courses/${id}/quiz.uz.json /9/answers: answers must be byte-identical to English`,
+    ]);
+  });
+
+  it("Q2 alone when there is no multiple-choice item at all", () => {
+    expect(
+      quizErrors((e) => {
+        delete e.quiz.ru;
+        e.quiz.en = Array.from({ length: 10 }, () => structuredClone(output(e.quiz.en, 6)));
+      }),
+    ).toEqual([`error Q2 ${en}: needs 6 multiple-choice and 4 output items; has 0 and 10`]);
+  });
+
+  it("Q3: translated questions, options and explanations may differ", () => {
+    expect(
+      quizErrors((e) => {
+        choice(e.quiz.ru, 0)[0] = "Что делает return?";
+        choice(e.quiz.ru, 0)[1][0] = "Возвращает значение";
+        output(e.quiz.ru, 6).expl = "Сложение.";
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("practice rules", () => {
+  const file = `courses/${id}/practice.ru.json`;
+  const practiceErrors = (change: Parameters<typeof tree>[0]) =>
+    run(change).filter((line) => line.includes("/practice."));
+
+  it("P1: same number of tasks as English", () => {
+    expect(practiceErrors((e) => void e.practice.ru!.pop())).toEqual([
+      `error P1 ${file}: has 2 tasks, English has 3`,
+    ]);
+  });
+
+  it("P1: starter code must match English; comments may be translated", () => {
+    expect(
+      practiceErrors((e) => {
+        e.practice.ru![0]!.starter = "# сумма\ndef total(xs):  # список\n    ...";
+        e.practice.ru![1]!.starter = "def largest(xs):\n    ...";
+        e.practice.ru![2]!.task = "Напиши backwards(s).";
+      }),
+    ).toEqual([
+      `error P1 ${file} /1/starter: starter must be the same code as in English (only comments may differ)`,
+    ]);
+  });
+
+  it("P1 and C3 apply to Uzbek as well", () => {
+    expect(
+      run((e) => {
+        e.practice.uz = structuredClone(e.practice.en!);
+        e.practice.uz[0]!.starter = "def jami(xs):\n    ...";
+        e.course!.deliverables.uz = structuredClone(e.course!.deliverables.en);
+        e.course!.deliverables.uz[0]!.kind = "watch";
+        e.course!.project.uz = null;
+      }).filter((line) => line.includes("uz")),
+    ).toEqual([
+      `error C3 ${courseFile} /deliverables/uz/0: kind and resource URLs must be the same as in English`,
+      `warning C3 ${courseFile} /project/uz: English has a project checklist; this locale has none`,
+      `error P1 courses/${id}/practice.uz.json /0/starter: starter must be the same code as in English (only comments may differ)`,
+    ]);
+  });
+
+  it("does nothing without an English file", () => {
+    expect(practiceErrors((e) => void delete e.practice.en)).toEqual([]);
+  });
+});
+
+describe("stripPythonComments", () => {
+  it.each([
+    ["x = 1  # one", "x = 1"],
+    ["# only a comment\nx = 1\n\n", "x = 1"],
+    ["s = '#not a comment'  # real", "s = '#not a comment'"],
+    ["s = \"a # b\" + 'c # d'", "s = \"a # b\" + 'c # d'"],
+    ["s = 'it\\'s # here'  # gone", "s = 'it\\'s # here'"],
+    ['d = """doc # kept\n# also kept\n"""  # gone', 'd = """doc # kept\n# also kept\n"""'],
+    ["d = '''a\n# kept'''", "d = '''a\n# kept'''"],
+    ["s = 'unterminated\nx = 1 # gone", "s = 'unterminated\nx = 1"],
+    ["print('a')\\", "print('a')\\"],
+    ["x = 1  # c\ry = 2", "x = 1\ny = 2"],
+    ["x = 1  # c\r\ny = 2\r\n", "x = 1\ny = 2"],
+    ["s = 'a\\\r\nb # in'  # c", "s = 'a\\\nb # in'"],
+    ['s = """a\n\nb  \n"""  # c', 's = """a\n\nb  \n"""'],
+    ['s = """a\\"""  # in\n"""  # out', 's = """a\\"""  # in\n"""'],
+    ["x = 1 \u00a0", "x = 1 \u00a0"],
+    ["#!/usr/bin/env python\n\tx = 1\t# tab", "\tx = 1"],
+  ])("%j", (code, expected) => {
+    expect(stripPythonComments(code)).toBe(expected);
+  });
+
+  it("treats code that differs only in comments and blank lines as the same", () => {
+    expect(sameCodeIgnoringComments("a = 1\n\n# note\nb = 2", "a = 1  # один\nb = 2")).toBe(true);
+    expect(sameCodeIgnoringComments("a = 1", "a = 2")).toBe(false);
+    expect(sameCodeIgnoringComments("s = '#a'", "s = '#b'")).toBe(false);
+    expect(sameCodeIgnoringComments('s = """a\n\nb"""', 's = """a\nb"""')).toBe(false);
+    expect(sameCodeIgnoringComments('s = """a  \nb"""', 's = """a\nb"""')).toBe(false);
+    expect(sameCodeIgnoringComments("x = 1  # c\ry = 2", "x = 1  # c\ry = 3")).toBe(false);
+  });
+});

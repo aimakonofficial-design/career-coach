@@ -248,8 +248,18 @@ describe("discover", () => {
     const root = tree();
     rmSync(path.join(root, "tracks", "fixture.json"));
     expect(brief(discover(root, schemas).findings, "error")).toEqual([
-      "error F3 tracks/: no valid track file",
+      "error F3 tracks/: no track file",
     ]);
+  });
+
+  it("a broken track file is reported once, without a second 'no track' line", () => {
+    const root = tree();
+    writeFileSync(path.join(root, "tracks", "fixture.json"), "{");
+    const { tree: loaded, findings } = discover(root, schemas);
+    const errors = brief(findings, "error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^error F1 tracks\/fixture\.json: is not valid JSON/);
+    expect(loaded).toMatchObject({ tracks: [], brokenTracks: 1 });
   });
 
   it("--course limits the run and reports an unknown id", () => {
@@ -338,6 +348,16 @@ describe("report", () => {
     ]);
   });
 
+  it("orders locations by number, and identical findings stay together", () => {
+    const at = (value: string) => finding({ at: value });
+    const report = buildReport(
+      1,
+      [at("/10/code"), at("/2/code"), at("/2/code"), at("/9")],
+      "skipped",
+    );
+    expect(report.findings.map((f) => f.at)).toEqual(["/2/code", "/2/code", "/9", "/10/code"]);
+  });
+
   it("says OK when there are no errors", () => {
     expect(formatReport(buildReport(1, [], "not implemented"))).toBe(
       [
@@ -360,17 +380,17 @@ describe("validateContent and the command line", () => {
     const text = run(["--root", root, "--no-exec"]);
     expect(text.exitCode).toBe(0);
     expect(text.output).toMatch(
-      /1 course checked · 0 errors · 4 warnings · 4 info\nOK: no errors\.$/,
+      /1 course checked · 0 errors · 5 warnings · 4 info\nOK: no errors\.$/,
     );
     const json = run(["--root", root, "--no-exec", "--json"]);
     expect(json.exitCode).toBe(0);
     expect(JSON.parse(json.output)).toMatchObject({
       ok: true,
       courses: 1,
-      counts: { error: 0, warning: 4, info: 4 },
+      counts: { error: 0, warning: 5, info: 4 },
       execution: "skipped",
     });
-    expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(8);
+    expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(9);
   });
 
   it("exit 1 when content has an error", () => {
