@@ -13,12 +13,12 @@
  [
   "Why add exponential backoff to API retries?",
   [
-   "To make requests faster",
    "To avoid hammering a struggling server and to survive transient failures",
+   "To make requests faster",
    "Because Python requires it",
    "To reduce memory use"
   ],
-  1,
+  0,
   "Backoff spaces retries out so transient failures resolve and you don't amplify an outage."
  ],
  [
@@ -36,11 +36,11 @@
   "In Example 8, why is `done` a set instead of a list?",
   [
    "Sets keep order",
-   "Membership tests (`x in done`) are fast in a set and slow in a list",
+   "SQLite returns sets",
    "Lists can't hold integers",
-   "SQLite returns sets"
+   "Membership tests (`x in done`) are fast in a set and slow in a list"
   ],
-  1,
+  3,
   "Checking `in` on a list scans every element; on a set it's a hash lookup."
  ],
  [
@@ -58,11 +58,11 @@
   "Why pass `lambda: call_api(text)` to with_retries instead of `call_api(text)`?",
   [
    "Lambdas are faster",
-   "Without the lambda, call_api runs once immediately; the lambda lets with_retries call it repeatedly",
    "Python requires lambdas for retries",
+   "Without the lambda, call_api runs once immediately; the lambda lets with_retries call it repeatedly",
    "To hide the argument"
   ],
-  1,
+  2,
   "with_retries needs something it can call again; a lambda is a function with no arguments that wraps the call."
  ],
  {
