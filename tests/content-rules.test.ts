@@ -4,9 +4,13 @@ import { describe, expect, it } from "vitest";
 import type { Finding } from "@/content/findings";
 import { sameCodeIgnoringComments, stripPythonComments } from "@/content/python";
 import { structureRules } from "@/content/rules";
+import { parseHostList } from "@/content/host-list";
+import { extractHrefs } from "@/content/links";
+import { countWords } from "@/content/words";
 import type { ContentTree, CourseEntry } from "@/content/tree";
 import type {
   CourseSource,
+  ScreensSource,
   PracticeSource,
   QuizMultipleChoiceSource,
   QuizOutputSource,
@@ -42,7 +46,12 @@ function tree(change?: (entry: CourseEntry, tree: ContentTree) => void): Content
 
 const brief = (findings: Finding[]) =>
   findings.map((f) => `${f.level} ${f.rule} ${f.file}${f.at ? ` ${f.at}` : ""}: ${f.message}`);
-const run = (change?: Parameters<typeof tree>[0]) => brief(structureRules(tree(change)));
+const hostList = parseHostList(
+  JSON.parse(readFileSync(path.join(dir, "validation/hosts.json"), "utf8")),
+);
+const htmlCase = (name: string) => readFileSync(path.join(dir, "html-cases", name), "utf8").trim();
+const run = (change?: Parameters<typeof tree>[0]) =>
+  brief(structureRules(tree(change), { hostList }));
 const courseFile = `courses/${id}/course.json`;
 const choice = (quiz: QuizSource | undefined, i: number) => quiz![i] as QuizMultipleChoiceSource;
 const output = (quiz: QuizSource | undefined, i: number) => quiz![i] as QuizOutputSource;
@@ -213,7 +222,8 @@ describe("course rules", () => {
     ]);
     expect(
       errors(
-        (e) => void (e.course!.deliverables.ru![0]!.resources[0]![1] = "https://example.org/"),
+        (e) =>
+          void (e.course!.deliverables.ru![0]!.resources[0]![1] = "https://docs.python.org/ru/"),
       ),
     ).toEqual([
       `error C3 ${courseFile} /deliverables/ru/0: kind and resource URLs must be the same as in English`,
@@ -391,6 +401,324 @@ describe("practice rules", () => {
 
   it("does nothing without an English file", () => {
     expect(practiceErrors((e) => void delete e.practice.en)).toEqual([]);
+  });
+});
+
+describe("screen rules", () => {
+  const en = `courses/${id}/screens.en.json`;
+  const ru = `courses/${id}/screens.ru.json`;
+  const screens = () => read<ScreensSource>(`courses/${id}/screens.en.json`);
+  const withScreens = (change: (ru: ScreensSource, en: ScreensSource, e: CourseEntry) => void) =>
+    run((e) => {
+      e.screens = { en: screens(), ru: screens() };
+      change(e.screens.ru!, e.screens.en!, e);
+    }).filter((line) => line.includes("/screens."));
+  const words = (n: number) => `<p>${Array.from({ length: n }, (_, i) => `w${i}`).join(" ")}</p>`;
+
+  it("the fixture screens and an identical translation have no findings", () => {
+    expect(withScreens(() => {})).toEqual([]);
+  });
+
+  it("S1: 250 words pass, 251 fail, in any language file", () => {
+    expect(
+      withScreens((ruScreens, enScreens) => {
+        enScreens[0]!.concept = words(250);
+        enScreens[1]!.concept = words(251);
+        ruScreens[2]!.concept = words(300);
+      }),
+    ).toEqual([
+      `error S1 ${en} /1/concept: concept has 251 words; the limit is 250. Split it into two lessons`,
+      `error S1 ${ru} /2/concept: concept has 300 words; the limit is 250. Split it into two lessons`,
+    ]);
+  });
+
+  it("fixture case: words after an unescaped '<' are counted, and the '<' itself is an error", () => {
+    expect(countWords(htmlCase("stray-less-than.html"))).toBe(311);
+    expect(
+      withScreens((ruScreens, enScreens) => {
+        enScreens[0]!.concept = htmlCase("stray-less-than.html");
+        enScreens[1]!.example!.explain[0] = "if a < b";
+        enScreens[1]!.exercise!.instructions[0] = "Use <code>a &lt; b</code>, 3 > 2 is fine.";
+        ruScreens[1]!.exercise!.instructions[0] = "x <= y";
+      }),
+    ).toEqual([
+      `error H3 ${en} /0/concept: has a "<" that is not part of a tag; write it as &lt;`,
+      `error S1 ${en} /0/concept: concept has 311 words; the limit is 250. Split it into two lessons`,
+      `error H3 ${en} /1/example/explain/0: has a "<" that is not part of a tag; write it as &lt;`,
+      `error H3 ${ru} /1/exercise/instructions/0: has a "<" that is not part of a tag; write it as &lt;`,
+    ]);
+  });
+
+  it("S2: a translation must have the same number of screens", () => {
+    expect(withScreens((ruScreens) => void ruScreens.pop())).toEqual([
+      `error S2 ${ru}: has 3 screens, English has 4`,
+    ]);
+  });
+
+  it("S2: code may differ only in comments; outputs and settings must be identical", () => {
+    expect(
+      [
+        ...withScreens((ruScreens) => {
+          const [, second, third, fourth] = ruScreens;
+          second!.example!.code = "def double(n):  # удвоить\n    return n * 2\n\nprint(double(4))";
+          second!.exercise!.starter = "def triple(n):\n    pass";
+          second!.exercise!.solution = "def triple(n):\n    return 3 * n";
+          second!.exercise!.tests = "assert triple(2) == 6";
+          second!.example!.output = "8 ";
+          third!.example!.output_stream = "stdout";
+          delete third!.example!.output_match;
+          third!.exercise!.runtime = "torch";
+          third!.example!.runnable = false;
+          fourth!.example = null;
+          ruScreens[0]!.exercise = structuredClone(second!.exercise);
+        }),
+      ].sort(),
+    ).toEqual(
+      [
+        `error S2 ${ru} /0/exercise: English has no exercise on this screen`,
+        `error S2 ${ru} /1/example/output: must be identical to English: has "8 ", English has "8"`,
+        `error S2 ${ru} /1/exercise/solution: must be the same code as in English (only comments may differ)`,
+        `error S2 ${ru} /1/exercise/starter: must be the same code as in English (only comments may differ)`,
+        `error S2 ${ru} /1/exercise/tests: must be the same code as in English (only comments may differ)`,
+        `error S2 ${ru} /2/example/output_match: must be identical to English: has nothing, English has "endswith"`,
+        `error S2 ${ru} /2/example/runnable: must be identical to English: has false, English has true`,
+        `error S2 ${ru} /2/example/output_stream: must be identical to English: has "stdout", English has "stderr"`,
+        `error S2 ${ru} /2/exercise/runtime: must be identical to English: has "torch", English has nothing`,
+        `error S2 ${ru} /3/example: English has example on this screen`,
+      ].sort(),
+    );
+  });
+
+  it("S2: tests present in English and missing in the translation is a difference", () => {
+    expect(withScreens((ruScreens) => void delete ruScreens[1]!.exercise!.tests)).toEqual([
+      `error S2 ${ru} /1/exercise/tests: is missing in this translation; English has it`,
+    ]);
+    expect(withScreens((_ru, enScreens) => void delete enScreens[1]!.exercise!.tests)).toEqual([
+      `error S2 ${ru} /1/exercise/tests: is not in the English file, so it must not be here either`,
+    ]);
+  });
+
+  it("S2: a translation with more screens than English is reported once", () => {
+    expect(withScreens((ruScreens) => void ruScreens.push(structuredClone(ruScreens[0]!)))).toEqual(
+      [`error S2 ${ru}: has 5 screens, English has 4`],
+    );
+  });
+
+  it("S2: a different number of explain bullets or instructions is a warning", () => {
+    expect(
+      withScreens((ruScreens) => {
+        ruScreens[1]!.example!.explain.pop();
+        ruScreens[1]!.exercise!.instructions.push("Ещё шаг.");
+      }),
+    ).toEqual([
+      `warning S2 ${ru} /1/example/explain: has 1 items, English has 2; a step may have been lost`,
+      `warning S2 ${ru} /1/exercise/instructions: has 2 items, English has 1; a step may have been lost`,
+    ]);
+  });
+
+  it("S2: translated titles, concepts, explanations and instructions may differ; Uzbek is checked", () => {
+    expect(
+      withScreens((ruScreens, _en, e) => {
+        ruScreens[1]!.title = "Удвоение числа";
+        ruScreens[1]!.concept = "<p>Функция принимает значение.</p>";
+        ruScreens[1]!.example!.explain = ["Имя функции.", "Печатает 8."];
+        ruScreens[1]!.exercise!.instructions = ["Напиши <code>triple(n)</code>."];
+        ruScreens[1]!.exercise!.checks = "triple(2) равно 6.";
+        e.screens.uz = screens();
+        e.screens.uz[1]!.example!.code = "print(9)";
+      }),
+    ).toEqual([
+      `error S2 courses/${id}/screens.uz.json /1/example/code: must be the same code as in English (only comments may differ)`,
+    ]);
+  });
+});
+
+describe("link rules", () => {
+  const links = (change: Parameters<typeof tree>[0]) =>
+    run(change).filter((line) => / U[123] /.test(line));
+
+  it("checks deliverable resources in every locale", () => {
+    expect(
+      links((e) => {
+        e.course!.deliverables.en[0]!.resources.push(["Paid", "https://paid.example.com/course"]);
+        e.course!.deliverables.ru![0]!.resources[0]![1] = "http://docs.python.org/3/";
+      }),
+    ).toEqual([
+      `error U3 ${courseFile} /deliverables/en/0/resources/1/1: "https://paid.example.com/course": host "paid.example.com" is not on the host list. Confirm the resource is free, then add the host to validation/hosts.json`,
+      `error U2 ${courseFile} /deliverables/ru/0/resources/0/1: "http://docs.python.org/3/" uses http://. Use https://, or if the site has none, add the host to "http_exceptions" in validation/hosts.json with the reason`,
+    ]);
+  });
+
+  it("checks links in lesson HTML and in screen text, but not text that only looks like a link", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.en =
+          '<a href="#idea">ok</a> <a class="x" href=\'https://docs.python.org/3/?a=1&amp;b=2\'>ok</a> ' +
+          '<a href="/relative">bad</a> <pre><code>&lt;a href="{html.escape(u)}"&gt;</code></pre>';
+        e.screens.en = read<ScreensSource>(`courses/${id}/screens.en.json`);
+        e.screens.en[1]!.concept = '<p><a href="javascript:alert(1)">x</a></p>';
+        e.screens.en[1]!.example!.explain[0] = '<a href="https://user:pw@docs.python.org/">x</a>';
+        e.screens.en[1]!.exercise!.instructions[0] = '<a href="ftp://docs.python.org/x">x</a>';
+      }),
+    ).toEqual([
+      `error U1 courses/${id}/lesson.en.html: "/relative" is not an absolute web address; it must start with https:// (or http://)`,
+      `error U1 courses/${id}/screens.en.json /1/concept: "javascript:alert(1)" is not an absolute web address; it must start with https:// (or http://)`,
+      `error U1 courses/${id}/screens.en.json /1/example/explain/0: "https://user:pw@docs.python.org/" must not contain a user name or password`,
+      `error U1 courses/${id}/screens.en.json /1/exercise/instructions/0: "ftp://docs.python.org/x" is not an absolute web address; it must start with https:// (or http://)`,
+    ]);
+  });
+
+  it("checks links in translated lesson and screens files too", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.ru = '<a href="https://example.net/a">x</a>';
+        e.screens.en = read<ScreensSource>(`courses/${id}/screens.en.json`);
+        e.screens.ru = read<ScreensSource>(`courses/${id}/screens.en.json`);
+        e.screens.ru[0]!.concept = '<p><a href="https://example.net/b">x</a></p>';
+      }).map((line) => line.split(":")[0]),
+    ).toEqual([
+      `error U3 courses/${id}/lesson.ru.html`,
+      `error U3 courses/${id}/screens.ru.json /0/concept`,
+    ]);
+  });
+
+  it("rejects https: without slashes and a user name without a password", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.en =
+          '<a href="https:docs.python.org/x">a</a><a href="https://user@docs.python.org/">b</a>';
+      }),
+    ).toEqual([
+      `error U1 courses/${id}/lesson.en.html: "https:docs.python.org/x" is not an absolute web address; it must start with https:// (or http://)`,
+      `error U1 courses/${id}/lesson.en.html: "https://user@docs.python.org/" must not contain a user name or password`,
+    ]);
+  });
+
+  it("plain http is accepted, as info, only for a listed exception", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.en =
+          '<a href="http://old.example.edu/book.pdf">a</a><a href="http://new.example.edu/x">b</a>';
+      }),
+    ).toEqual([
+      `info U2 courses/${id}/lesson.en.html: "http://old.example.edu/book.pdf" uses http:// (listed exception)`,
+      `error U3 courses/${id}/lesson.en.html: "http://new.example.edu/x": host "new.example.edu" is not on the host list. Confirm the resource is free, then add the host to validation/hosts.json`,
+      `error U2 courses/${id}/lesson.en.html: "http://new.example.edu/x" uses http://. Use https://, or if the site has none, add the host to "http_exceptions" in validation/hosts.json with the reason`,
+    ]);
+  });
+
+  it("fixture cases: an unquoted link and a link after an attribute containing '>' are checked", () => {
+    expect(extractHrefs(htmlCase("unquoted-href.html"))).toEqual([
+      "https://paid.example.com/course",
+    ]);
+    expect(extractHrefs(htmlCase("attribute-with-gt.html"))).toEqual([
+      "https://paid.example.com/real",
+    ]);
+    expect(
+      links((e) => {
+        e.lessonHtml.en = htmlCase("unquoted-href.html") + htmlCase("attribute-with-gt.html");
+      }).map((line) => line.split('": host')[0]),
+    ).toEqual([
+      `error U3 courses/${id}/lesson.en.html: "https://paid.example.com/course`,
+      `error U3 courses/${id}/lesson.en.html: "https://paid.example.com/real`,
+    ]);
+  });
+
+  it("a bare # is not a link target", () => {
+    expect(links((e) => void (e.lessonHtml.en = '<a href="#">top</a>'))).toEqual([
+      `error U1 courses/${id}/lesson.en.html: "#" is not an absolute web address; it must start with https:// (or http://)`,
+    ]);
+  });
+});
+
+describe("extractHrefs", () => {
+  it.each([
+    ['<a href="https://a.org/x">t</a>', ["https://a.org/x"]],
+    [
+      "<a href='https://a.org/?a=1&amp;b=2&#38;c=3&#x26;d=4'>t</a>",
+      ["https://a.org/?a=1&b=2&c=3&d=4"],
+    ],
+    ["<a href=https://a.org/unquoted>t</a>", ["https://a.org/unquoted"]],
+    ['<A CLASS="x" HREF="https://a.org/upper">t</A>', ["https://a.org/upper"]],
+    ['<a\n  title="a > b"\n  href="https://a.org/after-gt">t</a>', ["https://a.org/after-gt"]],
+    [
+      '<a title=\'say "hi" href="https://a.org/fake"\' href="https://a.org/real">t</a>',
+      ["https://a.org/real"],
+    ],
+    ['<a data-href="https://a.org/data" href="#real">t</a>', ["#real"]],
+    ['<a href=" https://a.org/spaces ">t</a>', ["https://a.org/spaces"]],
+    ['<a href="https://a.org/first" href="https://a.org/second">t</a>', ["https://a.org/first"]],
+    ['<!-- <a href="https://a.org/comment">t</a> -->', []],
+    ['<pre><code>&lt;a href="https://a.org/escaped"&gt;</code></pre>', []],
+    ['<area href="https://a.org/area"><link href="https://a.org/link">', []],
+    ['see https://a.org/plain and <a name="x">anchor</a>', []],
+    ['<a href="">empty</a><a href>none</a>', ["", ""]],
+    ['a < b <a href="https://a.org/after-stray">t</a>', ["https://a.org/after-stray"]],
+    ['<a href="https://a.org/unterminated', ["https://a.org/unterminated"]],
+  ])("%s", (html, expected) => {
+    expect(extractHrefs(html)).toEqual(expected);
+  });
+});
+
+describe("parseHostList", () => {
+  const good = { hosts: { "a.org": { kind: "free-resource", note: "" } } };
+  it("reads hosts with their kind and note, and http exceptions with their reason", () => {
+    const list = parseHostList({
+      hosts: { "a.org": { kind: "provider", note: "paid" }, "b.org": { kind: "code-example" } },
+      http_exceptions: { "b.org": "no https" },
+    });
+    expect([...list.hosts]).toEqual([
+      ["a.org", { kind: "provider", note: "paid" }],
+      ["b.org", { kind: "code-example", note: "" }],
+    ]);
+    expect([...list.httpExceptions]).toEqual([["b.org", "no https"]]);
+    expect(parseHostList(good).httpExceptions.size).toBe(0);
+  });
+
+  it.each([
+    [null, /must contain "hosts"/],
+    [{ hosts: ["a.org"] }, /must contain "hosts": an object/],
+    [
+      { hosts: { "A.org": { kind: "free-resource" } } },
+      /"A\.org" is not a host name\. Write it bare/,
+    ],
+    [{ hosts: { "https://a.org": { kind: "free-resource" } } }, /is not a host name/],
+    [
+      { hosts: { "a.org": "free-resource" } },
+      /host "a\.org" needs "kind": one of free-resource, career/,
+    ],
+    [{ hosts: { "a.org": { kind: "paid" } } }, /host "a\.org" needs "kind"/],
+    [{ hosts: { "a.org": { kind: "provider", note: 5 } } }, /host "a\.org": "note" must be text/],
+    [{ ...good, http_exceptions: ["a.org"] }, /"http_exceptions" must be an object/],
+    [{ ...good, http_exceptions: { "a.org": " " } }, /http exception "a\.org" needs a reason/],
+    [{ ...good, http_exceptions: { "b.org": "x" } }, /http exception "b\.org" is not in "hosts"/],
+    [{ ...good, http_exceptions: { "B.org": "x" } }, /"B\.org" is not a host name/],
+  ])("rejects %j", (data, message) => {
+    expect(() => parseHostList(data)).toThrow(message);
+  });
+});
+
+describe("countWords", () => {
+  it.each([
+    ["<p>One two  three.</p>", 3],
+    ["<p>one</p><p>two</p>", 2],
+    ["re<em>use</em> the <code>yield</code>ed value", 4],
+    ["<ul><li>a</li><li>b</li></ul>", 2],
+    ["x &amp; y &lt; z &#8212; &mdash; ok", 4],
+    ["до &mdash; после &hellip; &rarr; &times; конец", 3],
+    ["If a < b then stop. one two three. Later b > a again.", 12],
+    ["x <!-- hidden > still hidden --> y", 2],
+    ["<style>p { color: red }</style>one<script>var two = 2;</script>", 1],
+    ["state-of-the-art don't 3.14 read/write https://a.b/c", 5],
+    ["a&nbsp;b a&#160;b a&#xA0;b", 6],
+    ["Напиши функцию <code>f(x)</code> — быстро!", 4],
+    ["... --- ? !", 0],
+    ["line one<br>line two", 4],
+    ["", 0],
+    ["&#0; &#x110000; &bogus;", 3], // not valid entities: left as written
+    ['<p class="a b c" data-x="1 2 3">one</p>', 1],
+  ])("%j has %i words", (html, expected) => {
+    expect(countWords(html)).toBe(expected);
   });
 });
 

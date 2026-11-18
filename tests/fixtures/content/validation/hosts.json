@@ -1,0 +1,15 @@
+{
+  "hosts": {
+    "docs.python.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "old.example.edu": {
+      "kind": "free-resource",
+      "note": "Fixture: http only."
+    }
+  },
+  "http_exceptions": {
+    "old.example.edu": "Fixture: the site has no https."
+  }
+}

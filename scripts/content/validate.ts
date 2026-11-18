@@ -3,10 +3,12 @@
  * Exit codes: 0 no errors (warnings allowed) · 1 content has errors ·
  * 2 the validator could not run (bad arguments, unreadable tree).
  */
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { findDuplicateKeys } from "../../src/content/json";
+import { parseHostList, type HostList } from "../../src/content/host-list";
 import { structureRules } from "../../src/content/rules";
 import { discover, loadSchemas } from "./discover";
 import { buildReport, formatReport, type Report } from "./report";
@@ -17,9 +19,9 @@ export function validateContent(options: ValidateOptions): Report {
   const { tree, findings } = discover(options.root, loadSchemas(options.root), {
     course: options.course,
   });
-  // TODO(plan item 3): text rules. TODO(plan items 4, 5): execution rules; until
+  // TODO(plan item 3b): HTML rules. TODO(plan items 4, 5): execution rules; until
   // then a run with exec on reports that nothing was executed.
-  const all = [...findings, ...structureRules(tree)];
+  const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
   return buildReport(tree.courses.length, all, options.exec ? "not implemented" : "skipped");
 }
 
@@ -30,6 +32,26 @@ const usage = `Usage: pnpm content:validate [options]
   --root <dir>    content folder to check (default: content)
   --help          show this text
 Exit codes: 0 no errors · 1 content has errors · 2 the validator could not run`;
+
+/** Reads and checks validation/hosts.json; any problem is a one-line error naming the file. */
+export function loadHostList(root: string): HostList {
+  const file = path.join(root, "validation", "hosts.json");
+  let text: string;
+  let data: unknown;
+  try {
+    text = readFileSync(file, "utf8");
+    data = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`cannot load the host list ${file}: ${(error as Error).message}`);
+  }
+  const repeated = findDuplicateKeys(text);
+  if (repeated.length > 0) throw new Error(`${file} repeats the key ${repeated[0]}`);
+  try {
+    return parseHostList(data);
+  } catch (error) {
+    throw new Error(`${file}: ${(error as Error).message}`);
+  }
+}
 
 export type RunResult = { output: string; exitCode: 0 | 1 | 2 };
 

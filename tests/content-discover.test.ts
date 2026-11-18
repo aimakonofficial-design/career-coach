@@ -468,6 +468,42 @@ describe("validateContent and the command line", () => {
     expect(result.output.split("\n")).toHaveLength(1);
   });
 
+  it("explains a missing or malformed host list in one line", () => {
+    const root = tree();
+    const hostsFile = path.join(root, "validation", "hosts.json");
+    for (const [content, message] of [
+      ["null", /hosts\.json: must contain "hosts"/],
+      [
+        '{"hosts":{"Docs.Python.org":{"kind":"free-resource"}}}',
+        /hosts\.json: "Docs\.Python\.org" is not a host name/,
+      ],
+      ['{"hosts":{},"hosts":{}}', /repeats the key \/hosts/],
+      ["{", /cannot load the host list .*hosts\.json: /],
+    ] as const) {
+      writeFileSync(hostsFile, content);
+      const result = run(["--root", root]);
+      expect(result.exitCode).toBe(2);
+      expect(result.output).toMatch(message);
+      expect(result.output.split("\n")).toHaveLength(1);
+    }
+    rmSync(path.join(root, "validation"), { recursive: true });
+    expect(run(["--root", root]).output).toMatch(/could not run: cannot load the host list /);
+  });
+
+  it("a link to a host that is not on the list fails the run", () => {
+    const root = tree((dir) =>
+      writeFileSync(
+        path.join(dir, "lesson.en.html"),
+        '<p><a href="https://example.org/x">x</a></p>',
+      ),
+    );
+    const result = run(["--root", root, "--no-exec"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain(
+      'ERROR   · U3 · courses/w01-fixture-course/lesson.en.html · "https://example.org/x": host "example.org" is not on the host list',
+    );
+  });
+
   it("--help prints usage and exits 0", () => {
     expect(run(["--help"])).toMatchObject({ exitCode: 0 });
     expect(run(["-h"]).output).toContain("Usage: pnpm content:validate");
