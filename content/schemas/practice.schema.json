@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "practice.schema.json",
+  "title": "practice.<locale>.json",
+  "type": "array",
+  "minItems": 3,
+  "maxItems": 4,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["title", "task", "starter", "checks"],
+    "properties": {
+      "title": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "task": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "starter": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "checks": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    }
+  },
+  "description": "3 to 4 tasks per course (content/reference/LESSON_SPEC.md). Every file in the package has 4."
+}

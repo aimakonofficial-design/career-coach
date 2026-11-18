@@ -8,10 +8,16 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
     coverage: {
       provider: "v8",
-      include: ["src/server/**/*.ts"],
+      include: ["src/server/**/*.ts", "src/content/**/*.ts"],
       // db.ts and auth.ts are wiring with no branches of our own; they are
       // exercised by the Playwright sign-in journey instead.
-      exclude: ["src/server/**/*.test.ts", "src/server/db.ts", "src/server/auth.ts"],
+      exclude: [
+        "src/**/*.test.ts",
+        "src/server/db.ts",
+        "src/server/auth.ts",
+        // Types only: nothing to execute.
+        "src/content/types.ts",
+      ],
       // SPEC section 14 gate.
       thresholds: { lines: 85, functions: 85, branches: 85, statements: 85 },
     },

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quiz.schema.json",
+  "title": "quiz.<locale>.json",
+  "description": "SPEC section 6. Exactly 10 items: 6 multiple-choice arrays and 4 output-prediction objects, in any order. The 6 + 4 split, at least three different correct positions, the 12-line limit on code and executing every snippet are validator rules, not schema rules.",
+  "type": "array",
+  "minItems": 10,
+  "maxItems": 10,
+  "items": {
+    "if": {
+      "type": "array"
+    },
+    "then": {
+      "$ref": "#/$defs/multipleChoice"
+    },
+    "else": {
+      "$ref": "#/$defs/outputPrediction"
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "multipleChoice": {
+      "description": "[question, [4 options], correctIndex, explanation]",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/text"
+        },
+        {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        {
+          "$ref": "#/$defs/text"
+        }
+      ]
+    },
+    "outputPrediction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["t", "code", "answers", "expl"],
+      "properties": {
+        "t": {
+          "const": "out"
+        },
+        "code": {
+          "$ref": "#/$defs/text"
+        },
+        "answers": {
+          "description": "answers[0] is exactly what Python prints; the rest are accepted variants.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "expl": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "screens.schema.json",
+  "title": "screens.<locale>.json",
+  "description": "SPEC sections 3 and 6, plus the example fields runnable, why_not_runnable, output_stream and output_match as used in Course 1 (the reference course). `tests` and `runnable` are optional here so that a file is readable while it is being written; the validator makes a missing `tests` (rule S3) or a missing `runnable` an error.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "$ref": "#/$defs/screen"
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "concept", "example", "exercise"],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "concept": {
+          "description": "HTML; at most 250 visible words (rule S1).",
+          "$ref": "#/$defs/text"
+        },
+        "hook": {
+          "description": "One line shown at the end of the previous lesson (SPEC section 13). Optional until Phase 2.",
+          "$ref": "#/$defs/text"
+        },
+        "example": {
+          "$ref": "#/$defs/example"
+        },
+        "exercise": {
+          "$ref": "#/$defs/exercise"
+        }
+      }
+    },
+    "example": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["code", "explain", "output"],
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/text"
+        },
+        "explain": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "output": {
+          "type": ["string", "null"]
+        },
+        "runnable": {
+          "description": "true: the validator executes the code and compares it with output. false: syntax check only.",
+          "type": "boolean"
+        },
+        "why_not_runnable": {
+          "$ref": "#/$defs/text"
+        },
+        "output_stream": {
+          "description": "Which stream output is compared with. Default stdout.",
+          "enum": ["stdout", "stderr"]
+        },
+        "output_match": {
+          "description": "exact (default): the stream equals output. endswith: the stream ends with output.",
+          "enum": ["exact", "endswith"]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["runnable"],
+            "properties": {
+              "runnable": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "output": {
+                "description": "A runnable example states what it prints; use an empty string if it prints nothing.",
+                "type": "string"
+              },
+              "why_not_runnable": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["runnable"],
+            "properties": {
+              "runnable": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "required": ["why_not_runnable"]
+          }
+        }
+      ]
+    },
+    "exercise": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["instructions", "starter", "solution", "checks"],
+      "properties": {
+        "instructions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "starter": {
+          "$ref": "#/$defs/text"
+        },
+        "solution": {
+          "$ref": "#/$defs/text"
+        },
+        "tests": {
+          "description": "Plain Python asserts, run after the learner's code in the same namespace.",
+          "$ref": "#/$defs/text"
+        },
+        "checks": {
+          "description": "Plain-language description for the AI tutor.",
+          "$ref": "#/$defs/text"
+        },
+        "runtime": {
+          "description": "Where tests run. Default pyodide; torch needs the Phase 4 runner.",
+          "enum": ["pyodide", "torch"]
+        }
+      }
+    }
+  }
+}

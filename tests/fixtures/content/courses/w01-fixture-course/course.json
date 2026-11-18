@@ -1,0 +1,28 @@
+{
+  "id": "w01-fixture-course",
+  "week": 1,
+  "phase": "p0",
+  "hours": 10,
+  "title": { "en": "Fixture course", "ru": "Тестовый курс" },
+  "goal": { "en": "Exercise the content pipeline.", "ru": "Проверить конвейер контента." },
+  "deliverables": {
+    "en": [
+      {
+        "kind": "build",
+        "title": "A tiny repository",
+        "note": "Public from the start.",
+        "resources": [["Python docs", "https://docs.python.org/3/"]]
+      }
+    ],
+    "ru": [
+      {
+        "kind": "build",
+        "title": "Маленький репозиторий",
+        "note": "Публичный с самого начала.",
+        "resources": [["Python docs", "https://docs.python.org/3/"]]
+      }
+    ]
+  },
+  "project": { "en": { "deliverables": ["Repository link"] }, "ru": null },
+  "prerequisites": []
+}
