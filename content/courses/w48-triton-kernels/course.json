@@ -1,7 +1,6 @@
 {
  "id": "w48-triton-kernels",
  "week": 48,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Triton kernels",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w47-gpu-architecture-and-the-memory-hierarch"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

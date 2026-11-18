@@ -1,7 +1,6 @@
 {
  "id": "w13-apply-and-interview-round-1",
  "week": 13,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Apply and interview, round 1",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w12-git-docker-and-a-clean-repo"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

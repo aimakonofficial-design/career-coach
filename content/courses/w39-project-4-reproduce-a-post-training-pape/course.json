@@ -1,7 +1,6 @@
 {
  "id": "w39-project-4-reproduce-a-post-training-pape",
  "week": 39,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Project 4: reproduce a post-training paper",
@@ -86,5 +85,7 @@
  },
  "prerequisites": [
   "w38-synthetic-data-and-data-curation-at-scal"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

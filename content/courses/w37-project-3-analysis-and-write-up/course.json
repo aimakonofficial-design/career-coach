@@ -1,7 +1,6 @@
 {
  "id": "w37-project-3-analysis-and-write-up",
  "week": 37,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Project 3: analysis and write-up",
@@ -69,5 +68,7 @@
  },
  "prerequisites": [
   "w36-project-3-full-post-training-pipeline"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

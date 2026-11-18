@@ -1,7 +1,6 @@
 {
  "id": "w30-rl-fundamentals-ii-policy-gradients",
  "week": 30,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "RL fundamentals II: policy gradients",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w29-rl-fundamentals-i"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w26-evaluation-deep-dive",
  "week": 26,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Evaluation deep dive",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w25-project-2-continued-and-write-up"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

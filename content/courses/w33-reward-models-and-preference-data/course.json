@@ -1,7 +1,6 @@
 {
  "id": "w33-reward-models-and-preference-data",
  "week": 33,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Reward models and preference data",
@@ -87,5 +86,7 @@
  },
  "prerequisites": [
   "w32-sft-done-right"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

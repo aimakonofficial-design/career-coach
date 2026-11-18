@@ -1,7 +1,6 @@
 {
  "id": "w47-gpu-architecture-and-the-memory-hierarch",
  "week": 47,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "GPU architecture and the memory hierarchy",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w46-collectives-and-networking"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

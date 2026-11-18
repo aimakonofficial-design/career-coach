@@ -1,7 +1,6 @@
 {
  "id": "w11-project-1-fine-tune-evaluate-publish",
  "week": 11,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Project 1: fine-tune, evaluate, publish",
@@ -94,5 +93,7 @@
  },
  "prerequisites": [
   "w10-evaluation-harness"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w14-buffer-interviews-and-phase-1-setup",
  "week": 14,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Buffer, interviews, and Phase 1 setup",
@@ -87,5 +86,7 @@
  },
  "prerequisites": [
   "w13-apply-and-interview-round-1"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

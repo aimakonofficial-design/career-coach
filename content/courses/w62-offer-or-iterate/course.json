@@ -1,7 +1,6 @@
 {
  "id": "w62-offer-or-iterate",
  "week": 62,
- "phase": "p4",
  "hours": 12,
  "title": {
   "en": "Offer or iterate",
@@ -59,5 +58,7 @@
  },
  "prerequisites": [
   "w61-interview-loops"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p4"
 }

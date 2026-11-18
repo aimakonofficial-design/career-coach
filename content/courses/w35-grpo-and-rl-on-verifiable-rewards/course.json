@@ -1,7 +1,6 @@
 {
  "id": "w35-grpo-and-rl-on-verifiable-rewards",
  "week": 35,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "GRPO and RL on verifiable rewards",
@@ -105,5 +104,7 @@
  },
  "prerequisites": [
   "w34-dpo-and-offline-preference-methods"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

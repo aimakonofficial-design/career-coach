@@ -1,7 +1,6 @@
 {
  "id": "w29-rl-fundamentals-i",
  "week": 29,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "RL fundamentals I",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w28-buffer-and-phase-1-review"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

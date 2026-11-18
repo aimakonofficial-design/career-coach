@@ -1,7 +1,6 @@
 {
  "id": "w49-torch-compile-and-training-performance",
  "week": 49,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "torch.compile and training performance",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w48-triton-kernels"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

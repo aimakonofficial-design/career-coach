@@ -1,7 +1,6 @@
 {
  "id": "w44-distributed-training-i-ddp-and-fsdp",
  "week": 44,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Distributed training I: DDP and FSDP",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w43-buffer-and-phase-2-review"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

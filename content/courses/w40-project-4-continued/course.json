@@ -1,7 +1,6 @@
 {
  "id": "w40-project-4-continued",
  "week": 40,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Project 4 continued",
@@ -69,5 +68,7 @@
  },
  "prerequisites": [
   "w39-project-4-reproduce-a-post-training-pape"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

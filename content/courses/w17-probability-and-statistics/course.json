@@ -1,7 +1,6 @@
 {
  "id": "w17-probability-and-statistics",
  "week": 17,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Probability and statistics",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w16-linear-algebra-ii"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

@@ -4,7 +4,7 @@
   "title": "tracks/<id>.json",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "visibility", "phases", "courses"],
+  "required": ["id", "name", "visibility", "phases"],
   "properties": {
     "id": {
       "type": "string",
@@ -24,7 +24,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "name", "blurb"],
+        "required": ["id", "name", "blurb", "courses"],
         "properties": {
           "id": {
             "type": "string",
@@ -36,18 +36,19 @@
           },
           "blurb": {
             "type": "string"
+          },
+          "courses": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "description": "Course ids in the order they are studied. A course may be in several tracks, in different phases, but only once per track (rule C2)."
           }
         }
       }
-    },
-    "courses": {
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "pattern": "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
-      }
     }
-  }
+  },
+  "description": "Phases belong to tracks, not to courses: each phase lists its course ids in order (SPEC section 6)."
 }

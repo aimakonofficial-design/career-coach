@@ -1,7 +1,6 @@
 {
  "id": "w34-dpo-and-offline-preference-methods",
  "week": 34,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "DPO and offline preference methods",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w33-reward-models-and-preference-data"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w16-linear-algebra-ii",
  "week": 16,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Linear algebra II",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w15-linear-algebra-i"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

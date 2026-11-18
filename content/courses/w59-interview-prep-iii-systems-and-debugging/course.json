@@ -1,7 +1,6 @@
 {
  "id": "w59-interview-prep-iii-systems-and-debugging",
  "week": 59,
- "phase": "p4",
  "hours": 12,
  "title": {
   "en": "Interview prep III: systems and debugging",
@@ -69,5 +68,7 @@
  },
  "prerequisites": [
   "w58-interview-prep-ii-ml-and-research-discus"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p4"
 }

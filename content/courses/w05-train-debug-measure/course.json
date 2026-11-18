@@ -1,7 +1,6 @@
 {
  "id": "w05-train-debug-measure",
  "week": 5,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Train, debug, measure",
@@ -119,5 +118,7 @@
  },
  "prerequisites": [
   "w04-pytorch-from-zero"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

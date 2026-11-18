@@ -1,7 +1,6 @@
 {
  "id": "w07-nanogpt-and-tokenizers",
  "week": 7,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "nanoGPT and tokenizers",
@@ -113,5 +112,7 @@
  },
  "prerequisites": [
   "w06-let-s-build-gpt-part-1"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

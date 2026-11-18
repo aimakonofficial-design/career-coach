@@ -1,7 +1,6 @@
 {
  "id": "w28-buffer-and-phase-1-review",
  "week": 28,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Buffer and Phase 1 review",
@@ -59,5 +58,7 @@
  },
  "prerequisites": [
   "w27-reading-research-like-an-engineer"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w03-data-tooling-pandas-polars-duckdb",
  "week": 3,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Data tooling: pandas, polars, DuckDB",
@@ -111,5 +110,7 @@
  },
  "prerequisites": [
   "w02-async-concurrency-profiling"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

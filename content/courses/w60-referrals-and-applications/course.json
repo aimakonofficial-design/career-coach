@@ -1,7 +1,6 @@
 {
  "id": "w60-referrals-and-applications",
  "week": 60,
- "phase": "p4",
  "hours": 12,
  "title": {
   "en": "Referrals and applications",
@@ -113,5 +112,7 @@
  },
  "prerequisites": [
   "w59-interview-prep-iii-systems-and-debugging"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p4"
 }

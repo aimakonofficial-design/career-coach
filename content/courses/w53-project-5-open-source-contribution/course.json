@@ -1,7 +1,6 @@
 {
  "id": "w53-project-5-open-source-contribution",
  "week": 53,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Project 5: open-source contribution",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w52-jax-basics"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

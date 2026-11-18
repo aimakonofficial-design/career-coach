@@ -1,7 +1,6 @@
 {
  "id": "w43-buffer-and-phase-2-review",
  "week": 43,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Buffer and Phase 2 review",
@@ -59,5 +58,7 @@
  },
  "prerequisites": [
   "w42-agents-tool-use-and-environments"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }
