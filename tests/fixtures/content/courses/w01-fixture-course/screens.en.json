@@ -1,0 +1,57 @@
+[
+  {
+    "title": "Welcome",
+    "concept": "<p>This screen has <strong>no</strong> example and no exercise.</p>",
+    "example": null,
+    "exercise": null
+  },
+  {
+    "title": "Doubling a number",
+    "concept": "<p>A function takes a value and returns a new one. Use <code>return</code> to hand the result back.</p>",
+    "hook": "Next: do it for a whole list.",
+    "example": {
+      "code": "def double(n):\n    return n * 2\n\nprint(double(4))",
+      "explain": ["<code>def</code> names the function.", "It prints 8."],
+      "output": "8",
+      "runnable": true
+    },
+    "exercise": {
+      "instructions": ["Write <code>triple(n)</code> that returns n times 3."],
+      "starter": "def triple(n):\n    ...",
+      "solution": "def triple(n):\n    return n * 3",
+      "tests": "assert triple(2) == 6\nassert triple(0) == 0",
+      "checks": "triple(2) is 6 and triple(0) is 0."
+    }
+  },
+  {
+    "title": "Logging a warning",
+    "concept": "<p>Logs go to standard error and start with a timestamp.</p>",
+    "example": {
+      "code": "import logging\nlogging.basicConfig(format='%(asctime)s %(message)s')\nlogging.warning('disk almost full')",
+      "explain": ["The line starts with the current time."],
+      "output": "disk almost full",
+      "runnable": true,
+      "output_stream": "stderr",
+      "output_match": "endswith"
+    },
+    "exercise": {
+      "instructions": ["Call <code>connect()</code> and print the result."],
+      "starter": "result = ...",
+      "solution": "result = 'ok'",
+      "tests": "assert result == 'ok'",
+      "checks": "result is the string ok."
+    }
+  },
+  {
+    "title": "Reading from a database",
+    "concept": "<p>This example needs a database that does not exist here.</p>",
+    "example": {
+      "code": "rows = db.query('select 1')",
+      "explain": ["<code>db</code> is defined elsewhere."],
+      "output": null,
+      "runnable": false,
+      "why_not_runnable": "Needs a live database connection."
+    },
+    "exercise": null
+  }
+]

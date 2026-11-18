@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "practice.schema.json",
+  "title": "practice.<locale>.json",
+  "type": "array",
+  "minItems": 3,
+  "maxItems": 4,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["title", "task", "starter", "checks"],
+    "properties": {
+      "title": { "type": "string", "minLength": 1 },
+      "task": { "type": "string", "minLength": 1 },
+      "starter": { "type": "string", "minLength": 1 },
+      "checks": { "type": "string", "minLength": 1 }
+    }
+  }
+}

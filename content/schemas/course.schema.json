@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "course.schema.json",
+  "title": "course.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "week",
+    "phase",
+    "hours",
+    "title",
+    "goal",
+    "deliverables",
+    "project",
+    "prerequisites"
+  ],
+  "properties": {
+    "id": {
+      "description": "Equals the folder name. Never renamed once content references it.",
+      "type": "string",
+      "pattern": "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "week": { "type": "integer", "minimum": 0 },
+    "phase": { "type": "string", "minLength": 1 },
+    "hours": { "type": "number", "exclusiveMinimum": 0 },
+    "title": { "$ref": "#/$defs/localizedText" },
+    "goal": { "$ref": "#/$defs/localizedText" },
+    "deliverables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en"],
+      "properties": {
+        "en": { "$ref": "#/$defs/deliverables" },
+        "ru": { "$ref": "#/$defs/deliverables" },
+        "uz": { "$ref": "#/$defs/deliverables" }
+      }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en"],
+      "properties": {
+        "en": { "$ref": "#/$defs/project" },
+        "ru": { "$ref": "#/$defs/project" },
+        "uz": { "$ref": "#/$defs/project" }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$" }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "localizedText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en"],
+      "properties": {
+        "en": { "$ref": "#/$defs/text" },
+        "ru": { "$ref": "#/$defs/text" },
+        "uz": { "$ref": "#/$defs/text" }
+      }
+    },
+    "deliverables": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "title", "note", "resources"],
+        "properties": {
+          "kind": { "enum": ["learn", "build", "read", "ship", "watch"] },
+          "title": { "$ref": "#/$defs/text" },
+          "note": { "type": "string" },
+          "resources": {
+            "type": "array",
+            "items": {
+              "description": "[label, url]",
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                { "$ref": "#/$defs/text" },
+                { "type": "string", "pattern": "^https?://" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "project": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["deliverables"],
+          "properties": {
+            "deliverables": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } }
+          }
+        }
+      ]
+    }
+  }
+}

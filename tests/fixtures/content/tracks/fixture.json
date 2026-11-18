@@ -1,0 +1,7 @@
+{
+  "id": "fixture",
+  "name": "Fixture track",
+  "visibility": "internal",
+  "phases": [{ "id": "p0", "name": "Phase 0", "blurb": "Only for tests." }],
+  "courses": ["w01-fixture-course"]
+}

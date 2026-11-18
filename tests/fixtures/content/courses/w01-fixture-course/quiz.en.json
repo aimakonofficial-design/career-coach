@@ -1,0 +1,27 @@
+[
+  [
+    "What does return do?",
+    ["Hands a value back", "Prints a value", "Stops Python", "Imports a module"],
+    0,
+    "return gives the caller the result."
+  ],
+  ["What is 2 * 3?", ["5", "6", "8", "9"], 1, "Multiplication."],
+  [
+    "Which keyword defines a function?",
+    ["func", "lambda", "def", "fn"],
+    2,
+    "def starts a function definition."
+  ],
+  ["What does len([1, 2]) return?", ["0", "1", "3", "2"], 3, "The list has two items."],
+  ["Which is a string?", ["'a'", "1", "None", "[]"], 0, "Quotes make a string."],
+  ["Which is a list?", ["()", "[]", "{}", "''"], 1, "Square brackets make a list."],
+  { "t": "out", "code": "print(1 + 1)", "answers": ["2"], "expl": "Addition." },
+  { "t": "out", "code": "print('a' * 2)", "answers": ["aa"], "expl": "String repetition." },
+  { "t": "out", "code": "print([1, 2][0])", "answers": ["1"], "expl": "Indexing starts at 0." },
+  {
+    "t": "out",
+    "code": "print((1, 2))",
+    "answers": ["(1, 2)", "(1,2)"],
+    "expl": "A tuple prints with a space."
+  }
+]

@@ -10,4 +10,6 @@ docs/SPEC.md
 .lighthouseci
 .tmp
 # Course content is byte-exact (code and answers must match across locales).
-content
+# Schemas are ordinary JSON and are formatted.
+content/*
+!content/schemas

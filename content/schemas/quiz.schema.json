@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quiz.schema.json",
+  "title": "quiz.<locale>.json",
+  "description": "PROVISIONAL: derived from the 124 quiz files in the package and content/README.md. The owner's schema text in the updated SPEC section 6 had not reached the repository when this was written; reconcile before this is treated as final. The 6 + 4 split is checked by validator rule Q2, not here.",
+  "type": "array",
+  "minItems": 10,
+  "maxItems": 10,
+  "items": {
+    "oneOf": [{ "$ref": "#/$defs/multipleChoice" }, { "$ref": "#/$defs/outputPrediction" }]
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "multipleChoice": {
+      "description": "[question, [4 options], correctIndex, explanation]",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "prefixItems": [
+        { "$ref": "#/$defs/text" },
+        {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        { "type": "integer", "minimum": 0, "maximum": 3 },
+        { "$ref": "#/$defs/text" }
+      ]
+    },
+    "outputPrediction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["t", "code", "answers", "expl"],
+      "properties": {
+        "t": { "const": "out" },
+        "code": { "$ref": "#/$defs/text" },
+        "answers": {
+          "description": "answers[0] is exactly what Python prints; the rest are accepted variants.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "expl": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}
