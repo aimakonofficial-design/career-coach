@@ -1,102 +1,395 @@
 {
-  "description": "Hosts that content may link to (validator rule U3). A link to any other host fails validation until a person has confirmed the resource is free and added the host here. Owned by the content team (link-checker agent); additions are reviewed in pull requests.",
-  "review": "UNREVIEWED SEED, 2026-11-18: generated from the links already in the content package, whose README states that all linked resources are free. No person has checked these hosts one by one.",
-  "hosts": [
-    "80000hours.org",
-    "apply.workable.com",
-    "arxiv.org",
-    "blog.eleuther.ai",
-    "cdn.openai.com",
-    "cli.github.com",
-    "colah.github.io",
-    "commoncrawl.org",
-    "crfm.stanford.edu",
-    "cs231n.stanford.edu",
-    "deepmind.google",
-    "developer.nvidia.com",
-    "distill.pub",
-    "docs.astral.sh",
-    "docs.docker.com",
-    "docs.github.com",
-    "docs.jax.dev",
-    "docs.nvidia.com",
-    "docs.pola.rs",
-    "docs.pytest.org",
-    "docs.python.org",
-    "docs.pytorch.org",
-    "docs.scipy.org",
-    "docs.sglang.ai",
-    "docs.vllm.ai",
-    "docs.wandb.ai",
-    "duckdb.org",
-    "en.wikipedia.org",
-    "fasttext.cc",
-    "flax.readthedocs.io",
-    "git-scm.com",
-    "github.com",
-    "google.github.io",
-    "gymnasium.farama.org",
-    "hamel.dev",
-    "haseebq.com",
-    "horace.io",
-    "huggingface.co",
-    "huyenchip.com",
-    "iclr-blog-track.github.io",
-    "incompleteideas.net",
-    "infolab.stanford.edu",
-    "inspect.aisi.org.uk",
-    "jalammar.github.io",
-    "jax-ml.github.io",
-    "joschu.net",
-    "karpathy.github.io",
-    "lambda.ai",
-    "leetcode.com",
-    "lilianweng.github.io",
-    "matplotlib.org",
-    "microsoft.ai",
-    "mml-book.github.io",
-    "mypy.readthedocs.io",
-    "neetcode.io",
-    "nlp.seas.harvard.edu",
-    "numpy.org",
-    "ocw.mit.edu",
-    "openai.com",
-    "optax.readthedocs.io",
-    "pages.github.com",
-    "pandas.pydata.org",
-    "paperswithcode.com",
-    "parquet.apache.org",
-    "proceedings.mlsys.org",
-    "pytorch.org",
-    "realpython.com",
-    "rescience.github.io",
-    "resources.nvidia.com",
-    "spinningup.openai.com",
-    "tqdm.github.io",
-    "transformer-circuits.pub",
-    "transformerlensorg.github.io",
-    "triton-lang.org",
-    "ui.perfetto.dev",
-    "verl.readthedocs.io",
-    "web.stanford.edu",
-    "wellfound.com",
-    "wiki.python.org",
-    "www.3blue1brown.com",
-    "www.anthropic.com",
-    "www.arena.education",
-    "www.cs.toronto.edu",
-    "www.davidsilver.uk",
-    "www.deeplearningbook.org",
-    "www.gov.uk",
-    "www.holloway.com",
-    "www.kalzumeus.com",
-    "www.levels.fyi",
-    "www.metacareers.com",
-    "www.python-httpx.org",
-    "www.runpod.io",
-    "www.uscis.gov",
-    "www.usenix.org",
-    "www.youtube.com",
-    "x.ai"
-  ]
+  "description": "Hosts that content may link to (validator rule U3), and hosts whose links may use plain http (rule U2). A link to any other host fails validation until a person has confirmed it and added the host here. Kinds: free-resource (free to read or use), career-resource (job boards, careers pages), provider (paid services linked as providers), code-example (hosts that appear in example code). Owned by the content team (link-checker agent); changes are reviewed in pull requests.",
+  "review": "Structure and classifications follow the owner's decisions of 2026-11-19. The owner's own reviewed file did not reach the repository, so this file was rebuilt from the automatic seed by applying those decisions: hosts the owner named carry a note; every other host is marked free-resource on the strength of the content package's README (\"All linked resources are free\") and has not been checked one by one here.",
+  "hosts": {
+    "80000hours.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "apply.workable.com": {
+      "kind": "career-resource",
+      "note": "Job board or careers page (owner, 2026-11-19)."
+    },
+    "arxiv.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "blog.eleuther.ai": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "cdn.openai.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "cli.github.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "colah.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "commoncrawl.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "crfm.stanford.edu": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "cs231n.stanford.edu": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "deepmind.google": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "developer.nvidia.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "distill.pub": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.astral.sh": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.docker.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.github.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.jax.dev": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.nvidia.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.pola.rs": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.pytest.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.python.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.pytorch.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.scipy.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.sglang.ai": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.vllm.ai": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "docs.wandb.ai": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "duckdb.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "en.wikipedia.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "fasttext.cc": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "flax.readthedocs.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "git-scm.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "github.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "google.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "gymnasium.farama.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "hamel.dev": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "haseebq.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "horace.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "huggingface.co": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "huyenchip.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "iclr-blog-track.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "incompleteideas.net": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "infolab.stanford.edu": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "inspect.aisi.org.uk": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "jalammar.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "jax-ml.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "joschu.net": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "karpathy.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "lambda.ai": {
+      "kind": "provider",
+      "note": "Paid compute provider; linked as a provider, not as a free resource (owner, 2026-11-19)."
+    },
+    "leetcode.com": {
+      "kind": "free-resource",
+      "note": "Linked pages are on the free part (owner, 2026-11-19)."
+    },
+    "lilianweng.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "matplotlib.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "microsoft.ai": {
+      "kind": "career-resource",
+      "note": "Job board or careers page (owner, 2026-11-19)."
+    },
+    "mml-book.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "mypy.readthedocs.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "neetcode.io": {
+      "kind": "free-resource",
+      "note": "Linked pages are on the free part (owner, 2026-11-19)."
+    },
+    "nlp.seas.harvard.edu": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "numpy.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "ocw.mit.edu": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "openai.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "optax.readthedocs.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "pages.github.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "pandas.pydata.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "paperswithcode.com": {
+      "kind": "free-resource",
+      "note": "May no longer be live. Owner decision 2026-11-19: the weekly link checker decides; open a content issue if it is dead."
+    },
+    "parquet.apache.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "proceedings.mlsys.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "pytorch.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "realpython.com": {
+      "kind": "free-resource",
+      "note": "Linked pages are on the free part (owner, 2026-11-19)."
+    },
+    "rescience.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "resources.nvidia.com": {
+      "kind": "free-resource",
+      "note": "May be form-gated. Owner decision 2026-11-19: replace each link with the developer.nvidia.com or docs.nvidia.com equivalent, then remove this host."
+    },
+    "spinningup.openai.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "tqdm.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "transformer-circuits.pub": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "transformerlensorg.github.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "triton-lang.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "ui.perfetto.dev": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "verl.readthedocs.io": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "web.stanford.edu": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "wellfound.com": {
+      "kind": "career-resource",
+      "note": "Job board or careers page (owner, 2026-11-19)."
+    },
+    "wiki.python.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.3blue1brown.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.anthropic.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.arena.education": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.cs.toronto.edu": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.davidsilver.uk": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.deeplearningbook.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.gov.uk": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.holloway.com": {
+      "kind": "free-resource",
+      "note": "Linked pages are on the free part (owner, 2026-11-19)."
+    },
+    "www.kalzumeus.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.levels.fyi": {
+      "kind": "career-resource",
+      "note": "Job board or careers page (owner, 2026-11-19)."
+    },
+    "www.metacareers.com": {
+      "kind": "career-resource",
+      "note": "Job board or careers page (owner, 2026-11-19)."
+    },
+    "www.python-httpx.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.runpod.io": {
+      "kind": "provider",
+      "note": "Paid compute provider; linked as a provider, not as a free resource (owner, 2026-11-19)."
+    },
+    "www.uscis.gov": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.usenix.org": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "www.youtube.com": {
+      "kind": "free-resource",
+      "note": ""
+    },
+    "x.ai": {
+      "kind": "career-resource",
+      "note": "Job board or careers page (owner, 2026-11-19)."
+    }
+  },
+  "http_exceptions": {
+    "incompleteideas.net": "Linked over http in the package; an https version has not been confirmed. The weekly link checker tries https and reports when the links can be upgraded.",
+    "infolab.stanford.edu": "Linked over http in the package; an https version has not been confirmed. The weekly link checker tries https and reports when the links can be upgraded.",
+    "joschu.net": "Linked over http in the package; an https version has not been confirmed. The weekly link checker tries https and reports when the links can be upgraded."
+  }
 }

@@ -60,8 +60,8 @@ export function visibleText(html: string): string {
   let out = "";
   let hidden: string | null = null;
   for (const token of scanHtml(html)) {
-    if (token.type === "text") {
-      if (hidden === null) out += token.text;
+    if (token.type === "text" || token.type === "stray") {
+      if (hidden === null) out += token.type === "text" ? token.text : "<";
     } else if (token.type === "tag") {
       if (hidden !== null) {
         if (token.closing && token.name === hidden) hidden = null;
@@ -80,5 +80,9 @@ export function countWords(html: string): number {
     .split(/\s+/u)
     .filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
 }
+
+/** How many "<" in the fragment start no tag (they should have been written &lt;). */
+export const countStrayLessThan = (html: string): number =>
+  scanHtml(html).filter((token) => token.type === "stray").length;
 
 export const CONCEPT_WORD_LIMIT = 250;

@@ -1,3 +1,4 @@
+import type { HostList } from "./host-list";
 import { scanHtml } from "./html-scan";
 import { decodeEntities } from "./words";
 
@@ -17,14 +18,18 @@ export function extractHrefs(html: string): string[] {
   return hrefs;
 }
 
-export type LinkProblem = { level: "error" | "warning"; rule: "U1" | "U2" | "U3"; message: string };
+export type LinkProblem = {
+  level: "error" | "warning" | "info";
+  rule: "U1" | "U2" | "U3";
+  message: string;
+};
 
 /**
  * U1 a link is an absolute http(s) URL without credentials (or a #fragment inside a page)
- * U2 http:// instead of https:// (warning)
- * U3 the host is on the reviewed list of free hosts
+ * U2 plain http:// is an error unless the host is a listed http exception (then info)
+ * U3 the host is on the reviewed host list
  */
-export function checkLink(href: string, freeHosts: ReadonlySet<string>): LinkProblem[] {
+export function checkLink(href: string, list: HostList): LinkProblem[] {
   if (href.startsWith("#") && href.length > 1) return [];
   const problem = (level: LinkProblem["level"], rule: LinkProblem["rule"], message: string) => ({
     level,
@@ -41,20 +46,22 @@ export function checkLink(href: string, freeHosts: ReadonlySet<string>): LinkPro
   if (url.username || url.password) {
     problems.push(problem("error", "U1", `"${href}" must not contain a user name or password`));
   }
-  if (url.protocol === "http:") {
-    const message = `"${href}" uses http://; use https:// if the site supports it`;
-    problems.push(problem("warning", "U2", message));
-  }
-  if (!freeHosts.has(url.hostname)) {
+  const listed = list.hosts.has(url.hostname);
+  if (!listed) {
     const message =
-      `"${href}": host "${url.hostname}" is not on the list of free hosts. ` +
+      `"${href}": host "${url.hostname}" is not on the host list. ` +
       "Confirm the resource is free, then add the host to validation/hosts.json";
     problems.push(problem("error", "U3", message));
   }
+  if (url.protocol === "http:") {
+    if (list.httpExceptions.has(url.hostname)) {
+      problems.push(problem("info", "U2", `"${href}" uses http:// (listed exception)`));
+    } else {
+      const message =
+        `"${href}" uses http://. Use https://, or if the site has none, ` +
+        'add the host to "http_exceptions" in validation/hosts.json with the reason';
+      problems.push(problem("error", "U2", message));
+    }
+  }
   return problems;
 }
-
-/** A host-list entry must be a bare lower-case host name, or it would never match a link. */
-export const isHostName = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(value);

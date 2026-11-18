@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { findDuplicateKeys } from "../../src/content/json";
-import { isHostName } from "../../src/content/links";
+import { parseHostList, type HostList } from "../../src/content/host-list";
 import { structureRules } from "../../src/content/rules";
 import { discover, loadSchemas } from "./discover";
 import { buildReport, formatReport, type Report } from "./report";
@@ -21,7 +21,7 @@ export function validateContent(options: ValidateOptions): Report {
   });
   // TODO(plan item 3b): HTML rules. TODO(plan items 4, 5): execution rules; until
   // then a run with exec on reports that nothing was executed.
-  const all = [...findings, ...structureRules(tree, { freeHosts: loadFreeHosts(options.root) })];
+  const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
   return buildReport(tree.courses.length, all, options.exec ? "not implemented" : "skipped");
 }
 
@@ -33,8 +33,8 @@ const usage = `Usage: pnpm content:validate [options]
   --help          show this text
 Exit codes: 0 no errors · 1 content has errors · 2 the validator could not run`;
 
-/** validation/hosts.json: `{ "hosts": ["arxiv.org", ...] }`, bare lower-case host names. */
-export function loadFreeHosts(root: string): Set<string> {
+/** Reads and checks validation/hosts.json; any problem is a one-line error naming the file. */
+export function loadHostList(root: string): HostList {
   const file = path.join(root, "validation", "hosts.json");
   let text: string;
   let data: unknown;
@@ -42,21 +42,15 @@ export function loadFreeHosts(root: string): Set<string> {
     text = readFileSync(file, "utf8");
     data = JSON.parse(text);
   } catch (error) {
-    throw new Error(`cannot load the list of free hosts ${file}: ${(error as Error).message}`);
+    throw new Error(`cannot load the host list ${file}: ${(error as Error).message}`);
   }
   const repeated = findDuplicateKeys(text);
   if (repeated.length > 0) throw new Error(`${file} repeats the key ${repeated[0]}`);
-  const hosts =
-    typeof data === "object" && data !== null ? (data as { hosts?: unknown }).hosts : null;
-  if (!Array.isArray(hosts)) throw new Error(`${file} must contain a "hosts" list of host names`);
-  const bad = hosts.find((host) => !isHostName(host));
-  if (bad !== undefined) {
-    throw new Error(
-      `${file}: ${JSON.stringify(bad)} is not a host name. ` +
-        'Write it bare and in lower case, like "docs.python.org" (no https://, no path, no spaces)',
-    );
+  try {
+    return parseHostList(data);
+  } catch (error) {
+    throw new Error(`${file}: ${(error as Error).message}`);
   }
-  return new Set(hosts as string[]);
 }
 
 export type RunResult = { output: string; exitCode: 0 | 1 | 2 };

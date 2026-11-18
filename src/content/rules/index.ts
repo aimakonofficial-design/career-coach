@@ -1,4 +1,5 @@
 import type { Finding } from "../findings";
+import type { HostList } from "../host-list";
 import type { ContentTree } from "../tree";
 import { courseRules } from "./course";
 import { linkRules } from "./links";
@@ -7,8 +8,8 @@ import { quizRules } from "./quiz";
 import { screenRules } from "./screens";
 
 export type StructureOptions = {
-  /** Hosts a link may point to (content/validation/hosts.json). */
-  freeHosts: ReadonlySet<string>;
+  /** Hosts a link may point to, and http exceptions (validation/hosts.json). */
+  hostList: HostList;
 };
 
 /**
@@ -22,7 +23,7 @@ export function structureRules(tree: ContentTree, options: StructureOptions): Fi
       ...quizRules(entry),
       ...practiceRules(entry),
       ...screenRules(entry),
-      ...linkRules(entry, options.freeHosts),
+      ...linkRules(entry, options.hostList),
     ]),
   ];
 }

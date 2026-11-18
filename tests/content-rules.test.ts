@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Finding } from "@/content/findings";
 import { sameCodeIgnoringComments, stripPythonComments } from "@/content/python";
 import { structureRules } from "@/content/rules";
+import { parseHostList } from "@/content/host-list";
 import { extractHrefs } from "@/content/links";
 import { countWords } from "@/content/words";
 import type { ContentTree, CourseEntry } from "@/content/tree";
@@ -45,9 +46,12 @@ function tree(change?: (entry: CourseEntry, tree: ContentTree) => void): Content
 
 const brief = (findings: Finding[]) =>
   findings.map((f) => `${f.level} ${f.rule} ${f.file}${f.at ? ` ${f.at}` : ""}: ${f.message}`);
-const freeHosts = new Set(["docs.python.org"]);
+const hostList = parseHostList(
+  JSON.parse(readFileSync(path.join(dir, "validation/hosts.json"), "utf8")),
+);
+const htmlCase = (name: string) => readFileSync(path.join(dir, "html-cases", name), "utf8").trim();
 const run = (change?: Parameters<typeof tree>[0]) =>
-  brief(structureRules(tree(change), { freeHosts }));
+  brief(structureRules(tree(change), { hostList }));
 const courseFile = `courses/${id}/course.json`;
 const choice = (quiz: QuizSource | undefined, i: number) => quiz![i] as QuizMultipleChoiceSource;
 const output = (quiz: QuizSource | undefined, i: number) => quiz![i] as QuizOutputSource;
@@ -428,6 +432,23 @@ describe("screen rules", () => {
     ]);
   });
 
+  it("fixture case: words after an unescaped '<' are counted, and the '<' itself is an error", () => {
+    expect(countWords(htmlCase("stray-less-than.html"))).toBe(311);
+    expect(
+      withScreens((ruScreens, enScreens) => {
+        enScreens[0]!.concept = htmlCase("stray-less-than.html");
+        enScreens[1]!.example!.explain[0] = "if a < b";
+        enScreens[1]!.exercise!.instructions[0] = "Use <code>a &lt; b</code>, 3 > 2 is fine.";
+        ruScreens[1]!.exercise!.instructions[0] = "x <= y";
+      }),
+    ).toEqual([
+      `error H3 ${en} /0/concept: has a "<" that is not part of a tag; write it as &lt;`,
+      `error S1 ${en} /0/concept: concept has 311 words; the limit is 250. Split it into two lessons`,
+      `error H3 ${en} /1/example/explain/0: has a "<" that is not part of a tag; write it as &lt;`,
+      `error H3 ${ru} /1/exercise/instructions/0: has a "<" that is not part of a tag; write it as &lt;`,
+    ]);
+  });
+
   it("S2: a translation must have the same number of screens", () => {
     expect(withScreens((ruScreens) => void ruScreens.pop())).toEqual([
       `error S2 ${ru}: has 3 screens, English has 4`,
@@ -523,8 +544,8 @@ describe("link rules", () => {
         e.course!.deliverables.ru![0]!.resources[0]![1] = "http://docs.python.org/3/";
       }),
     ).toEqual([
-      `error U3 ${courseFile} /deliverables/en/0/resources/1/1: "https://paid.example.com/course": host "paid.example.com" is not on the list of free hosts. Confirm the resource is free, then add the host to validation/hosts.json`,
-      `warning U2 ${courseFile} /deliverables/ru/0/resources/0/1: "http://docs.python.org/3/" uses http://; use https:// if the site supports it`,
+      `error U3 ${courseFile} /deliverables/en/0/resources/1/1: "https://paid.example.com/course": host "paid.example.com" is not on the host list. Confirm the resource is free, then add the host to validation/hosts.json`,
+      `error U2 ${courseFile} /deliverables/ru/0/resources/0/1: "http://docs.python.org/3/" uses http://. Use https://, or if the site has none, add the host to "http_exceptions" in validation/hosts.json with the reason`,
     ]);
   });
 
@@ -573,6 +594,36 @@ describe("link rules", () => {
     ]);
   });
 
+  it("plain http is accepted, as info, only for a listed exception", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.en =
+          '<a href="http://old.example.edu/book.pdf">a</a><a href="http://new.example.edu/x">b</a>';
+      }),
+    ).toEqual([
+      `info U2 courses/${id}/lesson.en.html: "http://old.example.edu/book.pdf" uses http:// (listed exception)`,
+      `error U3 courses/${id}/lesson.en.html: "http://new.example.edu/x": host "new.example.edu" is not on the host list. Confirm the resource is free, then add the host to validation/hosts.json`,
+      `error U2 courses/${id}/lesson.en.html: "http://new.example.edu/x" uses http://. Use https://, or if the site has none, add the host to "http_exceptions" in validation/hosts.json with the reason`,
+    ]);
+  });
+
+  it("fixture cases: an unquoted link and a link after an attribute containing '>' are checked", () => {
+    expect(extractHrefs(htmlCase("unquoted-href.html"))).toEqual([
+      "https://paid.example.com/course",
+    ]);
+    expect(extractHrefs(htmlCase("attribute-with-gt.html"))).toEqual([
+      "https://paid.example.com/real",
+    ]);
+    expect(
+      links((e) => {
+        e.lessonHtml.en = htmlCase("unquoted-href.html") + htmlCase("attribute-with-gt.html");
+      }).map((line) => line.split('": host')[0]),
+    ).toEqual([
+      `error U3 courses/${id}/lesson.en.html: "https://paid.example.com/course`,
+      `error U3 courses/${id}/lesson.en.html: "https://paid.example.com/real`,
+    ]);
+  });
+
   it("a bare # is not a link target", () => {
     expect(links((e) => void (e.lessonHtml.en = '<a href="#">top</a>'))).toEqual([
       `error U1 courses/${id}/lesson.en.html: "#" is not an absolute web address; it must start with https:// (or http://)`,
@@ -606,6 +657,44 @@ describe("extractHrefs", () => {
     ['<a href="https://a.org/unterminated', ["https://a.org/unterminated"]],
   ])("%s", (html, expected) => {
     expect(extractHrefs(html)).toEqual(expected);
+  });
+});
+
+describe("parseHostList", () => {
+  const good = { hosts: { "a.org": { kind: "free-resource", note: "" } } };
+  it("reads hosts with their kind and note, and http exceptions with their reason", () => {
+    const list = parseHostList({
+      hosts: { "a.org": { kind: "provider", note: "paid" }, "b.org": { kind: "code-example" } },
+      http_exceptions: { "b.org": "no https" },
+    });
+    expect([...list.hosts]).toEqual([
+      ["a.org", { kind: "provider", note: "paid" }],
+      ["b.org", { kind: "code-example", note: "" }],
+    ]);
+    expect([...list.httpExceptions]).toEqual([["b.org", "no https"]]);
+    expect(parseHostList(good).httpExceptions.size).toBe(0);
+  });
+
+  it.each([
+    [null, /must contain "hosts"/],
+    [{ hosts: ["a.org"] }, /must contain "hosts": an object/],
+    [
+      { hosts: { "A.org": { kind: "free-resource" } } },
+      /"A\.org" is not a host name\. Write it bare/,
+    ],
+    [{ hosts: { "https://a.org": { kind: "free-resource" } } }, /is not a host name/],
+    [
+      { hosts: { "a.org": "free-resource" } },
+      /host "a\.org" needs "kind": one of free-resource, career/,
+    ],
+    [{ hosts: { "a.org": { kind: "paid" } } }, /host "a\.org" needs "kind"/],
+    [{ hosts: { "a.org": { kind: "provider", note: 5 } } }, /host "a\.org": "note" must be text/],
+    [{ ...good, http_exceptions: ["a.org"] }, /"http_exceptions" must be an object/],
+    [{ ...good, http_exceptions: { "a.org": " " } }, /http exception "a\.org" needs a reason/],
+    [{ ...good, http_exceptions: { "b.org": "x" } }, /http exception "b\.org" is not in "hosts"/],
+    [{ ...good, http_exceptions: { "B.org": "x" } }, /"B\.org" is not a host name/],
+  ])("rejects %j", (data, message) => {
+    expect(() => parseHostList(data)).toThrow(message);
   });
 });
 

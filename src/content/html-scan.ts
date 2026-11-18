@@ -6,6 +6,8 @@
  */
 export type HtmlToken =
   | { type: "text"; text: string }
+  /** A "<" that starts no tag: a browser shows it as text. In screens it must be written &lt;. */
+  | { type: "stray" }
   | { type: "comment" }
   | { type: "tag"; name: string; closing: boolean; attributes: Map<string, string> };
 
@@ -35,7 +37,8 @@ export function scanHtml(html: string): HtmlToken[] {
       tokens.push(tag.token);
       i = tag.end;
     } else {
-      text += "<"; // a stray "<", as in "a < b": visible text
+      flush(); // a stray "<", as in "a < b"
+      tokens.push({ type: "stray" });
       i += 1;
     }
   }

@@ -2,10 +2,11 @@ import type { Finding } from "../findings";
 import { sameCodeIgnoringComments } from "../python";
 import type { CourseEntry } from "../tree";
 import type { ContentLocale, ScreenSource } from "../types";
-import { CONCEPT_WORD_LIMIT, countWords } from "../words";
+import { CONCEPT_WORD_LIMIT, countStrayLessThan, countWords } from "../words";
 
 /**
  * S1 a screen's `concept` has at most 250 visible words
+ * H3 a "<" in a screen's HTML text that starts no tag must be written &lt;
  * S2 a translation has the same screens: the same parts on each screen, the
  *    same code (comments may differ) and byte-identical outputs and settings;
  *    a different number of explain bullets or instructions is a warning
@@ -27,6 +28,22 @@ export function screenRules(entry: CourseEntry): Finding[] {
       });
 
     screens.forEach((screen, index) => {
+      const htmlFields: [string, string][] = [
+        ["concept", screen.concept],
+        ...(screen.example?.explain ?? []).map((html, i): [string, string] => [
+          `example/explain/${i}`,
+          html,
+        ]),
+        ...(screen.exercise?.instructions ?? []).map((html, i): [string, string] => [
+          `exercise/instructions/${i}`,
+          html,
+        ]),
+      ];
+      for (const [at, html] of htmlFields) {
+        if (countStrayLessThan(html) > 0) {
+          add("H3", 'has a "<" that is not part of a tag; write it as &lt;', `/${index}/${at}`);
+        }
+      }
       const words = countWords(screen.concept);
       if (words > CONCEPT_WORD_LIMIT) {
         const message = `concept has ${words} words; the limit is ${CONCEPT_WORD_LIMIT}. Split it into two lessons`;

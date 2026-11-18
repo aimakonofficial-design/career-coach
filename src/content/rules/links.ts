@@ -1,13 +1,14 @@
 import type { Finding } from "../findings";
+import type { HostList } from "../host-list";
 import { checkLink, extractHrefs } from "../links";
 import type { CourseEntry } from "../tree";
 import type { ContentLocale } from "../types";
 
 /** U1-U3 for every link a course contains: deliverable resources and links in HTML. */
-export function linkRules(entry: CourseEntry, freeHosts: ReadonlySet<string>): Finding[] {
+export function linkRules(entry: CourseEntry, hostList: HostList): Finding[] {
   const findings: Finding[] = [];
   const check = (file: string, at: string | undefined, href: string) => {
-    for (const problem of checkLink(href, freeHosts)) {
+    for (const problem of checkLink(href, hostList)) {
       findings.push({ ...problem, course: entry.id, file: `courses/${entry.id}/${file}`, at });
     }
   };
