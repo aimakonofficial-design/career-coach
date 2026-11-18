@@ -248,8 +248,18 @@ describe("discover", () => {
     const root = tree();
     rmSync(path.join(root, "tracks", "fixture.json"));
     expect(brief(discover(root, schemas).findings, "error")).toEqual([
-      "error F3 tracks/: no valid track file",
+      "error F3 tracks/: no track file",
     ]);
+  });
+
+  it("a broken track file is reported once, without a second 'no track' line", () => {
+    const root = tree();
+    writeFileSync(path.join(root, "tracks", "fixture.json"), "{");
+    const { tree: loaded, findings } = discover(root, schemas);
+    const errors = brief(findings, "error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^error F1 tracks\/fixture\.json: is not valid JSON/);
+    expect(loaded).toMatchObject({ tracks: [], brokenTracks: 1 });
   });
 
   it("--course limits the run and reports an unknown id", () => {

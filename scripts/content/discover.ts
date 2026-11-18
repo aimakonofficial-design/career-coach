@@ -120,16 +120,21 @@ export function discover(
   }
 
   const tracks: ContentTree["tracks"] = [];
+  let brokenTracks = 0;
   for (const [name, entry] of entries(path.join(root, "tracks"))) {
     const file = `tracks/${name}`;
-    if (!entry.isFile()) add("error", "F5", null, file, notAFile(entry));
-    else if (!name.endsWith(".json")) add("error", "F5", null, file, "unknown file");
-    else {
-      const track = readJson("track", file, null);
-      if (track) tracks.push({ file, track });
-    }
+    const track = !entry.isFile()
+      ? (add("error", "F5", null, file, notAFile(entry)), null)
+      : !name.endsWith(".json")
+        ? (add("error", "F5", null, file, "unknown file"), null)
+        : readJson("track", file, null);
+    if (track) tracks.push({ file, track });
+    else brokenTracks += 1;
   }
-  if (tracks.length === 0) add("error", "F3", null, "tracks/", "no valid track file");
+  // A broken track file is its own finding; "no track" is only for a tree without any.
+  if (tracks.length === 0 && brokenTracks === 0) {
+    add("error", "F3", null, "tracks/", "no track file");
+  }
 
   const courses: CourseEntry[] = [];
   const courseIds: string[] = [];
@@ -243,5 +248,5 @@ export function discover(
     add("error", "F3", options.course, `courses/${options.course}`, "no such course folder");
   }
 
-  return { tree: { tracks, courses, courseIds }, findings };
+  return { tree: { tracks, brokenTracks, courses, courseIds }, findings };
 }

@@ -32,6 +32,7 @@ function tree(change?: (entry: CourseEntry, tree: ContentTree) => void): Content
   };
   const result: ContentTree = {
     tracks: [{ file: "tracks/fixture.json", track: read<TrackSource>("tracks/fixture.json") }],
+    brokenTracks: 0,
     courses: [entry],
     courseIds: [id],
   };
@@ -124,6 +125,15 @@ describe("course rules", () => {
       'error C2 tracks/fixture.json /courses/0: lists "w09-ghost", but there is no such course folder',
       `error C2 ${courseFile}: is not listed in any track`,
     ]);
+  });
+
+  it("C2: does not call a course unlisted while another track file is broken", () => {
+    expect(
+      errors((_e, t) => {
+        t.tracks[0]!.track.courses = [];
+        t.brokenTracks = 1;
+      }),
+    ).toEqual([]);
   });
 
   it("C2: says nothing about tracks when no track loaded (already reported as F3)", () => {

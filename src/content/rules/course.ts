@@ -38,7 +38,8 @@ export function courseRules(tree: ContentTree): Finding[] {
       findings.push({ level, rule, course: entry.id, file, at, message });
 
     const tracks = tree.tracks.filter(({ track }) => track.courses.includes(entry.id));
-    if (tree.tracks.length > 0 && tracks.length === 0) {
+    // While a track file is broken we cannot know what it lists; fix that file first.
+    if (tree.tracks.length > 0 && tree.brokenTracks === 0 && tracks.length === 0) {
       add("error", "C2", "is not listed in any track");
     }
 
