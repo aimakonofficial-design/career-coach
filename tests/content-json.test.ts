@@ -13,7 +13,8 @@ describe("findDuplicateKeys", () => {
     ['{"s":"{\\"a\\":1,\\"a\\":2}","n":-1.5e3,"e":{},"l":[]}', []],
     ['"just a string"', []],
     ["[]", []],
-    ['{"a":1,"a":2,"a":3}', ["/a", "/a"]],
+    ['{"a":1,"a":2,"a":3}', ["/a"]],
+    ['{"":1,"":2}', ["/"]],
   ])("%s", (text, expected) => {
     JSON.parse(text); // the function's precondition
     expect(findDuplicateKeys(text)).toEqual(expected);

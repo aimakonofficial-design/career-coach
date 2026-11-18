@@ -120,7 +120,7 @@ tests/fixtures/content/          one small valid course and broken variants (nev
 e2e/course.spec.ts
 .content/                        build output, git-ignored (section 14, question 8)
 .github/workflows/ci.yml         new `content` job; .github/workflows/content-links.yml (scheduled)
-docs/decisions/0003-content-build-and-rendering.md, 0004-content-validation-runtime.md
+docs/decisions/0005-content-build-and-rendering.md, 0006-content-validation-runtime.md (renumbered: 0003 and 0004 were taken by owner decisions)
 ```
 
 Changed: `package.json` (scripts and dev dependencies), `.gitignore`, `.prettierignore`, `eslint.config.mjs` (ignore `.content/`, restrict `dangerouslySetInnerHTML`), `messages/{en,ru,uz}.json`, `next.config.ts` (only if output-file tracing is needed), `CLAUDE.md` commands table (owner edits or approves), `docs/content-spec.md` (schema sections only).
@@ -147,8 +147,7 @@ type Deliverable = {
 type CourseSource = {
   id: string; // ^w\d{2}-[a-z0-9-]+$ and equal to the folder name
   week: number;
-  phase: string;
-  hours: number;
+  hours: number; // `phase` removed, `home_track`/`home_track_phase` added (decision 0004)
   title: Localized<string>;
   goal: Localized<string>;
   deliverables: Localized<Deliverable[]>;
@@ -184,8 +183,7 @@ type TrackSource = {
   id: string;
   name: string;
   visibility: "public" | "internal";
-  phases: { id: string; name: string; blurb: string }[];
-  courses: string[];
+  phases: { id: string; name: string; blurb: string; courses: string[] }[]; // decision 0004
 };
 ```
 
@@ -247,8 +245,10 @@ type Compiled<T> = T & { locale: Locale; sourceLocale: Locale };
 type CompiledCourse = Compiled<{
   id: string;
   week: number;
-  phase: string;
   hours: number;
+  // Phases belong to tracks (decision 0004). A compiled course has no phase of its own:
+  // the compiled track file carries phases with their course ids, and a page that shows
+  // a phase label looks it up there for the track being viewed.
   title: string;
   goal: string;
   deliverables: Deliverable[];
@@ -287,7 +287,7 @@ One command, no flags needed in CI: `tsx scripts/content/validate.ts`. Options: 
 
 | Id  | Rule                                                                                                                                                                                                                                | How                                                                                                             | Level                                             |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| F1  | Every `.json` parses, UTF-8, no BOM                                                                                                                                                                                                 | `JSON.parse` with file and position in the message                                                              | error                                             |
+| F1  | Every `.json` parses, UTF-8, no BOM; no key repeated in an object (amended 2026-11-18, decision 0004)                                                                                                                               | `JSON.parse` with file and position in the message                                                              | error                                             |
 | F2  | Every file matches its schema                                                                                                                                                                                                       | Ajv against `content/schemas/*`                                                                                 | error                                             |
 | F3  | Required files exist: `course.json`, and for `en`: quiz, practice, lesson                                                                                                                                                           | discovery                                                                                                       | error                                             |
 | F4  | `screens.en.json` missing                                                                                                                                                                                                           | discovery                                                                                                       | warning ("lessons pending"); see question 6       |
@@ -354,7 +354,7 @@ Two separate things, because "free" cannot be measured and "alive" needs the net
 
 ### 5.6 Expected runtime (estimates, not measured)
 
-Structure rules: a few seconds. Execution: I expect 1–3 minutes on a CI runner with a warm package cache (interpreter start per worker, about 220 short snippets). URL check: 1–4 minutes, dominated by 92 arxiv.org links at 2 at a time. Item 4 measures the real numbers and records them in decision 0004; if execution exceeds 5 minutes the pool size is revisited before anything else.
+Structure rules: a few seconds. Execution: I expect 1–3 minutes on a CI runner with a warm package cache (interpreter start per worker, about 220 short snippets). URL check: 1–4 minutes, dominated by 92 arxiv.org links at 2 at a time. Item 4 measures the real numbers and records them in decision 0006; if execution exceeds 5 minutes the pool size is revisited before anything else.
 
 ## 6. `pnpm content:build`
 
@@ -472,14 +472,14 @@ Definition of done for every item, in addition to its own criteria: unit tests w
 | 1   | Schemas and types: `content/schemas/*.schema.json`, `src/content/types.ts`, fixtures, schema tests                                                                                         | Quiz schema reconciled with the owner's SPEC section 6 text; all real files of all 62 courses validate except the known missing `tests`; negative fixtures fail with readable messages                                                                                                                                                                                                                          |
 | 2   | Validator CLI and structure rules F, C, Q, P (discovery, reporter, `pnpm content:validate --no-exec`)                                                                                      | Running it on the real content reports zero errors for these rules and the expected warnings (61 × F4, 4 × C3); exit codes correct; findings name course, file and item                                                                                                                                                                                                                                         |
 | 3   | Text rules: S1 word count (OD-1), S2, H1, H2, U1–U3, `hosts.json` seeded                                                                                                                   | Real content: zero errors; the three `http://` URLs appear as warnings; fixtures prove each rule fails when it should                                                                                                                                                                                                                                                                                           |
-| 4   | Pyodide pool and harness; rules X1, X7–X9; `native-only.json`                                                                                                                              | Decision 0004 records the Pyodide version, the measured runtime and the confirmed answers to the "to be confirmed" points in 2.3 and 5.3. Every output snippet is either executed and equal to `answers[0]` or listed as native-only; the summary prints the three counts. If any snippet's real output differs from its stored answer, the implementer stops and reports it; nobody edits content to get green |
+| 4   | Pyodide pool and harness; rules X1, X7–X9; `native-only.json`                                                                                                                              | Decision 0006 records the Pyodide version, the measured runtime and the confirmed answers to the "to be confirmed" points in 2.3 and 5.3. Every output snippet is either executed and equal to `answers[0]` or listed as native-only; the summary prints the three counts. If any snippet's real output differs from its stored answer, the implementer stops and reports it; nobody edits content to get green |
 | 5   | Screen execution: X2–X6, S3, S4                                                                                                                                                            | With C1 merged: Course 1 passes with zero errors. Without C1: the validator reports exactly 9 × S3 and the item waits                                                                                                                                                                                                                                                                                           |
 | 6   | `content:build`, sanitiser, manifest, `src/server/content.ts`, build and predev wiring, ignore files                                                                                       | Deterministic output; fallback verified for ru and uz; no `solution` in `screens.json`; loader coverage at or above 85%                                                                                                                                                                                                                                                                                         |
 | 7   | CI: `content` job, package cache, coverage include for `src/content`                                                                                                                       | Job green on the PR; a deliberately broken fixture branch shows it red (evidence in the PR description)                                                                                                                                                                                                                                                                                                         |
 | 8   | Course page, not-found page, message keys                                                                                                                                                  | Playwright 1, 6, 7 (and 9) pass on desktop and mobile in three locales; designer prototype approved first if the owner requires it (question 14)                                                                                                                                                                                                                                                                |
 | 9   | Lesson page: panes, code block, `ContentHtml`, bottom bar, fallback notice, ESLint `no-danger`                                                                                             | Playwright 2–8 pass on desktop and mobile                                                                                                                                                                                                                                                                                                                                                                       |
 | 10  | `content:check-urls`, path-filtered CI job, weekly workflow                                                                                                                                | Tests against a local server pass; one real run's result attached to the PR; dead links found are reported to the owner and the link-checker agent, not fixed by the implementer                                                                                                                                                                                                                                |
-| 11  | Docs: decisions 0003 and 0004, `docs/content-spec.md` schema sections, commands in `CLAUDE.md` and README                                                                                  | Docs match behaviour; `CLAUDE.md` stays under 150 lines                                                                                                                                                                                                                                                                                                                                                         |
+| 11  | Docs: decisions 0005 and 0006, `docs/content-spec.md` schema sections, commands in `CLAUDE.md` and README                                                                                  | Docs match behaviour; `CLAUDE.md` stays under 150 lines                                                                                                                                                                                                                                                                                                                                                         |
 
 Order: C1 can start immediately in parallel. 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9; 10 and 11 any time after 3. Phase 1 is finished when item 7's job is green on `main` with all 62 courses and Course 1 renders in three locales.
 

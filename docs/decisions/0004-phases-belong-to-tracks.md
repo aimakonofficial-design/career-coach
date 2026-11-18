@@ -19,6 +19,8 @@ QA found that a key repeated in a JSON object was accepted silently, the last va
   validator does not check them; phases are checked against the track files alone.
 - A track's course order is its phases in order, one after another
   (`trackCourseIds` in `src/content/tree.ts`).
+- Phase ids are unique within a track (rule C2), so "once per track" cannot be bypassed by a
+  copied phase block.
 - A key that appears twice in the same JSON object is an F1 error with its location.
 
 ## Consequences

@@ -16,6 +16,16 @@ export type SchemaValidators = {
   is<K extends ContentKind>(kind: K, data: unknown): data is ContentSourceByKind[K];
 };
 
+/** Plain words for the patterns the schemas use; any other pattern shows Ajv's message. */
+const patternMessages: Record<string, string> = {
+  "\\S": "must not be blank",
+  "^[a-z0-9]+(-[a-z0-9]+)*$":
+    "must be an id: lowercase letters, digits and single hyphens (not a display name)",
+  "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$":
+    "must be a course id: w, two digits, then lowercase words joined by hyphens (w01-like-this)",
+  "^https?://": "must be a web address starting with http:// or https://",
+};
+
 function describe(error: ErrorObject): string {
   const params = error.params as Record<string, unknown>;
   switch (error.keyword) {
@@ -28,8 +38,11 @@ function describe(error: ErrorObject): string {
     case "false schema":
       return `"${error.instancePath.split("/").pop()}" is not allowed here`;
     case "pattern":
-      // "\\S" is how the schemas say "not empty and not only spaces".
-      return params.pattern === "\\S" ? "must not be blank" : String(error.message);
+      return patternMessages[String(params.pattern)] ?? String(error.message);
+    case "uniqueItems": {
+      const repeated = (error.data as unknown[])[params.i as number];
+      return `lists ${JSON.stringify(repeated)} more than once`;
+    }
     case "const":
       return `must be ${JSON.stringify(params.allowedValue)}`;
     case "minItems":

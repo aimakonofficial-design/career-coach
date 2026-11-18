@@ -93,7 +93,35 @@ describe("course rules", () => {
         t.tracks[0]!.track.phases.push({ id: "p1", name: "Phase 1", blurb: "", courses: [id] });
       }),
     ).toEqual([
-      `error C2 tracks/fixture.json /phases/1/courses/0: "${id}" is already in phase "p0" of this track`,
+      `error C2 tracks/fixture.json /phases/1/courses/0: "${id}" is already in phase "p0" (/phases/0) of this track`,
+    ]);
+  });
+
+  it("C2: phase ids must be unique, and a copied phase does not hide a repeated course", () => {
+    expect(
+      errors((_e, t) => {
+        t.tracks[0]!.track.phases.push({
+          id: "p0",
+          name: "Copy",
+          blurb: "",
+          courses: [id, "w09-ghost"],
+        });
+      }),
+    ).toEqual([
+      'error C2 tracks/fixture.json /phases/1/id: phase id "p0" is used by an earlier phase of this track',
+      `error C2 tracks/fixture.json /phases/1/courses/0: "${id}" is already in phase "p0" (/phases/0) of this track`,
+      'error C2 tracks/fixture.json /phases/1/courses/1: lists "w09-ghost", but there is no such course folder',
+    ]);
+  });
+
+  it("C1: a missing prerequisite is reported once, however many tracks list the course", () => {
+    expect(
+      errors((e, t) => {
+        t.tracks.push({ file: "tracks/second.json", track: structuredClone(t.tracks[0]!.track) });
+        e.course!.prerequisites = ["w77-nothing"];
+      }),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w77-nothing" does not exist`,
     ]);
   });
 

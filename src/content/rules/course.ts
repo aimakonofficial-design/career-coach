@@ -10,8 +10,8 @@ const translations = locales.filter((locale) => locale !== "en");
  * information for authors and are not checked here.
  * C1 course.json id equals its folder (so ids are unique, as folder names are);
  *    every prerequisite exists and comes earlier in each track that lists the course.
- * C2 a track lists only existing courses, each at most once; every course is
- *    in at least one track.
+ * C2 a track lists only existing courses, each at most once; its phase ids are
+ *    unique; every course is in at least one track.
  * C3 deliverables match English in number, kind and resource URLs (error);
  *    a project in English with none in a translation (warning).
  */
@@ -21,23 +21,30 @@ export function courseRules(tree: ContentTree): Finding[] {
   const order = tree.tracks.map(({ file, track }) => ({ file, courses: trackCourseIds(track) }));
 
   for (const { file, track } of tree.tracks) {
-    const seen = new Map<string, string>();
+    const trackError = (message: string, at: string) =>
+      findings.push({ level: "error", rule: "C2", course: null, file, at, message });
+    const phaseOf = new Map<string, number>(); // course id -> index of the phase that lists it
+    const phaseIds = new Set<string>();
     track.phases.forEach((phase, p) => {
+      if (phaseIds.has(phase.id)) {
+        trackError(
+          `phase id "${phase.id}" is used by an earlier phase of this track`,
+          `/phases/${p}/id`,
+        );
+      }
+      phaseIds.add(phase.id);
       phase.courses.forEach((id, index) => {
-        const add = (message: string) =>
-          findings.push({
-            level: "error",
-            rule: "C2",
-            course: null,
-            file,
-            at: `/phases/${p}/courses/${index}`,
-            message,
-          });
-        if (!known.has(id)) add(`lists "${id}", but there is no such course folder`);
-        const earlier = seen.get(id);
-        if (earlier === undefined) seen.set(id, phase.id);
-        else if (earlier !== phase.id)
-          add(`"${id}" is already in phase "${earlier}" of this track`);
+        const at = `/phases/${p}/courses/${index}`;
+        if (!known.has(id)) trackError(`lists "${id}", but there is no such course folder`, at);
+        const earlier = phaseOf.get(id);
+        if (earlier === undefined) phaseOf.set(id, p);
+        else if (earlier !== p) {
+          const name = track.phases[earlier]!.id;
+          trackError(
+            `"${id}" is already in phase "${name}" (/phases/${earlier}) of this track`,
+            at,
+          );
+        }
         // The same id twice within one phase is a schema error (uniqueItems).
       });
     });
@@ -60,21 +67,22 @@ export function courseRules(tree: ContentTree): Finding[] {
     if (course.id !== entry.id) {
       add("error", "C1", `id "${course.id}" must equal the folder name "${entry.id}"`, "/id");
     }
-    for (const { file: trackFile, courses } of tracks) {
-      const position = courses.indexOf(entry.id);
-      course.prerequisites.forEach((id, index) => {
-        const at = `/prerequisites/${index}`;
+    course.prerequisites.forEach((id, index) => {
+      const at = `/prerequisites/${index}`;
+      if (!known.has(id)) {
+        add("error", "C1", `prerequisite "${id}" does not exist`, at);
+        return;
+      }
+      for (const { file: trackFile, courses } of tracks) {
         const before = courses.indexOf(id);
-        if (!known.has(id)) {
-          add("error", "C1", `prerequisite "${id}" does not exist`, at);
-        } else if (before === -1) {
+        if (before === -1) {
           const message = `prerequisite "${id}" is not in ${trackFile}, which lists this course`;
           add("error", "C1", message, at);
-        } else if (before >= position) {
+        } else if (before >= courses.indexOf(entry.id)) {
           add("error", "C1", `prerequisite "${id}" must come earlier in ${trackFile}`, at);
         }
-      });
-    }
+      }
+    });
     findings.push(...deliverableParity(entry.id, course, file));
   }
   return findings;

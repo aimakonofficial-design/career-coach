@@ -2,7 +2,9 @@
  * Finds object keys that appear twice in JSON text. JSON.parse keeps the last
  * value silently, so an author's earlier value would vanish without a trace.
  * The text must already be valid JSON (call this after JSON.parse succeeded).
- * Returns JSON pointers of the duplicated keys, in document order.
+ * Returns the JSON pointer of each repeated key once, in document order.
+ * Recursive: text nested thousands of levels deep throws RangeError, which
+ * the caller reports for that file.
  */
 export function findDuplicateKeys(text: string): string[] {
   const duplicates: string[] = [];
@@ -57,5 +59,5 @@ export function findDuplicateKeys(text: string): string[] {
   };
 
   readValue("");
-  return duplicates;
+  return [...new Set(duplicates)];
 }

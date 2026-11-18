@@ -112,7 +112,7 @@ describe("quiz schema rejects, with exactly one actionable line", () => {
     const [line, ...rest] = broken(
       (q) => void ((q[0]![1] as string[])[1] = (q[0]![1] as string[])[0]!),
     );
-    expect(line).toMatch(/^\/0\/1 must NOT have duplicate items/);
+    expect(line).toMatch(/^\/0\/1 lists "[^"]+" more than once$/);
     expect(rest).toEqual([]);
   });
 
@@ -131,7 +131,7 @@ describe("course schema rejects", () => {
   it.each(["W01-Upper", "w1-short-week", "w01_underscore", "w01-", "intro"])("the id %s", (id) => {
     const result = broken((c) => void (c.id = id));
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatch(/^\/id must match pattern/);
+    expect(result[0]).toMatch(/^\/id must be a course id: /);
   });
   it("a missing English title", () => {
     expect(broken((c) => void delete (c.title as Partial<CourseSource["title"]>).en)).toEqual([
@@ -151,7 +151,9 @@ describe("course schema rejects", () => {
   it("a resource that is not a web address", () => {
     const result = broken((c) => void (c.deliverables.en[0]!.resources[0]![1] = "ftp://x"));
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatch(/^\/deliverables\/en\/0\/resources\/0\/1 must match pattern/);
+    expect(result[0]).toMatch(
+      /^\/deliverables\/en\/0\/resources\/0\/1 must be a web address starting with http/,
+    );
   });
   it("a project with no deliverables key, without suggesting null", () => {
     expect(broken((c) => void (c.project.en = {} as CourseSource["project"]["en"]))).toEqual([
@@ -167,7 +169,15 @@ describe("course schema rejects", () => {
   it("a prerequisite that is not a course id", () => {
     const result = broken((c) => void (c.prerequisites = ["python basics"]));
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatch(/^\/prerequisites\/0 must match pattern/);
+    expect(result[0]).toMatch(/^\/prerequisites\/0 must be a course id: /);
+  });
+  it("home_track must be a track id, in plain words; a blank phase is blank", () => {
+    expect(
+      broken((c) => void ((c.home_track = "Frontier Track"), (c.home_track_phase = "  "))),
+    ).toEqual([
+      "/home_track must be an id: lowercase letters, digits and single hyphens (not a display name)",
+      "/home_track_phase must not be blank",
+    ]);
   });
   it("accepts fractional hours and Uzbek text", () => {
     expect(broken((c) => void ((c.hours = 1.5), (c.title.uz = "Kurs")))).toEqual([]);
@@ -272,7 +282,7 @@ describe("practice and track schemas reject", () => {
     twice.phases[0]!.courses.push("w01-fixture-course");
     const result = lines(validators.check("track", twice));
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatch(/^\/phases\/0\/courses must NOT have duplicate items/);
+    expect(result[0]).toMatch(/^\/phases\/0\/courses lists "w01-fixture-course" more than once$/);
 
     const missing = track() as { phases: Record<string, unknown>[] };
     delete missing.phases[0]!.courses;

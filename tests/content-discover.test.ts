@@ -125,10 +125,32 @@ describe("discover", () => {
     );
     const { tree: loaded, findings } = discover(root, schemas);
     expect(brief(findings, "error")).toEqual([
-      `error F1 courses/${course}/practice.en.json /0/title: this key appears twice in the same object`,
-      `error F1 courses/${course}/practice.en.json /1/x/k: this key appears twice in the same object`,
+      `error F1 courses/${course}/practice.en.json /0/title: this key appears more than once in the same object`,
+      `error F1 courses/${course}/practice.en.json /1/x/k: this key appears more than once in the same object`,
     ]);
     expect(loaded.courses[0]?.practice.en).toBeUndefined();
+  });
+
+  it("F1: a repeated key in a track file is one finding, with no follow-on findings", () => {
+    const root = tree();
+    writeFileSync(
+      path.join(root, "tracks", "fixture.json"),
+      '{"id":"fixture","id":"x","id":"y","name":"n","visibility":"internal","phases":[]}',
+    );
+    const { tree: loaded, findings } = discover(root, schemas);
+    expect(brief(findings, "error")).toEqual([
+      "error F1 tracks/fixture.json /id: this key appears more than once in the same object",
+    ]);
+    expect(loaded).toMatchObject({ tracks: [], brokenTracks: 1 });
+    expect(run(["--root", root, "--no-exec"]).output).not.toContain("not listed in any track");
+  });
+
+  it("F1: JSON nested too deeply to check is a finding on that file, not a crash", () => {
+    const deep = "[".repeat(20000) + "]".repeat(20000);
+    const root = tree((dir) => writeFileSync(path.join(dir, "practice.en.json"), deep));
+    expect(brief(discover(root, schemas).findings, "error")).toEqual([
+      `error F1 courses/${course}/practice.en.json: is nested too deeply to check`,
+    ]);
   });
 
   it("F2: reports each schema problem with its location and leaves the file out", () => {

@@ -115,9 +115,22 @@ export function discover(
       add("error", "F1", course, file, `is not valid JSON: ${(error as Error).message}`);
       return null;
     }
-    const duplicates = findDuplicateKeys(text);
+    let duplicates: string[];
+    try {
+      duplicates = findDuplicateKeys(text);
+    } catch {
+      add("error", "F1", course, file, "is nested too deeply to check");
+      return null;
+    }
     for (const pointer of duplicates) {
-      add("error", "F1", course, file, "this key appears twice in the same object", pointer);
+      add(
+        "error",
+        "F1",
+        course,
+        file,
+        "this key appears more than once in the same object",
+        pointer,
+      );
     }
     if (duplicates.length > 0) return null;
     const issues = schemas.check(kind, data);
