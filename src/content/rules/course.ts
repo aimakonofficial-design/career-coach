@@ -1,12 +1,14 @@
 import type { Finding } from "../findings";
-import type { ContentTree, CourseEntry } from "../tree";
-import type { ContentLocale, Deliverable } from "../types";
+import type { ContentTree } from "../tree";
+import { locales } from "../../i18n/locales";
+import type { CourseSource, Deliverable } from "../types";
 
-const translations: ContentLocale[] = ["ru", "uz"];
+const translations = locales.filter((locale) => locale !== "en");
 
 /**
- * C1 course.json id equals its folder; its phase exists in a track that lists
- *    it; every prerequisite exists and comes earlier in that track.
+ * C1 course.json id equals its folder (so ids are unique, as folder names are);
+ *    its phase exists in each track that lists it; every prerequisite exists
+ *    and comes earlier in that track.
  * C2 a track lists only existing courses; every course is in at least one track.
  * C3 deliverables match English in number, kind and resource URLs (error);
  *    a project in English with none in a translation (warning).
@@ -54,13 +56,21 @@ export function courseRules(tree: ContentTree): Finding[] {
       course.prerequisites.forEach((id, index) => {
         const at = `/prerequisites/${index}`;
         const before = track.courses.indexOf(id);
-        if (!known.has(id)) add("error", "C1", `prerequisite "${id}" does not exist`, at);
-        else if (before === -1 || before >= position) {
+        if (!known.has(id)) {
+          add("error", "C1", `prerequisite "${id}" does not exist`, at);
+        } else if (before === -1) {
+          add(
+            "error",
+            "C1",
+            `prerequisite "${id}" is not in ${trackFile}, which lists this course`,
+            at,
+          );
+        } else if (before >= position) {
           add("error", "C1", `prerequisite "${id}" must come earlier in ${trackFile}`, at);
         }
       });
     }
-    findings.push(...deliverableParity(entry, file));
+    findings.push(...deliverableParity(entry.id, course, file));
   }
   return findings;
 }
@@ -68,11 +78,10 @@ export function courseRules(tree: ContentTree): Finding[] {
 const shape = (deliverable: Deliverable) =>
   JSON.stringify([deliverable.kind, deliverable.resources.map(([, url]) => url)]);
 
-function deliverableParity(entry: CourseEntry, file: string): Finding[] {
+function deliverableParity(id: string, course: CourseSource, file: string): Finding[] {
   const findings: Finding[] = [];
-  const course = entry.course!;
   const add = (level: Finding["level"], message: string, at: string) =>
-    findings.push({ level, rule: "C3", course: entry.id, file, at, message });
+    findings.push({ level, rule: "C3", course: id, file, at, message });
 
   for (const locale of translations) {
     const translated = course.deliverables[locale];

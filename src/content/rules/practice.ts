@@ -30,7 +30,7 @@ export function practiceRules(entry: CourseEntry): Finding[] {
       if (!sameCodeIgnoringComments(task.starter, english[index]!.starter)) {
         add(
           "starter must be the same code as in English (only comments may differ)",
-          `task ${index + 1}`,
+          `/${index}/starter`,
         );
       }
     });

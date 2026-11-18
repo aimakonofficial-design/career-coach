@@ -338,6 +338,16 @@ describe("report", () => {
     ]);
   });
 
+  it("orders locations by number, and identical findings stay together", () => {
+    const at = (value: string) => finding({ at: value });
+    const report = buildReport(
+      1,
+      [at("/10/code"), at("/2/code"), at("/2/code"), at("/9")],
+      "skipped",
+    );
+    expect(report.findings.map((f) => f.at)).toEqual(["/2/code", "/2/code", "/9", "/10/code"]);
+  });
+
   it("says OK when there are no errors", () => {
     expect(formatReport(buildReport(1, [], "not implemented"))).toBe(
       [

@@ -82,6 +82,33 @@ describe("course rules", () => {
     ]);
   });
 
+  it("C1: a prerequisite that exists but is not in the course's track", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-elsewhere");
+        e.course!.prerequisites = ["w00-elsewhere"];
+      }).filter((line) => line.includes(" C1 ")),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-elsewhere" is not in tracks/fixture.json, which lists this course`,
+    ]);
+  });
+
+  it("C1: with two tracks, each track that lists the course is checked", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-intro");
+        t.tracks[0]!.track.courses.unshift("w00-intro");
+        t.tracks.push({
+          file: "tracks/second.json",
+          track: { ...t.tracks[0]!.track, id: "second", courses: [id, "w00-intro"] },
+        });
+        e.course!.prerequisites = ["w00-intro"];
+      }),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-intro" must come earlier in tracks/second.json`,
+    ]);
+  });
+
   it("C1: an earlier prerequisite is fine, also when only one course is being checked", () => {
     expect(
       errors((e, t) => {
@@ -160,8 +187,8 @@ describe("quiz rules", () => {
         });
       }),
     ).toEqual([
-      `error Q5 ${en}: the correct option must be in at least 3 different positions across the multiple-choice items; correct positions are 2, 2, 3, 2, 2, 2`,
-      `error Q5 ${ru}: the correct option must be in at least 3 different positions across the multiple-choice items; correct positions are 2, 2, 3, 2, 2, 2`,
+      `error Q5 ${en}: the correct option must be in at least 3 different positions across the multiple-choice items; correctIndex values are 1, 1, 2, 1, 1, 1`,
+      `error Q5 ${ru}: the correct option must be in at least 3 different positions across the multiple-choice items; correctIndex values are 1, 1, 2, 1, 1, 1`,
     ]);
   });
 
@@ -171,13 +198,17 @@ describe("quiz rules", () => {
     expect(
       quizErrors((e) => {
         for (const locale of ["en", "ru"] as const) {
-          output(e.quiz[locale], 6).code = code(12);
+          output(e.quiz[locale], 6).code = code(12) + "\n";
           output(e.quiz[locale], 7).code = code(13);
+          output(e.quiz[locale], 8).code = code(13).replaceAll("\n", "\r\n");
+          output(e.quiz[locale], 9).code = code(12).replaceAll("\n", "\r\n") + "\r\n";
         }
       }),
     ).toEqual([
-      `error Q6 ${en} item 8: code has 13 lines; the limit is 12`,
-      `error Q6 ${ru} item 8: code has 13 lines; the limit is 12`,
+      `error Q6 ${en} /7/code: code has 13 lines; the limit is 12`,
+      `error Q6 ${en} /8/code: code has 13 lines; the limit is 12`,
+      `error Q6 ${ru} /7/code: code has 13 lines; the limit is 12`,
+      `error Q6 ${ru} /8/code: code has 13 lines; the limit is 12`,
     ]);
   });
 
@@ -188,8 +219,8 @@ describe("quiz rules", () => {
           output(e.quiz[locale], 9).answers.push("(2, 1)");
       }),
     ).toEqual([
-      `warning Q4 ${en} item 10: an accepted answer differs from answers[0] by more than spacing`,
-      `warning Q4 ${ru} item 10: an accepted answer differs from answers[0] by more than spacing`,
+      `warning Q4 ${en} /9/answers: an accepted answer differs from answers[0] by more than spacing`,
+      `warning Q4 ${ru} /9/answers: an accepted answer differs from answers[0] by more than spacing`,
     ]);
   });
 
@@ -203,12 +234,35 @@ describe("quiz rules", () => {
         [quiz[5], quiz[8]] = [quiz[8]!, quiz[5]!];
       }),
     ).toEqual([
-      `error Q3 ${ru} item 1: correctIndex is 3, English has 0`,
-      `error Q3 ${ru} item 6: must be the same kind of item as in English`,
-      `error Q3 ${ru} item 7: code must be byte-identical to English`,
-      `error Q3 ${ru} item 8: answers must be byte-identical to English`,
-      `error Q3 ${ru} item 9: must be the same kind of item as in English`,
+      `error Q3 ${ru} /0/2: correctIndex is 3, English has 0`,
+      `error Q3 ${ru} /5: must be the same kind of item as in English`,
+      `error Q3 ${ru} /6/code: code must be byte-identical to English`,
+      `error Q3 ${ru} /7/answers: answers must be byte-identical to English`,
+      `error Q3 ${ru} /8: must be the same kind of item as in English`,
     ]);
+  });
+
+  it("Q3: every accepted answer is compared, not only the first; Uzbek is checked too", () => {
+    expect(
+      quizErrors((e) => {
+        const uz = structuredClone(e.quiz.en!);
+        output(uz, 9).answers[1] = "(1 ,2)";
+        choice(uz, 1)[2] = 0;
+        e.quiz.uz = uz;
+      }),
+    ).toEqual([
+      `error Q3 courses/${id}/quiz.uz.json /1/2: correctIndex is 0, English has 1`,
+      `error Q3 courses/${id}/quiz.uz.json /9/answers: answers must be byte-identical to English`,
+    ]);
+  });
+
+  it("Q2 alone when there is no multiple-choice item at all", () => {
+    expect(
+      quizErrors((e) => {
+        delete e.quiz.ru;
+        e.quiz.en = Array.from({ length: 10 }, () => structuredClone(output(e.quiz.en, 6)));
+      }),
+    ).toEqual([`error Q2 ${en}: needs 6 multiple-choice and 4 output items; has 0 and 10`]);
   });
 
   it("Q3: translated questions, options and explanations may differ", () => {
@@ -241,7 +295,23 @@ describe("practice rules", () => {
         e.practice.ru![2]!.task = "Напиши backwards(s).";
       }),
     ).toEqual([
-      `error P1 ${file} task 2: starter must be the same code as in English (only comments may differ)`,
+      `error P1 ${file} /1/starter: starter must be the same code as in English (only comments may differ)`,
+    ]);
+  });
+
+  it("P1 and C3 apply to Uzbek as well", () => {
+    expect(
+      run((e) => {
+        e.practice.uz = structuredClone(e.practice.en!);
+        e.practice.uz[0]!.starter = "def jami(xs):\n    ...";
+        e.course!.deliverables.uz = structuredClone(e.course!.deliverables.en);
+        e.course!.deliverables.uz[0]!.kind = "watch";
+        e.course!.project.uz = null;
+      }).filter((line) => line.includes("uz")),
+    ).toEqual([
+      `error C3 ${courseFile} /deliverables/uz/0: kind and resource URLs must be the same as in English`,
+      `warning C3 ${courseFile} /project/uz: English has a project checklist; this locale has none`,
+      `error P1 courses/${id}/practice.uz.json /0/starter: starter must be the same code as in English (only comments may differ)`,
     ]);
   });
 
@@ -261,6 +331,13 @@ describe("stripPythonComments", () => {
     ["d = '''a\n# kept'''", "d = '''a\n# kept'''"],
     ["s = 'unterminated\nx = 1 # gone", "s = 'unterminated\nx = 1"],
     ["print('a')\\", "print('a')\\"],
+    ["x = 1  # c\ry = 2", "x = 1\ny = 2"],
+    ["x = 1  # c\r\ny = 2\r\n", "x = 1\ny = 2"],
+    ["s = 'a\\\r\nb # in'  # c", "s = 'a\\\nb # in'"],
+    ['s = """a\n\nb  \n"""  # c', 's = """a\n\nb  \n"""'],
+    ['s = """a\\"""  # in\n"""  # out', 's = """a\\"""  # in\n"""'],
+    ["x = 1 \u00a0", "x = 1 \u00a0"],
+    ["#!/usr/bin/env python\n\tx = 1\t# tab", "\tx = 1"],
   ])("%j", (code, expected) => {
     expect(stripPythonComments(code)).toBe(expected);
   });
@@ -269,5 +346,8 @@ describe("stripPythonComments", () => {
     expect(sameCodeIgnoringComments("a = 1\n\n# note\nb = 2", "a = 1  # один\nb = 2")).toBe(true);
     expect(sameCodeIgnoringComments("a = 1", "a = 2")).toBe(false);
     expect(sameCodeIgnoringComments("s = '#a'", "s = '#b'")).toBe(false);
+    expect(sameCodeIgnoringComments('s = """a\n\nb"""', 's = """a\nb"""')).toBe(false);
+    expect(sameCodeIgnoringComments('s = """a  \nb"""', 's = """a\nb"""')).toBe(false);
+    expect(sameCodeIgnoringComments("x = 1  # c\ry = 2", "x = 1  # c\ry = 3")).toBe(false);
   });
 });
