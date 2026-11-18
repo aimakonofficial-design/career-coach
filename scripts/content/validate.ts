@@ -7,6 +7,7 @@ import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { structureRules } from "../../src/content/rules";
 import { discover, loadSchemas } from "./discover";
 import { buildReport, formatReport, type Report } from "./report";
 
@@ -16,9 +17,10 @@ export function validateContent(options: ValidateOptions): Report {
   const { tree, findings } = discover(options.root, loadSchemas(options.root), {
     course: options.course,
   });
-  // TODO(plan item 2b, 3): cross-file and text rules. TODO(plan items 4, 5): execution rules;
-  // until then a run with exec on reports that nothing was executed.
-  return buildReport(tree.courses.length, findings, options.exec ? "not implemented" : "skipped");
+  // TODO(plan item 3): text rules. TODO(plan items 4, 5): execution rules; until
+  // then a run with exec on reports that nothing was executed.
+  const all = [...findings, ...structureRules(tree)];
+  return buildReport(tree.courses.length, all, options.exec ? "not implemented" : "skipped");
 }
 
 const usage = `Usage: pnpm content:validate [options]

@@ -27,4 +27,10 @@ export type CourseEntry = {
 
 export type TrackEntry = { file: string; track: TrackSource };
 
-export type ContentTree = { tracks: TrackEntry[]; courses: CourseEntry[] };
+export type ContentTree = {
+  tracks: TrackEntry[];
+  /** The courses being checked (one when --course is used). */
+  courses: CourseEntry[];
+  /** Every course folder name, even when only one course is being checked. */
+  courseIds: string[];
+};

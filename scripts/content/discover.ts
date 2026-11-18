@@ -132,7 +132,7 @@ export function discover(
   if (tracks.length === 0) add("error", "F3", null, "tracks/", "no valid track file");
 
   const courses: CourseEntry[] = [];
-  let courseFolders = 0;
+  const courseIds: string[] = [];
   for (const [id, folder] of entries(path.join(root, "courses"))) {
     const dir = `courses/${id}`;
     if (!folder.isDirectory()) {
@@ -140,7 +140,7 @@ export function discover(
       add("error", "F5", null, dir, why);
       continue;
     }
-    courseFolders += 1;
+    courseIds.push(id);
     if (options.course !== undefined && options.course !== id) continue;
 
     const names = entries(path.join(root, dir));
@@ -237,11 +237,11 @@ export function discover(
     courses.push(course);
   }
 
-  if (courseFolders === 0) {
+  if (courseIds.length === 0) {
     add("error", "F3", null, "courses/", "no course folders");
   } else if (options.course !== undefined && courses.length === 0) {
     add("error", "F3", options.course, `courses/${options.course}`, "no such course folder");
   }
 
-  return { tree: { tracks, courses }, findings };
+  return { tree: { tracks, courses, courseIds }, findings };
 }
