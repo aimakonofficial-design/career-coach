@@ -18,7 +18,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:backup": "bash scripts/backup.sh",
     "db:restore": "bash scripts/restore.sh",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "content:validate": "tsx scripts/content/validate.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
@@ -63,7 +64,7 @@
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": ">=20.9"
+    "node": ">=20.11"
   },
   "packageManager": "pnpm@12.21.0"
 }

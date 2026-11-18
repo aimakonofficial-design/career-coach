@@ -1,0 +1,247 @@
+/**
+ * Reads the content tree from disk and applies the file-level rules:
+ *   F1 every file is valid UTF-8 without a BOM, and every .json parses
+ *   F2 every .json matches its schema
+ *   F3 required files exist                 F4 screens.en.json missing ("lessons pending")
+ *   F5 translation without English; unknown file; not a regular file
+ *   F6 translation missing
+ * Files that fail F1 or F2 are left out of the tree, and so is a translation
+ * whose English file is missing or invalid: rules that compare a translation
+ * with English can rely on `en` being present.
+ */
+import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
+import path from "node:path";
+import type { Finding } from "../../src/content/findings";
+import { createSchemaValidators, type SchemaValidators } from "../../src/content/schema-validator";
+import type { ContentTree, CourseEntry } from "../../src/content/tree";
+import { contentKinds, type ContentKind, type ContentSourceByKind } from "../../src/content/types";
+import { locales, type AppLocale } from "../../src/i18n/locales";
+
+const translations = locales.filter((locale) => locale !== "en");
+/** Not content, but allowed to sit next to it (the pedagogy reviewer's log). */
+const allowedExtras = new Set(["review-log.md"]);
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+export type DiscoverResult = { tree: ContentTree; findings: Finding[] };
+
+export function loadSchemas(root: string): SchemaValidators {
+  const read = (kind: ContentKind): object => {
+    const file = path.join(root, "schemas", `${kind}.schema.json`);
+    try {
+      return JSON.parse(readFileSync(file, "utf8")) as object;
+    } catch (error) {
+      throw new Error(`cannot load schema ${file}: ${(error as Error).message}`);
+    }
+  };
+  const schemas = Object.fromEntries(contentKinds.map((kind) => [kind, read(kind)]));
+  try {
+    return createSchemaValidators(schemas as Record<ContentKind, object>);
+  } catch (error) {
+    throw new Error(
+      `a schema in ${path.join(root, "schemas")} is invalid: ${(error as Error).message}`,
+    );
+  }
+}
+
+/** Directory entries by name, without dotfiles, in a stable order. */
+function entries(dir: string): Map<string, Dirent> {
+  if (!existsSync(dir)) return new Map();
+  const visible = readdirSync(dir, { withFileTypes: true }).filter((e) => !e.name.startsWith("."));
+  return new Map(visible.sort((a, b) => (a.name < b.name ? -1 : 1)).map((e) => [e.name, e]));
+}
+
+const notAFile = (entry: Dirent) =>
+  entry.isSymbolicLink() ? "symbolic links are not allowed in content" : "expected a file";
+
+export function discover(
+  root: string,
+  schemas: SchemaValidators,
+  options: { course?: string } = {},
+): DiscoverResult {
+  const findings: Finding[] = [];
+  const add = (
+    level: Finding["level"],
+    rule: string,
+    course: string | null,
+    file: string,
+    message: string,
+    at?: string,
+  ) => findings.push({ level, rule, course, file, at, message });
+
+  /** F1 for any text file. Returns null (and reports) when the file cannot be used. */
+  function readText(file: string, course: string | null): string | null {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(path.join(root, file));
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+      add("error", "F1", course, file, `cannot be read (${code})`);
+      return null;
+    }
+    let text: string;
+    try {
+      text = utf8.decode(bytes);
+    } catch {
+      add("error", "F1", course, file, "is not valid UTF-8; save as UTF-8 without BOM");
+      return null;
+    }
+    if (text.includes("\u0000")) {
+      add("error", "F1", course, file, "contains NUL bytes (UTF-16?); save as UTF-8 without BOM");
+      return null;
+    }
+    if (text.charCodeAt(0) === 0xfeff) {
+      add("error", "F1", course, file, "starts with a byte-order mark; save as UTF-8 without BOM");
+      return null;
+    }
+    if (text.trim() === "") {
+      add("error", "F1", course, file, "is empty");
+      return null;
+    }
+    return text;
+  }
+
+  function readJson<K extends ContentKind>(
+    kind: K,
+    file: string,
+    course: string | null,
+  ): ContentSourceByKind[K] | null {
+    const text = readText(file, course);
+    if (text === null) return null;
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      add("error", "F1", course, file, `is not valid JSON: ${(error as Error).message}`);
+      return null;
+    }
+    const issues = schemas.check(kind, data);
+    for (const issue of issues) add("error", "F2", course, file, issue.message, issue.path || "/");
+    return issues.length === 0 ? (data as ContentSourceByKind[K]) : null;
+  }
+
+  const tracks: ContentTree["tracks"] = [];
+  for (const [name, entry] of entries(path.join(root, "tracks"))) {
+    const file = `tracks/${name}`;
+    if (!entry.isFile()) add("error", "F5", null, file, notAFile(entry));
+    else if (!name.endsWith(".json")) add("error", "F5", null, file, "unknown file");
+    else {
+      const track = readJson("track", file, null);
+      if (track) tracks.push({ file, track });
+    }
+  }
+  if (tracks.length === 0) add("error", "F3", null, "tracks/", "no valid track file");
+
+  const courses: CourseEntry[] = [];
+  let courseFolders = 0;
+  for (const [id, folder] of entries(path.join(root, "courses"))) {
+    const dir = `courses/${id}`;
+    if (!folder.isDirectory()) {
+      const why = folder.isSymbolicLink() ? notAFile(folder) : "unknown file; a course is a folder";
+      add("error", "F5", null, dir, why);
+      continue;
+    }
+    courseFolders += 1;
+    if (options.course !== undefined && options.course !== id) continue;
+
+    const names = entries(path.join(root, dir));
+    const rel = (name: string) => `${dir}/${name}`;
+    /** True when `name` is a regular file; removes it from the unknown-file list either way. */
+    const blocked = new Set<string>();
+    const take = (name: string): boolean => {
+      const entry = names.get(name);
+      if (!entry) return false;
+      names.delete(name);
+      if (entry.isFile()) return true;
+      add("error", "F5", id, rel(name), notAFile(entry));
+      blocked.add(name); // already reported; do not also call it missing
+      return false;
+    };
+
+    const course: CourseEntry = {
+      id,
+      course: null,
+      quiz: {},
+      practice: {},
+      screens: {},
+      lessonHtml: {},
+    };
+
+    if (take("course.json")) course.course = readJson("course", rel("course.json"), id);
+    else if (!blocked.has("course.json")) add("error", "F3", id, rel("course.json"), "missing");
+
+    for (const kind of ["quiz", "practice", "screens", "lesson"] as const) {
+      const fileName = (locale: AppLocale) =>
+        kind === "lesson" ? `lesson.${locale}.html` : `${kind}.${locale}.json`;
+      const present = Object.fromEntries(
+        locales.map((locale) => [locale, take(fileName(locale))]),
+      ) as Record<AppLocale, boolean>;
+
+      /** Loads one locale's file into the tree; false when it is absent or unusable. */
+      const load = (locale: AppLocale): boolean => {
+        if (!present[locale]) return false;
+        const file = rel(fileName(locale));
+        switch (kind) {
+          case "lesson": {
+            const html = readText(file, id);
+            if (html !== null) course.lessonHtml[locale] = html;
+            return html !== null;
+          }
+          case "quiz": {
+            const data = readJson("quiz", file, id);
+            if (data) course.quiz[locale] = data;
+            return data !== null;
+          }
+          case "practice": {
+            const data = readJson("practice", file, id);
+            if (data) course.practice[locale] = data;
+            return data !== null;
+          }
+          case "screens": {
+            const data = readJson("screens", file, id);
+            if (data) course.screens[locale] = data;
+            return data !== null;
+          }
+        }
+      };
+
+      const englishUsable = load("en");
+      if (!present.en && !blocked.has(fileName("en"))) {
+        if (kind === "screens") {
+          const message = "lessons pending: this course has no screens yet";
+          add("warning", "F4", id, rel(fileName("en")), message);
+        } else {
+          add("error", "F3", id, rel(fileName("en")), "missing");
+        }
+      }
+      for (const locale of translations) {
+        const name = fileName(locale);
+        if (present[locale] && !present.en) {
+          add("error", "F5", id, rel(name), `translation exists but ${fileName("en")} does not`);
+        } else if (present[locale] && englishUsable) {
+          load(locale);
+        } else if (!present[locale] && present.en) {
+          add(locale === "ru" ? "warning" : "info", "F6", id, rel(name), "not translated yet");
+        }
+        // A translation next to an English file that failed F1/F2 is not loaded:
+        // fix the English file first.
+      }
+    }
+
+    for (const [name, entry] of names) {
+      if (!allowedExtras.has(name)) {
+        add("error", "F5", id, rel(name), "unknown file in a course folder");
+      } else if (!entry.isFile()) {
+        add("error", "F5", id, rel(name), notAFile(entry));
+      }
+    }
+    courses.push(course);
+  }
+
+  if (courseFolders === 0) {
+    add("error", "F3", null, "courses/", "no course folders");
+  } else if (options.course !== undefined && courses.length === 0) {
+    add("error", "F3", options.course, `courses/${options.course}`, "no such course folder");
+  }
+
+  return { tree: { tracks, courses }, findings };
+}
