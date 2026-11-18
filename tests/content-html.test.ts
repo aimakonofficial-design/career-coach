@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import type { Finding } from "@/content/findings";
+import {
+  bannedCharacters,
+  checkHtml,
+  lessonProfile,
+  preBlocks,
+  screenProfile,
+  tagCounts,
+} from "@/content/html-rules";
+import { htmlRules } from "@/content/rules/html";
+import type { CourseEntry } from "@/content/tree";
+import type { ScreenSource } from "@/content/types";
+
+describe("checkHtml (H1)", () => {
+  it.each([
+    "<p>Plain <strong>bold</strong> <em>soft</em> <code>x &lt; y</code>.</p>",
+    "<ol><li>one</li><li>two</li></ol><ul><li>three</li></ul>",
+    '<p><a href="https://docs.python.org/3/" target="_blank" rel="noopener noreferrer">docs</a></p>',
+    "just text, 3 > 2",
+    "",
+  ])("screen text allows %j", (html) => {
+    expect(checkHtml(html, screenProfile)).toEqual([]);
+  });
+
+  it.each([
+    ["<script>alert(1)</script>", ["<script> is not an allowed tag"]],
+    ['<p onclick="x()">a</p>', ['<p> may not have the attribute "onclick"']],
+    ['<p style="color:red">a</p>', ['<p> may not have the attribute "style"']],
+    ['<img src="x.png">', ["<img> is not an allowed tag"]],
+    ["<p>a<br>b</p>", ["<br> is not an allowed tag"]],
+    ["<pre>code</pre>", ["<pre> is not an allowed tag"]],
+    ["<h3>Title</h3>", ["<h3> is not an allowed tag"]],
+    ["<p>a <!-- note --> b</p>", ["HTML comments are not allowed"]],
+    ["<p>one<p>two</p>", ["<p> is never closed"]],
+    [
+      "<p><em>a</p></em>",
+      ["</p> does not close the tag that is open (<em>)", "<p> is never closed"],
+    ],
+    ["</p>", ["</p> does not close the tag that is open (none)"]],
+    ['<a href="#x" target="_top">a</a>', ['<a target="_top">: only _blank allowed']],
+    ['<a href="#x" rel="opener">a</a>', ['<a rel="opener">: only noopener, noreferrer allowed']],
+    ["<constructor>x</constructor>", ["<constructor> is not an allowed tag"]],
+    ["<P CLASS='x'>a</P>", ['<p> may not have the attribute "class"']],
+  ])("screen text rejects %j", (html, expected) => {
+    expect(checkHtml(html, screenProfile)).toEqual(expected);
+  });
+
+  it("each kind of problem is reported once per fragment", () => {
+    expect(checkHtml("<br><br><br>", screenProfile)).toEqual(["<br> is not an allowed tag"]);
+  });
+
+  it("lesson HTML allows headings with ids, code blocks, tables and the nav block", () => {
+    const html =
+      '<div class="lesson-nav"><a href="#idea">1</a></div><h3 id="idea">Idea</h3><h4>Concept</h4>' +
+      "<pre><code>x = 1</code></pre><blockquote><p>q</p></blockquote>" +
+      '<table><tr><th class="num">n</th><td class="num">1</td></tr></table><p>x<sub>i</sub><sup>2</sup></p>';
+    expect(checkHtml(html, lessonProfile)).toEqual([]);
+  });
+
+  it("lesson HTML limits class values and still rejects scripts and styles", () => {
+    expect(
+      checkHtml(
+        '<div class="lesson-nav extra">a</div><td class="wide">b</td><style>p{}</style>',
+        lessonProfile,
+      ),
+    ).toEqual([
+      '<div class="lesson-nav extra">: only lesson-nav allowed',
+      '<td class="wide">: only num allowed',
+      "<style> is not an allowed tag",
+    ]);
+  });
+});
+
+describe("helpers for H2", () => {
+  it("counts opening tags", () => {
+    expect([...tagCounts("<p>a</p><p><em>b</em></p>")]).toEqual([
+      ["p", 2],
+      ["em", 1],
+    ]);
+  });
+
+  it("returns each <pre> block's text with entities decoded", () => {
+    expect(
+      preBlocks(
+        "<pre><code>if a &lt; b:\n    x = 1  # note</code></pre><p>no</p><pre>plain &amp; simple</pre>",
+      ),
+    ).toEqual(["if a < b:\n    x = 1  # note", "plain & simple"]);
+  });
+
+  it("finds the banned characters", () => {
+    expect(bannedCharacters("<p>fine</p>")).toEqual([]);
+    expect(bannedCharacters("a ` b ${c} \uFFFD")).toHaveLength(3);
+  });
+});
+
+describe("htmlRules", () => {
+  const id = "w01-fixture-course";
+  const lesson =
+    '<h3 id="idea">Idea</h3><p>Text.</p><pre><code>x = 1  # one\nprint(x)</code></pre>';
+  const screen = (concept: string): ScreenSource => ({
+    title: "t",
+    concept,
+    example: null,
+    exercise: null,
+  });
+  const entry = (change: (e: CourseEntry) => void): CourseEntry => {
+    const e: CourseEntry = {
+      id,
+      course: null,
+      quiz: {},
+      practice: {},
+      screens: {},
+      lessonHtml: { en: lesson },
+    };
+    change(e);
+    return e;
+  };
+  const brief = (findings: Finding[]) =>
+    findings.map((f) => `${f.level} ${f.rule} ${f.file}${f.at ? ` ${f.at}` : ""}: ${f.message}`);
+  const run = (change: (e: CourseEntry) => void) => brief(htmlRules(entry(change)));
+
+  it("a clean lesson and a faithful translation have no findings", () => {
+    expect(
+      run((e) => {
+        e.lessonHtml.ru =
+          '<h3 id="idea">Идея</h3><p>Текст.</p><pre><code>x = 1  # один\nprint(x)</code></pre>';
+      }),
+    ).toEqual([]);
+  });
+
+  it("H1 in screens names the field; every HTML field and every locale is checked", () => {
+    expect(
+      run((e) => {
+        const bad = screen('<p class="x">a</p>');
+        bad.example = { code: "x", explain: ["ok", "<b>bold</b>"], output: null };
+        bad.exercise = {
+          instructions: ["<span>s</span>"],
+          starter: "x",
+          solution: "x",
+          checks: "c",
+        };
+        e.screens = { en: [screen("<p>fine</p>"), bad], uz: [screen("<p>a<br>b</p>")] };
+      }),
+    ).toEqual([
+      `error H1 courses/${id}/screens.en.json /1/concept: <p> may not have the attribute "class"`,
+      `error H1 courses/${id}/screens.en.json /1/example/explain/1: <b> is not an allowed tag`,
+      `error H1 courses/${id}/screens.en.json /1/exercise/instructions/0: <span> is not an allowed tag`,
+      `error H1 courses/${id}/screens.uz.json /0/concept: <br> is not an allowed tag`,
+    ]);
+  });
+
+  it("H1, H2 banned characters and H3 in a lesson", () => {
+    expect(
+      run((e) => {
+        e.lessonHtml.en = "<p>γ < 1 and a `tick` and ${x}</p><iframe></iframe>";
+      }),
+    ).toEqual([
+      `error H1 courses/${id}/lesson.en.html: <iframe> is not an allowed tag`,
+      `error H2 courses/${id}/lesson.en.html: contains a backtick`,
+      `error H2 courses/${id}/lesson.en.html: contains the sequence \${`,
+      `warning H3 courses/${id}/lesson.en.html: has 1 "<" that start no tag; write them as &lt;`,
+    ]);
+  });
+
+  it("H2: a translation must keep the tags and the code", () => {
+    expect(
+      run((e) => {
+        e.lessonHtml.ru =
+          '<h3 id="idea">Идея</h3><p>Текст.</p><p>Ещё.</p><pre><code>x = 2\nprint(x)</code></pre>';
+        e.lessonHtml.uz = '<h3 id="idea">G‘oya</h3><p>Matn.</p>';
+      }),
+    ).toEqual([
+      `error H2 courses/${id}/lesson.ru.html: has 2 <p> tags, English has 1`,
+      `error H2 courses/${id}/lesson.ru.html code block 1: must be the same code as in English (only comments may differ)`,
+      `error H2 courses/${id}/lesson.uz.html: has 0 <pre> tags, English has 1`,
+      `error H2 courses/${id}/lesson.uz.html: has 0 <code> tags, English has 1`,
+    ]);
+  });
+});
