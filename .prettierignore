@@ -14,3 +14,5 @@ docs/SPEC.md
 content/*
 !content/schemas
 !content/validation
+# Deliberately malformed HTML used by tests; must stay byte-exact.
+tests/fixtures/content/html-cases
