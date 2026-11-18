@@ -1,0 +1,101 @@
+{
+ "id": "w34-dpo-and-offline-preference-methods",
+ "week": 34,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "DPO and offline preference methods",
+  "ru": "DPO и офлайн-методы предпочтений"
+ },
+ "goal": {
+  "en": "Preference optimization without a separate reward model.",
+  "ru": "Оптимизация предпочтений без отдельной reward-модели."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "DPO",
+    "note": "Derive the DPO loss from the RLHF objective; understand the implicit reward.",
+    "resources": [
+     [
+      "DPO",
+      "https://arxiv.org/abs/2305.18290"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Variants",
+    "note": "KTO, SimPO, ORPO: what each changes and why.",
+    "resources": [
+     [
+      "SimPO",
+      "https://arxiv.org/abs/2405.14734"
+     ],
+     [
+      "KTO",
+      "https://arxiv.org/abs/2402.01306"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "DPO on your SFT model",
+    "note": "Train with TRL's DPOTrainer on UltraFeedback; sweep β; evaluate win rate vs SFT with your judge and on AlpacaEval-style prompts.",
+    "resources": [
+     [
+      "TRL DPO",
+      "https://huggingface.co/docs/trl/dpo_trainer"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "DPO",
+    "note": "Выведи loss DPO из цели RLHF; пойми неявную награду.",
+    "resources": [
+     [
+      "DPO",
+      "https://arxiv.org/abs/2305.18290"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Варианты",
+    "note": "KTO, SimPO, ORPO: что меняет каждый и почему.",
+    "resources": [
+     [
+      "SimPO",
+      "https://arxiv.org/abs/2405.14734"
+     ],
+     [
+      "KTO",
+      "https://arxiv.org/abs/2402.01306"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "DPO на своей SFT-модели",
+    "note": "Обучи DPOTrainer из TRL на UltraFeedback; перебери β; оцени win rate против SFT своим судьёй и на промптах в стиле AlpacaEval.",
+    "resources": [
+     [
+      "TRL DPO",
+      "https://huggingface.co/docs/trl/dpo_trainer"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w33-reward-models-and-preference-data"
+ ]
+}

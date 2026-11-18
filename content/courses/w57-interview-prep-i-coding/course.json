@@ -1,0 +1,91 @@
+{
+ "id": "w57-interview-prep-i-coding",
+ "week": 57,
+ "phase": "p4",
+ "hours": 12,
+ "title": {
+  "en": "Interview prep I: coding",
+  "ru": "Подготовка I: программирование"
+ },
+ "goal": {
+  "en": "Labs still run live coding rounds; speed and clarity in Python matter.",
+  "ru": "Лаборатории всё ещё проводят живые coding-раунды; важны скорость и ясность на Python."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "Daily problems",
+    "note": "One medium problem a day, 25 minutes, talk aloud. Arrays, strings, hash maps, heaps, graphs, DP basics.",
+    "resources": [
+     [
+      "NeetCode 150",
+      "https://neetcode.io/practice"
+     ],
+     [
+      "LeetCode",
+      "https://leetcode.com/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "ML interviews book",
+    "note": "Chip Huyen's guide to the ML interview landscape.",
+    "resources": [
+     [
+      "ML Interviews Book",
+      "https://huyenchip.com/ml-interviews-book/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Implement-from-scratch drills",
+    "note": "Timed, no references: attention block, training loop with grad accumulation + AMP, BPE tokenizer, top-p sampling, data loader with sharding.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "Ежедневные задачи",
+    "note": "Одна задача среднего уровня в день, 25 минут, рассуждай вслух. Массивы, строки, хэш-таблицы, кучи, графы, основы DP.",
+    "resources": [
+     [
+      "NeetCode 150",
+      "https://neetcode.io/practice"
+     ],
+     [
+      "LeetCode",
+      "https://leetcode.com/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Книга про ML-собеседования",
+    "note": "Гид Chip Huyen по ландшафту ML-собеседований.",
+    "resources": [
+     [
+      "ML Interviews Book",
+      "https://huyenchip.com/ml-interviews-book/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Тренировка реализации с нуля",
+    "note": "На время, без подсказок: блок внимания, цикл обучения с накоплением градиентов + AMP, BPE-токенизатор, top-p сэмплирование, загрузчик данных с шардированием.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w56-buffer-and-phase-3-review"
+ ]
+}

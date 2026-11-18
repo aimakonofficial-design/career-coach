@@ -1,0 +1,93 @@
+{
+ "id": "w25-project-2-continued-and-write-up",
+ "week": 25,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Project 2 continued and write-up",
+  "ru": "Проект 2: продолжение и отчёт"
+ },
+ "goal": {
+  "en": "Finish the run, analyze, and publish.",
+  "ru": "Заверши запуск, проанализируй, опубликуй."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Checkpoint analysis",
+    "note": "Evaluate every checkpoint; plot capability vs tokens. Try a short LR-decay anneal at the end and measure the gain.",
+    "resources": [
+     [
+      "WSD schedule (MiniCPM)",
+      "https://arxiv.org/abs/2404.06395"
+     ]
+    ]
+   },
+   {
+    "kind": "ship",
+    "title": "Publish",
+    "note": "Model + tokenizer on the Hub, config, training log, write-up with cost. Share it publicly and ask for feedback.",
+    "resources": [
+     [
+      "HF Hub",
+      "https://huggingface.co/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Paper of the week: SmolLM",
+    "note": "How a small team trains strong small models.",
+    "resources": [
+     [
+      "SmolLM blog",
+      "https://huggingface.co/blog/smollm"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Анализ чекпоинтов",
+    "note": "Оцени каждый чекпоинт; построй способность vs токены. Попробуй короткий anneal LR в конце и измерь выигрыш.",
+    "resources": [
+     [
+      "WSD schedule (MiniCPM)",
+      "https://arxiv.org/abs/2404.06395"
+     ]
+    ]
+   },
+   {
+    "kind": "ship",
+    "title": "Опубликуй",
+    "note": "Модель + токенизатор на Hub, конфиг, лог обучения, отчёт со стоимостью. Поделись публично и попроси обратной связи.",
+    "resources": [
+     [
+      "HF Hub",
+      "https://huggingface.co/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Статья недели: SmolLM",
+    "note": "Как маленькая команда обучает сильные маленькие модели.",
+    "resources": [
+     [
+      "SmolLM blog",
+      "https://huggingface.co/blog/smollm"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w24-project-2-train-a-100m-350m-lm"
+ ]
+}

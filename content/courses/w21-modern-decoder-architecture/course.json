@@ -1,0 +1,117 @@
+{
+ "id": "w21-modern-decoder-architecture",
+ "week": 21,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Modern decoder architecture",
+  "ru": "Современная архитектура декодера"
+ },
+ "goal": {
+  "en": "What changed between GPT-2 and Llama 3, and why.",
+  "ru": "Что изменилось между GPT-2 и Llama 3 и почему."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "LLaMA paper",
+    "note": "RMSNorm, SwiGLU, RoPE: read each primary source.",
+    "resources": [
+     [
+      "LLaMA",
+      "https://arxiv.org/abs/2302.13971"
+     ],
+     [
+      "RMSNorm",
+      "https://arxiv.org/abs/1910.07467"
+     ],
+     [
+      "GLU variants",
+      "https://arxiv.org/abs/2002.05202"
+     ],
+     [
+      "RoPE",
+      "https://arxiv.org/abs/2104.09864"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "GQA and KV cache",
+    "note": "Why inference memory is dominated by the KV cache and how grouped queries cut it.",
+    "resources": [
+     [
+      "GQA",
+      "https://arxiv.org/abs/2305.13245"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Llama-style model from scratch",
+    "note": "Implement RMSNorm, RoPE, SwiGLU, GQA in your nanoGPT. Load real Llama/Qwen weights and match logits.",
+    "resources": [
+     [
+      "LLMs from scratch (Raschka)",
+      "https://github.com/rasbt/LLMs-from-scratch"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Статья LLaMA",
+    "note": "RMSNorm, SwiGLU, RoPE: прочитай каждый первоисточник.",
+    "resources": [
+     [
+      "LLaMA",
+      "https://arxiv.org/abs/2302.13971"
+     ],
+     [
+      "RMSNorm",
+      "https://arxiv.org/abs/1910.07467"
+     ],
+     [
+      "GLU variants",
+      "https://arxiv.org/abs/2002.05202"
+     ],
+     [
+      "RoPE",
+      "https://arxiv.org/abs/2104.09864"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "GQA и KV-кэш",
+    "note": "Почему память инференса определяется KV-кэшем и как группировка запросов его сокращает.",
+    "resources": [
+     [
+      "GQA",
+      "https://arxiv.org/abs/2305.13245"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Модель в стиле Llama с нуля",
+    "note": "Реализуй RMSNorm, RoPE, SwiGLU, GQA в своём nanoGPT. Загрузи реальные веса Llama/Qwen и совпади по логитам.",
+    "resources": [
+     [
+      "LLMs from scratch (Raschka)",
+      "https://github.com/rasbt/LLMs-from-scratch"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w20-sequence-models-and-attention-properly"
+ ]
+}

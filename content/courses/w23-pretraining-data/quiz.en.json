@@ -1,0 +1,100 @@
+[
+ [
+  "Why does FineWeb extract text from WARC files with trafilatura instead of using Common Crawl's ready-made WET text?",
+  [
+   "WET files are not free",
+   "WARC files are smaller",
+   "WET text keeps menus, banners and footers; trafilatura extraction yields fewer tokens but trains better models in ablations",
+   "trafilatura also translates non-English pages"
+  ],
+  2,
+  "The report's ablation showed cleaner extraction beats more tokens. Quality per token, not token count, is the goal."
+ ],
+ [
+  "What is the probability that two documents have the same minimum hash value under one random hash function?",
+  [
+   "Always 1 if they share any shingle",
+   "Their Jaccard similarity: |intersection| / |union|",
+   "1 / (number of shingles)",
+   "It depends on the document length"
+  ],
+  1,
+  "The minimum over the union is attained by some shingle; it lies in the intersection with probability |A and B| / |A or B|. Averaging over many hash functions estimates Jaccard."
+ ],
+ [
+  "With MinHash signatures split into 14 bands of 8 rows, a pair with true similarity s becomes a candidate with probability 1 - (1 - s^8)^14. What does this curve do?",
+  [
+   "It acts as a soft threshold: pairs near s = 0.5 are rarely caught, pairs above 0.8 almost always are",
+   "It is linear in s",
+   "It catches all pairs with s above 0",
+   "It depends only on the number of rows"
+  ],
+  0,
+  "At s = 0.5 the probability is about 5%, at 0.8 about 92%, at 0.9 essentially 100%. Bands and rows set where the threshold sits."
+ ],
+ [
+  "FineWeb found that deduplicating globally across all 96 dumps produced a worse model than no deduplication. Why?",
+  [
+   "Global dedup is too slow to finish",
+   "MinHash does not work across dumps",
+   "The model needs exact duplicates to memorize facts",
+   "Widely copied text is often high quality (reference material); removing it left relatively more low-quality unique pages"
+  ],
+  3,
+  "Dedup shifts the distribution. Removing everything that appears in many dumps also removes good, widely replicated content. Per-dump dedup worked best."
+ ],
+ [
+  "How did the FineWeb team decide whether a filtering rule should stay in the pipeline?",
+  [
+   "By reading 100 random documents and voting",
+   "By keeping any rule from a published paper",
+   "By training a 1.8B model on 28B tokens with and without the rule and comparing benchmark scores",
+   "By measuring how many tokens the rule removed"
+  ],
+  2,
+  "Every step was validated by an ablation training run on a fixed benchmark set. A filter is justified by a training curve."
+ ],
+ [
+  "Why are pretraining tokens stored ahead of time as uint16 binary shards with a document index?",
+  [
+   "Because PyTorch cannot read JSON",
+   "To compress the text",
+   "Because uint16 is required by CUDA",
+   "So the training loop reads tokens at memory speed via memmap instead of tokenizing on the fly, and documents can still be located by offset"
+  ],
+  3,
+  "Tokenizing once with all cores and reading flat binaries with np.memmap keeps the GPU fed; the index gives document boundaries without scanning."
+ ],
+ {
+  "t": "out",
+  "code": "def shingles(text, n=3):\n    w = text.lower().split()\n    return {\" \".join(w[i:i + n]) for i in range(len(w) - n + 1)}\n\na = shingles(\"the cat sat on the mat today\")\nb = shingles(\"the cat sat on the mat tonight\")\nprint(len(a), len(a & b), len(a | b))\nprint(round(len(a & b) / len(a | b), 3))",
+  "answers": [
+   "5 4 6\n0.667"
+  ],
+  "expl": "Seven words give 5 word-3-grams. Changing the last word changes exactly one shingle, so the intersection is 4 and the union 6: Jaccard 4/6 = 0.667."
+ },
+ {
+  "t": "out",
+  "code": "for bands, rows in [(14, 8), (28, 4)]:\n    for s in (0.5, 0.8):\n        p = 1 - (1 - s ** rows) ** bands\n        print(bands, rows, s, round(p, 3))",
+  "answers": [
+   "14 8 0.5 0.053\n14 8 0.8 0.924\n28 4 0.5 0.836\n28 4 0.8 1.0"
+  ],
+  "expl": "More bands with fewer rows lowers the threshold: 28 bands of 4 would flag most pairs at similarity 0.5, which is far too aggressive. FineWeb's 14 x 8 catches 0.8 and mostly ignores 0.5."
+ },
+ {
+  "t": "out",
+  "code": "tokens = 6_000_000_000\nshard = 100_000_000\nprint(-(-tokens // shard))\nprint(tokens * 2 // 2**30, tokens * 4 // 2**30)\nprint(50_257 < 2**16, 128_256 < 2**16)",
+  "answers": [
+   "60\n11 22\nTrue False"
+  ],
+  "expl": "Ceiling division gives 60 shards of 100M tokens. In uint16 (2 bytes) 6B tokens is 11 GiB; in uint32 it is 22 GiB. GPT-2's vocabulary fits in uint16, Llama 3's 128k does not."
+ },
+ {
+  "t": "out",
+  "code": "from itertools import accumulate\nEOT = 9\ndocs = [[1, 2, 3], [4], [5, 6]]\nstream = []\nfor d in docs:\n    stream += d + [EOT]\noffsets = [0] + list(accumulate(len(d) + 1 for d in docs))\nprint(stream)\nprint(offsets)\nprint(stream[offsets[1]:offsets[2] - 1], stream.count(EOT))",
+  "answers": [
+   "[1, 2, 3, 9, 4, 9, 5, 6, 9]\n[0, 4, 6, 9]\n[4] 3"
+  ],
+  "expl": "Each document is followed by EOT, so document lengths plus one accumulate into the index. Slicing from offsets[i] to offsets[i+1] - 1 recovers document i without its EOT."
+ }
+]

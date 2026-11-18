@@ -1,0 +1,93 @@
+{
+ "id": "w49-torch-compile-and-training-performance",
+ "week": 49,
+ "phase": "p3",
+ "hours": 12,
+ "title": {
+  "en": "torch.compile and training performance",
+  "ru": "torch.compile и производительность обучения"
+ },
+ "goal": {
+  "en": "Systematic performance engineering of a training step.",
+  "ru": "Системная инженерия производительности шага обучения."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "torch.compile and graph breaks",
+    "note": "Inductor, dynamic shapes, how to read what was compiled.",
+    "resources": [
+     [
+      "torch.compile tutorial",
+      "https://pytorch.org/tutorials/intermediate/torch_compile_tutorial.html"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Nsight Systems",
+    "note": "Timeline profiling; find CPU launch overhead, sync points, data loader stalls.",
+    "resources": [
+     [
+      "Nsight Systems",
+      "https://developer.nvidia.com/nsight-systems"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "2× your training step",
+    "note": "Profile your Project 2 training step; apply compile, fused kernels, better dataloading, activation checkpointing choices. Document each change's effect on MFU.",
+    "resources": [
+     [
+      "Activation checkpointing",
+      "https://pytorch.org/docs/stable/checkpoint.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "torch.compile и graph breaks",
+    "note": "Inductor, динамические формы, как читать, что скомпилировалось.",
+    "resources": [
+     [
+      "torch.compile tutorial",
+      "https://pytorch.org/tutorials/intermediate/torch_compile_tutorial.html"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Nsight Systems",
+    "note": "Профилирование таймлайна; найди накладные расходы запуска с CPU, точки синхронизации, простои загрузчика.",
+    "resources": [
+     [
+      "Nsight Systems",
+      "https://developer.nvidia.com/nsight-systems"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Ускорь шаг обучения в 2×",
+    "note": "Профилируй шаг обучения Проекта 2; применяй compile, fused-ядра, лучшую загрузку данных, выбор activation checkpointing. Документируй влияние каждого изменения на MFU.",
+    "resources": [
+     [
+      "Activation checkpointing",
+      "https://pytorch.org/docs/stable/checkpoint.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w48-triton-kernels"
+ ]
+}

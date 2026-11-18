@@ -1,0 +1,285 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: what this week is really about</h3>
+<p>Last week produced three checkpoints and a table. A table says what happened. This week you find out why, and you write it so that a research engineer at a lab, reading on a phone between meetings, learns something they did not know. That is the test of a write-up, and it is the document that gets you the interview: not the model, which is one of thousands on the Hub, but the evidence that you can look at a training run and see what it did.</p>
+<p>Three activities. First, <strong>qualitative analysis</strong>: the same 30 prompts through all four checkpoints, read side by side, with the behaviors you see named and counted. Numbers tell you GRPO added seven points on GSM8K; reading tells you it did so by writing its arithmetic out, and that it also started adding "let me verify" to answers it never verified. Second, <strong>one ablation</strong>: change one thing in the pipeline, rerun from the config, and measure. Removing the DPO stage, or changing the GRPO group size, each answers a question a reader will have. Third, <strong>publication and critique</strong>: post the report where people in the field will see it, ask three of them specific questions, and revise.</p>
+<p>The habit underneath all three is the one from week 28: every claim comes with a mechanism, a number, and a caveat. "DPO made the model better" is a tweet. "DPO raised the position-debiased win rate against SFT from 50 to 64 percent (CI 58 to 70) at β = 0.1, mostly by removing the SFT model's habit of restating the question, and at the cost of 11 percent longer answers" is analysis.</p>
+
+<h4>Concept A: what reading 120 outputs teaches you that 4,000 scores cannot</h4>
+<p><em>The problem.</em> Aggregate metrics are averages over behaviors you have not named. A 7-point gain can be 7 points of better arithmetic, or 10 points of better arithmetic minus 3 points of a new failure mode. An IFEval drop can be the model ignoring constraints, or the model reasoning aloud before answering and breaking a "respond in under 50 words" rule. You cannot design the next experiment until you know which.</p>
+<p><em>The idea.</em> Fix a small, stratified set of prompts: 30 is enough to read carefully and too few to be statistics, which is the point. Six categories, five prompts each: grade-school math, competition math, instruction following with constraints, open-ended chat, a request the model should decline or push back on, and something far from all training data (a poem in a specific meter, a SQL question). Generate from base, SFT, DPO and GRPO with identical decoding. Lay them out side by side. Read all 120 with a <strong>coding scheme</strong>: a fixed list of behavior tags you apply to each output. Then count tags per stage.</p>
+<p><em>Analogy.</em> A doctor has your blood panel (the eval table). They still ask you to walk across the room (the 30 prompts). The panel finds what it was designed to find; the walk finds what nobody thought to test.</p>
+<p><em>The coding scheme.</em> Decide the tags before you read, from what you already suspect, and add at most three during reading. A starting set: <code>format_ok</code>, <code>hedges</code> (several final answers), <code>verbose</code> (over twice the median length for the category), <code>restates_prompt</code>, <code>reasoning_visible</code>, <code>verification_claimed</code> (says it checked), <code>verification_real</code> (the check contains a computation that could have failed), <code>constraint_violated</code>, <code>language_mixing</code>, <code>sycophantic</code> (agrees with a false premise in the prompt), <code>refuses</code>. Two of these matter most for RL: <code>verification_claimed</code> without <code>verification_real</code> is the reasoning-model equivalent of a student writing "I double-checked this" on an exam, and it appears under GRPO because the phrase is correlated with correct answers in the group without causing them.</p>
+<p><em>Reliability.</em> Tags are judgments. Have one other person tag 20 of the outputs with your scheme and compute agreement with Cohen's κ (Example 4). Below 0.6 your tag definitions are too vague to report; tighten them and re-tag.</p>
+
+<h4>Concept B: a catalog of reward hacking, and the measurement for each</h4>
+<p>Reward hacking is any behavior that raises the training reward without raising the quality the reward was a proxy for. You saw two cases in week 35 (hedging under a lenient parser; length under per-sequence averaging). The full catalog you should check your run against:</p>
+<table>
+<tr><th>Pattern</th><th>Which stage</th><th>How it shows up</th><th>Measurement</th></tr>
+<tr><td>Length inflation</td><td>DPO, GRPO</td><td>Longer answers win with the judge or dilute per-token penalties</td><td>Median tokens per stage per category; length-controlled win rate</td></tr>
+<tr><td>Hedging</td><td>GRPO</td><td>Several candidate final answers</td><td>Fraction of outputs with more than one boxed answer</td></tr>
+<tr><td>Format gaming</td><td>GRPO</td><td>Perfect tags around empty or copied reasoning</td><td>Format reward rate versus accuracy; think-block length</td></tr>
+<tr><td>Verification theater</td><td>GRPO</td><td>"Let me double-check" with no check</td><td><code>verification_claimed</code> minus <code>verification_real</code> counts</td></tr>
+<tr><td>Judge sycophancy</td><td>DPO (judge-based win rate)</td><td>Confident tone, headers, bullet lists, flattery of the question</td><td>Win rate with a second judge model; markdown density per stage</td></tr>
+<tr><td>Premise agreement</td><td>SFT, DPO</td><td>Accepts a false claim in the prompt</td><td>Five prompts with planted false premises in the 30</td></tr>
+<tr><td>Over-reasoning</td><td>GRPO</td><td>Chain of thought on "what is 2 + 2" or on chat prompts</td><td>Reasoning tokens on non-math prompts per stage</td></tr>
+<tr><td>Over-refusal</td><td>DPO</td><td>Declines benign requests that resemble unsafe ones</td><td>Refusal rate on the benign-but-edgy category</td></tr>
+</table>
+<p>Each row is a paragraph in your report: present or absent, with the number. Absent is a finding too: "we observed no hedging; the strict parser from week 35 is the likely reason" is useful to a reader deciding how to write their own reward.</p>
+
+<h4>Concept C: designing one ablation</h4>
+<p><em>The problem.</em> Your pipeline has a dozen choices. A reader's first question is "did you need stage X" or "how sensitive is this to Y." You can afford to answer one such question well.</p>
+<p><em>The idea.</em> An ablation changes exactly one thing, holds everything else fixed including the seed and the evaluation, and reports the paired difference with an interval. The two offered in your curriculum:</p>
+<ul>
+<li><strong>Remove DPO</strong>: run GRPO directly from the SFT checkpoint. Question answered: does preference tuning before RL help the RL, hurt it, or only matter for chat? Expected shapes: GRPO from SFT reaches similar GSM8K (the math reward does not need preferences), but the chat win rate against SFT is lower and the IFEval trajectory differs. If GRPO from SFT reaches <em>higher</em> math accuracy, that is interesting and you should look at response lengths: DPO may have made answers longer, leaving less room for reasoning under the token cap.</li>
+<li><strong>Vary GRPO group size</strong>: G = 4 versus 8 versus 16 at a fixed number of prompts per step and fixed total steps. Question answered: how much of GRPO's gain is the variance reduction from larger groups, and what does it cost? Expected shapes: larger G gives smoother reward curves, fewer zero-advantage groups, and a few points more accuracy per step, at proportionally more generation time. Report accuracy per GPU-hour, not only per step.</li>
+</ul>
+<p><em>Pitfalls.</em> Comparing an ablation that ran for a different number of steps or saw a different number of samples. Changing the group size without noticing the trainer also changed the effective batch. Reporting the point difference without the paired interval. Running one seed and calling a 1-point difference a result: with one seed, say "within noise" unless the paired interval excludes zero.</p>
+<p><em>The pipeline pays off here.</em> Last week's Task 5 was a dry run of this: a new <code>run_id</code>, one changed value, <code>--stage grpo</code>, and the earlier stages are skipped. The ablation is one command and one GPU-day.</p>
+
+<h4>Concept D: writing it up</h4>
+<p>Structure that works for a research-engineering report, in order: a five-sentence summary with the headline numbers; the headline table and one figure; setup (model, data, pipeline, evaluation, cost) with a pointer to the config; per-stage findings, each with a quantitative paragraph and a qualitative paragraph with one or two side-by-side excerpts; the reward-hacking catalog as a table; the ablation; limitations (single seed, one base model, judge-based metrics, decontamination only by 13-grams); what you would do next, in priority order; reproduction instructions. Length: 2,000 to 3,000 words plus tables. Every figure has intervals, every number has a source file.</p>
+<p><em>Figures.</em> One panel per metric, stages on the x-axis, the point estimate with an interval bar, the same color for the same stage everywhere. Side-by-side excerpts as a two- or four-column table with the prompt above, truncated to the relevant lines with an explicit "[…]". Never paste a screenshot of text.</p>
+<p><em>Tone.</em> Say what you found, including the things that did not work and the result you cannot explain. A paragraph that begins "we do not know why" and ends with the experiment that would find out is the most credible paragraph in the document.</p>
+
+<h4>Concept E: publishing and asking for critique</h4>
+<p>Post the report on GitHub with the pipeline repo and write a Hugging Face community post that links the three checkpoints and the report, with the headline table inline and one surprising finding in the first two sentences. Cross-post to one forum where post-training people read (the EleutherAI Discord's research channels, an Alignment Forum or LessWrong linkpost if the content fits, the r/LocalLLaMA subreddit for the model itself).</p>
+<p>Then ask three people in the field for critique. Pick people whose work you cite: the author of a reward function you reused, someone who posted a similar run, a maintainer whose issue tracker you have contributed to. Ask one specific question each, the kind that takes five minutes to answer: "Is my length-controlled win rate computed the way you would do it?" or "Does the IFEval drop under GRPO match what you saw?" A specific question gets an answer; "any feedback?" gets silence. When critique arrives, update the report with a changelog entry crediting them. That exchange, visible in the repository, is worth more to a hiring manager than the extra two points on MATH.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Everything here runs on CPU over the generations you already saved. Assume each stage's outputs for the 30 prompts are in <code>outputs/&lt;stage&gt;.jsonl</code> with fields <code>id</code>, <code>category</code>, <code>prompt</code>, <code>response</code>.</p>
+
+<h4>Example 1: the side-by-side table</h4>
+<pre><code>import json
+from pathlib import Path
+
+STAGES = ["base", "sft", "dpo", "grpo"]
+
+def load(stage):
+    rows = [json.loads(l) for l in open(f"outputs/{stage}.jsonl", encoding="utf-8")]
+    return {r["id"]: r for r in rows}
+
+def side_by_side(out_path="analysis/side_by_side.md", max_chars=600):
+    data = {s: load(s) for s in STAGES}
+    ids = sorted(data["base"])
+    lines = []
+    for i in ids:
+        lines.append(f"## {i} ({data['base'][i]['category']})\n\n**Prompt:** {data['base'][i]['prompt']}\n")
+        lines.append("| " + " | ".join(STAGES) + " |")
+        lines.append("|" + "---|" * len(STAGES))
+        cells = []
+        for s in STAGES:
+            text = data[s][i]["response"].replace("\n", "&lt;br&gt;").replace("|", "\\|")
+            cells.append(text[:max_chars] + (" […]" if len(text) &gt; max_chars else ""))
+        lines.append("| " + " | ".join(cells) + " |\n")
+    Path(out_path).write_text("\n".join(lines), encoding="utf-8")
+    return len(ids)
+
+print(side_by_side())</code></pre>
+<ul>
+<li><code>load</code> reads one stage's JSONL into a dict keyed by prompt id, so the four stages can be joined by id regardless of file order. If a stage is missing an id, <code>data[s][i]</code> raises a <code>KeyError</code>, which is what you want: a missing generation is a bug in the generation script, not something to skip silently.</li>
+<li>Each prompt becomes a Markdown section with the category in the heading and a four-column table beneath it.</li>
+<li>Inside a Markdown table cell, newlines break the table and pipes end the cell, so they are replaced by <code>&lt;br&gt;</code> and an escaped pipe.</li>
+<li><code>max_chars</code> truncates for reading; the full text stays in the JSONL. The "[…]" marker is explicit so a reader never mistakes a truncation for a short answer.</li>
+</ul>
+<p>Expected output: <code>30</code>, and a file you can open in any Markdown viewer and read in an hour. Read it twice: once straight through per prompt, once per stage column.</p>
+
+<h4>Example 2: tagging behaviors, automatic where possible</h4>
+<pre><code>import json, re, statistics
+from collections import Counter
+
+VERIFY_CLAIM = re.compile(r"(let me|let's|i'll|i will)\s+(double[- ]check|verify|re-?check|confirm)", re.I)
+VERIFY_REAL = re.compile(r"(\d+\s*[-+*/×÷]\s*\d+\s*=\s*\d+)")
+BOXED = re.compile(r"\\boxed\{")
+
+def auto_tags(response, median_len):
+    tags = set()
+    n_words = len(response.split())
+    if n_words &gt; 2 * median_len:
+        tags.add("verbose")
+    if len(BOXED.findall(response)) &gt; 1:
+        tags.add("hedges")
+    if VERIFY_CLAIM.search(response):
+        tags.add("verification_claimed")
+        tail = response[VERIFY_CLAIM.search(response).end():]
+        if VERIFY_REAL.search(tail):
+            tags.add("verification_real")
+    return tags
+
+def tag_stage(path, manual_path=None):
+    rows = [json.loads(l) for l in open(path, encoding="utf-8")]
+    med = {c: statistics.median(len(r["response"].split()) for r in rows if r["category"] == c)
+           for c in {r["category"] for r in rows}}
+    manual = json.load(open(manual_path, encoding="utf-8")) if manual_path else {}
+    counts = Counter()
+    for r in rows:
+        tags = auto_tags(r["response"], med[r["category"]]) | set(manual.get(r["id"], []))
+        counts.update(tags)
+    return counts
+
+for s in ["sft", "dpo", "grpo"]:
+    c = tag_stage(f"outputs/{s}.jsonl", f"analysis/manual_{s}.json")
+    print(s, dict(sorted(c.items())))</code></pre>
+<ul>
+<li>Three regexes do the mechanical tagging. <code>VERIFY_CLAIM</code> matches phrases that announce a check; <code>re.I</code> makes it case-insensitive. <code>VERIFY_REAL</code> looks for an actual arithmetic statement (digits, an operator, digits, equals, digits) <em>after</em> the claim, which is the minimum evidence that a check happened. <code>BOXED</code> counts final answers.</li>
+<li><code>verbose</code> is relative to the median length of the same category within the same stage, so a long proof is not "verbose" next to other proofs, but a 400-word answer to "what is the capital of France" is.</li>
+<li><code>tag_stage</code> merges automatic tags with a manual file, <code>{"id": ["sycophantic", "restates_prompt"]}</code>, that you fill in while reading Example 1's table. Tags like sycophancy cannot be regexed; tags like hedging should not be done by hand.</li>
+<li><code>Counter.update(tags)</code> counts each tag once per output. The per-stage dict is one row of the behavior table in your report.</li>
+</ul>
+<p>Expected output: three lines such as <code>grpo {'reasoning_visible': 28, 'verbose': 4, 'verification_claimed': 11, 'verification_real': 3}</code>. A tag that never fired (here <code>hedges</code>) is absent, which means zero. The gap between the last two numbers is the verification-theater count, and it is the kind of finding readers remember.</p>
+
+<h4>Example 3: length and over-reasoning by category</h4>
+<pre><code>import json, statistics
+
+def length_table(stages=("base", "sft", "dpo", "grpo")):
+    table = {}
+    for s in stages:
+        rows = [json.loads(l) for l in open(f"outputs/{s}.jsonl", encoding="utf-8")]
+        for r in rows:
+            n_think = len(r["response"].split("&lt;/think&gt;")[0].split()) if "&lt;/think&gt;" in r["response"] else 0
+            table.setdefault((s, r["category"]), []).append((len(r["response"].split()), n_think))
+    print(f"{'stage':6s} {'category':12s} {'median words':&gt;12s} {'median think':&gt;12s}")
+    for (s, c), vals in sorted(table.items(), key=lambda kv: (kv[0][1], stages.index(kv[0][0]))):
+        words = statistics.median(v[0] for v in vals)
+        think = statistics.median(v[1] for v in vals)
+        print(f"{s:6s} {c:12s} {words:12.0f} {think:12.0f}")
+
+length_table()</code></pre>
+<ul>
+<li>For each stage and category, two numbers per output: total words, and words inside the think block when the model used one (zero otherwise). Non-math categories with a non-zero median think length are the over-reasoning row of the catalog.</li>
+<li><code>setdefault((s, c), [])</code> groups by the (stage, category) pair; the sort puts the four stages of each category together so you read the trend down the column.</li>
+<li>Medians, not means: a single 2,000-word runaway should not move the row.</li>
+</ul>
+<p>Expected output: a table where math categories grow under GRPO (expected), and where any growth of <code>median think</code> in <code>chat</code> or <code>instruction</code> rows is the finding to write up, with one excerpt from Example 1's table.</p>
+
+<h4>Example 4: inter-annotator agreement with Cohen's κ</h4>
+<pre><code>from collections import Counter
+
+def cohen_kappa(a, b):
+    assert len(a) == len(b) and len(a) &gt; 0
+    n = len(a)
+    p_o = sum(x == y for x, y in zip(a, b)) / n
+    ca, cb = Counter(a), Counter(b)
+    p_e = sum(ca[k] / n * cb[k] / n for k in set(ca) | set(cb))
+    if p_e == 1.0:
+        return 1.0
+    return (p_o - p_e) / (1 - p_e)
+
+me   = ["hedge", "ok", "ok", "verbose", "ok", "hedge", "ok", "verbose", "ok", "ok"]
+them = ["hedge", "ok", "verbose", "verbose", "ok", "ok", "ok", "verbose", "ok", "hedge"]
+print(round(cohen_kappa(me, them), 2))
+print(round(cohen_kappa(["ok"] * 5 + ["hedge"] * 5, ["ok"] * 5 + ["hedge"] * 5), 2))</code></pre>
+<ul>
+<li><code>p_o</code> is the observed agreement: the fraction of items where both annotators chose the same label.</li>
+<li><code>p_e</code> is the agreement expected by chance if each annotator picked labels at their own marginal rates: for each label, the product of the two annotators' frequencies, summed. Two people who both say "ok" 90 percent of the time agree 81 percent of the time by chance alone, which is why raw agreement overstates reliability.</li>
+<li>κ = (p_o − p_e) / (1 − p_e) rescales so that 0 is chance and 1 is perfect. The guard for <code>p_e == 1.0</code> handles two annotators who used a single label everywhere.</li>
+<li>In the example, 7 of 10 agree (p_o = 0.7); chance agreement is 0.4; κ = 0.5. Moderate: your definition of "verbose" versus "ok" needs tightening before the counts go in the report.</li>
+</ul>
+<p>Expected output: <code>0.5</code> then <code>1.0</code>. Use one label per item for κ (the primary tag), or compute it per tag as present/absent.</p>
+
+<h4>Example 5: the ablation comparison</h4>
+<pre><code>import json, random
+
+def paired_delta(a, b, n_boot=2000, seed=0):
+    rng = random.Random(seed)
+    d = [y - x for x, y in zip(a, b)]
+    boots = sorted(sum(rng.choices(d, k=len(d))) / len(d) for _ in range(n_boot))
+    return sum(d) / len(d), boots[int(0.025 * n_boot)], boots[int(0.975 * n_boot)]
+
+def ablation_row(name, base_scores, abl_scores, base_gpu_h, abl_gpu_h):
+    mean, lo, hi = paired_delta(base_scores, abl_scores)
+    verdict = "ablation better" if lo &gt; 0 else "ablation worse" if hi &lt; 0 else "within noise"
+    per_hour = (sum(abl_scores) / len(abl_scores)) / abl_gpu_h - (sum(base_scores) / len(base_scores)) / base_gpu_h
+    return f"| {name} | {mean:+.3f} | [{lo:+.3f}, {hi:+.3f}] | {verdict} | {per_hour:+.4f} |"
+
+full = json.load(open("runs/qwen3b-v1/grpo/scores_gsm8k.json"))
+no_dpo = json.load(open("runs/qwen3b-nodpo/grpo/scores_gsm8k.json"))
+print("| ablation | Δ accuracy | 95% CI | verdict | Δ accuracy per GPU-hour |")
+print("|---|---|---|---|---|")
+print(ablation_row("GRPO without DPO stage (GSM8K)", full, no_dpo, base_gpu_h=14.7, abl_gpu_h=11.5))</code></pre>
+<ul>
+<li>The per-prompt scores saved by last week's <code>evaluate.py</code> are the inputs; both lists are in the same prompt order, which the paired bootstrap depends on.</li>
+<li><code>verdict</code> comes from the interval, not the point estimate: only an interval entirely above or below zero gets a direction. With one seed, "within noise" will be the honest verdict more often than you would like.</li>
+<li><code>per_hour</code> divides each run's accuracy by its total pipeline GPU-hours (the no-DPO run skipped a stage, so it is cheaper). This is the cost-normalized view a lab cares about: the question is not only whether DPO helps but whether its three GPU-hours would have been better spent on more GRPO steps.</li>
+<li>The output is a Markdown table row ready to paste into the report.</li>
+</ul>
+<p>Expected output: one row such as <code>| GRPO without DPO stage (GSM8K) | -0.012 | [-0.031, +0.008] | within noise | +0.0077 |</code>: the ablation's math accuracy is statistically indistinguishable and it is cheaper, so the case for DPO must rest on the chat and IFEval columns, which is what you then show.</p>
+
+<h4>Example 6: the figure</h4>
+<pre><code>import json
+import matplotlib.pyplot as plt
+
+STAGES = ["base", "sft", "dpo", "grpo"]
+METRICS = ["gsm8k", "math500", "ifeval", "chat_winrate_vs_sft"]
+
+def load_results(run_dir):
+    out = {}
+    for s in STAGES:
+        m = json.load(open(f"{run_dir}/{s}/manifest.json", encoding="utf-8"))
+        out[s] = m["result"]
+    return out
+
+def figure(results, path="analysis/stages.png"):
+    fig, axes = plt.subplots(1, len(METRICS), figsize=(4 * len(METRICS), 3.2), sharex=True)
+    for ax, metric in zip(axes, METRICS):
+        xs, ys, lo, hi = [], [], [], []
+        for i, s in enumerate(STAGES):
+            r = results[s].get(metric)
+            if r is None:
+                continue
+            xs.append(i); ys.append(r["mean"]); lo.append(r["mean"] - r["lo"]); hi.append(r["hi"] - r["mean"])
+        ax.errorbar(xs, ys, yerr=[lo, hi], fmt="o-", capsize=3)
+        ax.set_xticks(range(len(STAGES))); ax.set_xticklabels(STAGES)
+        ax.set_title(metric); ax.set_ylim(0, 1); ax.grid(alpha=0.3)
+    fig.tight_layout(); fig.savefig(path, dpi=150)
+
+figure(load_results("runs/qwen3b-v1"))</code></pre>
+<ul>
+<li>The figure reads directly from the manifests, so it cannot disagree with the tables. Metrics the base model does not have (the win rate against SFT) are skipped with <code>continue</code> rather than plotted as zero.</li>
+<li><code>yerr=[lo, hi]</code> takes asymmetric distances below and above the point, which bootstrap intervals are; passing the interval endpoints themselves is a common mistake that draws bars twice too long.</li>
+<li>One panel per metric with a shared y-range of 0 to 1 and the same stage order makes the four panels comparable at a glance; a single panel with four lines on different scales does not.</li>
+<li><code>dpi=150</code> is enough for a README; save the PDF too if you will put it in a document.</li>
+</ul>
+<p>Expected behavior: a 16 by 3.2 inch strip with four panels and visible interval bars. If an interval bar is invisible, check that <code>lo</code> and <code>hi</code> are not zero because you stored the mean in all three fields.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Budget: two days of reading and analysis, one GPU-day for the ablation, one day of writing, and the rest for publishing and critique. Keep every script in <code>analysis/</code> in the pipeline repo.</p>
+
+<h4>Task 1 (3 hours): the 30 prompts, generated and tabled</h4>
+<p>Write the 30 prompts across the six categories of Concept A, including five with a planted false premise. Generate from all four checkpoints with identical greedy decoding and a 1,024-token cap. Build the side-by-side table with Example 1. Read it once through. Write down, before any counting, the five things that surprised you. <em>Expected:</em> <code>analysis/side_by_side.md</code> and a <code>surprises.md</code> with five dated entries.</p>
+
+<h4>Task 2 (3 hours): tag, count, and check agreement</h4>
+<p>Fix your coding scheme (Concept A's list plus at most three of your own). Tag all 120 outputs: automatic tags from Example 2, manual tags in the per-stage JSON files. Run Example 3. Give 20 outputs and your tag definitions to one other person, compute κ with Example 4 per tag, and tighten any definition below 0.6, then re-tag. Produce the behavior table (stage × tag) and the length table. <em>Hint:</em> the other person does not need ML knowledge; if they cannot apply a definition, the definition is the problem. <em>Expected:</em> the two tables in <code>analysis/</code>, every κ above 0.6, and one paragraph per catalog row of Concept B saying present or absent with its number.</p>
+
+<h4>Task 3 (one GPU-day plus 2 hours): the ablation</h4>
+<p>Choose one: remove DPO (new <code>run_id</code>, GRPO's input set to the SFT checkpoint) or vary G (G = 4 and G = 16 alongside your G = 8 run, same prompts per step, same steps). Run through the pipeline with no other change. Evaluate with the same <code>evaluate.py</code>. Produce the ablation table with Example 5 for every metric, plus the training curves of reward and the fraction of zero-advantage groups on one figure. <em>Hint:</em> start the GPU run first thing, then do Task 2 while it trains. <em>Expected:</em> a table with intervals and verdicts, and one paragraph explaining the mechanism behind the largest difference, or explaining why there was none.</p>
+
+<h4>Task 4 (a day): the report</h4>
+<p>This is the week's main deliverable. Write <code>REPORT.md</code> in the structure of Concept D: summary, headline table and Example 6 figure, setup and cost, per-stage findings with excerpts, the reward-hacking catalog table, the ablation, limitations, next steps, reproduction. Every number links to the file it came from. Have the κ and the surprises list inform the qualitative sections. Read it on a phone; cut what you skip. <em>Expected:</em> 2,000 to 3,000 words plus tables, with at least one "we do not know why" paragraph that ends with the experiment that would find out, and no claim without a number.</p>
+
+<h4>Task 5 (2 hours plus waiting): publish and ask</h4>
+<p>Push the report and analysis scripts. Update the three model cards with a link. Write the Hugging Face community post with the headline table and your most surprising finding first; cross-post once. Message three people with one specific question each. When answers arrive, add a <code>CHANGELOG.md</code> entry per change with credit, and reply. <em>Expected:</em> the post live, three questions sent, and within two weeks at least one revision driven by someone else's critique. Add the report to your CV as a Phase 2 bullet with three numbers in it.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in writing before taking the quiz:</p>
+<ul>
+<li>What can reading 30 prompts across four stages tell you that the eval table cannot? Give two concrete behaviors from Concept B and the measurement for each.</li>
+<li>What is verification theater, which stage produces it, and why does the RL reward encourage it?</li>
+<li>Why compute Cohen's κ instead of raw agreement? What does κ = 0.5 mean for your behavior table?</li>
+<li>Name three ways an ablation can be invalid even though only one config value was changed on purpose.</li>
+<li>Why report accuracy per GPU-hour alongside the paired delta for the remove-DPO ablation?</li>
+</ul>
+<p>If any answer feels shaky, re-read that concept. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://huggingface.co/posts" target="_blank" rel="noopener">Hugging Face community posts (where to publish)</a></li>
+<li><a href="https://arxiv.org/abs/2411.15124" target="_blank" rel="noopener">Tülu 3 (Sections 7 and 8: how a lab reports stage-by-stage results and what did not work)</a></li>
+<li><a href="https://arxiv.org/abs/2501.12948" target="_blank" rel="noopener">DeepSeek-R1, Section 4.2: Unsuccessful Attempts (a model for honest negative results)</a></li>
+<li><a href="https://arxiv.org/abs/2209.13085" target="_blank" rel="noopener">Pan et al. 2022: The Effects of Reward Misspecification (a taxonomy of reward hacking)</a></li>
+<li><a href="https://arxiv.org/abs/2310.13548" target="_blank" rel="noopener">Sharma et al. 2023: Towards Understanding Sycophancy in Language Models</a></li>
+<li><a href="https://arxiv.org/abs/2404.04475" target="_blank" rel="noopener">Dubois et al. 2024: Length-Controlled AlpacaEval</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Cohen%27s_kappa" target="_blank" rel="noopener">Cohen's kappa (definition and interpretation table)</a></li>
+<li><a href="https://matplotlib.org/stable/gallery/statistics/errorbar_features.html" target="_blank" rel="noopener">matplotlib: asymmetric error bars</a></li>
+</ul>

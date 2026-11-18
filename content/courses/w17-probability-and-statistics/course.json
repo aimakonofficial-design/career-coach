@@ -1,0 +1,93 @@
+{
+ "id": "w17-probability-and-statistics",
+ "week": 17,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Probability and statistics",
+  "ru": "Вероятность и статистика"
+ },
+ "goal": {
+  "en": "Cross-entropy, likelihood, and the sampling math behind generation.",
+  "ru": "Кросс-энтропия, правдоподобие и математика сэмплирования при генерации."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "MML ch. 6",
+    "note": "Random variables, Bayes, Gaussian, expectation and variance.",
+    "resources": [
+     [
+      "MML book",
+      "https://mml-book.github.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Entropy, cross-entropy, KL divergence",
+    "note": "Derive why next-token prediction minimizes cross-entropy; what KL penalty in RLHF measures.",
+    "resources": [
+     [
+      "Visual information theory",
+      "https://colah.github.io/posts/2015-09-Visual-Information/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Confidence intervals for evals",
+    "note": "Bootstrap CIs for your Project 1 eval scores. Decide if your improvement was significant.",
+    "resources": [
+     [
+      "scipy.stats.bootstrap",
+      "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "MML, гл. 6",
+    "note": "Случайные величины, Байес, гауссово распределение, ожидание и дисперсия.",
+    "resources": [
+     [
+      "MML book",
+      "https://mml-book.github.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Энтропия, кросс-энтропия, KL-дивергенция",
+    "note": "Выведи, почему предсказание следующего токена минимизирует кросс-энтропию; что измеряет KL-штраф в RLHF.",
+    "resources": [
+     [
+      "Visual information theory",
+      "https://colah.github.io/posts/2015-09-Visual-Information/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Доверительные интервалы для evals",
+    "note": "Бутстрэп-интервалы для оценок Проекта 1. Реши, значимо ли твоё улучшение.",
+    "resources": [
+     [
+      "scipy.stats.bootstrap",
+      "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w16-linear-algebra-ii"
+ ]
+}

@@ -1,0 +1,117 @@
+{
+ "id": "w60-referrals-and-applications",
+ "week": 60,
+ "phase": "p4",
+ "hours": 12,
+ "title": {
+  "en": "Referrals and applications",
+  "ru": "Рекомендации и отклики"
+ },
+ "goal": {
+  "en": "Convert two years of public work into interviews.",
+  "ru": "Превратить два года публичной работы в собеседования."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "ship",
+    "title": "Reach out",
+    "note": "Message 15 people at target labs whose work you have engaged with (PRs, papers, issues). Specific technical openers, not job asks.",
+    "resources": [
+     [
+      "Anthropic careers",
+      "https://www.anthropic.com/careers"
+     ],
+     [
+      "OpenAI careers",
+      "https://openai.com/careers"
+     ],
+     [
+      "xAI careers",
+      "https://x.ai/careers"
+     ],
+     [
+      "Microsoft AI",
+      "https://microsoft.ai/careers/"
+     ]
+    ]
+   },
+   {
+    "kind": "ship",
+    "title": "Apply",
+    "note": "Research Engineer (post-training/RL/data/evals) at Anthropic and OpenAI; MTS Post-Training and RL at xAI; MTS ML at Microsoft AI; MSL at Meta. Plus adjacent labs and inference companies.",
+    "resources": [
+     [
+      "Meta careers",
+      "https://www.metacareers.com/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Visa and relocation",
+    "note": "Understand H-1B/O-1 and UK Global Talent routes; labs sponsor, but timelines matter.",
+    "resources": [
+     [
+      "O-1 overview",
+      "https://www.uscis.gov/working-in-the-united-states/temporary-workers/o-1-visa-individuals-with-extraordinary-ability-or-achievement"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "ship",
+    "title": "Выйди на связь",
+    "note": "Напиши 15 людям из целевых лабораторий, с чьей работой ты взаимодействовала (PR, статьи, issue). Конкретные технические зацепки, не просьбы о работе.",
+    "resources": [
+     [
+      "Anthropic careers",
+      "https://www.anthropic.com/careers"
+     ],
+     [
+      "OpenAI careers",
+      "https://openai.com/careers"
+     ],
+     [
+      "xAI careers",
+      "https://x.ai/careers"
+     ],
+     [
+      "Microsoft AI",
+      "https://microsoft.ai/careers/"
+     ]
+    ]
+   },
+   {
+    "kind": "ship",
+    "title": "Откликайся",
+    "note": "Research Engineer (post-training/RL/data/evals) в Anthropic и OpenAI; MTS Post-Training and RL в xAI; MTS ML в Microsoft AI; MSL в Meta. Плюс смежные лаборатории и inference-компании.",
+    "resources": [
+     [
+      "Meta careers",
+      "https://www.metacareers.com/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Визы и релокация",
+    "note": "Разберись в H-1B/O-1 и UK Global Talent; лаборатории спонсируют, но сроки важны.",
+    "resources": [
+     [
+      "O-1 overview",
+      "https://www.uscis.gov/working-in-the-united-states/temporary-workers/o-1-visa-individuals-with-extraordinary-ability-or-achievement"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w59-interview-prep-iii-systems-and-debugging"
+ ]
+}

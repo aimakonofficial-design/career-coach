@@ -1,0 +1,260 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: opening the model instead of only scoring it</h3>
+<p>For twenty weeks you have treated a transformer as a function: tokens in, logits out, loss down. Everything you measured was behavior. Mechanistic interpretability asks a different question: what computation happens inside, in terms of the parts you wrote in week 17? Which attention head moved which piece of information where, and why did the logit for "Paris" go up? It is a young field with a small set of reliable tools, and this week teaches the four you need to run a real experiment: the residual stream as the model's shared memory, attention heads as information movers, the induction-head circuit that implements in-context copying, and the two experimental techniques (patching and ablation) that let you test a causal claim about a circuit instead of only looking at pretty attention plots.</p>
+<p>You will find induction heads in GPT-2 small, which is a result anyone can reproduce on a laptop in an afternoon, and you will measure what happens to in-context learning when you remove them. That is a complete interpretability experiment: a hypothesis about a mechanism, a measurement that localizes it, and a causal intervention that confirms it.</p>
+
+<h4>Concept A: the residual stream is the shared memory</h4>
+<p><em>The problem.</em> You know the block equation from week 17: <code>x = x + Attn(Norm(x))</code>, then <code>x = x + MLP(Norm(x))</code>. Written that way it looks like a chain of transformations. That picture hides the structure that makes analysis possible.</p>
+<p><em>The idea.</em> Rewrite it as a sum. The final residual vector at any position is the token embedding plus the position embedding plus the output of every head in every layer plus the output of every MLP. Nothing is ever overwritten; each component <strong>reads</strong> from the stream (through its normalization and its input weights) and <strong>writes</strong> back by adding a vector. The residual stream is a <code>d_model</code>-dimensional communication bus shared by every component, and because the final logits are a linear function of the final residual (the unembedding, after the final norm), you can ask of any single head "what did this head's write contribute to the logit for token X" and get a number: the head's output vector dotted with the unembedding column for X. That is called <strong>direct logit attribution</strong>.</p>
+<p><em>Analogy.</em> A whiteboard in a meeting room. Each participant walks up, reads what is there, and adds a line. Nobody erases. At the end, the decision is read off the whole board, and you can trace which line came from whom.</p>
+<p><em>Logit lens.</em> Because the unembedding is the same at every layer, you can apply it to the residual stream <em>partway through</em> the network and see what the model "would predict" if it stopped there. In GPT-2 the top prediction often appears several layers before the end and the later layers sharpen it. This is a cheap, rough tool; it tells you when a prediction forms, not how.</p>
+
+<h4>Concept B: attention heads move information</h4>
+<p><em>The problem.</em> "Attention" sounds like one thing. It is two separate things glued together, and treating them separately is what makes heads legible.</p>
+<p><em>The idea.</em> A head decides <strong>where</strong> to look with its query and key weights: the attention pattern is <code>softmax(Q K^T / sqrt(d_h))</code>, a matrix of shape <code>[seq, seq]</code> whose row <code>i</code> says how much position <code>i</code> reads from each earlier position. That is the <strong>QK circuit</strong>. Separately, the head decides <strong>what</strong> to move with its value and output weights: whatever is read is multiplied by <code>W_V</code> and then by <code>W_O</code> and added to the residual stream at position <code>i</code>. That is the <strong>OV circuit</strong>. The QK circuit never touches the content that is moved; the OV circuit never influences where to look. A head is therefore a function "copy some linear transform of the residual at the attended positions into the residual at the current position", and you can characterize it by asking two questions: what pattern does it attend with, and what does its OV circuit do to a token's embedding (for example, copy it so that the same token's logit increases).</p>
+<p><em>Previous-token heads.</em> The simplest useful pattern: position <code>i</code> attends almost entirely to position <code>i - 1</code>. The attention matrix has its weight on the sub-diagonal. Such a head writes "the token before me was X" into position <code>i</code>'s residual stream. GPT-2 small has several in its early layers.</p>
+
+<h4>Concept C: induction heads, the circuit behind in-context copying</h4>
+<p><em>The problem.</em> Models complete <code>Mr Dursley ... Mr</code> with <code>Dursley</code> even for a name they have never seen in training. Something inside implements "find the last time the current token appeared and predict whatever followed it then". Where is it, and how?</p>
+<p><em>The idea.</em> Two heads in two layers. In an earlier layer, a <strong>previous-token head</strong> writes, at every position <code>j</code>, the identity of token <code>j - 1</code>. In a later layer, an <strong>induction head</strong> at position <code>i</code> (current token A) forms a query for "a position whose previous token was A". The key at position <code>j</code> contains, thanks to the earlier head, the identity of token <code>j - 1</code>, so the match fires at the position right after the previous A. The induction head's OV circuit then copies the token at that position (B) to the output, raising the logit for B. Together, "A B ... A" predicts "B". The attention pattern of an induction head on a repeated sequence sits on a diagonal <strong>offset by the repeat period minus one</strong>: on a random sequence of length <code>L</code> repeated once, position <code>i</code> in the second half attends to position <code>i - L + 1</code>.</p>
+<p><em>Why it matters.</em> The induction-heads paper argues these heads are the main mechanism of in-context learning in small models and a large part of it in big ones: they form abruptly during training (a visible bump in the loss curve), and the moment they form is exactly when the model's ability to use earlier context improves. For a lab, this was the first circuit found in the wild that explains a capability people care about, and it is the standard first exercise for anyone learning the field.</p>
+<p><em>The standard test.</em> Feed a random token sequence followed by an exact repeat. Measure, for every head, the average attention weight on the offset diagonal (the <strong>induction score</strong>); for previous-token heads, the average weight on the sub-diagonal. Measure the model's loss on the first half and on the second half; the drop is the in-context learning that induction heads provide. Then ablate the top-scoring heads and watch the second-half loss rise.</p>
+
+<h4>Concept D: causal interventions, with TransformerLens</h4>
+<p><em>The problem.</em> An attention pattern is suggestive, not proof. A head might attend to the right place and move nothing useful; another head might matter without an obvious pattern. You need to intervene.</p>
+<p><em>Hooks.</em> TransformerLens wraps GPT-2 and other open models in a <code>HookedTransformer</code> whose every intermediate activation has a name (for example <code>blocks.5.attn.hook_pattern</code> or <code>blocks.5.attn.hook_z</code>) and can be read (<code>run_with_cache</code>) or edited during the forward pass (<code>run_with_hooks</code> with a function that receives the activation and returns a modified one). This is the same forward-hook mechanism PyTorch has, with consistent names and shapes so that "the attention pattern of head 7 in layer 5" is one indexing expression.</p>
+<p><em>Ablation.</em> Replace a head's output with zeros (zero ablation) or with its average over a reference dataset (mean ablation) and measure the change in loss or in a target logit. Mean ablation is usually preferred because zero is far outside the activation distribution and can break downstream components for reasons unrelated to the head's function. A head whose ablation does not change the metric does not matter for it, whatever its pattern looks like.</p>
+<p><em>Activation patching.</em> The sharper tool. Take a <strong>clean</strong> prompt where the model does the right thing and a <strong>corrupted</strong> prompt that differs in one detail so the model does something else. Run the corrupted prompt but, at one chosen activation (one layer, one position, or one head), paste in the value from the clean run. If the model's answer swings back toward the clean answer, that activation carries the information that matters. Sweep over layers and positions and you get a map of where the computation happens. Report the effect as a fraction: how much of the gap between the corrupted and clean metric the patch restores, so that zero means no effect and one means full restoration.</p>
+<p><em>Analogy.</em> Patching is a transplant experiment. To learn what a component does, you move it from a healthy system into a broken one and see which function comes back.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Examples 1 to 5 build the measurement tools on synthetic tensors so they run on CPU and have exact outputs. Example 6 shows the TransformerLens calls for the real experiment; its numbers depend on the model download, so expected <em>behavior</em> is given instead of exact values.</p>
+
+<h4>Example 1: the residual stream as a sum, and direct logit attribution</h4>
+<pre><code>import torch
+torch.manual_seed(0)
+d_model, vocab = 4, 6
+embed = torch.tensor([1.0, 0.0, 0.0, 0.0])
+head_out = {"L0H0": torch.tensor([0.0, 2.0, 0.0, 0.0]),
+            "L1H0": torch.tensor([0.0, 0.0, 0.0, 3.0]),
+            "L1MLP": torch.tensor([0.5, 0.0, 0.0, 0.0])}
+W_U = torch.eye(d_model, vocab)          # unembedding: d_model x vocab
+resid = embed + sum(head_out.values())
+logits = resid @ W_U
+print(resid.tolist(), int(logits.argmax()))
+for name, v in head_out.items():
+    print(name, round(float(v @ W_U[:, 3]), 1))</code></pre>
+<ul>
+<li><code>embed</code> stands for the token-plus-position embedding; the three entries of <code>head_out</code> stand for what two heads and one MLP wrote. In a real model you read these from the cache; here they are chosen so the arithmetic is visible.</li>
+<li><code>W_U = torch.eye(4, 6)</code> is a toy unembedding where residual dimension <code>k</code> maps straight to vocabulary token <code>k</code>. Real unembeddings are dense, but the logic is identical because the map is linear.</li>
+<li><code>resid = embed + sum(...)</code> is Concept A in one line: the final residual is the sum of every write. <code>logits = resid @ W_U</code> reads the whole board.</li>
+<li>The loop is direct logit attribution for token 3: each component's write dotted with the unembedding column for token 3. Only <code>L1H0</code> contributes; the other two wrote in directions that do not touch token 3's logit.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>[1.5, 2.0, 0.0, 3.0] 3
+L0H0 0.0
+L1H0 3.0
+L1MLP 0.0</code></pre>
+
+<h4>Example 2: a synthetic induction attention pattern</h4>
+<pre><code>import torch
+
+def induction_pattern(L: int) -> torch.Tensor:
+    n = 2 * L
+    pat = torch.zeros(n, n)
+    for i in range(n):
+        if i &gt;= L:
+            pat[i, i - L + 1] = 1.0       # attend to the token after the previous occurrence
+        else:
+            pat[i, :i + 1] = 1.0 / (i + 1)  # no match yet: spread over the prefix
+    return pat
+
+pat = induction_pattern(3)
+print(pat.shape)
+print(pat[3:].argmax(dim=-1).tolist())</code></pre>
+<ul>
+<li>The sequence is <code>L</code> random tokens followed by the same <code>L</code> tokens, so the total length is <code>2L</code>. Rows are query positions, columns are key positions, and every row sums to one as a real softmax output would.</li>
+<li>For positions in the second half, the induction rule says: attend to <code>i - L + 1</code>, the position right after the previous copy of the current token. Position 3 (first token of the repeat) attends to position 1, which holds the token that followed it last time.</li>
+<li>For positions in the first half there is no earlier occurrence, so the toy spreads attention uniformly over the causal prefix; a real head does something messier there, and the test ignores those rows.</li>
+<li><code>argmax(dim=-1)</code> on the second-half rows reads off where each query looked: 1, 2, 3, which is <code>i - L + 1</code> for <code>i</code> in 3, 4, 5.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>torch.Size([6, 6])
+[1, 2, 3]</code></pre>
+
+<h4>Example 3: induction and previous-token scores</h4>
+<pre><code>import torch
+
+def induction_score(pat: torch.Tensor, L: int) -> float:
+    n = pat.shape[-1]
+    diag = pat.diagonal(offset=-(L - 1))        # entries pat[i, i - (L-1)]
+    return float(diag[-(n - L):].mean())        # only rows in the second half
+
+def prev_token_score(pat: torch.Tensor) -> float:
+    return float(pat.diagonal(offset=-1).mean())
+
+L = 3
+ind = induction_pattern(L)
+prev = torch.zeros(2 * L, 2 * L)
+prev[0, 0] = 1.0
+for i in range(1, 2 * L):
+    prev[i, i - 1] = 1.0
+print(round(induction_score(ind, L), 2), round(prev_token_score(ind), 2))
+print(round(induction_score(prev, L), 2), round(prev_token_score(prev), 2))</code></pre>
+<ul>
+<li><code>pat.diagonal(offset=-(L - 1))</code> pulls the entries <code>pat[i, i - (L - 1)]</code> for every <code>i</code> where that index exists. Negative offsets are below the main diagonal, which is the causal (earlier-position) side.</li>
+<li>That diagonal has <code>n - (L - 1)</code> entries, indexed by <code>i</code> from <code>L - 1</code> to <code>n - 1</code>; the slice <code>[-(n - L):]</code> keeps the last <code>n - L</code> of them, which are exactly the rows of the second half (<code>i</code> from <code>L</code> to <code>n - 1</code>). Here that is three entries, each 1.0.</li>
+<li><code>prev_token_score</code> is the mean of the sub-diagonal, <code>pat[i, i - 1]</code>, over all positions. The toy previous-token head puts all its weight there (except position 0, which has nothing earlier and attends to itself and is not on the sub-diagonal).</li>
+<li>The two scores separate the two head types cleanly: the induction pattern scores 1.0 on induction and only 0.17 on previous-token (the uniform first-half rows leak a little weight onto the sub-diagonal: 0.5 at row 1 and 0.33 at row 2, averaged over six rows); the previous-token pattern scores 0.0 on induction and 1.0 on previous-token. In a real model you compute both scores for all heads and plot them as a layers-by-heads heatmap.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>1.0 0.17
+0.0 1.0</code></pre>
+<p>Note that this function is also what you will call on <code>cache["pattern", layer][0, head]</code> from TransformerLens, whose attention patterns have exactly this <code>[query, key]</code> layout per head.</p>
+
+<h4>Example 4: hooks and zero ablation on a toy model</h4>
+<pre><code>import torch, torch.nn as nn
+torch.manual_seed(0)
+
+class Block(nn.Module):
+    def __init__(self, d):
+        super().__init__()
+        self.lin = nn.Linear(d, d, bias=False)
+    def forward(self, x):
+        return x + self.lin(x)              # residual write
+
+d = 3
+blocks = nn.Sequential(Block(d), Block(d))
+x = torch.ones(1, d)
+clean = blocks(x)
+
+def zero_hook(module, inputs, output):
+    return inputs[0]                        # drop this block's write, keep the residual
+
+h = blocks[0].register_forward_hook(zero_hook)
+ablated = blocks(x)
+h.remove()
+print(torch.allclose(blocks[1](x), ablated))
+print(torch.equal(blocks(x), clean))</code></pre>
+<ul>
+<li><code>Block</code> is the skeleton of a transformer block: the input plus something computed from it. Ablating a component means removing its write while keeping the stream flowing.</li>
+<li><code>register_forward_hook</code> attaches a function that runs after the module's forward. If the hook returns a value, that value <em>replaces</em> the module's output. Returning <code>inputs[0]</code> makes block 0 contribute nothing, which is zero ablation of its write. TransformerLens hooks work the same way with named activations instead of modules.</li>
+<li>The first print confirms the ablated run equals running only block 1 on the raw input: block 0's write is gone. The second print confirms that after <code>h.remove()</code> the model is back to normal. Always remove hooks, or every later experiment is silently corrupted.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>True
+True</code></pre>
+
+<h4>Example 5: activation patching and the restoration metric</h4>
+<pre><code>import torch
+torch.manual_seed(0)
+torch.set_grad_enabled(False)
+blocks = nn.Sequential(Block(3), Block(3))
+W_U = torch.randn(3, 5)
+
+def logit_diff(resid, a=0, b=1):
+    logits = resid @ W_U
+    return float(logits[0, a] - logits[0, b])
+
+x_clean, x_corr = torch.tensor([[1.0, 0.0, 0.0]]), torch.tensor([[0.0, 1.0, 0.0]])
+clean_mid = blocks[0](x_clean)
+clean_ld, corr_ld = logit_diff(blocks(x_clean)), logit_diff(blocks(x_corr))
+
+def patch_hook(module, inputs, output):
+    return clean_mid                         # paste the clean activation
+
+h = blocks[0].register_forward_hook(patch_hook)
+patched_ld = logit_diff(blocks(x_corr))
+h.remove()
+restored = (patched_ld - corr_ld) / (clean_ld - corr_ld)
+print(round(restored, 3))</code></pre>
+<ul>
+<li><code>set_grad_enabled(False)</code> turns off autograd for the whole script: interpretability experiments only run forward passes, and without it every <code>float()</code> on a tensor that requires grad triggers a warning and wastes memory.</li>
+<li>The metric is a <strong>logit difference</strong> between a correct token <code>a</code> and a competitor <code>b</code>. Logit differences are preferred over probabilities in patching work because they are linear in the residual stream and do not saturate.</li>
+<li><code>clean_mid</code> is the residual after block 0 on the clean input, read once and stored, which is what <code>run_with_cache</code> does for you in TransformerLens.</li>
+<li>The hook replaces block 0's output during the corrupted run with the clean activation. Everything downstream now sees the clean residual, so the output equals the clean output exactly and the restoration is 1.0. Patching a later, less informative site would give a fraction between 0 and 1; a site that carries nothing gives 0.</li>
+<li><code>restored</code> normalizes the effect to the clean-minus-corrupted gap. This is the number you put in every cell of a patching heatmap, so that different prompts are comparable.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>1.0</code></pre>
+
+<h4>Example 6: the real thing with TransformerLens</h4>
+<pre><code>import torch
+from transformer_lens import HookedTransformer, utils
+
+model = HookedTransformer.from_pretrained("gpt2-small")
+L = 50
+torch.manual_seed(0)
+rand = torch.randint(1000, 10000, (1, L))
+tokens = torch.cat([model.tokenizer.bos_token_id * torch.ones(1, 1, dtype=torch.long), rand, rand], dim=1)
+
+logits, cache = model.run_with_cache(tokens)
+scores = torch.zeros(model.cfg.n_layers, model.cfg.n_heads)
+for layer in range(model.cfg.n_layers):
+    pat = cache["pattern", layer][0]                      # [head, q, k]
+    scores[layer] = pat.diagonal(offset=-(L - 1), dim1=-2, dim2=-1)[:, -L:].mean(-1)
+top = torch.topk(scores.flatten(), 5).indices
+print([(int(i // model.cfg.n_heads), int(i % model.cfg.n_heads)) for i in top])
+
+def zero_heads(z, hook, heads):
+    for hd in heads:
+        z[:, :, hd, :] = 0.0
+    return z
+
+heads = [int(top[0] % model.cfg.n_heads)]
+layer = int(top[0] // model.cfg.n_heads)
+loss_clean = model(tokens, return_type="loss", loss_per_token=True)[0, L:].mean()
+loss_abl = model.run_with_hooks(tokens, return_type="loss", loss_per_token=True,
+    fwd_hooks=[(utils.get_act_name("z", layer), lambda z, hook: zero_heads(z, hook, heads))])[0, L:].mean()
+print(float(loss_clean), float(loss_abl))</code></pre>
+<ul>
+<li><code>from_pretrained("gpt2-small")</code> downloads GPT-2 (124M) and wraps it with named hook points. The first run takes a minute; CPU is fine for everything this week.</li>
+<li>The prompt is a beginning-of-sequence token followed by 50 random token ids and the same 50 again. Random tokens guarantee the model has no memorized continuation; only in-context copying can help on the second half. The BOS token at the front matters: GPT-2's attention behaves oddly without it.</li>
+<li><code>cache["pattern", layer]</code> is shorthand for <code>cache["blocks.{layer}.attn.hook_pattern"]</code> and has shape <code>[batch, head, query, key]</code>. Taking the diagonal at offset <code>-(L - 1)</code> and the last <code>L</code> entries is Example 3 vectorized over heads. With the BOS shifting everything by one, the second-half rows are the last <code>L</code>.</li>
+<li><code>torch.topk</code> on the flattened scores gives the five highest-scoring heads; dividing and taking the remainder by the head count converts flat indices back to <code>(layer, head)</code>.</li>
+<li><code>hook_z</code> is the per-head output before the output projection, shape <code>[batch, pos, head, d_head]</code>. Zeroing one head's slice is zero ablation of that head. <code>run_with_hooks</code> applies the hook for one forward pass only, so no cleanup is needed.</li>
+<li><code>loss_per_token=True</code> returns a loss per position so you can average over the second half only, which is where induction heads do their work.</li>
+</ul>
+<p>Expected behavior: the top heads are in the middle layers (heads reported in the literature for GPT-2 small include layer 5 heads 1 and 5, layer 6 head 9, and layer 7 heads 2 and 10; your list should overlap with that set). The clean second-half loss is far below the first-half loss (often under 1 nat against around 10 for random tokens), and ablating the single top head raises the second-half loss noticeably. Ablating all five together raises it much more. Record your exact numbers; they are the result of Task 4.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Install TransformerLens in a fresh environment (<code>pip install transformer_lens</code>). Keep every experiment in a notebook plus a <code>interp/</code> module with tested functions; the scores and patching code from the examples go in the module.</p>
+
+<h4>Task 1 (2 hours): read the framework paper, pass two</h4>
+<p>Read "A Mathematical Framework for Transformer Circuits" (first half: residual stream, attention heads as independent additive terms, QK and OV circuits, one-layer and two-layer models) and the induction-heads section. Write the week 14 note. In your own words, state why a head's QK and OV circuits can be analyzed separately, and draw the two-head induction circuit with what each head writes into the residual stream. <em>Hint:</em> the paper's "zero-layer" and "one-layer" sections are the ramp; do not skip them for the induction section. Expected: a note with the circuit diagram and a correct one-sentence definition of the residual stream.</p>
+
+<h4>Task 2 (1 hour): the scoring module with tests</h4>
+<p>Put <code>induction_pattern</code>, <code>induction_score</code> and <code>prev_token_score</code> from Examples 2 and 3 into <code>interp/scores.py</code> and write tests: the synthetic induction pattern scores 1.0 and 0.0; a synthetic previous-token pattern scores 0.0 and 1.0; a uniform causal pattern scores below 0.2 on both for <code>L = 20</code>. Extend <code>induction_score</code> to accept a batch of heads of shape <code>[head, q, k]</code> and return one score per head. <em>Hint:</em> <code>diagonal(dim1=-2, dim2=-1)</code> works on batched tensors and puts the diagonal in the last dimension. Expected: <code>pytest -q</code> green, and the batched version matching the single version head by head.</p>
+
+<h4>Task 3 (2 hours): logit lens and direct logit attribution on GPT-2</h4>
+<p>On the prompt "The Eiffel Tower is in the city of", run GPT-2 small with cache. Apply the final layer norm and unembedding to the residual stream after every layer (<code>cache["resid_post", layer]</code>, then <code>model.ln_final</code>, then <code>model.unembed</code>) and print the top token per layer at the last position. Then compute direct logit attribution for the correct answer token: for every head in every layer, dot its output at the last position (from <code>cache["result", layer]</code>, which needs <code>model.set_use_attn_result(True)</code> before the run) with the unembedding column of the answer. Plot it as a layers-by-heads heatmap. <em>Hint:</em> apply the layer norm's scale consistently or the layer contributions are not comparable; TransformerLens's <code>cache.apply_ln_to_stack</code> does this. Expected: the answer appears in the logit lens a few layers before the end, and a handful of late heads account for most of the positive attribution.</p>
+
+<h4>Task 4 (4 hours): find and ablate induction heads</h4>
+<p>This is the week's main deliverable. Run Example 6 with ten different random sequences and average the scores. Produce two heatmaps (induction score and previous-token score, layers by heads). List the top five induction heads and the top three previous-token heads with their layers. Then ablate: the top induction head alone, the top five together, and five random non-induction heads as a control. Use mean ablation as well as zero ablation (compute the mean <code>z</code> per head over the ten sequences and paste it in). Report the second-half loss for each condition in a table with the clean loss, and the first-half loss as a reference. <em>Hint:</em> the control matters; any ablation raises loss a little, and the claim is that induction heads raise it far more than random heads of the same count. Expected: previous-token heads in early layers, induction heads in layers 5 to 7, and a second-half loss that rises by a large fraction of the in-context gain when the top five are removed, with the random control changing it only slightly.</p>
+
+<h4>Task 5 (2 hours): one patching experiment</h4>
+<p>Build a clean and a corrupted prompt pair where the model must copy a name from context: clean "When Mary and John went to the store, John gave a drink to" (answer Mary), corrupted with the names swapped at the start. Use the logit difference between the two names as the metric. Patch the residual stream (<code>resid_pre</code>) at every layer and every position from the clean run into the corrupted run, compute the normalized restoration from Example 5 for each, and plot the layers-by-positions heatmap. <em>Hint:</em> use <code>utils.get_act_name("resid_pre", layer)</code> and a hook that overwrites only one position; patching every position at once restores everything trivially. Expected: early layers at the name positions and later layers at the final position light up, showing the information moving from where the names are to where the prediction is made.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in your own words, in writing:</p>
+<ul>
+<li>Why can the final residual be written as a sum over every component's output, and what does that let you compute for a single head?</li>
+<li>What are the QK and OV circuits of a head, and why does separating them make a head easier to describe?</li>
+<li>Describe the two-head induction circuit: what the earlier head writes, what the later head's query looks for, and what its OV circuit does.</li>
+<li>On a repeated random sequence of period <code>L</code>, which key position should an induction head attend to from query position <code>i</code>, and how do you turn that into a score?</li>
+<li>What is the difference between ablation and activation patching, why is mean ablation usually preferred to zero ablation, and how is a patching effect normalized?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://transformer-circuits.pub/2021/framework/index.html" target="_blank" rel="noopener">A Mathematical Framework for Transformer Circuits</a></li>
+<li><a href="https://transformer-circuits.pub/2022/in-context-learning-and-induction-heads/index.html" target="_blank" rel="noopener">In-context Learning and Induction Heads</a></li>
+<li><a href="https://github.com/TransformerLensOrg/TransformerLens" target="_blank" rel="noopener">TransformerLens (GitHub, with the Main Demo notebook)</a></li>
+<li><a href="https://transformerlensorg.github.io/TransformerLens/" target="_blank" rel="noopener">TransformerLens documentation</a></li>
+<li><a href="https://www.arena.education/" target="_blank" rel="noopener">ARENA curriculum (free; the interpretability chapter walks through induction heads and patching)</a></li>
+<li><a href="https://arxiv.org/abs/2211.00593" target="_blank" rel="noopener">Interpretability in the Wild: the indirect object identification circuit (the patching setup of Task 5)</a></li>
+<li><a href="https://arxiv.org/abs/2404.15255" target="_blank" rel="noopener">How to use and interpret activation patching</a></li>
+</ul>

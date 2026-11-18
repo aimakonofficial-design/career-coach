@@ -1,0 +1,101 @@
+{
+ "id": "w31-ppo-and-the-rlhf-pipeline",
+ "week": 31,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "PPO and the RLHF pipeline",
+  "ru": "PPO и пайплайн RLHF"
+ },
+ "goal": {
+  "en": "Read the papers that defined post-training.",
+  "ru": "Прочитай статьи, определившие post-training."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "PPO",
+    "note": "Clipped objective, why it is stable, GAE.",
+    "resources": [
+     [
+      "PPO",
+      "https://arxiv.org/abs/1707.06347"
+     ],
+     [
+      "GAE",
+      "https://arxiv.org/abs/1506.02438"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "InstructGPT",
+    "note": "SFT → reward model → PPO with KL penalty. This is the canonical pipeline.",
+    "resources": [
+     [
+      "InstructGPT",
+      "https://arxiv.org/abs/2203.02155"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "PPO on a continuous-control task",
+    "note": "Implement PPO from scratch (not stable-baselines) and match Spinning Up's benchmark.",
+    "resources": [
+     [
+      "Spinning Up PPO",
+      "https://spinningup.openai.com/en/latest/algorithms/ppo.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "PPO",
+    "note": "Clipped objective, почему стабилен, GAE.",
+    "resources": [
+     [
+      "PPO",
+      "https://arxiv.org/abs/1707.06347"
+     ],
+     [
+      "GAE",
+      "https://arxiv.org/abs/1506.02438"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "InstructGPT",
+    "note": "SFT → reward-модель → PPO с KL-штрафом. Канонический пайплайн.",
+    "resources": [
+     [
+      "InstructGPT",
+      "https://arxiv.org/abs/2203.02155"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "PPO на задаче непрерывного управления",
+    "note": "Реализуй PPO с нуля (не stable-baselines) и выйди на бенчмарк Spinning Up.",
+    "resources": [
+     [
+      "Spinning Up PPO",
+      "https://spinningup.openai.com/en/latest/algorithms/ppo.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w30-rl-fundamentals-ii-policy-gradients"
+ ]
+}

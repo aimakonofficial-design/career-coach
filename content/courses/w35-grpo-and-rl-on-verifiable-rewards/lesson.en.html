@@ -1,0 +1,316 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: what this week is really about</h3>
+<p>Everything in post-training so far has run on human opinion. SFT copies human-written answers. Reward models and DPO learn from human preferences. Opinion is expensive, noisy, and, as you found in week 33, the model that learns it can be confidently wrong. This week the reward comes from a program instead: a math problem has one correct final answer, a unit test either passes or fails, a JSON schema either validates or not. When the reward is computed by a checker, you can run reinforcement learning for thousands of steps without a reward model drifting under you. This is RL with verifiable rewards (RLVR), and it is how DeepSeek-R1, and every reasoning model since, learned to think for a page before answering.</p>
+<p>The algorithm that made this cheap enough to run is GRPO, Group Relative Policy Optimization, introduced in the DeepSeekMath paper. It is PPO from week 31 with the value network removed. Instead of a learned critic estimating "how good is this state," you sample a group of G answers to the same prompt, score them all, and use the group's mean as the baseline. An answer is good if it beat its siblings. That halves the memory, removes the hardest-to-train component, and matches the structure of the problem: for one prompt, the question is which of these eight attempts worked.</p>
+<p>By the end of the week you will have derived the GRPO objective from the policy gradient you know, implemented the advantage and loss on toy data, read how DeepSeek turned it into R1, and trained a small model on GSM8K with an exact-match reward while watching for the ways it cheats.</p>
+
+<h4>Concept A: verifiable rewards</h4>
+<p><em>The problem.</em> A reward model gives every response a score, and the policy will find responses that score well without being good. Week 33 showed you length bias and confidently wrong pairs. Under RL pressure, those flaws become the target.</p>
+<p><em>The idea.</em> For some tasks you can check the answer. GSM8K problems end in a single integer; the dataset gives it after <code>####</code>. MATH problems give a LaTeX answer in <code>\boxed{}</code>. Code tasks come with tests. The reward is 1 if the extracted final answer matches the reference, else 0. No model in the loop, no drift, no bias toward eloquence. You can also add a small <strong>format reward</strong>: 1 if the response uses the required structure (for example a <code>&lt;think&gt;</code> block followed by an <code>&lt;answer&gt;</code> block), so the model learns where to put its reasoning and where to put the answer.</p>
+<p><em>Analogy.</em> Grading essays needs a teacher whose taste can be gamed with big words. Grading arithmetic needs an answer key. RLVR is training with the answer key.</p>
+<p><em>What can still go wrong.</em> The checker is a program, and programs have edge cases. If your parser takes the last number in the text, the model learns to end with a list of candidate numbers. If it accepts "42" and "42.0" and "forty-two," the model learns that vagueness is safe. If the format reward is independent of correctness, the model may learn perfect tags around empty reasoning. Every lenient rule becomes a behavior. The fix is strictness: exactly one answer in exactly one place, and you read a hundred samples before trusting a reward curve.</p>
+
+<h4>Concept B: GRPO, the policy gradient with a group baseline</h4>
+<p><em>The problem.</em> REINFORCE from week 30 updates the policy with (reward − baseline) · ∇ log π(response). Without a baseline the variance is enormous; a reward of 1 on a hard problem and 1 on an easy problem should not push equally. PPO's answer is a value network that predicts the expected reward of each state. For an LLM that means a second model the size of the policy, trained from scratch, that must learn to judge half-written reasoning. It is memory-expensive and notoriously unstable.</p>
+<p><em>The idea.</em> Sample G completions o<sub>1</sub>…o<sub>G</sub> for the same prompt. Compute their rewards r<sub>1</sub>…r<sub>G</sub>. Define the advantage of completion i as</p>
+<p><code>A_i = (r_i − mean(r)) / (std(r) + ε)</code></p>
+<p>and give every token in completion i that same advantage. The group mean is the baseline; the group standard deviation puts hard and easy prompts on the same scale. With binary rewards: if two of eight attempts are correct, the correct ones get a large positive advantage and the wrong ones a small negative one. If all eight are correct, or all eight wrong, every advantage is zero and the prompt contributes no gradient at all. That last fact matters: a batch full of too-easy or too-hard prompts wastes compute, which is why the DAPO paper filters such groups out and resamples ("dynamic sampling").</p>
+<p><em>Which standard deviation.</em> Whether you divide by the population or the sample standard deviation changes the advantages by a constant factor (for G = 4 and two successes, ±1.0 against ±0.866). TRL uses <code>torch.std</code>, the unbiased sample version. The Dr. GRPO paper argues for dropping the division entirely because it up-weights questions that are almost always right or wrong; TRL exposes this as <code>scale_rewards</code>. Know which one you are using and say so in your report.</p>
+<p><em>The objective.</em> With the advantages in hand, GRPO uses the PPO clipped surrogate per token, averaged over tokens, plus a KL penalty to the reference model:</p>
+<p><code>L = − mean over tokens of [ min(ρ_t · A_i, clip(ρ_t, 1 − ε_clip, 1 + ε_clip) · A_i) ] + β · KL(π || π_ref)</code></p>
+<p>where ρ<sub>t</sub> = π<sub>θ</sub>(token t) / π<sub>old</sub>(token t) is the importance ratio between the current policy and the policy that generated the samples. If you take exactly one gradient step per batch of samples (TRL's default, <code>num_iterations=1</code>), ρ<sub>t</sub> is exactly 1, the clipping never fires, and the gradient reduces to A<sub>i</sub> · ∇ log π(token t): REINFORCE with a group baseline. Clipping matters only when you reuse samples for several steps.</p>
+<p><em>The KL term.</em> DeepSeekMath estimates KL per token with the unbiased estimator <code>exp(log π_ref − log π) − (log π_ref − log π) − 1</code>, which is always non-negative and has lower variance than the plain log-ratio. They used β = 0.04. Recent TRL versions default β to 0.0 and skip the reference model entirely; the R1 paper also dropped the KL for its later runs. Set β explicitly and write it down.</p>
+<p><em>How the loss is averaged.</em> DeepSeekMath averages per token within each completion, then across completions. That makes a long wrong answer lose less per token than a short wrong one, which rewards rambling. DAPO's fix is to average across all tokens in the batch at once (<code>loss_type="dapo"</code> in TRL); Dr. GRPO divides by a constant. This is a current research argument; the practical consequence is that you must log completion length and look at it.</p>
+
+<h4>Concept C: DeepSeek-R1, the recipe</h4>
+<p>Read the R1 paper as a sequence of experiments. <strong>R1-Zero</strong>: take the base model (no SFT), apply GRPO with two rule-based rewards (answer accuracy and a format reward for <code>&lt;think&gt;</code>/<code>&lt;answer&gt;</code> tags), thousands of steps. Response length grows from hundreds to thousands of tokens as the model learns to check its own work; AIME accuracy climbs from 15 to 71 percent; the paper's "aha moment" is the model re-reading its reasoning mid-response. It also produced unreadable outputs that mixed languages. <strong>R1</strong>: fix that with a four-stage pipeline: a small "cold start" SFT on a few thousand long chain-of-thought examples, so the format is readable from the start; GRPO on reasoning tasks with a language-consistency reward added; rejection sampling from that checkpoint plus general SFT data to build about 800k examples and re-SFT the base model; a final RL stage on all scenarios including helpfulness and harmlessness with reward models. <strong>Distillation</strong>: SFT smaller Qwen and Llama models on the 800k samples; the distilled models beat running RL directly on the small models.</p>
+<p>Two engineering lessons from the paper. The process reward model and MCTS approaches they tried did not work at scale. And the cold-start SFT, tiny as it was, mattered: a little supervised data before RL avoids weeks of RL learning to format.</p>
+
+<h4>Concept D: the open stack: Open-R1, verl, TRL</h4>
+<p><strong>Open-R1</strong> is Hugging Face's reproduction. It has three parts matching the paper: distillation data generated from R1 (OpenR1-Math-220k), an SFT stage on that data, and a GRPO stage built on TRL. Its reward functions (accuracy via a math-verify parser, format, a cosine length schedule, a repetition penalty) are a good library to read before writing your own.</p>
+<p><strong>verl</strong> is the production framework from ByteDance's HybridFlow paper. The key design problem of LLM RL is that training (FSDP or Megatron, needs gradients) and generation (vLLM or SGLang, needs fast sampling) want different parallelism and different memory layouts. verl runs both inside one Ray job, re-shards weights from the trainer into the inference engine after every update, and exposes the algorithm (PPO, GRPO, and variants) as a configuration. Its examples directory is where you will find a GRPO-on-GSM8K script with every knob named.</p>
+<p><strong>TRL's GRPOTrainer</strong> is the simplest path for one node. You pass reward functions as plain Python callables with signature <code>def reward(completions, **kwargs) -&gt; list[float]</code>; dataset columns are forwarded as keyword arguments, so your reward can read the gold answer. Generation is the bottleneck: eight 1,000-token completions per prompt dominate the step time, so you run vLLM, either in a separate process with <code>trl vllm-serve</code> or co-located on the same GPUs.</p>
+
+<h4>Concept E: what to watch during a run</h4>
+<ul>
+<li><strong>Reward mean</strong> per step, and <strong>eval accuracy</strong> on the GSM8K test split every few hundred steps, greedy. The reward is on training prompts at temperature 1; the eval is what you report.</li>
+<li><strong>Completion length</strong> and the <strong>fraction of truncated completions</strong>. Length growing with accuracy is the expected R1 behavior. Length growing while accuracy is flat is the loss-averaging artifact or a hack.</li>
+<li><strong>Fraction of zero-variance groups</strong>. When most groups are all-correct, the problems are too easy; switch to a harder set (MATH).</li>
+<li><strong>KL to the reference</strong> if β &gt; 0, and <strong>clip fraction</strong> if you reuse samples.</li>
+<li><strong>Samples.</strong> Every few hundred steps, dump 20 completions and read them. The curves cannot tell you the model started writing three answers.</li>
+</ul>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Examples 1 to 4 and 6 run on CPU with the standard library or torch. Example 5 needs a GPU with at least 24 GB. TRL's GRPO API is for trl 0.20 or newer; verl is pinned by its own installation guide. Argument names change often in this part of the ecosystem; check the docs when one is rejected.</p>
+
+<h4>Example 1: an exact-match reward for GSM8K</h4>
+<pre><code>import re
+
+def gold_answer(solution: str) -&gt; str:
+    return solution.split("####")[-1].strip().replace(",", "")
+
+def extract_answer(completion: str) -&gt; str | None:
+    boxed = re.findall(r"\\boxed\{([^{}]*)\}", completion)
+    if len(boxed) == 1:
+        return boxed[0].strip().replace(",", "").replace("$", "")
+    return None
+
+def accuracy_reward(completions, answer, **kwargs):
+    rewards = []
+    for completion, gold in zip(completions, answer):
+        text = completion[0]["content"] if isinstance(completion, list) else completion
+        rewards.append(1.0 if extract_answer(text) == gold else 0.0)
+    return rewards
+
+golds = [gold_answer("Janet sells 16 - 3 - 4 = 9 eggs. 9 * 2 = 18.\n#### 18")] * 4
+outs = ["... so \\boxed{18}", "... \\boxed{1,8} no wait \\boxed{18}", "the answer is 18", "\\boxed{18.0}"]
+print(golds[0], accuracy_reward(outs, golds))</code></pre>
+<ul>
+<li><code>gold_answer</code> takes the GSM8K <code>answer</code> column, which is a worked solution ending in <code>#### 18</code>, and returns the part after the marker with thousands separators removed.</li>
+<li><code>extract_answer</code> finds every <code>\boxed{...}</code> in the completion with a regex. The doubled backslashes are Python string escaping for a literal backslash; the braces are escaped because they mean repetition in regex. It returns an answer only if there is <strong>exactly one</strong> box. Two boxes means the model hedged, and hedging earns zero. This is the strictness rule from Concept A.</li>
+<li><code>accuracy_reward</code> has the TRL signature: <code>completions</code> is a list, and every dataset column (here <code>answer</code>) arrives as a keyword argument with one entry per completion. Completions are either strings or, for conversational datasets, a list of messages whose last item is the assistant turn; the first line of the loop handles both.</li>
+<li>The test cases: a clean box (1.0); two boxes (0.0 for hedging); no box (0.0; the model must use the format); <code>18.0</code> (0.0; decide whether you want numeric comparison, and if so write it deliberately with <code>float()</code> inside a try block).</li>
+</ul>
+<p>Expected output: <code>18 [1.0, 0.0, 0.0, 0.0]</code>. This reward function is the whole "reward model" of the week. Put it under tests before you spend a GPU-hour on it.</p>
+
+<h4>Example 2: group-normalized advantages</h4>
+<pre><code>import torch
+
+def group_advantages(rewards, group_size, eps=1e-4, scale=True):
+    r = torch.tensor(rewards, dtype=torch.float32).view(-1, group_size)
+    mean = r.mean(dim=1, keepdim=True)
+    adv = r - mean
+    if scale:
+        adv = adv / (r.std(dim=1, keepdim=True) + eps)
+    return adv.view(-1)
+
+rewards = [1, 0, 0, 1,   1, 1, 1, 1,   0, 0, 0, 1]
+adv = group_advantages(rewards, group_size=4)
+print([round(a, 3) for a in adv.tolist()])
+print((adv.view(-1, 4).abs().sum(dim=1) == 0).tolist())</code></pre>
+<ul>
+<li><code>rewards</code> is a flat list of 12 scores for 3 prompts × 4 completions, in the order the generator produced them. <code>view(-1, group_size)</code> reshapes it into a (3, 4) table, one row per prompt.</li>
+<li><code>mean(dim=1, keepdim=True)</code> is the per-prompt baseline, shape (3, 1), broadcast when subtracted.</li>
+<li><code>r.std(dim=1)</code> is the unbiased sample standard deviation (divides by G − 1), matching TRL. <code>eps</code> prevents division by zero when a group has identical rewards. <code>scale=False</code> gives the Dr. GRPO variant.</li>
+<li><code>view(-1)</code> flattens back so the advantages line up with the completions.</li>
+<li>The last line checks which groups contribute nothing: the all-correct second group has zero advantages everywhere.</li>
+</ul>
+<p>Expected output: <code>[0.866, -0.866, -0.866, 0.866, 0.0, 0.0, 0.0, 0.0, -0.5, -0.5, -0.5, 1.5]</code> then <code>[False, True, False]</code>. In the third group the single correct completion gets three times the magnitude of each wrong one: rare successes are pushed hard. With population standard deviation (<code>statistics.pstdev</code>) the first group would read ±1.0 instead.</p>
+
+<h4>Example 3: the GRPO loss on a toy batch</h4>
+<pre><code>import torch
+
+def grpo_loss(logp, old_logp, ref_logp, adv, mask, beta=0.04, clip=0.2):
+    # logp, old_logp, ref_logp, mask: (N, T); adv: (N,)
+    ratio = torch.exp(logp - old_logp)
+    a = adv.unsqueeze(1)
+    surrogate = torch.min(ratio * a, ratio.clamp(1 - clip, 1 + clip) * a)
+    diff = ref_logp - logp
+    kl = torch.exp(diff) - diff - 1
+    per_token = -surrogate + beta * kl
+    return (per_token * mask).sum() / mask.sum()
+
+N, T = 4, 5
+torch.manual_seed(0)
+old = -torch.rand(N, T)
+logp = old.clone().requires_grad_(True)
+mask = torch.ones(N, T); mask[1, 3:] = 0
+adv = torch.tensor([0.866, -0.866, -0.866, 0.866])
+loss = grpo_loss(logp, old, old.clone(), adv, mask)
+loss.backward()
+print(round(loss.item(), 4))
+print((logp.grad[0] &lt; 0).all().item(), (logp.grad[1, :3] &gt; 0).all().item(), logp.grad[1, 3:].abs().sum().item())</code></pre>
+<ul>
+<li><code>ratio = exp(logp − old_logp)</code> is the importance ratio ρ<sub>t</sub> per token. Because <code>logp</code> starts as a copy of <code>old</code>, every ratio is exactly 1 on this first step.</li>
+<li><code>adv.unsqueeze(1)</code> turns the (N,) completion advantages into (N, 1) so every token in a completion shares it.</li>
+<li><code>surrogate</code> is PPO's pessimistic min of the unclipped and clipped terms. At ratio 1 both terms are equal, so the clipping has no effect; it only matters when the policy has moved since sampling.</li>
+<li><code>kl</code> is the k3 estimator from Concept B, computed per token. When <code>logp == ref_logp</code> it is exactly 0.</li>
+<li>The loss is the masked mean over all tokens in the batch: the DAPO-style averaging. To get DeepSeekMath's averaging, take the mean per sequence first, then across sequences.</li>
+<li>The checks: the loss at step 0 is −mean(advantage over valid tokens), which the print confirms; the gradient on completion 0 (positive advantage) is negative everywhere, so descent increases those log-probabilities; completion 1 (negative advantage) gets positive gradients on its three real tokens and exactly zero on its two masked padding tokens.</li>
+</ul>
+<p>Expected output: <code>-0.0962</code>, then <code>True True 0.0</code>. The loss value is −(5·0.866 − 3·0.866 − 5·0.866 + 5·0.866) / 18 = −1.732 / 18. A GRPO loss near zero is normal and tells you little; the reward curve is the signal.</p>
+
+<h4>Example 4: a format reward and combining rewards</h4>
+<pre><code>import re
+
+THINK = re.compile(r"^&lt;think&gt;\n.+?\n&lt;/think&gt;\n&lt;answer&gt;\n.+?\n&lt;/answer&gt;$", re.DOTALL)
+
+def format_reward(completions, **kwargs):
+    out = []
+    for c in completions:
+        text = c[0]["content"] if isinstance(c, list) else c
+        out.append(1.0 if THINK.match(text.strip()) else 0.0)
+    return out
+
+def length_penalty(completions, max_len=800, **kwargs):
+    out = []
+    for c in completions:
+        text = c[0]["content"] if isinstance(c, list) else c
+        out.append(0.0 if len(text.split()) &lt;= max_len else -0.5)
+    return out
+
+good = "&lt;think&gt;\n16-3-4=9, 9*2=18\n&lt;/think&gt;\n&lt;answer&gt;\n\\boxed{18}\n&lt;/answer&gt;"
+print(format_reward([good, "&lt;answer&gt;18&lt;/answer&gt;", good + " extra"]))
+print(length_penalty(["a " * 10, "a " * 900]))</code></pre>
+<ul>
+<li>The regex anchors the whole response: it must start with a think block and end with an answer block, each with content. <code>.+?</code> is non-greedy "at least one character"; <code>re.DOTALL</code> lets the dot match newlines so multi-line reasoning is accepted. <code>^</code> and <code>$</code> plus <code>.strip()</code> reject trailing junk.</li>
+<li><code>format_reward</code> returns 1.0 only for the exact structure. Trailing text after the closing tag earns 0.0, which is what stops the model from appending a second answer.</li>
+<li><code>length_penalty</code> is a simple soft constraint: zero up to a word budget, a flat −0.5 above it. Open-R1 uses a smoother cosine schedule; start simple.</li>
+<li>In TRL you pass <code>reward_funcs=[accuracy_reward, format_reward, length_penalty]</code> and <code>reward_weights=[1.0, 0.2, 1.0]</code>; the total reward per completion is the weighted sum, and each component is logged separately as <code>rewards/&lt;function name&gt;</code>. Keep the format weight small: format is easy and the model learns it in the first hundred steps; after that accuracy must dominate.</li>
+</ul>
+<p>Expected output: <code>[1.0, 0.0, 0.0]</code> then <code>[0.0, -0.5]</code>.</p>
+
+<h4>Example 5: GRPOTrainer on GSM8K with vLLM (GPU)</h4>
+<pre><code>from datasets import load_dataset
+from trl import GRPOConfig, GRPOTrainer
+
+SYSTEM = "Reason step by step inside &lt;think&gt; tags, then give the final answer in &lt;answer&gt; tags as \\boxed{number}."
+
+ds = load_dataset("openai/gsm8k", "main", split="train")
+ds = ds.map(lambda ex: {
+    "prompt": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": ex["question"]}],
+    "answer": gold_answer(ex["answer"]),
+}, remove_columns=["question"])
+
+cfg = GRPOConfig(
+    output_dir="grpo-gsm8k",
+    learning_rate=1e-6,
+    num_generations=8,
+    per_device_train_batch_size=8,
+    gradient_accumulation_steps=4,
+    max_prompt_length=512,
+    max_completion_length=1024,
+    temperature=1.0,
+    beta=0.04,
+    num_iterations=1,
+    loss_type="dapo",
+    use_vllm=True,
+    vllm_mode="server",
+    bf16=True,
+    gradient_checkpointing=True,
+    logging_steps=5,
+    save_steps=100,
+    num_train_epochs=1,
+    report_to="wandb",
+    log_completions=True,
+)
+trainer = GRPOTrainer(
+    model="Qwen/Qwen2.5-1.5B-Instruct",
+    reward_funcs=[accuracy_reward, format_reward, length_penalty],
+    args=cfg,
+    train_dataset=ds,
+)
+trainer.train()</code></pre>
+<ul>
+<li>The dataset <code>map</code> builds a conversational <code>prompt</code> column and keeps the gold <code>answer</code> string, which TRL forwards to every reward function as a keyword argument. Nothing in the prompt reveals the answer.</li>
+<li><code>num_generations=8</code> is G. <code>per_device_train_batch_size</code> must be a multiple of G or divide into it across devices; here 8 completions per device means one prompt per device per micro-step, and 4 accumulation steps make an optimizer step cover 4 prompts × 8 completions. That is small; real runs use 64 to 256 prompts per step.</li>
+<li><code>learning_rate=1e-6</code>: RL on a 1.5B model uses learning rates close to DPO's, far below SFT's.</li>
+<li><code>max_completion_length=1024</code> is the hard cap; completions that hit it are truncated and usually unparseable, so the fraction truncated is a number to watch. <code>temperature=1.0</code> is sampling at the model's own distribution, which is what the on-policy math assumes.</li>
+<li><code>beta=0.04</code> keeps a reference model and DeepSeekMath's KL weight; set 0.0 to drop it and save memory. <code>num_iterations=1</code> means one update per batch of samples, so the clipping is inactive as discussed. <code>loss_type="dapo"</code> averages over all tokens in the batch.</li>
+<li><code>use_vllm=True, vllm_mode="server"</code>: start <code>trl vllm-serve --model Qwen/Qwen2.5-1.5B-Instruct</code> on a separate GPU first; the trainer sends prompts there and pushes updated weights after each step. <code>vllm_mode="colocate"</code> shares the training GPUs instead.</li>
+<li><code>log_completions=True</code> writes sample completions to the logger, which is how you do the reading from Concept E without extra code.</li>
+</ul>
+<p>Expected behavior on Qwen2.5-1.5B-Instruct: format reward reaches 0.9 within 50 steps; accuracy reward climbs from about 0.6 toward 0.8 over a few hundred steps; mean completion length first falls (the model stops rambling to fit the format) then rises slowly. Greedy test accuracy should improve by several points over the starting model. If accuracy reward rises but test accuracy does not, read the completions.</p>
+
+<h4>Example 6: catching reward hacking from the logs</h4>
+<pre><code>import json, statistics
+
+def audit(path):
+    rows = [json.loads(l) for l in open(path, encoding="utf-8")]
+    by_step = {}
+    for r in rows:
+        by_step.setdefault(r["step"], []).append(r)
+    for step in sorted(by_step):
+        rs = by_step[step]
+        acc = statistics.mean(r["reward"] for r in rs)
+        length = statistics.mean(len(r["completion"].split()) for r in rs)
+        multi = sum(r["completion"].count("\\boxed") &gt; 1 for r in rs) / len(rs)
+        trunc = sum(r["truncated"] for r in rs) / len(rs)
+        print(f"step {step:5d}  reward {acc:.2f}  words {length:6.0f}  multi-box {multi:.2f}  truncated {trunc:.2f}")
+
+audit("completions.jsonl")</code></pre>
+<ul>
+<li>Assume you dumped one JSON line per completion with <code>step</code>, <code>reward</code>, <code>completion</code> and <code>truncated</code> fields (TRL's <code>log_completions</code> output, or your own callback).</li>
+<li><code>by_step</code> groups completions per logging step; <code>setdefault</code> creates the list on first sight of a step.</li>
+<li>Four numbers per step: mean reward, mean length in words, the fraction of completions with more than one <code>\boxed</code> (hedging), and the fraction truncated at <code>max_completion_length</code>.</li>
+<li>The hedging column should stay near zero because Example 1's reward punishes it. If you had used "last box wins," this column would climb and the reward would climb with it; that is what a hack looks like in a table.</li>
+</ul>
+<p>Expected output: one line per step, for example <code>step   100  reward 0.72  words    210  multi-box 0.01  truncated 0.03</code>. Put the table in your report next to the reward curve.</p>
+
+<h4>Example 7: the same run in verl, as a config</h4>
+<pre><code>python3 -m verl.trainer.main_ppo \
+    algorithm.adv_estimator=grpo \
+    data.train_files=$HOME/data/gsm8k/train.parquet \
+    data.val_files=$HOME/data/gsm8k/test.parquet \
+    data.train_batch_size=256 \
+    data.max_prompt_length=512 \
+    data.max_response_length=1024 \
+    actor_rollout_ref.model.path=Qwen/Qwen2.5-1.5B-Instruct \
+    actor_rollout_ref.actor.optim.lr=1e-6 \
+    actor_rollout_ref.actor.use_kl_loss=True \
+    actor_rollout_ref.actor.kl_loss_coef=0.04 \
+    actor_rollout_ref.rollout.name=vllm \
+    actor_rollout_ref.rollout.n=8 \
+    actor_rollout_ref.rollout.gpu_memory_utilization=0.6 \
+    trainer.n_gpus_per_node=8 \
+    trainer.total_epochs=1</code></pre>
+<ul>
+<li>verl's entry point is one script, <code>main_ppo</code>, and the algorithm is chosen by <code>algorithm.adv_estimator</code>: <code>grpo</code> here, <code>gae</code> for PPO with a critic.</li>
+<li><code>actor_rollout_ref</code> is one config block because the actor (trained policy), the rollout engine (vLLM copy of the same weights) and the reference share a model path. <code>rollout.n=8</code> is G.</li>
+<li><code>use_kl_loss=True, kl_loss_coef=0.04</code> is the in-loss KL term exactly as in Example 3; the alternative is putting the KL into the reward.</li>
+<li><code>gpu_memory_utilization=0.6</code> tells vLLM how much of each GPU to take for its KV cache; the rest holds the training model. This is the co-located layout.</li>
+<li>Rewards in verl come from a reward function module keyed by the dataset's <code>data_source</code> field; the repository ships a GSM8K rule that does what Example 1 does. Read it and compare.</li>
+</ul>
+<p>Expected behavior: the examples directory's GSM8K GRPO script reaches test accuracy in the high 70s to 80s for Qwen2.5-1.5B within an epoch on 8 GPUs. You will not run this on one GPU; read it to see that every concept here maps to one flag.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Create <code>week35/</code> in your post-training repo. Tasks 1 to 3 are CPU; Task 4 needs a GPU with 24 GB or more for a day.</p>
+
+<h4>Task 1 (1 hour): GRPO from the policy gradient, on paper</h4>
+<p>Starting from REINFORCE with a baseline, write the GRPO objective. Show that with one update per batch (ρ = 1) its gradient is Σ<sub>i</sub> A<sub>i</sub> Σ<sub>t</sub> ∇ log π(o<sub>i,t</sub>). Then show that if all G rewards are equal, the gradient is zero, and compute the advantages for G = 8 with one success under sample and population standard deviation. <em>Hint:</em> the baseline does not change the expected gradient, only its variance; say why in one sentence. <em>Expected:</em> one page; the one-success advantages are 2.475 (sample) and 2.646 (population) for the success.</p>
+
+<h4>Task 2 (1.5 hours): rewards under test</h4>
+<p>Put Examples 1, 2 and 4 into <code>rewards.py</code> and <code>grpo_math.py</code> with tests: the four cases of Example 1; numeric equivalence if you choose to accept <code>18.0</code> (and then a test that <code>18.5</code> is still wrong); a group of identical rewards yields all-zero advantages; advantages within every group sum to zero; the format regex rejects a response with text after <code>&lt;/answer&gt;</code> and accepts multi-line reasoning. Run your reward on 200 GSM8K training solutions treated as "completions" (wrap the gold answer in a box) and confirm the reward is 1.0 on every one. <em>Expected:</em> <code>pytest -q</code> green and 200 of 200.</p>
+
+<h4>Task 3 (1 hour): the baseline accuracy</h4>
+<p>Before any training, evaluate Qwen2.5-1.5B-Instruct greedy on the GSM8K test split (1,319 problems) with Example 5's system prompt, using vLLM or batched <code>generate</code>. Report accuracy with a bootstrap interval, mean length, the format-reward rate, and the fraction with more than one box. <em>Hint:</em> this is a week 26 eval task; reuse your harness. <em>Expected:</em> accuracy somewhere in the 55 to 70 percent range depending on prompt; format compliance well below 1.0, which is what the first 50 RL steps will fix.</p>
+
+<h4>Task 4 (a day of GPU time plus monitoring): GRPO on GSM8K</h4>
+<p>This is the week's main deliverable.</p>
+<ol>
+<li>Run Example 5 (or the verl equivalent if you have several GPUs) for one epoch of GSM8K train, logging to W&amp;B with <code>log_completions=True</code>. Save checkpoints every 100 steps.</li>
+<li>Every 200 steps, run the Task 3 evaluation on the latest checkpoint. Plot test accuracy, training reward, mean completion length and truncation fraction on one figure with a shared x-axis.</li>
+<li>Run Example 6's audit on the dumped completions. Read 20 completions at step 0, at the step where reward first exceeds 0.8, and at the end. Write down three behaviors that changed.</li>
+<li>Deliberately break the reward once: switch <code>extract_answer</code> to "last box wins" and train 150 steps from the same start. Report the multi-box fraction and the test accuracy against the strict run.</li>
+<li>Write <code>REPORT.md</code>: the figure, the before/after accuracy table with intervals, the audit table, the three behaviors, the broken-reward comparison, GPU-hours and cost.</li>
+</ol>
+<p><em>Hint:</em> if reward rises for 100 steps and then collapses with length exploding, lower the learning rate to 5e-7 and set <code>beta=0.04</code> if you had it at zero. <em>Expected:</em> test accuracy up by 5 to 15 points over the Task 3 baseline; the broken-reward run shows a higher training reward and a lower or equal test accuracy, which is the clearest demonstration of reward hacking you can put in a portfolio. Push the final checkpoint to the Hub as <code>grpo-1.5b-gsm8k-week35</code>.</p>
+
+<h4>Task 5 (optional, 2 hours): group size</h4>
+<p>Rerun the first 300 steps with <code>num_generations</code> of 4 and 16 at the same number of prompts per step. Compare reward variance across steps and the fraction of zero-variance groups. <em>Expected:</em> G = 16 gives smoother reward curves and fewer wasted groups at four times the generation cost per prompt; this is the ablation you may choose for week 37.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in writing before taking the quiz:</p>
+<ul>
+<li>What does GRPO remove from PPO, and what replaces it? Why does that fit the structure of "one prompt, many attempts"?</li>
+<li>Write the group-normalized advantage. Why does a group where all eight completions are correct contribute no gradient, and why might that be a problem?</li>
+<li>When does the PPO clipping in the GRPO objective do nothing at all? What is the gradient in that case?</li>
+<li>Give two concrete ways a model can earn reward from a lenient answer parser without becoming more accurate, and the parser rule that prevents each.</li>
+<li>Describe the four stages of the DeepSeek-R1 pipeline and the problem each one fixed in R1-Zero.</li>
+</ul>
+<p>If any answer feels shaky, re-read that concept. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/2402.03300" target="_blank" rel="noopener">DeepSeekMath (Section 4: GRPO, the KL estimator, and the unified view of SFT, RFT, DPO, PPO)</a></li>
+<li><a href="https://arxiv.org/abs/2501.12948" target="_blank" rel="noopener">DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</a></li>
+<li><a href="https://arxiv.org/abs/2503.14476" target="_blank" rel="noopener">DAPO: An Open-Source LLM Reinforcement Learning System at Scale (dynamic sampling, token-level loss)</a></li>
+<li><a href="https://arxiv.org/abs/2503.20783" target="_blank" rel="noopener">Dr. GRPO: Understanding R1-Zero-Like Training (the length and difficulty biases of the GRPO normalization)</a></li>
+<li><a href="https://github.com/huggingface/open-r1" target="_blank" rel="noopener">Open-R1 repository (reward functions in src/open_r1/rewards.py)</a></li>
+<li><a href="https://github.com/volcengine/verl" target="_blank" rel="noopener">verl repository and examples</a></li>
+<li><a href="https://arxiv.org/abs/2409.19256" target="_blank" rel="noopener">HybridFlow: the paper behind verl</a></li>
+<li><a href="https://huggingface.co/docs/trl/grpo_trainer" target="_blank" rel="noopener">TRL GRPOTrainer documentation (loss types, vLLM modes, reward function signature)</a></li>
+<li><a href="http://joschu.net/blog/kl-approx.html" target="_blank" rel="noopener">Schulman: Approximating KL divergence (the k1, k2, k3 estimators)</a></li>
+</ul>

@@ -1,0 +1,100 @@
+[
+ [
+  "In a pre-norm Llama-style block, where is RMSNorm applied?",
+  [
+   "After each residual addition, on the output of the block",
+   "To the input of each sub-block (attention and MLP), before the residual branch, with a final norm after the last block",
+   "Only once, on the token embeddings",
+   "Inside the softmax of attention"
+  ],
+  1,
+  "Pre-norm computes x + Attn(RMSNorm(x)) and x + MLP(RMSNorm(x)); the residual stream itself is not normalized until the final norm before the output head."
+ ],
+ [
+  "Why are attention scores divided by sqrt(d_h)?",
+  [
+   "To make the score matrix square",
+   "Because the softmax requires inputs between 0 and 1",
+   "A dot product of two d_h-dimensional unit-variance vectors has variance d_h, so dividing by its square root keeps scores at unit scale and softmax unsaturated",
+   "To reduce the memory of the KV cache"
+  ],
+  2,
+  "Without the scaling, scores grow with head dimension, softmax saturates toward one-hot rows, and gradients vanish at initialization."
+ ],
+ [
+  "Why does AdamW apply weight decay directly to the parameters rather than adding lambda * theta to the gradient?",
+  [
+   "Adding it to the gradient would put the decay through the 1/sqrt(v_hat) normalization, shrinking it for parameters with large gradients",
+   "Because PyTorch cannot add tensors to gradients",
+   "Weight decay only works on biases",
+   "It makes the update independent of the learning rate"
+  ],
+  0,
+  "Decoupled decay keeps the regularization strength independent of each parameter's gradient scale, which was the whole point of the AdamW paper."
+ ],
+ [
+  "Where does the 6 in 6ND come from?",
+  [
+   "Two FLOPs forward per weight per token, plus two matmuls backward (gradient wrt input and wrt weight) at two FLOPs each",
+   "Six attention heads",
+   "Three forward passes at two FLOPs each",
+   "It is an empirical constant fitted by Kaplan et al."
+  ],
+  0,
+  "A multiply-add per weight per token forward (2) and two backward matmuls of the same size (4) give 6 per parameter per token; the attention score matmuls are extra."
+ ],
+ [
+  "With L = E + A/N^alpha + B/D^beta and C = 6ND, what is the compute-optimal exponent for N?",
+  [
+   "alpha",
+   "alpha / beta",
+   "1 / 6",
+   "beta / (alpha + beta)"
+  ],
+  3,
+  "Minimizing along the constraint gives N_opt proportional to C^(beta/(alpha+beta)) and D_opt to C^(alpha/(alpha+beta)); with Chinchilla's fit these are about 0.45 and 0.55."
+ ],
+ [
+  "Your week 28 eval report shows a model's HellaSwag score 0.004 below the week 26 report, with the same suite version and seed. What does the lesson say to do first?",
+  [
+   "Report the regression in the write-up",
+   "Suspect an unpinned dependency or dataset revision; under the same version and seed the difference should be exactly zero",
+   "Increase the bootstrap sample count",
+   "Retrain the model"
+  ],
+  1,
+  "Identical suite version and seed must reproduce identical numbers; any drift means the environment changed, so diff pip freeze against the lock file."
+ ],
+ {
+  "t": "out",
+  "code": "m = v = 0.0\nb1, b2, lr, g = 0.9, 0.999, 0.1, 5.0\nm = b1 * m + (1 - b1) * g\nv = b2 * v + (1 - b2) * g * g\nmh = m / (1 - b1)\nvh = v / (1 - b2)\nprint(round(mh, 6), round(vh, 6))\nprint(round(lr * mh / vh ** 0.5, 6))",
+  "answers": [
+   "5.0 25.0\n0.1"
+  ],
+  "expl": "At t=1, m = 0.5 and v = 0.025; bias correction divides by 0.1 and 0.001, recovering g = 5 and g^2 = 25. The update is lr * 5 / 5 = 0.1: the first Adam step moves by exactly the learning rate regardless of gradient scale."
+ },
+ {
+  "t": "out",
+  "code": "def linear_flops(d_in, d_out, tokens):\n    fwd = 2 * d_in * d_out * tokens\n    return fwd, 2 * fwd\n\nf, b = linear_flops(4, 3, 10)\nprint(f, b, (f + b) // (4 * 3 * 10))",
+  "answers": [
+   "240 480 6"
+  ],
+  "expl": "Forward is 2 FLOPs per weight per token: 2 * 4 * 3 * 10 = 240. Backward is two matmuls of the same size, 480. The total per weight-token pair is 720 / 120 = 6, the constant in 6ND."
+ },
+ {
+  "t": "out",
+  "code": "C = 6 * 20 * (4 * 10**9) ** 2\nN = int((C / 120) ** 0.5)\nprint(N, 20 * N)",
+  "answers": [
+   "4000000000 80000000000"
+  ],
+  "expl": "C = 6 * N * D with D = 20N gives C = 120 N^2, so N = sqrt(C / 120). The compute was built from N = 4e9, so the derivation recovers 4 billion parameters and 80 billion tokens."
+ },
+ {
+  "t": "out",
+  "code": "old = {\"hellaswag\": (0.302, 0.009), \"arc_easy\": (0.451, 0.012)}\nnew = {\"hellaswag\": (0.304, 0.009), \"arc_easy\": (0.420, 0.012)}\nfor task in old:\n    d = new[task][0] - old[task][0]\n    flag = \"REGRESSION\" if d < -old[task][1] else \"ok\"\n    print(f\"{task} {d:+.3f} {flag}\")",
+  "answers": [
+   "hellaswag +0.002 ok\narc_easy -0.031 REGRESSION"
+  ],
+  "expl": "HellaSwag moved by +0.002, inside the 0.009 half-width. ARC-Easy dropped by 0.031, more than its 0.012 half-width, so it is flagged. The + format flag prints the sign explicitly."
+ }
+]

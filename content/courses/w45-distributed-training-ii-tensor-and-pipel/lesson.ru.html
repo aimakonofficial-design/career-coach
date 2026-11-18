@@ -1,0 +1,270 @@
+
+<div class="lesson-nav"><a href="#idea">1 · Идея</a><a href="#examples">2 · Примеры, строка за строкой</a><a href="#practice">3 · Практика</a><a href="#check">4 · Проверь себя</a></div>
+
+<h3 id="idea">1 · Идея: о чём на самом деле эта неделя</h3>
+<p>На прошлой неделе каждая GPU всё ещё считала <em>весь</em> forward для своего среза батча; FSDP менял только то, где параметры живут между использованиями. У этого есть предел. Один слой трансформера в модели 400B содержит около 5B параметров, и all-gather 10 ГБ bf16-весов перед каждым слоем на каждом шаге ставит коммуникацию на критический путь, каким бы умным ни был prefetch. А с активациями FSDP не делает ничего: активации одного слоя для одного микробатча должны поместиться на одну GPU. При некотором размере вычисление одного слоя для одного микробатча приходится разрезать между GPU.</p>
+<p>Разрезать само вычисление можно двумя способами. <strong>Тензорный параллелизм</strong> (tensor parallelism, TP) режет отдельные матрицы между GPU, так что matmul одного слоя выполняется на нескольких GPU одновременно, и они обмениваются частичными результатами. <strong>Конвейерный параллелизм</strong> (pipeline parallelism, PP) режет модель на последовательные группы слоёв, по группе на GPU, и передаёт активации по цепочке. Добавь <strong>параллелизм по данным</strong>, который у тебя уже есть (DP, реплицированный или шардированный через FSDP), и <strong>контекстный параллелизм</strong> (context parallelism, CP) для длинных последовательностей — и получишь четыре оси, которые лаборатории комбинируют в «4D-параллелизм». Каждый крупный запуск — это выбор четырёх целых чисел, произведение которых равно числу GPU.</p>
+<p>К концу недели ты сможешь вывести на бумаге разрез MLP по Megatron, назвать стоимость коммуникации каждой оси и объяснить, почему это определяет её место в машине, посчитать доли конвейерного пузыря и запустить torchtitan с FSDP плюс TP на 8 GPU, варьируя степень TP. Самое полезное, что ты вынесешь, — рефлекс планировщика: дан размер модели, число GPU и бюджет памяти — записать mesh.</p>
+
+<h4>Понятие A: тензорный параллелизм по-мегатроновски</h4>
+<p><em>Проблема.</em> MLP в блоке трансформера вычисляет <code>Y = GeLU(X W1) W2</code>, где W1 — <code>(d, 4d)</code>, а W2 — <code>(4d, d)</code>. Для d = 16384 это 2 миллиарда параметров в двух матрицах. Мы хотим, чтобы T GPU вычислили это вместе, разговаривая как можно меньше.</p>
+<p><em>Идея</em> (Shoeybi et al., Megatron-LM, 2019). Режем W1 по <strong>столбцам</strong>: GPU i держит столбцы от <code>i/T</code> до <code>(i+1)/T</code>, срез <code>(d, 4d/T)</code>, и вычисляет <code>X W1_i</code> — срез <code>(tokens, 4d/T)</code> скрытой активации. GeLU применяется поэлементно, так что каждая GPU применяет его к своему срезу, ни с кем не разговаривая; именно поэтому первый разрез идёт по столбцам, а не по строкам. Затем режем W2 по <strong>строкам</strong>, чтобы совпало: GPU i держит строки от <code>i/T</code> до <code>(i+1)/T</code>, срез <code>(4d/T, d)</code>, и вычисляет <code>GeLU(X W1_i) W2_i</code> — <strong>частичную сумму</strong> полного выхода полной формы <code>(tokens, d)</code>. Один <strong>all-reduce</strong> складывает T частичных сумм, и у каждой GPU есть Y. Пример 1 показывает это на реальных тензорах.</p>
+<p><em>Аналогия.</em> Вычисление длинного скалярного произведения с T друзьями: дай каждому непрерывный кусок обоих векторов, пусть они перемножат и сложат свои куски самостоятельно, а в конце сложи T чисел. Единственный разговор — финальное сложение.</p>
+<p><em>Внимание</em> режется так же, по <strong>головам</strong>. GPU i держит проекции Q, K, V для голов от <code>i/T</code> до <code>(i+1)/T</code> (разрез по столбцам сконкатенированного веса QKV) и считает внимание для этих голов без коммуникации, поскольку головы независимы. Выходная проекция режется по строкам, давая частичную сумму, за которой следует один all-reduce. Число голов должно делиться на T, а при grouped-query attention — ещё и число KV-голов; это реальное ограничение на степень TP для моделей с 8 KV-головами.</p>
+<p><em>Стоимость.</em> На один слой трансформера, forward: два all-reduce (выход внимания, выход MLP), каждый над тензором активаций из <code>tokens x d</code> элементов. Backward: ещё два, над градиентами тех же форм (сопряжённые операторы «f» и «g» из статьи: тождественное отображение в forward становится all-reduce в backward и наоборот). Они лежат <em>на критическом пути</em>: следующей операции нужен полный Y, и она не может начаться, пока all-reduce не завершится. Коммуникацию нельзя спрятать за вычислениями так, как её прячут бакеты DDP. Это единственная причина, по которой TP живёт внутри одной машины, где GPU соединены NVLink (сотни ГБ/с), и степень TP редко превышает 8.</p>
+<p><em>Параллелизм по последовательности</em> (sequence parallelism, Megatron-SP, Korthikanti et al. 2022) атакует то, что TP оставляет реплицированным: нормализации слоёв, dropout и остаточные сложения между TP-регионами работают с полной активацией <code>tokens x d</code> на каждом TP-ранге. SP шардирует эти регионы вдоль измерения последовательности и заменяет каждый all-reduce на границе TP на reduce-scatter (внутрь SP-региона) и all-gather (наружу). Те же байты по сети, поскольку reduce-scatter плюс all-gather равно all-reduce, а память активаций для не-TP частей падает в T раз. torchtitan включает его всякий раз, когда включён TP.</p>
+<p><em>Словарь.</em> Таблица эмбеддингов и выходная проекция — две самые большие отдельные матрицы. Обе режутся вдоль измерения словаря; кросс-энтропия вычисляется по шардированным логитам обменом только построчного максимума и суммы каждого ранга (два крошечных all-reduce), так что полный тензор логитов <code>tokens x V</code> никогда не материализуется на одной GPU.</p>
+
+<h4>Понятие B: конвейерный параллелизм и пузырь</h4>
+<p><em>Идея.</em> Положи слои с 0 по 7 на GPU 0, с 8 по 15 на GPU 1, и так далее: P <strong>стадий</strong> (stages). Активации текут вперёд от стадии к стадии, градиенты — назад. Коммуникация — точечная отправка (point-to-point) одного тензора активаций на каждой границе стадий, <code>tokens x d</code> элементов на микробатч, что крошечно по сравнению с all-reduce в TP и терпимо к задержкам. Поэтому PP — ось, пересекающая машины: стадии на разных узлах, соединённых InfiniBand или Ethernet.</p>
+<p><em>Проблема.</em> Если прогнать один батч, GPU 1 ждёт, пока GPU 0 считает, GPU 2 ждёт обеих, и так далее; в forward плюс backward в любой момент занята только одна из P GPU. Время простоя — <strong>пузырь</strong> (bubble). Лечение (GPipe, Huang et al. 2019) — нарезать батч на <strong>m микробатчей</strong> и прогонять их потоком: пока стадия 1 работает над микробатчем 0, стадия 0 начинает микробатч 1. С forward и backward каждого микробатча на каждой стадии расписание занимает <code>(m + P - 1)</code> слотов вместо идеальных <code>m</code>, так что <strong>доля пузыря</strong> равна <code>(P - 1) / (m + P - 1)</code>. При P = 8 и m = 32 пузырь — 18%; при m = 128 — 5%. Конвейеризация хочет много микробатчей, то есть большой глобальный батч, поэтому PP появляется только в крупных запусках.</p>
+<p><em>Расписания.</em> GPipe выполняет все m forward, затем все m backward; стадия 0 на пике должна держать активации всех m микробатчей. <strong>1F1B</strong> (PipeDream) чередует: как только конвейер заполнен, каждая стадия чередует один forward и один backward, так что стадия никогда не держит больше P микробатчей активаций, при том же пузыре. <strong>Interleaved 1F1B</strong> (Megatron) даёт каждой GPU v непоследовательных кусков слоёв (виртуальных стадий), уменьшая пузырь в v раз ценой в v раз большей коммуникации на границах. <strong>Zero-bubble</strong> расписания (Qi et al. 2023) разбивают backward на часть с градиентом по входу (срочно нужна предыдущей стадии) и часть с градиентом по весам (никому не нужна до шага оптимизатора) и заполняют пузырь второй. Пример 4 вычисляет эти числа.</p>
+<p><em>Аналогия.</em> Автомойка с четырьмя боксами в ряд. Мыть по одной машине — три бокса пустуют. Запускать машины одну за другой — все четыре заняты, кроме начала и конца дня; доля дня, потраченная на заполнение и опустошение линии, — это пузырь, и он сокращается с удлинением дня.</p>
+
+<h4>Понятие C: контекстный параллелизм</h4>
+<p>Для последовательностей в 128k токенов активации одного слоя для одной последовательности не помещаются на одну GPU. <strong>Контекстный параллелизм</strong> шардирует <em>последовательность</em> между GPU для всего слоя, не только для регионов нормализации. Каждая операция, кроме внимания, потокенная и ничего не требует от других GPU. Вниманию нужно, чтобы каждый запрос видел каждый ключ: <strong>ring attention</strong> (Liu et al. 2023) передаёт блоки K и V по кольцу GPU, пока каждая GPU накапливает выход внимания для своих запросов с помощью трюка online-softmax, который ты реализуешь на неделе 48. Коммуникация на шаг — тензоры K и V, перекрываемые с вычислением внимания текущего блока. При каузальной маске поздние ранги делают больше работы; реализации переставляют последовательность (zig-zag), чтобы её сбалансировать.</p>
+
+<h4>Понятие D: комбинируем оси, и рефлекс планировщика</h4>
+<p><strong>Device mesh</strong> именует оси и назначает каждому рангу координату. При 64 GPU как <code>(dp=4, pp=2, tp=8)</code> ранг r имеет <code>tp = r % 8</code>, <code>pp = (r // 8) % 2</code>, <code>dp = r // 16</code>. Коллективные операции одной оси выполняются только среди рангов с одинаковыми остальными координатами: TP all-reduce затрагивает 8 GPU, FSDP all-gather — 4. Правила размещения следуют из профилей коммуникации:</p>
+<ul>
+<li><strong>TP</strong> — самая внутренняя ось, внутри узла, до 8. Коллективные операции на критическом пути, ограниченные задержкой, требуют NVLink.</li>
+<li><strong>PP</strong> — между узлами. Точечные отправки активаций дёшевы и терпимы.</li>
+<li><strong>DP / FSDP</strong> — на всём, что осталось. Его коллективные операции большие, но перекрываемые, а шардирование ZeRO распределяется только по DP-рангам.</li>
+<li><strong>CP</strong> — когда требует длина последовательности, обычно внутри узла рядом с TP.</li>
+</ul>
+<p>Память на GPU, только параметры и состояния: <code>16 N / (TP * PP * DP_shard)</code> под FSDP на оси DP или <code>16 N / (TP * PP)</code> с реплицированным DP. Активации растут как <code>micro_batch * seq_len / (TP_sp * CP)</code> на стадию. Арифметика батча меняется: ранги, отличающиеся только координатой TP (или PP, или CP), работают над <em>одними и теми же</em> данными, так что <code>tokens_per_step = micro_batch * seq_len * grad_accum * DP</code>, а не умножить на world size. Ошибиться здесь — самая частая ошибка в конфигурации torchtitan.</p>
+<p><em>torchtitan</em> — референсная реализация всего этого от PyTorch на чистом PyTorch: FSDP2 для оси DP, <code>parallelize_module</code> с <code>ColwiseParallel</code> и <code>RowwiseParallel</code> для TP, расписания <code>torch.distributed.pipelining</code> для PP и конфиг-файл с одним целым числом на ось. Пример 7 читает такой конфиг. Твой результат — запустить его и построить график пропускной способности по степени TP.</p>
+
+<h3 id="examples">2 · Примеры, строка за строкой</h3>
+<p>Примеры с 1 по 4 работают в одном процессе. Примерам 5 и 6 нужен <code>torchrun --standalone --nproc_per_node=4</code> и бэкенд gloo, как на прошлой неделе.</p>
+
+<h4>Пример 1: разрез MLP по Megatron, с проверкой</h4>
+<pre><code>import torch, torch.nn.functional as F
+torch.manual_seed(0)
+tokens, d, T = 6, 8, 4
+X = torch.randn(tokens, d)
+W1 = torch.randn(d, 4 * d)          # (8, 32)
+W2 = torch.randn(4 * d, d)          # (32, 8)
+Y = F.gelu(X @ W1) @ W2             # эталон, одна GPU
+
+W1_cols = W1.chunk(T, dim=1)        # разрез по столбцам: T кусков (8, 8)
+W2_rows = W2.chunk(T, dim=0)        # разрез по строкам:   T кусков (8, 8)
+partials = [F.gelu(X @ W1_cols[i]) @ W2_rows[i] for i in range(T)]
+Y_tp = sum(partials)                # all-reduce
+print(W1_cols[0].shape, W2_rows[0].shape, partials[0].shape)
+print(torch.allclose(Y, Y_tp, atol=1e-5))</code></pre>
+<ul>
+<li>Эталон вычисляет полный MLP на одном устройстве. <code>F.gelu</code> поэлементна.</li>
+<li><code>W1.chunk(T, dim=1)</code> режет матрицу <code>(8, 32)</code> на четыре блока столбцов <code>(8, 8)</code>. GPU i владела бы только <code>W1_cols[i]</code>. <code>X @ W1_cols[i]</code> — срез <code>(6, 8)</code> скрытой активации ширины 32; GeLU применяется к нему независимо, потому что никогда не смешивает столбцы.</li>
+<li><code>W2.chunk(T, dim=0)</code> режет <code>(32, 8)</code> на четыре блока строк <code>(8, 8)</code>. Каждая GPU умножает свой срез скрытого слоя на свой блок строк и получает частичный результат <code>(6, 8)</code> <em>полной</em> выходной формы. Печатает <code>torch.Size([8, 8]) torch.Size([8, 8]) torch.Size([6, 8])</code>.</li>
+<li><code>sum(partials)</code> — это то, что all-reduce делает между GPU. Результат совпадает с эталоном: <code>True</code>. На GPU память параметров — четверть, а единственная коммуникация — один all-reduce тензора <code>tokens x d</code>, независимый от скрытой ширины 4d.</li>
+<li>Попробуй неправильный порядок: W1 по строкам и W2 по столбцам. Тогда <code>X @ W1_rows[i]</code> нужна только часть X, и он даёт частичную сумму <em>до</em> GeLU, а <code>GeLU(a + b) != GeLU(a) + GeLU(b)</code>. Понадобился бы all-reduce перед функцией активации: два all-reduce вместо одного. Порядок «столбцы, затем строки» — не соглашение, его навязывает нелинейность.</li>
+</ul>
+
+<h4>Пример 2: внимание, разрезанное по головам</h4>
+<pre><code>import torch, torch.nn.functional as F
+torch.manual_seed(0)
+B, S, d, H, T = 1, 5, 16, 4, 2
+hd = d // H
+x = torch.randn(B, S, d)
+Wqkv = torch.randn(d, 3 * d)
+Wo = torch.randn(d, d)
+
+def attn(x, Wqkv, Wo, n_heads):
+    q, k, v = (x @ Wqkv).chunk(3, dim=-1)
+    q, k, v = (t.view(B, S, n_heads, -1).transpose(1, 2) for t in (q, k, v))
+    o = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+    return o.transpose(1, 2).reshape(B, S, -1) @ Wo
+
+ref = attn(x, Wqkv, Wo, H)
+Wq, Wk, Wv = Wqkv.split(d, dim=1)
+parts = []
+for i in range(T):                                    # GPU i владеет головами i*H/T .. (i+1)*H/T
+    cols = slice(i * d // T, (i + 1) * d // T)
+    Wqkv_i = torch.cat([Wq[:, cols], Wk[:, cols], Wv[:, cols]], dim=1)   # (16, 24)
+    parts.append(attn(x, Wqkv_i, Wo[cols, :], H // T))
+print(Wqkv_i.shape, Wo[cols, :].shape, torch.allclose(ref, sum(parts), atol=1e-5))</code></pre>
+<ul>
+<li><code>attn</code> — многоголовое внимание с недели 6, написанное так, чтобы принимать любое число голов: проекция в q, k, v одним matmul и <code>chunk(3)</code>; reshape в <code>(B, heads, S, head_dim)</code>; внимание; конкатенация голов; выходная проекция. Веса здесь хранятся как <code>(in, out)</code>, чтобы язык столбцов/строк был буквальным.</li>
+<li>GPU i оставляет столбцы Wq, Wk и Wv для своих двух голов (разрез каждого по столбцам) и соответствующие <em>строки</em> Wo. Её локальный вес QKV — <code>(16, 24)</code>: 16 входов, по 8 выходов для q, k, v. Её локальный Wo — <code>(8, 16)</code>.</li>
+<li>Запуск <code>attn</code> с <code>H // T = 2</code> головами на локальных весах вычисляет ровно эти две головы, потому что внимание внутри головы никогда не смотрит на другие головы. Выходная проекция на срезе строк Wo даёт частичную сумму полной формы, как в Примере 1.</li>
+<li>Сумма T частичных результатов равна эталону: печатает <code>torch.Size([16, 24]) torch.Size([8, 16]) True</code>. KV-кэш с недели 21 шардируется так же: каждый TP-ранг кэширует только свои головы — именно так инференс-движки обслуживают модели 70B на 8 GPU.</li>
+</ul>
+
+<h4>Пример 3: что каждая ось отправляет по сети</h4>
+<pre><code>def ring_allreduce_bytes(n_bytes, W):
+    return 2 * (W - 1) / W * n_bytes
+
+def tp_bytes_per_layer(tokens, d, T, dtype_bytes=2):
+    act = tokens * d * dtype_bytes
+    return 4 * ring_allreduce_bytes(act, T)          # 2 fwd + 2 bwd all-reduce
+
+def fsdp_bytes_per_layer(layer_params, W, dtype_bytes=2):
+    allgather = (W - 1) / W * layer_params * dtype_bytes
+    return 3 * allgather                             # gather fwd, gather bwd, reduce-scatter градиентов
+
+tokens, d = 4 * 4096, 8192                           # микробатч 4 x seq 4096, ширина Llama-70B
+layer_params = 12 * d * d                            # приблизительно, на слой
+print(f"TP=8   {tp_bytes_per_layer(tokens, d, 8) / 1e9:.2f} GB per layer per step, on the critical path")
+print(f"FSDP=8 {fsdp_bytes_per_layer(layer_params, 8) / 1e9:.2f} GB per layer per step, overlappable")
+print(f"PP     {tokens * d * 2 / 1e9:.3f} GB per stage boundary per micro-batch")</code></pre>
+<ul>
+<li><code>ring_allreduce_bytes</code> — константа прошлой недели: каждый участник отправляет около 2(W-1)/W размеров тензора.</li>
+<li>TP перемещает активации: четыре all-reduce на слой над bf16-тензором <code>tokens x d</code>, и каждый из них останавливает следующий matmul. Для 16k токенов при d = 8192 это 1.88 ГБ на слой на шаг. При примерно 400 ГБ/с NVLink это 4.7 мс на слой; на 80 слоях — около 0.4 с открытого времени на шаг. Через линк InfiniBand на 50 ГБ/с было бы 38 мс на слой, 3 с на шаг — вот почему никто не гоняет TP между узлами.</li>
+<li>FSDP перемещает параметры: 12d² на слой, три раза, но асинхронно, за вычислениями соседнего слоя. Печатает <code>FSDP=8 4.23 GB</code>: больше байт, чем у TP, но обычно невидимых, потому что их можно перекрыть.</li>
+<li>PP перемещает один тензор активаций на границу на микробатч: <code>0.268 GB</code>. Мало, точечно, терпимо к задержкам.</li>
+<li>Точные числа зависят от реализации (параллелизм по последовательности превращает all-reduce в TP в reduce-scatter плюс all-gather того же объёма; FSDP может редуцировать в fp32). Запомнить нужно <em>форму</em> сравнения: TP — мало и синхронно, FSDP — много и асинхронно, PP — крошечно и точечно.</li>
+</ul>
+
+<h4>Пример 4: конвейерные пузыри и память активаций</h4>
+<pre><code>from fractions import Fraction
+
+def bubble(P, m, v=1):
+    return Fraction(P - 1, v * m + P - 1)
+
+def peak_microbatches(P, m, schedule):
+    return m if schedule == "gpipe" else min(P, m)    # 1F1B держит не больше P
+
+P = 8
+for m in (8, 32, 128):
+    print(f"P={P} m={m:3d}  bubble {float(bubble(P, m)):.3f}  interleaved v=2 {float(bubble(P, m, 2)):.3f}"
+          f"  peak acts: gpipe {peak_microbatches(P, m, 'gpipe')}, 1F1B {peak_microbatches(P, m, '1f1b')}")</code></pre>
+<ul>
+<li>При P стадиях и m микробатчах расписанию нужно <code>m + P - 1</code> слотов на forward (первому микробатчу нужно P слотов, чтобы дойти до последней стадии; оставшиеся m-1 следуют по одному на слот) и столько же на backward. Простаивающие слоты к общему числу: <code>(P-1)/(m+P-1)</code>. <code>Fraction</code> держит это точным; во float переводим только для печати.</li>
+<li>Чередование с v виртуальными стадиями на GPU делает каждый слот в v раз короче, а длина опустошения остаётся P-1 GPU-шагов, так что знаменатель растёт до <code>v*m + P - 1</code>.</li>
+<li>Печатает <code>P=8 m=  8  bubble 0.467  interleaved v=2 0.304  peak acts: gpipe 8, 1F1B 8</code>, затем <code>m= 32  bubble 0.179 ... 0.099 ... gpipe 32, 1F1B 8</code>, затем <code>m=128  bubble 0.052 ... 0.027 ... gpipe 128, 1F1B 8</code>. Два урока в трёх строках: пузырю нужно m много больше P, а 1F1B ограничивает память активаций P микробатчами, каким бы большим ни стало m. GPipe при m = 128 хранил бы активации 128 микробатчей на стадии 0.</li>
+<li>Ещё одно соображение, которое формула скрывает: стадии должны быть <em>сбалансированы</em>. Слои эмбеддингов и выхода большие и сидят в первой и последней стадиях; torchtitan позволяет дать этим стадиям меньше слоёв трансформера именно по этой причине. Самая медленная стадия задаёт длину слота.</li>
+</ul>
+
+<h4>Пример 5: тензорный параллелизм через DTensor API PyTorch</h4>
+<pre><code># файл: tp_demo.py
+import torch, torch.nn as nn, torch.distributed as dist
+from torch.distributed.device_mesh import init_device_mesh
+from torch.distributed.tensor.parallel import parallelize_module, ColwiseParallel, RowwiseParallel
+
+dist.init_process_group(backend="gloo")
+rank, world = dist.get_rank(), dist.get_world_size()
+mesh = init_device_mesh("cpu", (world,))
+torch.manual_seed(0)
+mlp = nn.Sequential(nn.Linear(8, 32, bias=False), nn.GELU(), nn.Linear(32, 8, bias=False))
+x = torch.randn(4, 8)
+ref = mlp(x)                                          # нешардированный эталон на каждом ранге
+parallelize_module(mlp, mesh, {"0": ColwiseParallel(), "2": RowwiseParallel()})
+w1, w2 = mlp[0].weight, mlp[2].weight
+if rank == 0:
+    print(w1.shape, w1.to_local().shape, w1.placements)
+    print(w2.shape, w2.to_local().shape, w2.placements)
+out = mlp(x)
+same = torch.allclose(out, ref, atol=1e-6)        # результат потребляет каждый ранг
+if rank == 0:
+    print(out.shape, same)
+dist.destroy_process_group()</code></pre>
+<ul>
+<li>Каждый ранг строит одну и ту же модель из одного seed и вычисляет эталонный выход до шардирования.</li>
+<li><code>parallelize_module(module, mesh, plan)</code> принимает словарь от имени подмодуля к стилю. <code>ColwiseParallel</code> шардирует выходные признаки Linear; поскольку <code>nn.Linear</code> хранит вес как <code>(out, in)</code>, это <code>Shard(dim=0)</code> веса, локальная форма <code>(8, 8)</code> из <code>(32, 8)</code>. <code>RowwiseParallel</code> шардирует входные признаки, <code>Shard(dim=1)</code> веса <code>(8, 32)</code>. Печатает <code>torch.Size([32, 8]) torch.Size([8, 8]) (Shard(dim=0),)</code> и <code>torch.Size([8, 32]) torch.Size([8, 8]) (Shard(dim=1),)</code>.</li>
+<li>По умолчанию <code>ColwiseParallel</code> принимает реплицированный вход и выдаёт шардированный выход, а <code>RowwiseParallel</code> принимает шардированный вход и выдаёт реплицированный выход, выполняя all-reduce. Это ровно Пример 1, с коллективной операцией, вставленной за тебя. GELU между ними работает на локальном шарде.</li>
+<li><code>mlp(x)</code> возвращает тензор полной формы, идентичный эталону на каждом ранге: <code>torch.Size([4, 8]) True</code>. В трансформере ты даёшь плану ключи вроде <code>"attention.wq": ColwiseParallel()</code>, <code>"attention.wo": RowwiseParallel()</code>, <code>"feed_forward.w1": ColwiseParallel()</code> и так далее; <code>parallelize.py</code> в torchtitan — читабельный пример полного плана, включая sequence-parallel нормализации и vocabulary-parallel эмбеддинг.</li>
+</ul>
+
+<h4>Пример 6: двумерный mesh с FSDP на одной оси и TP на другой</h4>
+<pre><code># файл: mesh_demo.py
+import torch, torch.nn as nn, torch.distributed as dist
+from torch.distributed.device_mesh import init_device_mesh
+from torch.distributed.tensor.parallel import parallelize_module, ColwiseParallel, RowwiseParallel
+from torch.distributed.fsdp import fully_shard
+
+dist.init_process_group(backend="gloo")
+rank = dist.get_rank()
+mesh = init_device_mesh("cpu", (2, 2), mesh_dim_names=("dp", "tp"))
+dp_rank, tp_rank = mesh.get_local_rank("dp"), mesh.get_local_rank("tp")
+torch.manual_seed(0)
+mlp = nn.Sequential(nn.Linear(8, 32, bias=False), nn.GELU(), nn.Linear(32, 8, bias=False))
+parallelize_module(mlp, mesh["tp"], {"0": ColwiseParallel(), "2": RowwiseParallel()})
+fully_shard(mlp, mesh=mesh["dp"])
+w = mlp[0].weight
+print(f"rank {rank}: dp {dp_rank} tp {tp_rank} local {tuple(w.to_local().shape)} placements {w.placements}")
+x = torch.full((4, 8), float(dp_rank))      # TP-ранги в одной dp-группе видят одни и те же данные
+mlp(x).sum().backward()
+dist.destroy_process_group()</code></pre>
+<ul>
+<li><code>init_device_mesh("cpu", (2, 2), mesh_dim_names=("dp", "tp"))</code> расставляет 4 ранга в сетку 2 на 2 по строкам: ранг 1 — это <code>dp 0, tp 1</code>, ранг 2 — <code>dp 1, tp 0</code>. Последнее названное измерение меняется быстрее всего, что на машине с GPU означает: соседние локальные ранги (соседи по NVLink) делят координату dp и образуют TP-группу. Ставь TP последним.</li>
+<li><code>mesh["tp"]</code> и <code>mesh["dp"]</code> — одномерные под-mesh'и. TP применяется первым, по оси tp; затем FSDP шардирует <em>то, что оставил TP</em>, по оси dp.</li>
+<li>Каждый ранг печатает свои координаты и локальный вес формы <code>(8, 8)</code>: матрица <code>(32, 8)</code>, разрезанная на 2 TP и ещё на 2 FSDP. Кортеж placements содержит по записи на измерение mesh, обе шардируют dim 0; PyTorch показывает FSDP-шард как strided, потому что FSDP режет внутри среза TP.</li>
+<li>Ранги 0 и 1 (одна координата dp) получают один и тот же вход, ранги 2 и 3 — другой. Это правило батча из Понятия D в конкретике: число различных микробатчей на шаг — размер dp, 2, а не world size, 4.</li>
+<li>All-reduce выхода TP выполняется среди 2 рангов; FSDP all-gather параметров — среди других 2. Ни одна коллективная операция никогда не затрагивает все 4 — в этом весь смысл mesh.</li>
+</ul>
+
+<h4>Пример 7: читаем конфиг torchtitan</h4>
+<pre><code># llama3_1b_tp2.toml (фрагмент)
+[model]
+name = "llama3"
+flavor = "1B"
+
+[training]
+local_batch_size = 8          # на data-parallel ранг, на микрошаг
+seq_len = 4096
+steps = 200
+
+[parallelism]
+data_parallel_replicate_degree = 1
+data_parallel_shard_degree = -1     # -1: взять всё, что осталось -&gt; 8 / (2 * 1) = 4
+tensor_parallel_degree = 2
+pipeline_parallel_degree = 1
+context_parallel_degree = 1
+
+# запуск
+# NGPU=8 CONFIG_FILE=./llama3_1b_tp2.toml ./run_train.sh</code></pre>
+<ul>
+<li>Секция parallelism — это mesh: степень репликации (копии в стиле обычного DDP), степень шардирования (FSDP), TP, PP, CP. Их произведение должно равняться числу GPU; <code>-1</code> у степени шардирования означает «заполнить остаток», здесь 4.</li>
+<li>Токенов на шаг: <code>local_batch_size * seq_len * dp = 8 * 4096 * 4 = 131072</code>. Поменяй TP на 4 — dp станет 2, и токены на шаг уменьшатся вдвое, если не удвоить <code>local_batch_size</code>. Для графика пропускной способности держи токены на шаг фиксированными по всем степеням TP, иначе сравнение бессмысленно.</li>
+<li>Скрипт запуска — тонкая обёртка над <code>torchrun --nproc_per_node=NGPU</code>. torchtitan логирует токены в секунду, MFU (он знает FLOPs модели и пик твоей GPU) и память на каждом шаге логирования — ровно та таблица, что тебе нужна.</li>
+<li>Имена полей — из torchtitan 2025 года; они иногда меняются. Прочитай директорию <code>train_configs</code> в той версии, которую клонируешь, и подставь её имена.</li>
+</ul>
+
+<h3 id="practice">3 · Практика</h3>
+<p>Заданиям 1–3 GPU не нужна. Заданию 4 нужен узел с 8 GPU примерно на час.</p>
+
+<h4>Задание 1 (45 мин): TP для целого блока, руками</h4>
+<p>Объедини Примеры 1 и 2: возьми свой блок Llama с недели 21 (RMSNorm, GQA-внимание с RoPE, SwiGLU) с d = 64, 8 головами, 4 KV-головами и напиши <code>tp_forward(block, x, T)</code>, вычисляющую его выход из T срезов весов по столбцам/строкам с явными вызовами <code>sum()</code> на месте all-reduce. Совпадение с нешардированным блоком до <code>atol=1e-5</code> для T = 2 и T = 4. Затем попробуй T = 8 и объясни, какой вес ломается. <em>Подсказка:</em> у SwiGLU две column-parallel матрицы (gate и up) и одна row-parallel (down); ограничение — KV-головы.</p>
+
+<h4>Задание 2 (45 мин): симулятор конвейерного расписания</h4>
+<p>Напиши симулятор, который для P стадий и m микробатчей со стоимостью forward 1 и backward 2 на микробатч на стадию строит таймлайны GPipe и 1F1B как список кортежей (stage, time, event), вычисляет общее время, долю пузыря и пиковое число микробатчей, активации которых живы на стадии 0. Сверь с Примером 4: оба расписания занимают <code>3 * (m + P - 1)</code> единиц времени, а пики — m и min(P, m). <em>Подсказка:</em> симулируй стадию за стадией с правилом «forward на стадии s для микробатча j может начаться, когда стадия s-1 его закончила и стадия s свободна».</p>
+
+<h4>Задание 3 (30 мин): планировщик</h4>
+<p>Напиши <code>plan(n_params, n_gpus, gpu_mem_bytes, tp, pp, micro_batch, seq_len, grad_accum)</code>, которая выводит <code>dp = n_gpus // (tp * pp)</code> (бросая исключение, если не делится ровно), память параметров и состояний на GPU под FSDP по оси dp, токены на шаг и булево «fits» с запасом 2 ГБ на активации на строку микробатча. Прогони для Llama-3 8B, 70B и 405B на 8, 64 и 512 H100 и запиши наименьшие (tp, pp) для каждой, которые помещаются при микробатче 1. Сравни с тем, что Meta сообщает в статье про Llama 3 (TP 8, PP 16 для 405B).</p>
+
+<h4>Задание 4 (1 час времени на 8 GPU плюс 1 час анализа): torchtitan с FSDP + TP</h4>
+<p>Результат недели.</p>
+<ol>
+<li>Клонируй torchtitan, установи, скачай токенизатор Llama 3, как описано в его README, и запусти debug-конфиг на 1 GPU, чтобы убедиться, что всё настроено.</li>
+<li>Возьми конфиг 1B (или самый маленький flavor Llama 3, который есть в твоей версии; 8B при короткой длине последовательности тоже работает на 8 H100). Прогони 100 шагов при <code>tensor_parallel_degree</code> 1, 2, 4 и 8, подстраивая <code>local_batch_size</code>, чтобы токены на шаг оставались постоянными. Запиши токены/сек, MFU и пиковую память из лога.</li>
+<li>Построй график пропускной способности по степени TP. Ожидаемо: TP = 1 (чистый FSDP) быстрее всего для модели 1B, и каждое удвоение TP стоит от 10 до 30 процентов, потому что all-reduce из Примера 3 открыты, а слои модели 1B слишком малы, чтобы нуждаться в разрезании. Память на GPU с ростом TP падает.</li>
+<li>Затем заставь TP оправдать своё место: подними <code>seq_len</code> до 16384 или выбери flavor покрупнее, пока TP = 1 не перестанет помещаться в память. Запиши наименьшую степень TP, которая помещается, и её пропускную способность. Вот реальное применение TP: это инструмент для памяти, который стоит скорости и применяется, когда один FSDP не может вместить слой плюс его активации.</li>
+<li>Оформи результат заметкой на полстраницы с графиком, фрагментами конфига и тремя предложениями о том, как ты разместила бы TP, PP и FSDP на 4 узлах по 8 GPU.</li>
+</ol>
+
+<h4>Задание 5 (по желанию, 2 часа): прочитай источники</h4>
+<p>Прочитай разделы 3 и 4 Megatron-LM (операторы f/g и рисунки) и разделы Ultrascale Playbook про TP, SP, CP и PP. Для каждого рисунка в разделе плейбука про PP воспроизведи число пузыря своим симулятором из Задания 2.</p>
+
+<h3 id="check">4 · Проверь себя</h3>
+<p>Прежде чем проходить квиз, ответь на эти вопросы своими словами (запиши их):</p>
+<ul>
+<li>Почему в MLP по Megatron W1 нужно резать по столбцам, а W2 по строкам, а не наоборот? Чего стоил бы обратный порядок?</li>
+<li>Сколько all-reduce выполняет один слой трансформера под TP в forward плюс backward, над тензорами какой формы, и почему их нельзя перекрыть так, как DDP перекрывает all-reduce градиентов?</li>
+<li>Выведи долю пузыря GPipe. Что в ней меняет чередование и чего оно стоит?</li>
+<li>При 64 GPU как (dp 4, pp 2, tp 8) какие ранги участвуют в TP all-reduce ранга 21? В его FSDP all-gather?</li>
+<li>Если перейти с TP = 2 на TP = 4 на 8 GPU и оставить local_batch_size фиксированным, что произойдёт с токенами на шаг и почему это делает сравнение пропускной способности нечестным?</li>
+</ul>
+<p>Если какой-то ответ кажется шатким, перечитай тот раздел. Затем отметь пункты ниже и пройди квиз.</p>
+
+<h3>Бесплатные материалы (по желанию, для углубления)</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/1909.08053" target="_blank" rel="noopener">Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism (arXiv)</a></li>
+<li><a href="https://arxiv.org/abs/1910.02054" target="_blank" rel="noopener">ZeRO (arXiv)</a></li>
+<li><a href="https://arxiv.org/abs/2205.05198" target="_blank" rel="noopener">Reducing Activation Recomputation in Large Transformer Models (sequence parallelism, arXiv)</a></li>
+<li><a href="https://arxiv.org/abs/1811.06965" target="_blank" rel="noopener">GPipe (arXiv)</a></li>
+<li><a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener">Ring Attention (arXiv)</a></li>
+<li><a href="https://huggingface.co/spaces/nanotron/ultrascale-playbook" target="_blank" rel="noopener">The Ultrascale Playbook: разделы TP, SP, CP и PP</a></li>
+<li><a href="https://github.com/pytorch/torchtitan" target="_blank" rel="noopener">torchtitan (GitHub)</a></li>
+<li><a href="https://pytorch.org/tutorials/intermediate/TP_tutorial.html" target="_blank" rel="noopener">PyTorch tensor parallelism tutorial</a></li>
+</ul>

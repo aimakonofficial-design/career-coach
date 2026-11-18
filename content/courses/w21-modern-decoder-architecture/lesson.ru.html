@@ -1,0 +1,296 @@
+
+<div class="lesson-nav"><a href="#idea">1 · Идея</a><a href="#examples">2 · Примеры, строка за строкой</a><a href="#practice">3 · Практика</a><a href="#check">4 · Проверь себя</a></div>
+
+<h3 id="idea">1 · Идея: о чём на самом деле эта неделя</h3>
+<p>Поставь GPT-2, который ты собрала на неделе 7, рядом с Llama 3. Обе — decoder-only трансформеры: эмбеддинг токенов, стек pre-norm блоков с вниманием и MLP, финальная нормализация, линейная голова. Скелет не менялся с 2019 года. Изменились четыре компонента внутри блока, и каждое изменение сделано по причине, которую можно сформулировать одним предложением и проверить десятью строками кода:</p>
+<table>
+<tr><th>Компонент</th><th>GPT-2 (2019)</th><th>Llama 3 (2024)</th><th>Почему</th></tr>
+<tr><td>Нормализация</td><td>LayerNorm (среднее и дисперсия, смещение)</td><td>RMSNorm (только масштаб)</td><td>Та же стабильность, меньше операций, не нужно вычислять среднее</td></tr>
+<tr><td>MLP</td><td>Linear, GELU, Linear; скрытый слой 4d</td><td>SwiGLU: с гейтом, три матрицы; скрытый слой около 8d/3</td><td>Лучший loss при равном числе параметров</td></tr>
+<tr><td>Позиции</td><td>Обучаемая таблица абсолютных эмбеддингов</td><td>RoPE: поворот q и k на угол, зависящий от позиции</td><td>Относительные позиции, без таблицы, работает за пределами обучающей длины</td></tr>
+<tr><td>Внимание</td><td>Многоголовое: у каждой головы свои K и V</td><td>Grouped-query: несколько голов запросов делят одну K/V-голову</td><td>Сжимает KV-кэш, который доминирует в памяти при инференсе</td></tr>
+<tr><td>Смещения</td><td>Везде</td><td>Нет</td><td>Не нужны; меньше параметров для шардирования и синхронизации</td></tr>
+</table>
+<p>На этой неделе ты читаешь первоисточник каждого изменения, реализуешь каждое из них, а затем делаешь то, что доказывает понимание: загружаешь реальные веса модели архитектуры Llama в свой собственный код и совмещаешь его логиты с эталонными с точностью до шума плавающей точки. Если твоя модель выдаёт те же числа, что и эталон, каждая деталь верна. Если нет, ты отлаживаешь, пока не совпадёт, и именно в этой отладке происходит настоящее обучение. Обучающий запуск недели 24 использует эту модель.</p>
+
+<h4>Понятие A: RMSNorm</h4>
+<p><em>Проблема.</em> LayerNorm (неделя 19) вычисляет среднее и дисперсию вектора каждого токена, вычитает среднее, делит на стандартное отклонение, затем применяет обучаемые масштаб и смещение. Zhang и Sennrich спросили в 2019 году: какая часть на самом деле делает работу? Их ответ, из абляций: <em>перемасштабирование</em> важно; <em>перецентрирование</em> (вычитание среднего) даёт мало.</p>
+<p><em>Идея.</em> Выбросить среднее. Делить каждый вектор на его среднеквадратичное значение, <code>sqrt(mean(x^2) + eps)</code>, и умножать на обучаемый поканальный коэффициент. Без смещения. Выход по построению имеет единичное RMS, что ограничивает масштаб активаций, входящих во внимание и MLP, сколь бы большим ни вырос остаточный поток. Это одна редукция вместо двух, что важно, когда нормализация выполняется дважды на слой для каждого токена.</p>
+<p><em>Точная формулировка.</em> <code>RMSNorm(x) = x / sqrt(mean_i(x_i^2) + eps) * g</code>, где g — обучаемый вектор, инициализированный единицами, а eps — маленькая константа (1e-5 или 1e-6), чтобы избежать деления на ноль. Вычисляй статистику в float32, даже когда x в bfloat16; возведение чисел bfloat16 в квадрат быстро теряет точность. Llama применяет RMSNorm перед вниманием и перед MLP (pre-norm) и ещё раз перед выходной головой.</p>
+
+<h4>Понятие B: SwiGLU, MLP с гейтом</h4>
+<p><em>Проблема.</em> MLP в GPT-2 — это <code>W2 * GELU(W1 x)</code>: спроецировать вверх в 4 раза, применить нелинейность, спроецировать вниз. Статья Shazeer 2020 года «GLU Variants Improve Transformer» попробовала заменить нелинейность <em>гейтом</em>: вычислить две разные проекции x, применить нелинейность к одной и перемножить их поэлементно перед проекцией вниз. Каждый вариант побил baseline при равных вычислениях; лучше всех оказался вариант с нелинейностью SiLU (также называемой Swish), SwiGLU. Удовлетворительной теории, почему так, нет; словами самой статьи: «мы не предлагаем объяснения... и приписываем их успех, как и всё остальное, божественному благоволению». Это стабильно работает, поэтому все этим пользуются.</p>
+<p><em>Аналогия.</em> Обычный MLP — регулятор громкости после фильтра. MLP с гейтом — два входа, один из которых решает, поканально, сколько другого пропустить. Гейт может включать и выключать признаки в зависимости от токена, чего фиксированная нелинейность не умеет.</p>
+<p><em>Точная формулировка.</em> <code>FFN(x) = W2 (SiLU(W1 x) * W3 x)</code>, где <code>SiLU(z) = z * sigmoid(z)</code>. Три матрицы вместо двух. Чтобы число параметров осталось равным MLP с 4d, ширину скрытого слоя задают как 2/3 от 4d, то есть около 2.67d, а затем округляют вверх до кратного 256, чтобы GPU-ядра работали на выровненных формах. Для d = 4096 это даёт 11008, число, которое ты видишь в конфиге Llama 2 7B. Пример 2 воспроизводит этот расчёт.</p>
+
+<h4>Понятие C: RoPE, поворотное позиционное кодирование</h4>
+<p><em>Проблема.</em> GPT-2 добавляет к эмбеддингу токена обучаемый вектор для каждой абсолютной позиции. Две слабости. Модель должна выучить из данных, что позиции 100 и 103 соотносятся так же, как 500 и 503. И у таблицы фиксированный размер: позиции 1025 не существует в модели, обученной на 1024 позициях.</p>
+<p><em>Идея.</em> Ничего не добавлять к эмбеддингу. Вместо этого внутри внимания <em>повернуть</em> каждый вектор запроса и ключа на угол, пропорциональный его позиции, перед скалярным произведением. Разбить размерность головы на пары каналов; считать каждую пару точкой на плоскости; повернуть точку на позиции m на угол <code>m * theta_i</code>, где у каждой пары i своя частота theta_i. Скалярное произведение двух повёрнутых векторов зависит от <em>разности</em> их углов поворота, так что скор внимания между позициями m и n зависит только от <code>m - n</code>. Ты получаешь информацию об относительной позиции бесплатно, закодированную в геометрии скалярного произведения, и скор для «3 токена назад» одинаков, находишься ли ты на позиции 10 или 10 000.</p>
+<p><em>Аналогия.</em> Две стрелки часов. Поверни обе на одну и ту же величину — угол между ними не изменится. Внимание измеряет только угол между запросом и ключом, так что оно видит разность позиций.</p>
+<p><em>Точная формулировка.</em> С частотами <code>theta_i = base^(-2i/d)</code> для i от 0 до d/2 - 1 (base равен 10000 в статье, 500000 в Llama 3) повёрнутый запрос на позиции m — это <code>q_m = R(m) q</code>, где R(m) — блочно-диагональная матрица из поворотов 2 на 2 на углы <code>m * theta_i</code>. Поворот сохраняет длину вектора, так что RoPE никогда не меняет величину q и k, только их направление. Значения не поворачиваются: позиция относится к <em>сопоставлению</em>, а не к передаваемому содержимому. Пары с низкими индексами вращаются быстро и различают близкие позиции; пары с высокими индексами вращаются медленно и различают большие расстояния — ровно синусоидальная идея с прошлой недели, перенесённая из эмбеддинга в скоры внимания.</p>
+<p><em>Две конвенции, одна ловушка.</em> Статья объединяет канал 2i с 2i+1 (чередование; референсный код Meta использует для этого комплексные числа). Hugging Face объединяет канал i с i + d/2 («rotate_half»). Две конвенции дают <em>разные числа для одних и тех же весов</em>. Скрипт конвертации HF переставляет строки W_Q и W_K так, что rotate_half на HF-весах равен чередованию на весах Meta. Если ты загружаешь HF-веса, ты должна использовать rotate_half. Пример 4 показывает обе конвенции и перестановку, которая их связывает.</p>
+
+<h4>Понятие D: KV-кэш и grouped-query attention</h4>
+<p><em>Проблема.</em> Во время генерации ты производишь один токен за шаг. Пересчитывать внимание по всему префиксу на каждом шаге — лишняя работа: ключи и значения предыдущих позиций не меняются. Поэтому их кэшируют. <strong>KV-кэш</strong> хранит для каждого слоя тензоры K и V каждого прошлого токена. Его размер на токен — <code>2 * n_layers * n_kv_heads * head_dim * bytes</code>. Для Llama 2 7B (32 слоя, 32 головы по 128, bf16) это 512 КБ на токен, так что контекст из 4096 токенов держит 2 ГиБ кэша на последовательность, а обслуживание 32 пользователей одновременно стоит 64 ГиБ, больше, чем веса модели. Память инференса, а значит и его стоимость, доминируется KV-кэшем.</p>
+<p><em>Идея.</em> Запросов нужно много (каждая голова ищет что-то своё), но нужно ли много ключей и значений? <strong>Multi-query attention</strong> (Shazeer 2019) даёт всем головам один общий K и V: кэш сжимается в n_heads раз, качество немного падает. <strong>Grouped-query attention</strong> (Ainslie et al. 2023) — середина: сгруппировать головы запросов, одна K/V-голова на группу. Llama 3 8B использует 32 головы запросов и 8 KV-голов: кэш в 4 раза меньше, чем при MHA, при неотличимом в их абляциях качестве. Статья о GQA также показывает, что обученный MHA-чекпоинт можно преобразовать в GQA, усреднив K- и V-головы в каждой группе и кратко дообучив.</p>
+<p><em>Реализация.</em> W_K и W_V проецируют в <code>n_kv_heads * head_dim</code> вместо <code>n_heads * head_dim</code>. Перед matmul внимания каждая KV-голова повторяется, чтобы обслужить свою группу голов запросов (<code>repeat_interleave</code> или флаг <code>enable_gqa</code> у SDPA в недавних версиях PyTorch, который избегает материализации копий). Число параметров внимания тоже падает: Пример 5 его считает.</p>
+
+<h4>Понятие E: совмещение с эталоном</h4>
+<p>Результат недели — модель, которая загружает реальные веса и воспроизводит реальные логиты. Метод: выбрать маленький открытый чекпоинт архитектуры Llama (SmolLM2-135M идеален: 30 слоёв, d = 576, 9 голов запросов, 3 KV-головы, SwiGLU со скрытым слоем 1536, связанные эмбеддинги, rope base 100000, без смещений). Собрать свою модель по его конфигу. Написать отображение имён параметров Hugging Face в свои (<code>model.layers.3.self_attn.q_proj.weight</code> становится <code>blocks.3.attn.wq.weight</code> и так далее). Загрузить со <code>strict=True</code>, чтобы любой отсутствующий или лишний ключ громко падал. Прогнать обе модели на одних и тех же id токенов в float32 и сравнить логиты через <code>allclose</code> с допуском около 1e-4. Когда они расходятся, бисектируй: сравни выход эмбеддинга, затем выход блока 0, затем внимание блока 0. Обычные виновники перечислены под Примером 7. Это стандартный способ, которым инженеры проверяют реализацию, и именно это ты сделаешь на неделе 24, прежде чем потратить хоть цент на GPU-время.</p>
+
+<h3 id="examples">2 · Примеры, строка за строкой</h3>
+<p>Все примеры предполагают <code>import torch, torch.nn as nn, torch.nn.functional as F, math</code> и <code>torch.manual_seed(0)</code>.</p>
+
+<h4>Пример 1: RMSNorm и его сверка с PyTorch</h4>
+<pre><code>class RMSNorm(nn.Module):
+    def __init__(self, dim, eps=1e-6):
+        super().__init__()
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(dim))
+
+    def forward(self, x):
+        rms = torch.rsqrt(x.float().pow(2).mean(-1, keepdim=True) + self.eps)
+        return (x.float() * rms).type_as(x) * self.weight
+
+x = torch.randn(2, 5, 64) * 3 + 10
+mine = RMSNorm(64)(x)
+print(torch.allclose(mine, nn.RMSNorm(64, eps=1e-6)(x), atol=1e-5))
+print(mine.pow(2).mean(-1)[0, :3])
+print(RMSNorm(2)(torch.tensor([[3., 4.]])))</code></pre>
+<ul>
+<li><code>weight</code> — обучаемый коэффициент g, одно число на канал, стартующее с 1, так что при инициализации слой — тождество с точностью до масштаба. Смещения нет.</li>
+<li><code>x.float()</code> повышает тип до float32 перед возведением в квадрат. При обучении в bf16 эта одна строка предотвращает потерю точности, которая проявляется как нестабильные кривые loss. <code>type_as(x)</code> затем приводит обратно, чтобы dtype выхода совпадал с входом.</li>
+<li><code>pow(2).mean(-1, keepdim=True)</code> — средний квадрат по размерности каналов, одно число на токен; <code>rsqrt</code> — это <code>1/sqrt</code> одной операцией. <code>keepdim=True</code> сохраняет замыкающую размерность размера 1, чтобы деление транслировалось по каналам.</li>
+<li><code>nn.RMSNorm</code> (PyTorch 2.4 и новее) — встроенный слой; первая печать — <code>True</code>. У входа среднее 10, далеко от нуля, и RMSNorm это безразлично: он никогда не вычитает среднее.</li>
+<li>Вторая печать — <code>tensor([1.0000, 1.0000, 1.0000])</code>: выход имеет единичный средний квадрат на токен, по построению (коэффициент пока 1).</li>
+<li>Последнюю строку можно посчитать руками: RMS от (3, 4) равен sqrt((9 + 16) / 2) = sqrt(12.5) = 3.5355, так что выход — <code>tensor([[0.8485, 1.1314]])</code>.</li>
+</ul>
+
+<h4>Пример 2: SwiGLU и правило ширины скрытого слоя</h4>
+<pre><code>def ffn_hidden(dim, multiple_of=256):
+    h = int(2 * 4 * dim / 3)                               # две трети от 4d
+    return multiple_of * ((h + multiple_of - 1) // multiple_of)   # округление вверх
+
+class SwiGLU(nn.Module):
+    def __init__(self, dim, hidden):
+        super().__init__()
+        self.w1 = nn.Linear(dim, hidden, bias=False)   # gate_proj в HF
+        self.w3 = nn.Linear(dim, hidden, bias=False)   # up_proj
+        self.w2 = nn.Linear(hidden, dim, bias=False)   # down_proj
+
+    def forward(self, x):
+        return self.w2(F.silu(self.w1(x)) * self.w3(x))
+
+print(ffn_hidden(512), ffn_hidden(4096))
+ff = SwiGLU(512, ffn_hidden(512))
+print(sum(p.numel() for p in ff.parameters()), 2 * 512 * 2048)
+print(F.silu(torch.tensor([-2., 0., 2.])))</code></pre>
+<ul>
+<li><code>ffn_hidden</code> — правило Llama дословно: взять 4d, оставить две трети, округлить вверх до кратного 256. <code>(h + m - 1) // m</code> — целочисленное деление с округлением вверх. Для d = 512: 2048 * 2/3 = 1365, округляется вверх до <code>1536</code>. Для d = 4096: 10922 округляется до <code>11008</code>, значения из Llama 2 7B.</li>
+<li>Три матрицы весов. HF называет их <code>gate_proj</code> (w1, та, что проходит через SiLU), <code>up_proj</code> (w3) и <code>down_proj</code> (w2). Запомни, какая из них под гейтом; поменять w1 и w3 местами при загрузке весов — классический баг, дающий правдоподобные, но неверные логиты.</li>
+<li>Прямой проход — это формула: гейт, поэлементное умножение, проекция вниз.</li>
+<li>Число параметров — <code>3 * 512 * 1536 = 2359296</code> против <code>2097152</code> у обычного MLP с 4d. Округление до 256 делает его здесь примерно на 12% больше; при d = 4096 два значения различаются менее чем на 1%.</li>
+<li><code>F.silu</code>: <code>z * sigmoid(z)</code>. При -2 даёт <code>-0.2384</code> (небольшое отрицательное, а не ноль, как ReLU), при 0 даёт 0, при 2 даёт <code>1.7616</code>. Гладкая везде, что нравится GLU-гейтингу.</li>
+</ul>
+
+<h4>Пример 3: RoPE, конвенция rotate-half и доказательство относительной позиции</h4>
+<pre><code>def rope_cos_sin(T, head_dim, theta=10000.0):
+    inv_freq = 1.0 / theta ** (torch.arange(0, head_dim, 2).float() / head_dim)   # (hd/2,)
+    angles = torch.arange(T).float()[:, None] * inv_freq[None, :]                # (T, hd/2)
+    emb = torch.cat([angles, angles], dim=-1)                                     # (T, hd)
+    return emb.cos(), emb.sin()
+
+def rotate_half(x):
+    x1, x2 = x.chunk(2, dim=-1)
+    return torch.cat([-x2, x1], dim=-1)
+
+def apply_rope(x, cos, sin):
+    return x * cos + rotate_half(x) * sin
+
+cos, sin = rope_cos_sin(16, 8)
+q, k = torch.randn(8), torch.randn(8)
+def score(m, n):
+    return apply_rope(q, cos[m], sin[m]) @ apply_rope(k, cos[n], sin[n])
+
+print(torch.allclose(score(3, 1), score(10, 8)), torch.allclose(score(3, 1), score(3, 2)))
+print(torch.allclose(apply_rope(q, cos[7], sin[7]).norm(), q.norm()), torch.allclose(apply_rope(q, cos[0], sin[0]), q))</code></pre>
+<ul>
+<li><code>inv_freq</code> содержит hd/2 частот <code>theta^(-2i/hd)</code>: при i = 0 это 1.0 (один радиан на позицию), для последней пары — около <code>1/theta</code>. Замена <code>theta</code> на 500000 (Llama 3) замедляет все вращения, что позволяет модели различать большие расстояния, прежде чем быстрые пары сделают полный оборот.</li>
+<li><code>angles[m, i] = m * inv_freq[i]</code>: угол поворота пары i на позиции m. Дублирование вдоль последней размерности через <code>cat</code> соответствует раскладке rotate-half, где канал i объединён с каналом i + hd/2, так что оба члена пары используют один угол.</li>
+<li><code>rotate_half</code> отображает <code>(x1, x2)</code> в <code>(-x2, x1)</code>, поворот каждой пары на 90 градусов. Тогда <code>x * cos + rotate_half(x) * sin</code> — ровно поворот 2 на 2 <code>(x1 cos - x2 sin, x2 cos + x1 sin)</code>, применённый ко всем парам сразу. Никакая матрица не строится.</li>
+<li><code>score(m, n)</code> — логит внимания между запросом на позиции m и ключом на позиции n. Первый <code>allclose</code> — <code>True</code>: позиции (3, 1) и (10, 8) дают одинаковый скор, потому что у обеих расстояние 2. Второй — <code>False</code>: (3, 1) и (3, 2) различаются, потому что расстояние изменилось. Это всё обещание RoPE в двух булевых значениях.</li>
+<li>Последняя строка печатает <code>True True</code>: поворот никогда не меняет длину q, а поворот на позиции 0 (нулевой угол) — тождество.</li>
+</ul>
+<p>В модели <code>cos</code> и <code>sin</code> предвычисляются один раз для максимальной длины последовательности, хранятся как буферы (не параметры) и срезаются до <code>[:T]</code> на каждом прямом проходе. Они применяются к q и k после разбиения на головы, так что их форма транслируется по батчу и головам как <code>(1, 1, T, hd)</code>.</p>
+
+<h4>Пример 4: конвенция с чередованием, и почему две конвенции не совпадают</h4>
+<pre><code>def precompute_freqs_cis(T, head_dim, theta=10000.0):
+    inv_freq = 1.0 / theta ** (torch.arange(0, head_dim, 2).float() / head_dim)
+    angles = torch.outer(torch.arange(T).float(), inv_freq)        # (T, hd/2)
+    return torch.polar(torch.ones_like(angles), angles)             # комплексные, единичной длины
+
+def apply_rope_complex(x, freqs_cis):
+    xc = torch.view_as_complex(x.float().reshape(*x.shape[:-1], -1, 2))   # пара (2i, 2i+1)
+    return torch.view_as_real(xc * freqs_cis).flatten(-2).type_as(x)
+
+fc = precompute_freqs_cis(16, 8)
+print(fc.shape, fc.dtype)
+a = apply_rope_complex(q, fc[3])
+b = apply_rope(q, cos[3], sin[3])
+print(torch.allclose(a, b))
+
+perm = torch.arange(8).view(2, 4).t().reshape(-1)        # [0, 4, 1, 5, 2, 6, 3, 7]
+print(torch.allclose(apply_rope_complex(q[perm], fc[3])[perm.argsort()], b, atol=1e-6))</code></pre>
+<ul>
+<li>Это референсная реализация Meta. <code>torch.polar(1, angle)</code> строит комплексное число <code>cos(angle) + i sin(angle)</code>; умножение комплексного числа на него поворачивает его на этот угол. <code>fc</code> имеет форму <code>(16, 4)</code> и dtype <code>torch.complex64</code>: одно единичное комплексное число на позицию на пару.</li>
+<li><code>view_as_complex</code> на тензоре, приведённом к форме <code>(..., hd/2, 2)</code>, объединяет <em>соседние</em> каналы: (0, 1), (2, 3) и так далее. Умножить, преобразовать обратно, развернуть. Те же углы поворота, что в Примере 3, другое объединение в пары.</li>
+<li><code>allclose(a, b)</code> — <code>False</code>. Тот же q, та же позиция, другие числа. Ни одна не ошибочна; это две разные, но одинаково допустимые позиционные кодировки. Модель, обученную с одной, нельзя запускать с другой.</li>
+<li>Последняя строка показывает мост. <code>perm</code> переупорядочивает каналы так, что чередующееся объединение действует на каналы, которые объединил бы rotate_half; после отмены перестановки результаты совпадают. Конвертер чекпоинтов HF вшивает эту перестановку в W_Q и W_K, поэтому веса HF Llama нужно использовать с rotate_half. Если ты когда-нибудь загрузишь чекпоинт в формате Meta, применяй перестановку сама или используй комплексную версию.</li>
+</ul>
+
+<h4>Пример 5: grouped-query attention с RoPE</h4>
+<pre><code>class GQAttention(nn.Module):
+    def __init__(self, dim, n_head, n_kv_head):
+        super().__init__()
+        assert n_head % n_kv_head == 0
+        self.n_head, self.n_kv, self.hd = n_head, n_kv_head, dim // n_head
+        self.wq = nn.Linear(dim, n_head * self.hd, bias=False)
+        self.wk = nn.Linear(dim, n_kv_head * self.hd, bias=False)
+        self.wv = nn.Linear(dim, n_kv_head * self.hd, bias=False)
+        self.wo = nn.Linear(n_head * self.hd, dim, bias=False)
+
+    def forward(self, x, cos, sin):
+        B, T, C = x.shape
+        q = self.wq(x).view(B, T, self.n_head, self.hd).transpose(1, 2)   # (B, H, T, hd)
+        k = self.wk(x).view(B, T, self.n_kv, self.hd).transpose(1, 2)     # (B, Hkv, T, hd)
+        v = self.wv(x).view(B, T, self.n_kv, self.hd).transpose(1, 2)
+        q, k = apply_rope(q, cos[:T], sin[:T]), apply_rope(k, cos[:T], sin[:T])
+        rep = self.n_head // self.n_kv
+        k, v = k.repeat_interleave(rep, dim=1), v.repeat_interleave(rep, dim=1)
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        return self.wo(y.transpose(1, 2).reshape(B, T, C))
+
+attn = GQAttention(512, 8, 2)
+cos, sin = rope_cos_sin(64, 64)
+print(attn(torch.randn(2, 10, 512), cos, sin).shape)
+print(sum(p.numel() for p in attn.parameters()), 4 * 512 * 512)</code></pre>
+<ul>
+<li><code>wk</code> и <code>wv</code> проецируют в <code>n_kv_head * hd</code> = 2 * 64 = 128 каналов вместо 512. Это всё архитектурное изменение GQA.</li>
+<li>RoPE применяется к q и k после разбиения на головы и до повторения KV-голов. Значения не трогаются.</li>
+<li><code>repeat_interleave(rep, dim=1)</code> с rep = 4 превращает 2 KV-головы в 8, так что голова запросов h использует KV-голову <code>h // 4</code>: головы с 0 по 3 делят KV-голову 0, головы с 4 по 7 — KV-голову 1. Чередование (0,0,0,0,1,1,1,1), а не тайлинг (0,1,0,1,...): группировка должна совпадать с загружаемым чекпоинтом. В PyTorch 2.5 и новее можно пропустить повторение и передать <code>enable_gqa=True</code> в SDPA.</li>
+<li><code>reshape</code> вместо <code>contiguous().view</code>: reshape копирует только при необходимости, результат тот же.</li>
+<li>Форма выхода <code>(2, 10, 512)</code>. Параметры: <code>655360</code> против <code>1048576</code> у полного MHA. W_Q и W_O по-прежнему d на d; W_K и W_V сжались в 4 раза. В реальной модели KV-кэш сжимается во столько же, и в этом вся суть.</li>
+</ul>
+
+<h4>Пример 6: насколько велик KV-кэш</h4>
+<pre><code>def kv_cache_bytes(n_layers, n_kv_heads, head_dim, seq_len, bytes_per=2):
+    return 2 * n_layers * n_kv_heads * head_dim * seq_len * bytes_per
+
+print(kv_cache_bytes(32, 32, 128, 1), kv_cache_bytes(32, 32, 128, 4096) / 2**30)   # Llama 2 7B
+print(kv_cache_bytes(32, 8, 128, 1), kv_cache_bytes(32, 8, 128, 8192) / 2**30)     # Llama 3 8B
+print(kv_cache_bytes(32, 32, 128, 1) // kv_cache_bytes(32, 8, 128, 1))</code></pre>
+<ul>
+<li>Ведущая 2 — за K и V. Каждый из них — <code>n_kv_heads * head_dim</code> чисел на слой на токен, умноженные на 2 байта для bf16.</li>
+<li>Llama 2 7B: <code>524288</code> байт на токен, полмегабайта, и <code>2.0</code> ГиБ для полного контекста в 4096 токенов. Одна последовательность.</li>
+<li>Llama 3 8B с 8 KV-головами: <code>131072</code> байт на токен и <code>1.0</code> ГиБ для контекста вдвое длиннее. GQA купила сокращение в 4 раза (последняя строка печатает <code>4</code>), которое Meta потратила на удвоение контекста, всё равно сократив память вдвое.</li>
+<li>Сравни с весами: 8B параметров в bf16 — это 16 ГБ, фиксированно. Кэш растёт как размер батча на длину контекста; при 64 одновременных запросах по 8k токенов это 64 ГиБ, в четыре раза больше весов. Вот почему движки инференса (неделя 36) построены вокруг управления этим кэшем.</li>
+</ul>
+
+<h4>Пример 7: блок, модель и загрузка реальных весов</h4>
+<pre><code>class Block(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.attn_norm = RMSNorm(cfg.dim, cfg.norm_eps)
+        self.attn = GQAttention(cfg.dim, cfg.n_head, cfg.n_kv_head)
+        self.ffn_norm = RMSNorm(cfg.dim, cfg.norm_eps)
+        self.ffn = SwiGLU(cfg.dim, cfg.ffn_hidden)
+
+    def forward(self, x, cos, sin):
+        x = x + self.attn(self.attn_norm(x), cos, sin)
+        return x + self.ffn(self.ffn_norm(x))
+
+class Llama(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.dim)
+        self.blocks = nn.ModuleList([Block(cfg) for _ in range(cfg.n_layer)])
+        self.norm = RMSNorm(cfg.dim, cfg.norm_eps)
+        self.head = nn.Linear(cfg.dim, cfg.vocab_size, bias=False)
+        if cfg.tie_embeddings:
+            self.head.weight = self.tok_emb.weight
+        cos, sin = rope_cos_sin(cfg.max_seq_len, cfg.dim // cfg.n_head, cfg.rope_theta)
+        self.register_buffer("cos", cos, persistent=False)
+        self.register_buffer("sin", sin, persistent=False)
+
+    def forward(self, idx):
+        x = self.tok_emb(idx)
+        for b in self.blocks:
+            x = b(x, self.cos, self.sin)
+        return self.head(self.norm(x))
+
+# --- загрузка HF-весов (SmolLM2-135M — архитектура Llama) ---
+from transformers import AutoModelForCausalLM
+hf = AutoModelForCausalLM.from_pretrained("HuggingFaceTB/SmolLM2-135M", torch_dtype=torch.float32)
+sd = {}
+for k, v in hf.state_dict().items():
+    k = k.replace("model.embed_tokens", "tok_emb").replace("model.layers.", "blocks.")
+    k = k.replace("self_attn.q_proj", "attn.wq").replace("self_attn.k_proj", "attn.wk")
+    k = k.replace("self_attn.v_proj", "attn.wv").replace("self_attn.o_proj", "attn.wo")
+    k = k.replace("mlp.gate_proj", "ffn.w1").replace("mlp.up_proj", "ffn.w3").replace("mlp.down_proj", "ffn.w2")
+    k = k.replace("input_layernorm", "attn_norm").replace("post_attention_layernorm", "ffn_norm")
+    k = k.replace("model.norm", "norm").replace("lm_head", "head")
+    sd[k] = v
+mine = Llama(cfg)
+print(mine.load_state_dict(sd, strict=True))
+ids = torch.tensor([[1, 504, 2821, 282, 260, 1398]])
+with torch.no_grad():
+    print(torch.allclose(mine(ids), hf(ids).logits, atol=1e-4))</code></pre>
+<ul>
+<li><code>Block</code> — pre-norm: нормализовать, применить подслой, прибавить к остаточному потоку. Две нормализации на блок, названные в соответствии с HF <code>input_layernorm</code> и <code>post_attention_layernorm</code> (второе название историческое; она применяется <em>перед</em> MLP).</li>
+<li>У <code>Llama</code> нет таблицы позиционных эмбеддингов; позиции живут в буферах <code>cos</code>/<code>sin</code>. <code>persistent=False</code> не включает их в state dict, поскольку они пересчитываются из конфига.</li>
+<li>Связанные эмбеддинги: <code>self.head.weight = self.tok_emb.weight</code> заставляет выходную проекцию делить память с входной таблицей, как делают GPT-2 и SmolLM2 (Llama 3 8B — нет). При связывании в state dict на один большой тензор меньше, и в state dict HF не будет <code>lm_head.weight</code>, так что отображение не должно его ожидать.</li>
+<li>Цикл переименования превращает имена HF в твои. В первый раз напечатай оба набора ключей рядом; <code>strict=True</code> заставляет <code>load_state_dict</code> падать при любом несовпадении, и сообщение перечисляет проблемные ключи. Ожидаемая печать: <code>&lt;All keys matched successfully&gt;</code>.</li>
+<li><code>cfg</code> берётся из <code>hf.config</code>: <code>hidden_size</code> 576, <code>num_hidden_layers</code> 30, <code>num_attention_heads</code> 9, <code>num_key_value_heads</code> 3, <code>intermediate_size</code> 1536, <code>rms_norm_eps</code> 1e-5, <code>rope_theta</code> 100000, <code>vocab_size</code> 49152. Читай каждое значение из объекта конфига, а не набирай вручную.</li>
+<li>Финальный <code>allclose</code> должен напечатать <code>True</code>. Если нет, в порядке вероятности: w1 и w3 перепутаны; конвенция RoPE (для HF-весов обязательно rotate_half) или неверный theta; eps в RMSNorm или отсутствие повышения до float32; KV-головы тайлингом вместо чередования; забыта финальная нормализация перед головой. Сравни послойные выходы с HF через <code>output_hidden_states=True</code>, чтобы найти первый расходящийся слой.</li>
+</ul>
+
+<h3 id="practice">3 · Практика</h3>
+<p>Прочитай четыре первоисточника (LLaMA, RMSNorm, GLU variants, RoPE) и статью о GQA до Задания 3. Каждая короткая. Затем сделай эти задания по порядку.</p>
+
+<h4>Задание 1 (30 мин): RMSNorm и SwiGLU, с тестами</h4>
+<p>Положи Примеры 1 и 2 в <code>model.py</code> с тестами: RMSNorm совпадает с <code>nn.RMSNorm</code> на случайном входе в float32 и bfloat16 (сравнивай после приведения обоих к float32, допуск 1e-2 для bf16); выход RMSNorm с коэффициентом 1 имеет единичный средний квадрат на токен; <code>ffn_hidden(4096) == 11008</code> и <code>ffn_hidden(576) == 1536</code>; форма выхода SwiGLU — <code>(B, T, dim)</code>. <em>Ожидается:</em> всё проходит. Также замерь время RMSNorm против LayerNorm на тензоре <code>(64, 2048, 4096)</code>; ожидай, что RMSNorm будет умеренно быстрее.</p>
+
+<h4>Задание 2 (45 мин): свойства RoPE как тесты</h4>
+<p>Напиши тесты для своего <code>apply_rope</code>: (a) норма каждого повёрнутого вектора равна норме исходного с точностью 1e-5; (b) поворот на позиции 0 — тождество; (c) скор между позициями (m, n) равен скору между (m + s, n + s) для десяти случайных выборов m, n, s; (d) он различается для разных расстояний; (e) rotate-half и комплексная версия совпадают после перестановки из Примера 4. Затем нарисуй <code>score(m, 0)</code> при m от 0 до 512 для фиксированных случайных q, k с theta = 10000 и ещё раз с theta = 500000. <em>Ожидается:</em> кривая с большим base осциллирует медленнее, поэтому Llama 3 подняла его для контекста 128k.</p>
+
+<h4>Задание 3 (1 час): GQA конвертацией MHA</h4>
+<p>Собери модуль внимания MHA с 8 головами и случайными весами и модуль GQA с 2 KV-головами. Инициализируй <code>wk</code> модуля GQA из модуля MHA, усреднив 4 K-головы каждой группы (приведи <code>wk.weight</code> к форме <code>(8, hd, dim)</code>, сгруппируй в <code>(2, 4, hd, dim)</code>, усредни по оси группы), то же для V, и скопируй <code>wq</code>, <code>wo</code>. Подай обоим один и тот же вход. <em>Ожидается:</em> выходы не равны, но коррелируют (косинусное сходство заметно выше 0.5); это инициализация для uptraining из статьи о GQA. Затем вычисли размер KV-кэша при 8192 токенах для обоих, используя Пример 6.</p>
+
+<h4>Задание 4 (3–4 часа): модель в стиле Llama, совпадающая с реальными логитами</h4>
+<p>Это главный результат недели. Собери Пример 7 в своём репозитории nanoGPT как второй класс модели, конфигурируемый из dataclass. Загрузи SmolLM2-135M (или Llama 3.2 1B, если у тебя есть доступ и 8 ГБ RAM), отобрази веса и совмести логиты с точностью 1e-4 минимум на пяти разных последовательностях токенов, включая одну длиной 512 токенов. Затем запусти жадную генерацию 30 токенов из своей модели и из модели HF и убедись, что id токенов идентичны. Напиши <code>test_match.py</code>, который делает проверку на 5 последовательностях, чтобы её можно было перезапускать после каждого будущего изменения. <em>Ожидается:</em> <code>True</code> пять раз, идентичные генерации и список в заметках каждого бага, на который ты наткнулась по пути, с симптомом, который каждый из них давал.</p>
+
+<h4>Задание 5 (по желанию, 1 час): KV-кэш для генерации</h4>
+<p>Добавь метод <code>generate</code>, кэширующий K и V по слоям: при первом вызове обработай весь промпт и сохрани k, v; при каждом следующем вызове подавай только новейший токен, применяй RoPE на его абсолютной позиции, добавляй в кэш и смотри вниманием на весь кэш без каузальной маски (один запрос, все ключи). <em>Ожидается:</em> токены, идентичные жадной генерации без кэша, и время на токен, которое остаётся плоским с ростом последовательности, а не растёт.</p>
+
+<h3 id="check">4 · Проверь себя</h3>
+<p>Прежде чем проходить квиз, ответь на эти вопросы своими словами (запиши их):</p>
+<ul>
+<li>Что RMSNorm выбрасывает по сравнению с LayerNorm и почему это безопасно? Почему статистику вычисляют в float32?</li>
+<li>Запиши формулу SwiGLU. Почему ширина скрытого слоя около 8d/3, а не 4d?</li>
+<li>Объясни, почему поворот q и k в зависимости от позиции делает скор внимания зависящим только от относительной позиции. Почему значения не поворачиваются?</li>
+<li>Вычисли KV-кэш на токен для модели с 24 слоями, 16 головами запросов, 4 KV-головами, head dim 128, в bf16. Сколько понадобилось бы MHA?</li>
+<li>Ты загружаешь HF-веса Llama в модель, использующую чередующийся (комплексный) RoPE. Код работает и генерирует связный на вид текст. Это корректно? Как бы ты узнала?</li>
+</ul>
+<p>Если какой-то ответ даётся неуверенно, перечитай этот раздел. Затем отметь пункты ниже и пройди квиз.</p>
+
+<h3>Бесплатные материалы (по желанию, для углубления)</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/2302.13971" target="_blank" rel="noopener">LLaMA: Open and Efficient Foundation Language Models</a></li>
+<li><a href="https://arxiv.org/abs/1910.07467" target="_blank" rel="noopener">Root Mean Square Layer Normalization</a></li>
+<li><a href="https://arxiv.org/abs/2002.05202" target="_blank" rel="noopener">GLU Variants Improve Transformer</a></li>
+<li><a href="https://arxiv.org/abs/2104.09864" target="_blank" rel="noopener">RoFormer: Enhanced Transformer with Rotary Position Embedding</a></li>
+<li><a href="https://arxiv.org/abs/2305.13245" target="_blank" rel="noopener">GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints</a></li>
+<li><a href="https://github.com/rasbt/LLMs-from-scratch" target="_blank" rel="noopener">LLMs from scratch (Raschka), включая ноутбуки конвертации GPT-2 в Llama</a></li>
+<li><a href="https://github.com/meta-llama/llama/blob/main/llama/model.py" target="_blank" rel="noopener">Референсный model.py Llama от Meta</a></li>
+<li><a href="https://huggingface.co/HuggingFaceTB/SmolLM2-135M" target="_blank" rel="noopener">Карточка модели SmolLM2-135M</a></li>
+</ul>

@@ -1,0 +1,101 @@
+{
+ "id": "w13-apply-and-interview-round-1",
+ "week": 13,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "Apply and interview, round 1",
+  "ru": "Отклики и собеседования, раунд 1"
+ },
+ "goal": {
+  "en": "Target: applied ML / AI engineer roles. Start now, do not wait to feel ready.",
+  "ru": "Цель: роли applied ML / AI engineer. Начинай сейчас, не жди готовности."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "Position your CV",
+    "note": "Lead with Project 1 numbers. Every bullet: what you built, scale, result.",
+    "resources": [
+     [
+      "Levels.fyi jobs",
+      "https://www.levels.fyi/jobs"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Coding interview warm-up",
+    "note": "30 minutes daily. Arrays, hash maps, two pointers, sliding window in Python.",
+    "resources": [
+     [
+      "NeetCode roadmap",
+      "https://neetcode.io/roadmap"
+     ]
+    ]
+   },
+   {
+    "kind": "ship",
+    "title": "Send 15 applications",
+    "note": "AI startups, inference/platform companies, applied ML teams. Track in a sheet. Ask for referrals from anyone who saw your write-up.",
+    "resources": [
+     [
+      "Hugging Face jobs",
+      "https://apply.workable.com/huggingface/"
+     ],
+     [
+      "Wellfound",
+      "https://wellfound.com/jobs"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "Позиционирование резюме",
+    "note": "Начни с чисел Проекта 1. Каждый пункт: что сделано, масштаб, результат.",
+    "resources": [
+     [
+      "Levels.fyi jobs",
+      "https://www.levels.fyi/jobs"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Разминка к coding-интервью",
+    "note": "30 минут ежедневно. Массивы, хэш-таблицы, два указателя, скользящее окно на Python.",
+    "resources": [
+     [
+      "NeetCode roadmap",
+      "https://neetcode.io/roadmap"
+     ]
+    ]
+   },
+   {
+    "kind": "ship",
+    "title": "Отправь 15 откликов",
+    "note": "AI-стартапы, inference/платформенные компании, applied ML команды. Веди таблицу. Проси рекомендации у всех, кто видел твой отчёт.",
+    "resources": [
+     [
+      "Hugging Face jobs",
+      "https://apply.workable.com/huggingface/"
+     ],
+     [
+      "Wellfound",
+      "https://wellfound.com/jobs"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w12-git-docker-and-a-clean-repo"
+ ]
+}

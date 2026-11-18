@@ -1,0 +1,100 @@
+[
+ [
+  "In the Megatron MLP, why is W1 split by columns and W2 by rows, rather than the reverse?",
+  [
+   "Column splits are faster on tensor cores",
+   "Because GeLU is elementwise, a column split of W1 gives each GPU a complete slice of the hidden activation to apply GeLU to locally; the row split of W2 then yields partial sums that need only one all-reduce",
+   "Because W2 is larger than W1",
+   "PyTorch only supports Shard(0) on the first layer"
+  ],
+  1,
+  "The reverse order would produce partial sums before the nonlinearity, and GeLU(a + b) is not GeLU(a) + GeLU(b), forcing an extra all-reduce before the activation."
+ ],
+ [
+  "How many all-reduces does one transformer layer perform per step under tensor parallelism (without sequence parallelism), and over what?",
+  [
+   "One, over the parameters",
+   "Two, over the gradients",
+   "Four: two in forward and two in backward, each over a tokens x d activation (or activation-gradient) tensor",
+   "Eight, one per attention head"
+  ],
+  2,
+  "Attention output and MLP output each need an all-reduce in forward; the conjugate operators need one each in backward. The tensors are activations, not weights, so the cost scales with tokens, not with model width."
+ ],
+ [
+  "Why is tensor parallelism kept within a single node while pipeline parallelism may span nodes?",
+  [
+   "TP all-reduces are on the critical path and latency-sensitive, needing NVLink; PP sends small point-to-point activation tensors that tolerate slower links",
+   "PP uses more bandwidth than TP",
+   "NCCL does not support TP across nodes",
+   "TP needs more GPUs than a node has"
+  ],
+  0,
+  "The next matmul cannot start until the TP all-reduce finishes, so its latency is fully exposed. PP's stage-boundary sends are tiny and asynchronous."
+ ],
+ [
+  "With P = 8 pipeline stages and m = 32 micro-batches, what is the GPipe bubble fraction, and how does 1F1B change it?",
+  [
+   "0.25; 1F1B halves it",
+   "1/32; 1F1B removes it entirely",
+   "0.5; 1F1B does not change it",
+   "7/39, about 0.18; 1F1B keeps the same bubble but caps live activations at P micro-batches instead of m"
+  ],
+  3,
+  "Bubble = (P-1)/(m+P-1) = 7/39. 1F1B reorders forwards and backwards for memory, not for bubble; interleaved and zero-bubble schedules are what shrink the bubble."
+ ],
+ [
+  "On a device mesh of (dp=4, pp=2, tp=8) over 64 GPUs, which ranks take part in rank 21's TP all-reduce?",
+  [
+   "All 64 ranks",
+   "Ranks 16 through 23",
+   "Ranks 5, 21, 37, 53",
+   "Ranks 20 and 22 only"
+  ],
+  1,
+  "tp is the innermost (fastest-varying) axis, so a TP group is 8 consecutive ranks sharing the same dp and pp coordinates: 21 // 8 = 2, group 16..23."
+ ],
+ [
+  "In torchtitan, you change tensor_parallel_degree from 2 to 4 on 8 GPUs and keep local_batch_size fixed. What happens to the tokens per step?",
+  [
+   "It halves, because the data-parallel degree drops from 4 to 2 and TP ranks process the same data",
+   "It stays the same because the world size is unchanged",
+   "It doubles because more GPUs share each batch",
+   "It becomes zero until you set pipeline_parallel_degree"
+  ],
+  0,
+  "tokens_per_step = local_batch * seq_len * dp. Ranks differing only in TP coordinate see identical micro-batches, so only the dp degree multiplies the batch."
+ ],
+ {
+  "t": "out",
+  "code": "import numpy as np\nX = np.arange(12).reshape(3, 4)\nW1 = np.arange(32).reshape(4, 8)\nW2 = np.arange(16).reshape(8, 2)\nT = 4\ncols = np.split(W1, T, axis=1)\nrows = np.split(W2, T, axis=0)\nY = sum((X @ cols[i]) @ rows[i] for i in range(T))\nprint(cols[0].shape, rows[0].shape, Y.shape)\nprint(bool((Y == (X @ W1) @ W2).all()))",
+  "answers": [
+   "(4, 2) (2, 2) (3, 2)\nTrue"
+  ],
+  "expl": "Column-splitting W1 (4, 8) into four (4, 2) blocks and row-splitting W2 (8, 2) into four (2, 2) blocks gives four partial products, each of the full (3, 2) output shape; their sum equals the unsplit product exactly in integer arithmetic."
+ },
+ {
+  "t": "out",
+  "code": "from fractions import Fraction\n\ndef bubble(P, m, v=1):\n    return Fraction(P - 1, v * m + P - 1)\n\nprint(bubble(8, 32))\nprint(bubble(8, 32, 2))\nprint(bubble(4, 1))\nprint(float(bubble(8, 128)) < 0.06)",
+  "answers": [
+   "7/39\n7/71\n3/4\nTrue"
+  ],
+  "expl": "(P-1)/(m+P-1) = 7/39 for 8 stages and 32 micro-batches; interleaving v=2 makes the denominator 64+7 = 71; a single micro-batch through 4 stages idles 3/4 of the time; at m=128 the bubble is 7/135, about 0.052."
+ },
+ {
+  "t": "out",
+  "code": "dp, pp, tp = 4, 2, 8\n\ndef coords(rank):\n    return rank // (pp * tp), (rank // tp) % pp, rank % tp\n\nprint(coords(21))\nprint(coords(63))\ngroup = [r for r in range(dp * pp * tp) if coords(r)[:2] == coords(21)[:2]]\nprint(group[0], group[-1], len(group))",
+  "answers": [
+   "(1, 0, 5)\n(3, 1, 7)\n16 23 8"
+  ],
+  "expl": "Row-major mesh order: tp varies fastest, then pp, then dp. Rank 21 is dp 1 (21 // 16), pp 0 ((21 // 8) % 2), tp 5. Its TP group shares dp and pp: ranks 16 to 23."
+ },
+ {
+  "t": "out",
+  "code": "def tokens_per_step(local_batch, seq_len, n_gpus, tp, pp):\n    if n_gpus % (tp * pp):\n        raise ValueError(\"mesh does not divide\")\n    dp = n_gpus // (tp * pp)\n    return local_batch * seq_len * dp\n\nprint(tokens_per_step(8, 4096, 8, 2, 1))\nprint(tokens_per_step(8, 4096, 8, 4, 1))\nprint(tokens_per_step(1, 8192, 512, 8, 16))",
+  "answers": [
+   "131072\n65536\n32768"
+  ],
+  "expl": "dp = 8/(2*1) = 4 gives 8*4096*4 = 131072; TP 4 halves dp and so halves the tokens. 512 GPUs with tp 8 and pp 16 leave dp 4: 1*8192*4 = 32768."
+ }
+]

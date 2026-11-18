@@ -1,0 +1,117 @@
+{
+ "id": "w07-nanogpt-and-tokenizers",
+ "week": 7,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "nanoGPT and tokenizers",
+  "ru": "nanoGPT и токенизаторы"
+ },
+ "goal": {
+  "en": "Reproduce nanoGPT yourself; understand BPE deeply enough to build one.",
+  "ru": "Воспроизведи nanoGPT сам; разберись в BPE настолько, чтобы написать его."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Reproduce nanoGPT",
+    "note": "Train the small config on Shakespeare, then OpenWebText sample on a rented GPU. Match the reference loss.",
+    "resources": [
+     [
+      "nanoGPT",
+      "https://github.com/karpathy/nanoGPT"
+     ],
+     [
+      "Lambda GPU cloud",
+      "https://lambda.ai/"
+     ],
+     [
+      "RunPod",
+      "https://www.runpod.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "Let's build the GPT tokenizer",
+    "note": "Byte-pair encoding from scratch.",
+    "resources": [
+     [
+      "Tokenizer video",
+      "https://www.youtube.com/watch?v=zduSFxRajkE"
+     ],
+     [
+      "minbpe",
+      "https://github.com/karpathy/minbpe"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "HF course: tokenizers",
+    "note": "Vocabulary, special tokens, why tokenization causes weird model behavior.",
+    "resources": [
+     [
+      "LLM course ch. 6",
+      "https://huggingface.co/learn/llm-course/chapter6/1"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Воспроизведи nanoGPT",
+    "note": "Обучи малую конфигурацию на Шекспире, затем на сэмпле OpenWebText на арендованном GPU. Выйди на эталонный loss.",
+    "resources": [
+     [
+      "nanoGPT",
+      "https://github.com/karpathy/nanoGPT"
+     ],
+     [
+      "Lambda GPU cloud",
+      "https://lambda.ai/"
+     ],
+     [
+      "RunPod",
+      "https://www.runpod.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "Let's build the GPT tokenizer",
+    "note": "Byte-pair encoding с нуля.",
+    "resources": [
+     [
+      "Видео про токенизатор",
+      "https://www.youtube.com/watch?v=zduSFxRajkE"
+     ],
+     [
+      "minbpe",
+      "https://github.com/karpathy/minbpe"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Курс HF: токенизаторы",
+    "note": "Словарь, специальные токены, почему токенизация даёт странное поведение модели.",
+    "resources": [
+     [
+      "LLM course ch. 6",
+      "https://huggingface.co/learn/llm-course/chapter6/1"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w06-let-s-build-gpt-part-1"
+ ]
+}

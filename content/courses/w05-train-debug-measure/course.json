@@ -1,0 +1,123 @@
+{
+ "id": "w05-train-debug-measure",
+ "week": 5,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "Train, debug, measure",
+  "ru": "Обучать, отлаживать, измерять"
+ },
+ "goal": {
+  "en": "Karpathy's recipe: overfit one batch first, then scale. Learn to read a loss curve.",
+  "ru": "Рецепт Карпатого: сначала переобучись на одном батче, потом масштабируй. Научись читать кривую loss."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "A Recipe for Training Neural Networks",
+    "note": "The debugging checklist every lab engineer uses implicitly.",
+    "resources": [
+     [
+      "Karpathy's recipe",
+      "https://karpathy.github.io/2019/04/25/recipe/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Experiment tracking with W&B",
+    "note": "Log loss, LR, grad norm, throughput. Compare runs.",
+    "resources": [
+     [
+      "W&B quickstart",
+      "https://docs.wandb.ai/quickstart"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Mixed precision, checkpointing, GPU basics",
+    "note": "`torch.autocast`, saving/restoring optimizer state, `nvidia-smi`, moving to CUDA.",
+    "resources": [
+     [
+      "AMP examples",
+      "https://pytorch.org/docs/stable/notes/amp_examples.html"
+     ],
+     [
+      "Saving models",
+      "https://pytorch.org/tutorials/beginner/saving_loading_models.html"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "CIFAR-10 CNN with proper tooling",
+    "note": "Overfit one batch, then full training, LR sweep, checkpoints, W&B dashboard. Target >90% test accuracy.",
+    "resources": [
+     [
+      "CIFAR-10",
+      "https://www.cs.toronto.edu/~kriz/cifar.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "A Recipe for Training Neural Networks",
+    "note": "Чеклист отладки, которым негласно пользуется каждый инженер в лаборатории.",
+    "resources": [
+     [
+      "Рецепт Карпатого",
+      "https://karpathy.github.io/2019/04/25/recipe/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Трекинг экспериментов в W&B",
+    "note": "Логируй loss, LR, норму градиента, throughput. Сравнивай запуски.",
+    "resources": [
+     [
+      "W&B quickstart",
+      "https://docs.wandb.ai/quickstart"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Смешанная точность, чекпоинты, основы GPU",
+    "note": "`torch.autocast`, сохранение/восстановление состояния оптимизатора, `nvidia-smi`, перенос на CUDA.",
+    "resources": [
+     [
+      "AMP examples",
+      "https://pytorch.org/docs/stable/notes/amp_examples.html"
+     ],
+     [
+      "Saving models",
+      "https://pytorch.org/tutorials/beginner/saving_loading_models.html"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "CNN на CIFAR-10 с нормальным инструментарием",
+    "note": "Переобучение на одном батче, затем полное обучение, перебор LR, чекпоинты, дашборд в W&B. Цель >90% на тесте.",
+    "resources": [
+     [
+      "CIFAR-10",
+      "https://www.cs.toronto.edu/~kriz/cifar.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w04-pytorch-from-zero"
+ ]
+}

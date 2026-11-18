@@ -1,0 +1,93 @@
+{
+ "id": "w26-evaluation-deep-dive",
+ "week": 26,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Evaluation deep dive",
+  "ru": "Глубокое погружение в evals"
+ },
+ "goal": {
+  "en": "Build eval infrastructure a lab would respect.",
+  "ru": "Построй инфраструктуру оценки, которую уважала бы лаборатория."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "lm-eval internals",
+    "note": "Log-likelihood vs generative tasks, few-shot formatting, why MMLU scores vary by prompt format.",
+    "resources": [
+     [
+      "lm-eval docs",
+      "https://github.com/EleutherAI/lm-evaluation-harness/tree/main/docs"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Contamination and leaderboard problems",
+    "note": "How evals get gamed; decontamination methods.",
+    "resources": [
+     [
+      "Open LLM Leaderboard notes",
+      "https://huggingface.co/spaces/open-llm-leaderboard/blog"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Your eval suite",
+    "note": "A versioned eval package: 5 tasks, fixed prompts, seeds, CIs, a one-command runner producing a JSON report and a chart. Run it on 4 open models.",
+    "resources": [
+     [
+      "Inspect AI framework",
+      "https://inspect.aisi.org.uk/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "Внутренности lm-eval",
+    "note": "Log-likelihood vs генеративные задачи, форматирование few-shot, почему MMLU зависит от формата промпта.",
+    "resources": [
+     [
+      "lm-eval docs",
+      "https://github.com/EleutherAI/lm-evaluation-harness/tree/main/docs"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Контаминация и проблемы лидербордов",
+    "note": "Как обходят evals; методы деконтаминации.",
+    "resources": [
+     [
+      "Open LLM Leaderboard notes",
+      "https://huggingface.co/spaces/open-llm-leaderboard/blog"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Свой набор evals",
+    "note": "Версионированный пакет: 5 задач, фиксированные промпты, сиды, доверительные интервалы, запуск одной командой с JSON-отчётом и графиком. Прогони на 4 открытых моделях.",
+    "resources": [
+     [
+      "Inspect AI framework",
+      "https://inspect.aisi.org.uk/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w25-project-2-continued-and-write-up"
+ ]
+}

@@ -1,0 +1,98 @@
+{
+ "id": "w11-project-1-fine-tune-evaluate-publish",
+ "week": 11,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "Project 1: fine-tune, evaluate, publish",
+  "ru": "Проект 1: дообучить, оценить, опубликовать"
+ },
+ "goal": {
+  "en": "Your first public research artifact and your job application in one.",
+  "ru": "Твой первый публичный исследовательский артефакт и твоё резюме в одном."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Train the final model",
+    "note": "LoRA (or full) fine-tune of a 3–8B model on your dataset. Sweep LR and epochs; pick by eval, not loss.",
+    "resources": [
+     [
+      "Alignment handbook recipes",
+      "https://github.com/huggingface/alignment-handbook"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Error analysis",
+    "note": "Categorize 50 failures. Fix the top category by changing the data, retrain, show the delta.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Write-up with real numbers",
+    "note": "Model card, eval table, what didn't work, cost in GPU-hours. Push model + dataset + repo + a blog post.",
+    "resources": [
+     [
+      "Model cards",
+      "https://huggingface.co/docs/hub/model-cards"
+     ],
+     [
+      "GitHub Pages",
+      "https://pages.github.com/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Обучи финальную модель",
+    "note": "LoRA (или полный) fine-tune модели 3–8B на своём датасете. Перебери LR и эпохи; выбирай по eval, а не по loss.",
+    "resources": [
+     [
+      "Alignment handbook recipes",
+      "https://github.com/huggingface/alignment-handbook"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Анализ ошибок",
+    "note": "Разбей 50 неудач на категории. Исправь главную категорию изменением данных, переобучи, покажи разницу.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Отчёт с реальными числами",
+    "note": "Model card, таблица evals, что не сработало, стоимость в GPU-часах. Выложи модель + датасет + репозиторий + пост в блоге.",
+    "resources": [
+     [
+      "Model cards",
+      "https://huggingface.co/docs/hub/model-cards"
+     ],
+     [
+      "GitHub Pages",
+      "https://pages.github.com/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": {
+   "deliverables": [
+    "Dataset on the Hub with datasheet",
+    "Fine-tuned model on the Hub with model card",
+    "Eval table: base vs fine-tuned, 3 seeds, custom + standard evals",
+    "Public write-up including failures and cost"
+   ]
+  },
+  "ru": null
+ },
+ "prerequisites": [
+  "w10-evaluation-harness"
+ ]
+}

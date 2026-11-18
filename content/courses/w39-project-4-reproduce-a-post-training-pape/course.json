@@ -1,0 +1,90 @@
+{
+ "id": "w39-project-4-reproduce-a-post-training-pape",
+ "week": 39,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "Project 4: reproduce a post-training paper",
+  "ru": "Проект 4: воспроизведи статью по post-training"
+ },
+ "goal": {
+  "en": "Honest reproductions, including what fails, are highly respected at labs.",
+  "ru": "Честные воспроизведения, включая неудачи, очень ценятся в лабораториях."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "Choose a paper",
+    "note": "A recent post-training or reasoning-RL paper with open data and a result reproducible at ≤8B scale.",
+    "resources": [
+     [
+      "arXiv cs.LG recent",
+      "https://arxiv.org/list/cs.LG/recent"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Reproduce",
+    "note": "Implement from the paper, not the authors' code first. Compare to their numbers. Then diff against their code to find what you missed.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Reproduction report",
+    "note": "What replicated, what did not, hypotheses why, cost. Email the authors.",
+    "resources": [
+     [
+      "ReScience (format inspiration)",
+      "https://rescience.github.io/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Выбери статью",
+    "note": "Свежая статья по post-training или reasoning-RL с открытыми данными и результатом, воспроизводимым на ≤8B.",
+    "resources": [
+     [
+      "arXiv cs.LG recent",
+      "https://arxiv.org/list/cs.LG/recent"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Воспроизведи",
+    "note": "Реализуй по статье, не глядя сначала в код авторов. Сравни с их числами. Потом сравни с их кодом и найди, что упустила.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Отчёт о воспроизведении",
+    "note": "Что воспроизвелось, что нет, гипотезы почему, стоимость. Напиши авторам.",
+    "resources": [
+     [
+      "ReScience (пример формата)",
+      "https://rescience.github.io/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": {
+   "deliverables": [
+    "Reproduction code and report",
+    "Comparison table vs paper",
+    "Documented discrepancies and hypotheses",
+    "Author contacted"
+   ]
+  },
+  "ru": null
+ },
+ "prerequisites": [
+  "w38-synthetic-data-and-data-curation-at-scal"
+ ]
+}

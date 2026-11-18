@@ -1,0 +1,280 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: close the loop, then start reading like a researcher</h3>
+<p>Thirteen weeks in, some items are unchecked. That is normal; a plan that survives contact with reality is a plan with slack built in. This week is the slack. You will audit what slipped, finish what matters, and consciously drop what does not. Interviews from last week's applications will start arriving; you will run them and debrief each one. And you will begin the habit that distinguishes research engineers from engineers who use research: reading one paper a week, properly, with written notes that live in your repository.</p>
+<p>The first paper is chosen for you: <em>Scaling Laws for Neural Language Models</em> (Kaplan et al., 2020). It is short on math and long on plots, and it contains the single idea that organized the last five years of the field: loss falls as a smooth power law in model size, data, and compute, so you can predict what a bigger run will do before you pay for it. Phase 1 starts next week with linear algebra; this paper is the reason you will care.</p>
+
+<h4>Concept A: triage, not guilt</h4>
+<p><em>The problem.</em> Unfinished items pile up and each one feels like a failure, so you avoid looking at the list, so it grows.</p>
+<p><em>The idea.</em> Audit the list once, mechanically. For every unchecked item from weeks 1–12 decide one of three things: <strong>finish</strong> (it is a prerequisite for Phase 1 or a visible gap in your portfolio), <strong>skip with a reason</strong> (write one sentence on why it no longer matters, and check it off), or <strong>defer</strong> (give it a week number in Phase 1 where it fits). What matters most for Phase 1: the from-scratch implementations (attention head, micrograd, nanoGPT reproduction), the eval harness, and the repo template. A missed optional reading matters less. Finish the three or four that matter; be honest about the rest.</p>
+<p><em>Analogy.</em> A sprint retrospective, not a performance review. The team looks at what did not ship, decides what to carry over, and moves on in an hour.</p>
+
+<h4>Concept B: how to read a paper</h4>
+<p><em>The problem.</em> You open a 30-page PDF, read linearly from the abstract, hit the first equation, slow to a crawl, and give up around page 6 having retained little.</p>
+<p><em>The idea.</em> Read in passes, each with a goal (this is Keshav's "three-pass" method). <strong>Pass one, ten minutes:</strong> title, abstract, introduction, every section heading, every figure caption, the conclusion. Goal: what is the claim, and do I care? Most papers end here. <strong>Pass two, one hour:</strong> read the whole thing, but skip derivations. Study every figure and table: what is on each axis, what is the baseline, is the effect large or tiny. Write down what you did not understand. Goal: be able to summarize the paper and its evidence to someone else. <strong>Pass three, several hours, for the papers that matter:</strong> re-derive the key equations, re-implement a key figure from the paper's numbers, and ask at every step "what would I have done differently and what would I test next". You will do pass three on the scaling-laws paper this week.</p>
+<p><em>Notes that survive.</em> A note is useful only if you can find and reuse it. One Markdown file per paper in <code>papers/</code>, named by year, month, and a slug, with a fixed template: one-sentence summary, the claim, the method, the evidence (which figure, which number), limitations and what you would test, three open questions, and your pass level. A <code>papers/README.md</code> index lists every note. Six months from now this folder is interview material: "tell me about a paper you read recently" gets a crisp answer with numbers.</p>
+<p><em>Where papers come from.</em> arXiv's cs.CL and cs.LG daily listings (skim titles, pass one on two or three), Papers with Code for papers with released code and leaderboards, and lab research pages. One paper a week, with notes, is the habit. Reading more without notes is not.</p>
+
+<h4>Concept C: what the scaling-laws paper says</h4>
+<p><em>Setup.</em> The authors trained many decoder-only transformers of different sizes on WebText2 and measured test loss in nats per token (cross-entropy, the quantity your nanoGPT minimized in week 7). They varied three things: <strong>N</strong>, the number of non-embedding parameters; <strong>D</strong>, the number of training tokens; and <strong>C</strong>, the compute spent, in PF-days (one petaflop per second for a day, about 8.6 × 10<sup>19</sup> floating-point operations). Training compute is approximately <strong>C ≈ 6 N D</strong>: six floating-point operations per parameter per token (two for the forward pass, four for the backward). Week 22 derives this; for now, use it.</p>
+<p><em>The three power laws.</em> When only one factor limits performance (the others are large enough), the loss follows a power law in it:</p>
+<ul>
+<li>L(N) = (N<sub>c</sub> / N)<sup>α<sub>N</sub></sup> with α<sub>N</sub> ≈ 0.076 and N<sub>c</sub> ≈ 8.8 × 10<sup>13</sup>, for models trained to convergence on enough data.</li>
+<li>L(D) = (D<sub>c</sub> / D)<sup>α<sub>D</sub></sup> with α<sub>D</sub> ≈ 0.095 and D<sub>c</sub> ≈ 5.4 × 10<sup>13</sup>, for large models trained on limited data with early stopping.</li>
+<li>L(C<sub>min</sub>) = (C<sub>c</sub> / C)<sup>α<sub>C</sub></sup> with α<sub>C</sub> ≈ 0.050, for the best achievable loss at a given compute budget.</li>
+</ul>
+<p><em>What a power law means.</em> On a log-log plot a power law is a straight line with slope −α. Every 10× increase in N multiplies the loss by the same factor, 10<sup>−0.076</sup> ≈ 0.84. The returns never stop, but they never accelerate either: a constant <em>ratio</em> per order of magnitude. This is why "we need 10× more compute for the next step" is a sentence you will hear constantly, and why nobody says "we need 10% more".</p>
+<p><em>Analogy.</em> Fuel efficiency as a function of engine refinement: each doubling of effort shaves off the same fraction of consumption. You can always do better, and it always costs exponentially more.</p>
+<p><em>The combined law and overfitting.</em> With both N and D finite, the paper fits L(N, D) = [ (N<sub>c</sub>/N)<sup>α<sub>N</sub>/α<sub>D</sub></sup> + D<sub>c</sub>/D ]<sup>α<sub>D</sub></sup>. From it: a model of size N needs roughly D ≳ 5 × 10<sup>3</sup> N<sup>0.74</sup> tokens before data stops being the bottleneck. Bigger models are more <em>sample-efficient</em>: they reach a given loss with fewer tokens.</p>
+<p><em>The compute-optimal recommendation.</em> Given a compute budget, how should you split it between a bigger model and more tokens? The paper's fits say N<sub>opt</sub> ∝ C<sup>0.73</sup> and D<sub>opt</sub> ∝ C<sup>0.27</sup>: most of the extra compute should go to model size, and compute-optimal models should stop <em>well before convergence</em>. Two years later the Chinchilla paper (week 22) re-did the experiments with better learning-rate schedules and found closer to N ∝ C<sup>0.5</sup>, D ∝ C<sup>0.5</sup>, roughly 20 tokens per parameter, and that the 2020 recipe had under-trained its models. Know both results and why they differ; it is a standard interview question.</p>
+<p><em>Other findings worth remembering.</em> Architecture shape (depth versus width, number of heads) barely matters within wide ranges at fixed N. Loss curves are predictable enough that you can extrapolate a run early. Transfer to other text distributions tracks training loss with a constant offset. The paper's scope is one decoder family on one corpus, loss only, no downstream tasks, so be careful about generalizing.</p>
+
+<h4>Concept D: running interviews and debriefing</h4>
+<p>Within fifteen minutes of every interview, before you forget, write a debrief into your tracker: every question asked (verbatim as far as you can), what went well, what you fumbled, and one concrete thing to practice. After three interviews the questions start repeating; your debrief table becomes a question bank. Rejections are data about the funnel from last week, not verdicts. Keep the daily drill going; interviews are the real test set.</p>
+
+<h4>Concept E: setting up Phase 1</h4>
+<p>Phase 1 is math (linear algebra, probability, calculus) and deep learning fundamentals, then training a 100M-parameter model. Set up now: a <code>math/</code> folder in your template repo with a notebook per week, numpy installed, the 3Blue1Brown linear algebra playlist queued, the free Mathematics for Machine Learning book downloaded, and a fixed slot in your calendar for the weekly paper. The habit infrastructure costs an hour now and saves the "where do I start" friction every week.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+
+<h4>Example 1: auditing the checklist</h4>
+<pre><code>import json
+from pathlib import Path
+
+curriculum = json.loads(Path("curriculum.json").read_text())
+done = set(json.loads(Path("done.json").read_text()))   # e.g. ["w01-0", "w01-1", ...]
+
+unfinished = []
+for week in curriculum["weeks"]:
+    if week["week"] &gt; 12:
+        break
+    for i, item in enumerate(week["items"]):
+        key = f"w{week['week']:02d}-{i}"
+        if key not in done:
+            unfinished.append((key, item["kind"], item["title"]))
+
+print(len(unfinished), "unfinished")
+for key, kind, title in unfinished:
+    print(f"{key}  {kind:&lt;6} {title}")</code></pre>
+<ul>
+<li>The curriculum file is the same JSON this course is built from. <code>done.json</code> is a list of keys you have checked off; export it from wherever you track progress, or maintain it by hand.</li>
+<li><code>if week["week"] &gt; 12: break</code>: the audit covers weeks 1–12 only; weeks are in order, so stopping early is safe.</li>
+<li><code>f"w{week['week']:02d}-{i}"</code> builds keys like <code>w07-1</code>: the <code>02d</code> pads to two digits so keys sort correctly as strings. Note the single quotes inside the double-quoted f-string.</li>
+<li>Each unfinished item is printed with its kind (<code>learn</code>, <code>build</code>, <code>read</code>) so you can triage by type: <code>build</code> items usually matter most.</li>
+</ul>
+<p>Expected output: something like <code>5 unfinished</code> followed by five lines. Add a fourth column by hand: <code>finish</code>, <code>skip</code>, or <code>defer:w17</code>, and commit the result as <code>triage.md</code>.</p>
+
+<h4>Example 2: generating a paper note from a template</h4>
+<pre><code>import argparse, re
+from datetime import date
+from pathlib import Path
+
+TEMPLATE = """# {title}
+
+- arXiv: https://arxiv.org/abs/{arxiv_id}
+- Read: {today} · Pass level: 1
+- Tags:
+
+## One-sentence summary
+
+## Claim
+
+## Method
+
+## Evidence (figure / table / number)
+
+## Limitations and what I would test
+
+## Open questions
+1.
+2.
+3.
+"""
+
+def slugify(title: str) -&gt; str:
+    s = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    return s[:50].rstrip("-")
+
+p = argparse.ArgumentParser()
+p.add_argument("arxiv_id")
+p.add_argument("title")
+p.add_argument("--year-month", default=None, help="YYYY-MM of the paper, defaults to arXiv id prefix")
+a = p.parse_args()
+
+ym = a.year_month or f"20{a.arxiv_id[:2]}-{a.arxiv_id[2:4]}"
+path = Path("papers") / f"{ym}-{slugify(a.title)}.md"
+path.parent.mkdir(exist_ok=True)
+if path.exists():
+    raise SystemExit(f"already exists: {path}")
+path.write_text(TEMPLATE.format(title=a.title, arxiv_id=a.arxiv_id, today=date.today().isoformat()))
+
+index = Path("papers/README.md")
+line = f"- [{a.title}]({path.name}) · {ym}\n"
+index.write_text((index.read_text() if index.exists() else "# Paper notes\n\n") + line)
+print("created", path)</code></pre>
+<ul>
+<li><code>TEMPLATE</code> is the note skeleton. The headings are the fields from Concept B; the empty numbered list forces three open questions. Everything you fill in later is yours; the structure is fixed so notes are comparable.</li>
+<li><code>slugify</code>: lowercase, replace every run of non-alphanumeric characters with a hyphen, strip hyphens from the ends, cut to 50 characters. "Scaling Laws for Neural Language Models" becomes <code>scaling-laws-for-neural-language-models</code>.</li>
+<li>The arXiv id encodes the submission year and month: <code>2001.08361</code> is January 2020, so the default prefix is <code>2020-01</code>. The <code>--year-month</code> flag handles old-style ids.</li>
+<li><code>raise SystemExit("...")</code> exits with a message and a non-zero code; it stops you from overwriting a note you already wrote.</li>
+<li>The last block appends one line to the index, creating the file with a heading if it does not exist. The index is what you open when someone asks "what have you read lately".</li>
+</ul>
+<p>Expected behavior: <code>python new_paper.py 2001.08361 "Scaling Laws for Neural Language Models"</code> prints <code>created papers/2020-01-scaling-laws-for-neural-language-models.md</code> and adds a line to <code>papers/README.md</code>. Running it again exits with "already exists".</p>
+
+<h4>Example 3: the power law in numbers</h4>
+<pre><code>ALPHA_N, N_C = 0.076, 8.8e13
+ALPHA_D, D_C = 0.095, 5.4e13
+
+def loss_from_params(n: float) -&gt; float:
+    return (N_C / n) ** ALPHA_N
+
+def loss_from_tokens(d: float) -&gt; float:
+    return (D_C / d) ** ALPHA_D
+
+for n in (1e8, 1e9, 1e10, 1e11):
+    print(f"N={n:.0e}  L={loss_from_params(n):.3f}")
+print("ratio per 10x:", round(loss_from_params(1e9) / loss_from_params(1e8), 3), "=", round(10 ** -ALPHA_N, 3))</code></pre>
+<ul>
+<li>The constants are the paper's fitted values (Table 1 of the paper; N is non-embedding parameters, loss in nats on WebText2). They are specific to that setup; the <em>form</em> is what transfers.</li>
+<li><code>(N_C / n) ** ALPHA_N</code> is the power law. For n = N<sub>C</sub> the loss would be 1 nat; real models are far below that scale, so losses are above 1.</li>
+<li>The loop shows the loss at 100M, 1B, 10B, 100B parameters. Each step is a 10× increase in parameters and a constant <em>ratio</em> in loss.</li>
+<li>The last line checks that ratio: dividing two losses an order of magnitude apart gives exactly 10<sup>−α</sup>, because (N<sub>C</sub>/10n)<sup>α</sup> / (N<sub>C</sub>/n)<sup>α</sup> = 10<sup>−α</sup>.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>N=1e+08  L=2.830
+N=1e+09  L=2.376
+N=1e+10  L=1.994
+N=1e+11  L=1.674
+ratio per 10x: 0.839 = 0.839</code></pre>
+<p>Compare with your nanoGPT: a 10M-parameter model on Shakespeare is a different corpus, so the constants differ, but the ratio-per-decade shape is what you should expect if you scaled it.</p>
+
+<h4>Example 4: a straight line on a log-log plot</h4>
+<pre><code>import math
+
+points = [(1e8, 2.830), (1e9, 2.376), (1e10, 1.994)]   # (N, loss) from Example 3
+
+def fit_power_law(points: list[tuple[float, float]]) -&gt; tuple[float, float]:
+    xs = [math.log10(n) for n, _ in points]
+    ys = [math.log10(l) for _, l in points]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    intercept = my - slope * mx
+    return slope, intercept
+
+slope, intercept = fit_power_law(points)
+print(f"slope {slope:.3f}  alpha {-slope:.3f}")
+print(f"predicted loss at 1e11: {10 ** (intercept + slope * 11):.3f}")</code></pre>
+<ul>
+<li>Taking log10 of both coordinates turns L = (N<sub>c</sub>/N)<sup>α</sup> into log L = α log N<sub>c</sub> − α log N: a straight line in (log N, log L) with slope −α.</li>
+<li>The slope formula is ordinary least squares in two lines: covariance of x and y over variance of x. No numpy needed, which also makes it something you can write in an interview.</li>
+<li><code>10 ** (intercept + slope * 11)</code> extrapolates to N = 10<sup>11</sup>. This is exactly how the paper (and every lab since) predicts the loss of a run before training it.</li>
+</ul>
+<p>Expected output: <code>slope -0.076  alpha 0.076</code> and <code>predicted loss at 1e11: 1.674</code>, matching Example 3 because the points came from the same law. With real measured losses the fit will not be exact; the residuals tell you how much to trust the extrapolation.</p>
+
+<h4>Example 5: how to spend 10× more compute</h4>
+<pre><code>def allocate(c_ratio: float, n_exp: float = 0.73, d_exp: float = 0.27) -&gt; tuple[float, float]:
+    return c_ratio ** n_exp, c_ratio ** d_exp
+
+for name, n_exp, d_exp in (("Kaplan 2020", 0.73, 0.27), ("Chinchilla 2022", 0.50, 0.50)):
+    n_mult, d_mult = allocate(10, n_exp, d_exp)
+    print(f"{name:&lt;16} 10x compute -&gt; params x{n_mult:.1f}, tokens x{d_mult:.1f}")</code></pre>
+<ul>
+<li>If N<sub>opt</sub> ∝ C<sup>0.73</sup>, then multiplying compute by 10 multiplies the optimal model size by 10<sup>0.73</sup>. The function returns both multipliers.</li>
+<li>The exponents must sum to about 1 because C ≈ 6ND: if compute grows 10×, N × D grows 10×.</li>
+<li>The two rows are the two recipes. Under Kaplan, almost all extra compute goes to parameters; under Chinchilla it is split evenly, which is why Chinchilla-style models are smaller and trained on far more tokens than GPT-3 was.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>Kaplan 2020      10x compute -&gt; params x5.4, tokens x1.9
+Chinchilla 2022  10x compute -&gt; params x3.2, tokens x3.2</code></pre>
+
+<h4>Example 6: the combined law and the data requirement</h4>
+<pre><code>def loss_nd(n: float, d: float) -&gt; float:
+    return ((N_C / n) ** (ALPHA_N / ALPHA_D) + D_C / d) ** ALPHA_D
+
+def tokens_needed(n: float) -&gt; float:
+    return 5e3 * n ** 0.74
+
+n = 1e9
+for d in (1e8, 1e9, 1e10, 1e11):
+    print(f"N=1e9 D={d:.0e}  L={loss_nd(n, d):.3f}")
+print(f"tokens to stop being data-limited at 1e9 params: {tokens_needed(n):.1e}")</code></pre>
+<ul>
+<li><code>loss_nd</code> is the paper's L(N, D). The two terms inside the brackets are the parameter bottleneck and the data bottleneck; whichever is larger dominates.</li>
+<li>Holding N at one billion and increasing D shows diminishing returns: once D is large, the data term vanishes and the loss flattens at L(N).</li>
+<li><code>tokens_needed</code> is the paper's rule of thumb D ≳ 5 × 10<sup>3</sup> N<sup>0.74</sup>: the number of tokens beyond which a model of size N no longer gains much from data and starts to overfit if trained for many epochs instead.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>N=1e9 D=1e+08  L=3.510
+N=1e9 D=1e+09  L=2.857
+N=1e9 D=1e+10  L=2.484
+N=1e9 D=1e+11  L=2.389
+tokens to stop being data-limited at 1e9 params: 2.3e+10</code></pre>
+<p>About 23 billion tokens for a 1B model under this fit, close to Chinchilla's later 20-tokens-per-parameter heuristic, reached from a different direction.</p>
+
+<h4>Example 7: the interview debrief</h4>
+<pre><code>import sqlite3
+from datetime import date
+
+con = sqlite3.connect("jobs.db")
+con.execute("""CREATE TABLE IF NOT EXISTS debriefs(
+    id INTEGER PRIMARY KEY, app_id INTEGER NOT NULL, on_date TEXT NOT NULL,
+    round TEXT NOT NULL, questions TEXT NOT NULL, went_well TEXT, to_fix TEXT)""")
+
+def debrief(app_id: int, round_: str, questions: list[str], went_well: str, to_fix: str) -&gt; None:
+    con.execute("INSERT INTO debriefs(app_id, on_date, round, questions, went_well, to_fix) VALUES (?,?,?,?,?,?)",
+                (app_id, date.today().isoformat(), round_, "\n".join(questions), went_well, to_fix))
+    con.commit()
+
+def question_bank() -&gt; list[tuple[str, int]]:
+    counts: dict[str, int] = {}
+    for (qs,) in con.execute("SELECT questions FROM debriefs"):
+        for q in qs.split("\n"):
+            counts[q] = counts.get(q, 0) + 1
+    return sorted(counts.items(), key=lambda kv: -kv[1])</code></pre>
+<ul>
+<li>The table lives in last week's <code>jobs.db</code>, linked to an application by <code>app_id</code>. <code>round</code> is "screen", "coding", "ml", or "deep-dive".</li>
+<li>Questions are stored one per line in a single text column; <code>"\n".join</code> on the way in, <code>split("\n")</code> on the way out. Simple and queryable enough.</li>
+<li><code>question_bank</code> counts how often each question (as you wrote it) has come up across all debriefs and sorts by frequency. After five interviews the top of this list is your study guide.</li>
+</ul>
+<p>Expected behavior: <code>debrief(3, "ml", ["What does LoRA change?", "How did you know the fine-tune worked?"], "eval table landed", "explain temperature more crisply")</code> adds a row; <code>question_bank()</code> returns each question with a count.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Spend the first day on Task 1, then split the week between finishing, interviewing, and the paper.</p>
+
+<h4>Task 1 (1 hour): the audit</h4>
+<p>Run Example 1 against your real progress. For every unfinished item write <code>finish</code>, <code>skip: reason</code>, or <code>defer: wNN</code> in <code>triage.md</code>. Commit it. <em>Hint:</em> if more than four items are <code>finish</code>, you are being too hard on yourself; the from-scratch builds and the eval harness are the ones that matter. Expected: a committed <code>triage.md</code> and a short list of what you will actually do this week.</p>
+
+<h4>Task 2 (variable, up to 8 hours): finish what matters</h4>
+<p>Do the <code>finish</code> items. Typical candidates: the attention head verified against <code>scaled_dot_product_attention</code> (week 6), the nanoGPT reproduction matching the reference loss (week 7), the HumanEval run in a container (week 10), the CI badge (week 12). Each one gets its own clean commit. <em>Hint:</em> time-box each item to two hours; if it is not done, write down exactly where you are stuck and defer it. Expected: every <code>finish</code> item checked off or converted to a precise <code>defer</code>.</p>
+
+<h4>Task 3 (1 hour): the paper tooling</h4>
+<p>Add <code>new_paper.py</code> (Example 2) to your template repository with tests for <code>slugify</code> (spaces, punctuation, long titles, a title that is all punctuation) and for the id-to-year-month default. Create the <code>papers/</code> folder and generate the note file for <code>2001.08361</code>. Expected: <code>papers/README.md</code> lists one paper; <code>pytest -q</code> passes.</p>
+
+<h4>Task 4 (4–5 hours): read Scaling Laws, pass three</h4>
+<p>This is the week's main deliverable. Read the paper in three passes, filling the note as you go. In pass three: (a) reproduce the Figure 1 style plot from the fitted laws with Examples 3 and 4 (matplotlib is fine here), and overlay the paper's constants; (b) using your own nanoGPT from week 7, train three model sizes (for example 1M, 3M, 10M non-embedding parameters) on Shakespeare for the same number of tokens, record the final validation loss, fit a slope with <code>fit_power_law</code>, and put the fitted α in your note next to the paper's 0.076, with one paragraph on why it differs (tiny models, tiny corpus, not converged, different tokenizer); (c) write the compute-optimal recommendation in your own words and explain, in two sentences, what Chinchilla later changed and why. <em>Hint:</em> count non-embedding parameters as total parameters minus the token and position embedding tables. Expected: a complete note at pass level 3 with a plot, your measured α, and three open questions you could actually test; the note is in the repo and in the index.</p>
+
+<h4>Task 5 (ongoing): interviews and Phase 1 setup</h4>
+<p>For every interview this week, debrief within fifteen minutes using Example 7. Keep the daily drill. Then set up Phase 1: the <code>math/</code> folder, numpy, the 3Blue1Brown playlist queued, the MML book downloaded, and a recurring calendar slot for the weekly paper. Expected: <code>question_bank()</code> returns at least one row, and next Monday starts with no setup friction.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in your own words, in writing:</p>
+<ul>
+<li>What are the three passes of reading a paper, and what is the goal of each?</li>
+<li>State the power law for loss as a function of parameters. If 10× more parameters cut loss by a factor of 0.84, what does 100× do?</li>
+<li>Why is a power law a straight line on a log-log plot, and what does the slope tell you?</li>
+<li>Kaplan et al. recommend N ∝ C<sup>0.73</sup>. What does that mean in words for a lab with 10× more compute, and how did Chinchilla change the recommendation?</li>
+<li>What does D ≳ 5 × 10<sup>3</sup> N<sup>0.74</sup> tell you about a 1B model, and how does it relate to "20 tokens per parameter"?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/2001.08361" target="_blank" rel="noopener">Kaplan et al. 2020: Scaling Laws for Neural Language Models</a></li>
+<li><a href="https://arxiv.org/abs/2203.15556" target="_blank" rel="noopener">Hoffmann et al. 2022: Training Compute-Optimal Large Language Models (Chinchilla)</a></li>
+<li><a href="https://web.stanford.edu/class/ee384m/Handouts/HowtoReadPaper.pdf" target="_blank" rel="noopener">Keshav: How to Read a Paper (the three-pass method)</a></li>
+<li><a href="https://arxiv.org/list/cs.CL/recent" target="_blank" rel="noopener">arXiv cs.CL recent listings</a></li>
+<li><a href="https://paperswithcode.com/" target="_blank" rel="noopener">Papers with Code</a></li>
+<li><a href="https://www.3blue1brown.com/topics/linear-algebra" target="_blank" rel="noopener">3Blue1Brown: Essence of Linear Algebra (for next week)</a></li>
+<li><a href="https://mml-book.github.io/" target="_blank" rel="noopener">Mathematics for Machine Learning (free book)</a></li>
+</ul>

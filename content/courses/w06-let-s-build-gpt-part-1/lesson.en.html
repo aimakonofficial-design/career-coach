@@ -1,0 +1,348 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: what this week is really about</h3>
+<p>Last week you trained a CNN to look at a picture and name it. This week you train a model to read some text and guess the next character. That is all a language model is. GPT, Claude, Llama: at the bottom, each is a function that takes a sequence of tokens and outputs a probability for every possible next token. Everything else falls out when that function is very good and very large.</p>
+<p>You will build that function from nothing, in the order Karpathy uses in the video:</p>
+<ol>
+<li><strong>A bigram model.</strong> Predict the next character from the current one alone. A lookup table. It teaches the data pipeline, the loss, and sampling with no architecture to distract you.</li>
+<li><strong>Self-attention.</strong> Let each position look back at earlier positions and gather information from them. The one new mathematical idea of the week. You implement it with explicit matrix multiplies and prove it matches PyTorch's built-in version.</li>
+<li><strong>The transformer block.</strong> Wrap attention with a feed-forward layer, residual connections, and layer normalization, stack a few blocks, and you have a small GPT. Train it on Shakespeare (about 1 MB of text).</li>
+</ol>
+<p>The deliverable is a causal attention head written by hand and verified against <code>F.scaled_dot_product_attention</code>. If you can do that from memory on a whiteboard, you have passed a question that appears in nearly every research-engineer interview.</p>
+
+<h4>Concept A: language modeling as next-token prediction</h4>
+<p><em>The problem.</em> You want a program that can continue any text. "To be or not to" should be followed by "be". No rule you could write captures this.</p>
+<p><em>The idea.</em> Turn it into supervised learning. Take a big text and chop it into chunks. For every position in a chunk, the input is everything up to that position and the label is the next character. You get millions of (input, label) pairs with no human labeling. The model outputs a score for every character in the vocabulary, and cross-entropy, the loss you used for MNIST and CIFAR, punishes it when the true next character got a low score.</p>
+<p><em>Vocabulary and tokens.</em> This week a token is one character. Shakespeare uses 65 distinct characters, so the vocabulary size is 65 and every character gets an integer id from 0 to 64. <em>Encoding</em> turns a string into ids; <em>decoding</em> turns ids back into a string. Real models use larger units; that is next week.</p>
+<p><em>Context length.</em> The model sees a window of <code>block_size</code> tokens (8 for the toy version, 256 later). A window of length 8 contains 8 predictions: given the first token predict the second, given the first two predict the third, and so on. This is why the target tensor <code>y</code> is the input <code>x</code> shifted one position to the right.</p>
+<p><em>Shapes.</em> A batch has shape <code>(B, T)</code>: B independent chunks, each T tokens long. Keep this picture in your head all week: <strong>B is batch, T is time (position in the sequence), C is channels (the length of the vector that represents one token)</strong>.</p>
+
+<h4>Concept B: the bigram model</h4>
+<p><em>The idea.</em> The simplest language model predicts the next character from the current one only. After "q" comes "u", almost always. Store the answer as a table with one row per character and one column per character. That is a matrix of shape <code>(vocab_size, vocab_size)</code>, and in PyTorch a learnable lookup table is <code>nn.Embedding</code>. Feeding it a token id returns that id's row, which is read directly as the logits for the next token.</p>
+<p><em>Generation.</em> Run the model on what you have so far, take the logits at the last position, turn them into probabilities with softmax, and draw one token from that distribution with <code>torch.multinomial</code>. Append it, repeat. Sampling rather than always picking the most likely token keeps the output from falling into loops. Once this works, every later improvement is a change to one method, <code>forward</code>.</p>
+<p><em>What the loss should be.</em> Untrained, every one of 65 characters is equally likely, and the cross-entropy of a uniform guess is <code>ln(65) = 4.17</code>. If your loss at step 0 is near 4.17, the pipeline is wired correctly. If it is 10, something is wrong before training starts. This is last week's "verify loss at init" rule, applied.</p>
+
+<h4>Concept C: self-attention</h4>
+<p><em>The problem.</em> The bigram model is blind to everything but the current character. To predict what follows "the ca", the model should know about the whole phrase. Positions need to <strong>communicate</strong>: later positions must gather information from earlier ones. And a position must never see tokens after it; a model that peeks at the future in training is useless at generation time, when the future does not exist yet.</p>
+<p><em>The first idea: averaging the past.</em> The simplest way for position 5 to know about positions 0 to 5 is to average their vectors, which you can do for every position at once with one matrix multiply: a lower-triangular matrix of weights (each row summing to 1) times the sequence. Averaging treats every past token as equally important, a weak summary with the right shape. Attention keeps the shape and makes the weights learned and data-dependent.</p>
+<p><em>Analogy.</em> Each token is a person in a line. Each person holds up a sign saying what they <em>have</em> (a <strong>key</strong>) and another saying what they are <em>looking for</em> (a <strong>query</strong>). Each person looks at the signs of everyone ahead of them and pays most attention to those whose "have" sign best matches their own "looking for" sign. Then each person collects a message (a <strong>value</strong>) from those people, weighted by how much attention they paid.</p>
+<p><em>The precise statement.</em> Each token vector <code>x</code> (length C) is multiplied by three learned matrices to produce a query <code>q</code>, a key <code>k</code>, and a value <code>v</code>, each of length <code>head_size</code>. The affinity between positions i and j is the dot product of <code>q_i</code> and <code>k_j</code>; all affinities form a <code>(T, T)</code> matrix <code>wei = q @ k.T</code>. Divide by the square root of <code>head_size</code>. Set every entry where j &gt; i (the future) to minus infinity. Softmax each row so the weights are positive and sum to 1. The output for position i is the weighted sum of values: <code>out = wei @ v</code>.</p>
+<p><em>Why divide by the square root of head_size.</em> If q and k have unit variance, their dot product has variance <code>head_size</code>. Without the division, the inputs to softmax grow with head_size, softmax becomes almost one-hot, every position attends to a single other position, and gradients through the saturated softmax are tiny. The scaling keeps the variance at 1. This is the most common "why" question about attention in interviews.</p>
+<p><em>Why minus infinity and not zero.</em> Softmax of minus infinity is exactly 0. Softmax of 0 is a positive weight, so the token would still leak information from the future.</p>
+<p><em>Vocabulary.</em> This is <strong>self</strong>-attention because q, k, v come from the same sequence, and <strong>causal</strong> because of the mask. Attention has no notion of position by itself, which is why the model also adds a learned <strong>positional embedding</strong> to each token embedding.</p>
+
+<h4>Concept D: from one head to a transformer block</h4>
+<p><em>Multi-head attention.</em> One head learns one kind of relationship. Run several heads in parallel with a smaller head_size each and concatenate their outputs. With <code>n_embd = 64</code> and 4 heads, each head has head_size 16 and the concatenation is 64 wide again. A final linear layer (the <em>projection</em>) mixes the heads.</p>
+<p><em>Feed-forward.</em> Attention is where tokens talk to each other. Afterwards each token needs to <em>think</em> about what it gathered: a small MLP applied to each position independently, Linear up to 4x the width, ReLU, Linear back down.</p>
+<p><em>Residual connections.</em> Instead of <code>x = layer(x)</code>, write <code>x = x + layer(x)</code>. Gradients flow straight through the addition, so a deep stack is still trainable, as in last week's ResNet. Think of <code>x</code> as a <strong>residual stream</strong>: a highway every block reads from and writes a small contribution to.</p>
+<p><em>Layer normalization.</em> LayerNorm normalizes each token's vector across its C channels to mean 0 and variance 1, then rescales with learned parameters. Modern transformers apply it <em>before</em> each sublayer ("pre-norm"), which is what you will code. <em>Dropout</em> randomly zeroes activations during training to fight overfitting; Shakespeare is tiny, so you will need it once you scale up.</p>
+<p>The full block is <code>x = x + attention(norm(x)); x = x + feedforward(norm(x))</code>. A GPT is: token embedding plus positional embedding, N blocks, a final LayerNorm, a linear layer to vocab_size logits. GPT-2 differs from what you will write only in size and a few constants.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Download the data once: <code>curl -O https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt</code>. Everything below runs on CPU in seconds except the final training.</p>
+
+<h4>Example 1: from text to batches</h4>
+<pre><code>import torch
+
+text = open("input.txt", encoding="utf-8").read()
+chars = sorted(set(text))
+vocab_size = len(chars)                       # 65
+stoi = {ch: i for i, ch in enumerate(chars)}
+itos = {i: ch for ch, i in stoi.items()}
+encode = lambda s: [stoi[c] for c in s]
+decode = lambda ids: "".join(itos[i] for i in ids)
+
+data = torch.tensor(encode(text), dtype=torch.long)
+n = int(0.9 * len(data))
+train_data, val_data = data[:n], data[n:]
+
+block_size, batch_size = 8, 4
+
+def get_batch(split):
+    d = train_data if split == "train" else val_data
+    ix = torch.randint(len(d) - block_size, (batch_size,))
+    x = torch.stack([d[i:i + block_size] for i in ix])
+    y = torch.stack([d[i + 1:i + block_size + 1] for i in ix])
+    return x, y
+
+xb, yb = get_batch("train")
+print(xb.shape, yb.shape)</code></pre>
+<ul>
+<li><code>sorted(set(text))</code> collects every distinct character in a fixed order. <code>sorted</code> matters: a bare <code>set</code> has no guaranteed order, and the vocabulary must be identical every run.</li>
+<li><code>stoi</code> ("string to integer") and <code>itos</code> are the two directions of the vocabulary; <code>encode</code> and <code>decode</code> are one-line lambdas on top. <code>decode(encode("hi"))</code> must return <code>"hi"</code>.</li>
+<li><code>dtype=torch.long</code>: token ids must be 64-bit integers because <code>nn.Embedding</code> and <code>cross_entropy</code> require integer indices.</li>
+<li>The 90/10 split gives a validation set you never train on. The gap between train and val loss is how you will see overfitting.</li>
+<li><code>torch.randint(len(d) - block_size, (batch_size,))</code> draws 4 random offsets, leaving room for the chunk plus one extra token for the target.</li>
+<li><code>x</code> is 8 tokens from each offset; <code>y</code> is the same positions shifted right by one, so <code>y[b, t]</code> is the correct next token after <code>x[b, :t+1]</code>. One batch of shape <code>(4, 8)</code> holds 32 training examples. <code>torch.stack</code> turns the list of 1-D tensors into one 2-D tensor.</li>
+</ul>
+<p>Expected output: <code>torch.Size([4, 8]) torch.Size([4, 8])</code>. Print <code>xb[0]</code> and <code>yb[0]</code> and confirm the shift by eye.</p>
+
+<h4>Example 2: the bigram model, loss, and generation</h4>
+<pre><code>import torch.nn as nn
+import torch.nn.functional as F
+
+class Bigram(nn.Module):
+    def __init__(self, vocab_size):
+        super().__init__()
+        self.table = nn.Embedding(vocab_size, vocab_size)
+
+    def forward(self, idx, targets=None):
+        logits = self.table(idx)                   # (B, T, vocab)
+        loss = None
+        if targets is not None:
+            B, T, C = logits.shape
+            loss = F.cross_entropy(logits.view(B * T, C), targets.view(B * T))
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens):
+        for _ in range(max_new_tokens):
+            logits, _ = self(idx)
+            logits = logits[:, -1, :]               # (B, vocab)
+            probs = F.softmax(logits, dim=-1)
+            nxt = torch.multinomial(probs, num_samples=1)
+            idx = torch.cat([idx, nxt], dim=1)
+        return idx
+
+m = Bigram(vocab_size)
+logits, loss = m(xb, yb)
+print(logits.shape, loss.item())
+start = torch.zeros((1, 1), dtype=torch.long)
+print(decode(m.generate(start, 100)[0].tolist()))</code></pre>
+<ul>
+<li><code>nn.Embedding(vocab_size, vocab_size)</code> is a <code>(65, 65)</code> table of learnable numbers. Indexing it with ids of shape <code>(B, T)</code> returns <code>(B, T, 65)</code>: each id is replaced by its row, which we read directly as logits. This is why the width equals vocab_size here, and only here.</li>
+<li><code>F.cross_entropy</code> wants <code>(N, C)</code> logits and <code>(N,)</code> integer targets, so <code>.view(B * T, C)</code> flattens batch and time into one list of 32 predictions. It applies softmax internally; never softmax before cross_entropy.</li>
+<li><code>targets=None</code> makes the same <code>forward</code> usable at generation time, when there is no right answer.</li>
+<li><code>@torch.no_grad()</code> on <code>generate</code>: no training here, so skip building the autograd graph.</li>
+<li><code>logits[:, -1, :]</code> keeps only the last time step. For the transformer later this line stays the same: the last position has seen the whole context.</li>
+<li><code>torch.multinomial(probs, 1)</code> draws one index with the given probabilities; <code>torch.cat(..., dim=1)</code> appends it along the time axis.</li>
+<li><code>start</code> is a single token with id 0, the newline character in this vocabulary.</li>
+</ul>
+<p>Expected: <code>torch.Size([4, 8, 65])</code>, a loss near 4.17, then 100 characters of garbage like <code>SKIcLTpjpGzO!a?LrCNc</code>. Garbage is correct: the model is untrained. Train it with the week 4 loop (<code>AdamW</code>, lr 1e-3, 10,000 steps) and loss falls to about 2.5; output then has word-like shapes but no real words.</p>
+
+<h4>Example 3: the mathematical trick, averaging the past with a matrix</h4>
+<pre><code>T = 4
+tril = torch.tril(torch.ones(T, T))
+wei = tril / tril.sum(1, keepdim=True)
+print(wei)
+
+x = torch.arange(1, 5, dtype=torch.float).view(T, 1)   # tokens 1,2,3,4 with C=1
+print((wei @ x).squeeze())</code></pre>
+<ul>
+<li><code>torch.tril</code> keeps the lower triangle (including the diagonal) and zeroes the rest. Row i has ones in columns 0..i: "position i may look at positions 0 through i".</li>
+<li>Dividing each row by its sum turns the ones into equal weights: row 1 is <code>[0.5, 0.5, 0, 0]</code>, row 3 is <code>[0.25, 0.25, 0.25, 0.25]</code>. <code>keepdim=True</code> keeps the sums as a <code>(T, 1)</code> column so broadcasting divides each row by its own sum.</li>
+<li><code>wei @ x</code> computes, for every position, the average of all token vectors up to and including it, in one matrix multiply, with no Python loop.</li>
+</ul>
+<p>Expected output: the weight matrix, then <code>tensor([1.0000, 1.5000, 2.0000, 2.5000])</code>: the running means of 1, 2, 3, 4. Attention is this operation with two changes: the weights come from the data instead of being uniform, and the mask is applied as minus infinity before a softmax.</p>
+
+<h4>Example 4: one head of causal self-attention, by hand</h4>
+<pre><code>torch.manual_seed(1337)
+B, T, C = 4, 8, 32
+head_size = 16
+x = torch.randn(B, T, C)
+
+key   = nn.Linear(C, head_size, bias=False)
+query = nn.Linear(C, head_size, bias=False)
+value = nn.Linear(C, head_size, bias=False)
+k, q, v = key(x), query(x), value(x)                  # each (B, T, 16)
+
+wei = q @ k.transpose(-2, -1) * head_size ** -0.5     # (B, T, T)
+tril = torch.tril(torch.ones(T, T))
+wei = wei.masked_fill(tril == 0, float("-inf"))
+wei = F.softmax(wei, dim=-1)
+out = wei @ v                                          # (B, T, 16)
+print(out.shape)
+print(wei[0, 2])</code></pre>
+<ul>
+<li><code>x</code> stands in for token embeddings: 4 sequences, 8 positions, 32 channels. Random numbers are fine for checking shapes and math.</li>
+<li>Three <code>nn.Linear</code> layers with <code>bias=False</code> are the learned matrices W_K, W_Q, W_V, each <code>(32, 16)</code>. Applied to <code>x</code> they give keys, queries, and values of width 16 for every token.</li>
+<li><code>k.transpose(-2, -1)</code> swaps the last two dimensions: <code>(B, T, 16)</code> becomes <code>(B, 16, T)</code>. Then <code>q @ k^T</code> is a batched matmul giving <code>(B, T, T)</code>: entry <code>[b, i, j]</code> is the dot product of query i with key j.</li>
+<li><code>* head_size ** -0.5</code> divides by the square root of 16, that is by 4.</li>
+<li><code>masked_fill(tril == 0, float("-inf"))</code> replaces every entry above the diagonal with minus infinity. <code>tril == 0</code> is a boolean mask that is <code>True</code> exactly in the future; it broadcasts over the batch dimension.</li>
+<li><code>F.softmax(wei, dim=-1)</code> normalizes each row. Minus-infinity entries become exactly 0; the rest sum to 1.</li>
+<li><code>wei @ v</code>: <code>(B, T, T) @ (B, T, 16)</code> gives <code>(B, T, 16)</code>. Each output row is a weighted mix of the values of the current and earlier positions.</li>
+</ul>
+<p>Expected: <code>torch.Size([4, 8, 16])</code>, then a row like <code>tensor([0.36, 0.32, 0.32, 0., 0., 0., 0., 0.], grad_fn=...)</code>: position 2 spreads attention over positions 0, 1, 2 and gives exactly zero to 3 through 7. Your numbers may differ with the PyTorch version; the zero pattern will not.</p>
+
+<h4>Example 5: proving it matches PyTorch</h4>
+<pre><code>ref = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+print(torch.allclose(out, ref, atol=1e-6))
+print((out - ref).abs().max().item())</code></pre>
+<ul>
+<li><code>F.scaled_dot_product_attention</code> is PyTorch's fused attention: scaling, masking, and softmax in one call, often with a much faster kernel on GPU (FlashAttention). <code>is_causal=True</code> applies the same lower-triangular mask you built by hand.</li>
+<li><code>torch.allclose(a, b, atol=1e-6)</code> is <code>True</code> if every element differs by less than about 1e-6. Never compare float tensors with <code>==</code>; two correct implementations differ in the last bits because they add numbers in a different order.</li>
+<li>The last line prints the largest difference, so you see how close you are.</li>
+</ul>
+<p>Expected: <code>True</code> and a number around <code>6e-08</code>. If you get <code>False</code>, the usual culprits are: forgot the scale, scaled by head_size instead of its square root, masked with 0 instead of minus infinity, or transposed the wrong dimensions.</p>
+
+<h4>Example 6: multi-head attention, feed-forward, and the block</h4>
+<pre><code>n_embd, n_head, block_size, dropout = 64, 4, 32, 0.0
+
+class Head(nn.Module):
+    def __init__(self, head_size):
+        super().__init__()
+        self.key = nn.Linear(n_embd, head_size, bias=False)
+        self.query = nn.Linear(n_embd, head_size, bias=False)
+        self.value = nn.Linear(n_embd, head_size, bias=False)
+        self.register_buffer("tril", torch.tril(torch.ones(block_size, block_size)))
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        B, T, C = x.shape
+        k, q, v = self.key(x), self.query(x), self.value(x)
+        wei = q @ k.transpose(-2, -1) * k.shape[-1] ** -0.5
+        wei = wei.masked_fill(self.tril[:T, :T] == 0, float("-inf"))
+        wei = self.dropout(F.softmax(wei, dim=-1))
+        return wei @ v
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, n_head, head_size):
+        super().__init__()
+        self.heads = nn.ModuleList([Head(head_size) for _ in range(n_head)])
+        self.proj = nn.Linear(n_head * head_size, n_embd)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        out = torch.cat([h(x) for h in self.heads], dim=-1)
+        return self.dropout(self.proj(out))
+
+class FeedForward(nn.Module):
+    def __init__(self, n_embd):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(n_embd, 4 * n_embd), nn.ReLU(),
+            nn.Linear(4 * n_embd, n_embd), nn.Dropout(dropout))
+
+    def forward(self, x):
+        return self.net(x)
+
+class Block(nn.Module):
+    def __init__(self, n_embd, n_head):
+        super().__init__()
+        self.sa = MultiHeadAttention(n_head, n_embd // n_head)
+        self.ffwd = FeedForward(n_embd)
+        self.ln1 = nn.LayerNorm(n_embd)
+        self.ln2 = nn.LayerNorm(n_embd)
+
+    def forward(self, x):
+        x = x + self.sa(self.ln1(x))
+        x = x + self.ffwd(self.ln2(x))
+        return x</code></pre>
+<ul>
+<li><code>register_buffer("tril", ...)</code> stores the mask inside the module so it moves to the GPU with <code>model.to(device)</code> and is saved in checkpoints, but it is not a parameter, so the optimizer never touches it.</li>
+<li><code>self.tril[:T, :T]</code> slices the mask to the actual sequence length, so the head also works on shorter inputs during generation. <code>k.shape[-1] ** -0.5</code> reads head_size from the tensor instead of hard-coding it.</li>
+<li><code>nn.ModuleList</code> is a list PyTorch knows about, so every head's parameters are registered and trained. A plain Python list would silently leave them out of <code>model.parameters()</code>.</li>
+<li><code>torch.cat([...], dim=-1)</code> joins 4 head outputs of width 16 into width 64 along the channel axis; <code>self.proj</code> then mixes across heads.</li>
+<li><code>FeedForward</code> widens by 4x, applies ReLU, narrows back. It sees one position at a time.</li>
+<li>In <code>Block.forward</code>, both lines have the form <code>x = x + sublayer(norm(x))</code>: the addition is the residual connection, and normalizing the sublayer's input is pre-norm. <code>n_embd // n_head</code> gives head_size 16.</li>
+</ul>
+<p>Check it: <code>Block(64, 4)(torch.randn(2, 10, 64)).shape</code> must be <code>torch.Size([2, 10, 64])</code>. A block never changes the shape of the residual stream; that is what lets you stack any number of them.</p>
+
+<h4>Example 7: the full model and the training loop</h4>
+<pre><code>n_layer = 2
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+class GPT(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.tok_emb = nn.Embedding(vocab_size, n_embd)
+        self.pos_emb = nn.Embedding(block_size, n_embd)
+        self.blocks = nn.Sequential(*[Block(n_embd, n_head) for _ in range(n_layer)])
+        self.ln_f = nn.LayerNorm(n_embd)
+        self.head = nn.Linear(n_embd, vocab_size)
+
+    def forward(self, idx, targets=None):
+        B, T = idx.shape
+        x = self.tok_emb(idx) + self.pos_emb(torch.arange(T, device=idx.device))
+        x = self.ln_f(self.blocks(x))
+        logits = self.head(x)
+        loss = None
+        if targets is not None:
+            loss = F.cross_entropy(logits.view(B * T, -1), targets.view(B * T))
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens):
+        for _ in range(max_new_tokens):
+            logits, _ = self(idx[:, -block_size:])
+            probs = F.softmax(logits[:, -1, :], dim=-1)
+            idx = torch.cat([idx, torch.multinomial(probs, 1)], dim=1)
+        return idx
+
+model = GPT().to(device)
+print(sum(p.numel() for p in model.parameters()), "parameters")
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+
+@torch.no_grad()
+def estimate_loss(split, iters=50):
+    model.eval()
+    losses = torch.zeros(iters)
+    for i in range(iters):
+        x, y = get_batch(split)
+        _, loss = model(x.to(device), y.to(device))
+        losses[i] = loss.item()
+    model.train()
+    return losses.mean().item()
+
+for step in range(3000):
+    if step % 500 == 0:
+        print(step, estimate_loss("train"), estimate_loss("val"))
+    x, y = get_batch("train")
+    _, loss = model(x.to(device), y.to(device))
+    opt.zero_grad(set_to_none=True)
+    loss.backward()
+    opt.step()</code></pre>
+<ul>
+<li><code>tok_emb</code> is now <code>(65, 64)</code>: each character becomes a 64-dimensional vector. <code>pos_emb</code> is <code>(32, 64)</code>: one learned vector per position. Their sum means every token vector carries both "what I am" and "where I am".</li>
+<li><code>torch.arange(T, device=idx.device)</code> builds <code>[0, ..., T-1]</code> on the same device as the input; a CPU tensor added to a CUDA tensor would crash.</li>
+<li><code>nn.Sequential(*[...])</code> runs the blocks one after another; the <code>*</code> unpacks the list into arguments. <code>ln_f</code> and <code>head</code> map the final 64 channels to 65 logits, replacing the bigram's table.</li>
+<li>In <code>generate</code>, <code>idx[:, -block_size:]</code> crops the context to the last block_size tokens, because the positional table has only block_size rows.</li>
+<li><code>estimate_loss</code> averages 50 batches because one batch's loss is noisy. <code>model.eval()</code> turns dropout off for measurement; forgetting <code>model.train()</code> afterwards is a classic bug.</li>
+</ul>
+<p>Expected: about 110,000 parameters. Loss starts near 4.2 and reaches about 2.0 after 3,000 steps on CPU. Scale to <code>n_embd=384, n_head=6, n_layer=6, block_size=256, batch_size=64, dropout=0.2, lr=3e-4</code> on a GPU, train 5,000 steps, and val loss reaches about 1.5: real words, character names in capitals followed by colons, line breaks in the right places, from 10 million parameters in 15 minutes.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Watch the video first, typing every line yourself and pausing whenever you cannot predict the next one. Then do these in order, in one file <code>gpt.py</code> plus <code>test_attention.py</code>.</p>
+
+<h4>Task 1 (warm-up, 30 min): the data pipeline, tested</h4>
+<p>Build Example 1 and write three pytest tests: <code>decode(encode(s)) == s</code> for a string containing a newline; <code>vocab_size == 65</code>; and for a batch from <code>get_batch</code>, <code>torch.equal(x[:, 1:], y[:, :-1])</code>. <em>Hint:</em> the third test catches off-by-one errors in the shift, the most common bug in a language-model data loader.</p>
+
+<h4>Task 2 (45 min): train the bigram model and read its table</h4>
+<p>Train Example 2 for 10,000 steps with AdamW at lr 1e-3. Record the final loss (expect about 2.5). Then take the row of the table for <code>'q'</code>, apply softmax, and print the top 3 next characters with probabilities. <em>Expected:</em> <code>'u'</code> on top with probability above 0.9. Do the same for the space character and explain why its distribution is so much flatter.</p>
+
+<h4>Task 3 (1 hour): attention head with tests</h4>
+<p>Write <code>causal_attention(q, k, v)</code> as a pure function on tensors of shape <code>(B, T, d)</code> returning <code>(B, T, d)</code>, using only matmul, tril, masked_fill, and softmax. Tests: (a) it matches <code>F.scaled_dot_product_attention(q, k, v, is_causal=True)</code> with <code>atol=1e-5</code> for several shapes, including T=1; (b) changing <code>v[:, 5, :]</code> changes the output at positions 5, 6, 7 but leaves positions 0 to 4 identical under <code>torch.equal</code> (the causality test); (c) each row of the attention weights sums to 1.</p>
+
+<h4>Task 4 (2–3 hours): the full GPT on Shakespeare</h4>
+<p>This is the week's main deliverable. Assemble Examples 6 and 7 into <code>gpt.py</code> with a flag <code>--size tiny|small</code> choosing between the two configs from Example 7. Requirements:</p>
+<ol>
+<li>Overfit a single batch first: train on the same <code>(x, y)</code> for 300 steps and confirm loss drops below 0.1. If not, the model has a bug.</li>
+<li>Train the tiny config on CPU to val loss below 2.1, logging train and val loss every 500 steps to a file with the week 1 logging setup.</li>
+<li>Save a checkpoint (model and optimizer state) at the end, as in week 5. Reload it in a fresh process and generate 500 characters.</li>
+<li>With a GPU (own or rented), train the small config to val loss below 1.6 and save the sample to <code>sample.txt</code>.</li>
+</ol>
+<p><em>Expected result:</em> Shakespeare-shaped text, a log showing val loss reaching the targets, a checkpoint that reloads. Write down parameter count, final losses, and wall-clock time; next week you compare them to nanoGPT's.</p>
+
+<h4>Task 5 (optional, 30 min): break it</h4>
+<p>On the tiny config, 1,000 steps each: remove the scaling; replace <code>float("-inf")</code> with <code>0.0</code> in the mask; delete the positional embedding. One sentence per experiment on what changed and why.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Before taking the quiz, answer these in your own words (write them down):</p>
+<ul>
+<li>A batch has shape <code>(B, T)</code>. How many training examples does it contain, and why is the target the input shifted by one?</li>
+<li>Why should the loss of an untrained 65-way model be about 4.17? What would a loss of 10 at step 0 tell you?</li>
+<li>What are the query, key, and value of a token, and which pair is multiplied to produce the attention weights?</li>
+<li>Why is the mask applied with minus infinity before softmax rather than with zero? What leaks if you get this wrong?</li>
+<li>What does the residual connection <code>x = x + sublayer(x)</code> buy you, and why can a block be stacked any number of times?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY" target="_blank" rel="noopener">Karpathy: Let's build GPT: from scratch, in code, spelled out</a></li>
+<li><a href="https://jalammar.github.io/illustrated-transformer/" target="_blank" rel="noopener">Jay Alammar: The Illustrated Transformer</a></li>
+<li><a href="https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html" target="_blank" rel="noopener">torch.nn.functional.scaled_dot_product_attention docs</a></li>
+<li><a href="https://github.com/karpathy/ng-video-lecture" target="_blank" rel="noopener">Code from the video (ng-video-lecture repo)</a></li>
+<li><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Attention Is All You Need (Vaswani et al., 2017)</a></li>
+</ul>

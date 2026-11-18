@@ -1,0 +1,91 @@
+{
+ "id": "w14-buffer-interviews-and-phase-1-setup",
+ "week": 14,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "Buffer, interviews, and Phase 1 setup",
+  "ru": "Буфер, собеседования, подготовка к этапу 1"
+ },
+ "goal": {
+  "en": "Catch up on anything unfinished, run interviews, set up your math study plan.",
+  "ru": "Добери незаконченное, проходи собеседования, составь план по математике."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Finish what slipped",
+    "note": "Close every unchecked item from weeks 1–12.",
+    "resources": []
+   },
+   {
+    "kind": "learn",
+    "title": "Paper-reading habit starts",
+    "note": "One paper a week from now on, with written notes in your repo.",
+    "resources": [
+     [
+      "arXiv cs.CL recent",
+      "https://arxiv.org/list/cs.CL/recent"
+     ],
+     [
+      "Papers with Code",
+      "https://paperswithcode.com/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "First paper: Scaling Laws",
+    "note": "Read with notes. Know what the power law says about model size, data, and compute.",
+    "resources": [
+     [
+      "Kaplan et al. 2020",
+      "https://arxiv.org/abs/2001.08361"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Закрой хвосты",
+    "note": "Закрой все неотмеченные пункты недель 1–12.",
+    "resources": []
+   },
+   {
+    "kind": "learn",
+    "title": "Привычка читать статьи",
+    "note": "Одна статья в неделю с этого момента, с письменными заметками в репозитории.",
+    "resources": [
+     [
+      "arXiv cs.CL recent",
+      "https://arxiv.org/list/cs.CL/recent"
+     ],
+     [
+      "Papers with Code",
+      "https://paperswithcode.com/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Первая статья: Scaling Laws",
+    "note": "Прочитай с заметками. Пойми, что степенной закон говорит о размере модели, данных и вычислениях.",
+    "resources": [
+     [
+      "Kaplan et al. 2020",
+      "https://arxiv.org/abs/2001.08361"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w13-apply-and-interview-round-1"
+ ]
+}

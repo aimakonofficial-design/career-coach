@@ -1,0 +1,91 @@
+{
+ "id": "w33-reward-models-and-preference-data",
+ "week": 33,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "Reward models and preference data",
+  "ru": "Reward-модели и данные предпочтений"
+ },
+ "goal": {
+  "en": "Learn what human preference data really contains.",
+  "ru": "Пойми, что реально содержится в данных человеческих предпочтений."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "Reward model training with TRL",
+    "note": "Bradley–Terry loss, margin, accuracy on held-out pairs.",
+    "resources": [
+     [
+      "TRL reward trainer",
+      "https://huggingface.co/docs/trl/reward_trainer"
+     ],
+     [
+      "UltraFeedback",
+      "https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "RewardBench",
+    "note": "How reward models are evaluated and where they fail.",
+    "resources": [
+     [
+      "RewardBench",
+      "https://arxiv.org/abs/2403.13787"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Train and probe a reward model",
+    "note": "Train on UltraFeedback; measure length bias; test on RewardBench; find 20 cases where it is confidently wrong.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "Обучение reward-модели в TRL",
+    "note": "Loss Bradley–Terry, margin, точность на отложенных парах.",
+    "resources": [
+     [
+      "TRL reward trainer",
+      "https://huggingface.co/docs/trl/reward_trainer"
+     ],
+     [
+      "UltraFeedback",
+      "https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "RewardBench",
+    "note": "Как оценивают reward-модели и где они ошибаются.",
+    "resources": [
+     [
+      "RewardBench",
+      "https://arxiv.org/abs/2403.13787"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Обучи и исследуй reward-модель",
+    "note": "Обучи на UltraFeedback; измерь length bias; протестируй на RewardBench; найди 20 случаев, где она уверенно ошибается.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w32-sft-done-right"
+ ]
+}

@@ -1,0 +1,63 @@
+{
+ "id": "w28-buffer-and-phase-1-review",
+ "week": 28,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Buffer and Phase 1 review",
+  "ru": "Буфер и повторение этапа 1"
+ },
+ "goal": {
+  "en": "Close gaps, consolidate, and re-run your full eval suite.",
+  "ru": "Закрой пробелы, закрепи, прогони свой набор evals."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Finish any unchecked Phase 1 item",
+    "note": "Especially the from-scratch implementations.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "Re-derive from memory",
+    "note": "On a whiteboard: transformer block, attention math, Adam update, 6ND, Chinchilla rule. Record yourself explaining each in 2 minutes.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Update CV and public profile",
+    "note": "Add Project 2. If you have the stepping-stone job, add measurable impact.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Закрой все неотмеченные пункты этапа 1",
+    "note": "Особенно реализации с нуля.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "Выведи заново по памяти",
+    "note": "На доске: блок трансформера, математика внимания, обновление Adam, 6ND, правило Chinchilla. Запиши, как объясняешь каждое за 2 минуты.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Обнови резюме и публичный профиль",
+    "note": "Добавь Проект 2. Если есть первая работа — добавь измеримый результат.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w27-reading-research-like-an-engineer"
+ ]
+}

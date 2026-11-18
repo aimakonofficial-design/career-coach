@@ -1,0 +1,131 @@
+{
+ "id": "w10-evaluation-harness",
+ "week": 10,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "Evaluation harness",
+  "ru": "Инфраструктура оценки (evals)"
+ },
+ "goal": {
+  "en": "Labs are obsessed with evals; most candidates ignore them.",
+  "ru": "Лаборатории одержимы evals; большинство кандидатов их игнорируют."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "lm-evaluation-harness",
+    "note": "Run MMLU, GSM8K, HumanEval subsets on your base and fine-tuned models.",
+    "resources": [
+     [
+      "lm-eval-harness",
+      "https://github.com/EleutherAI/lm-evaluation-harness"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Benchmark papers",
+    "note": "Know what each measures and its known problems.",
+    "resources": [
+     [
+      "MMLU",
+      "https://arxiv.org/abs/2009.03300"
+     ],
+     [
+      "GSM8K",
+      "https://arxiv.org/abs/2110.14168"
+     ],
+     [
+      "HumanEval",
+      "https://arxiv.org/abs/2107.03374"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "LLM-as-judge and its biases",
+    "note": "Pairwise judging, position bias, length bias, verbosity.",
+    "resources": [
+     [
+      "MT-Bench / judge paper",
+      "https://arxiv.org/abs/2306.05685"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Custom eval for your domain",
+    "note": "100 held-out prompts, a rubric, an automated judge, and a human spot-check of 30. Report variance across 3 seeds.",
+    "resources": [
+     [
+      "Hamel: your AI product needs evals",
+      "https://hamel.dev/blog/posts/evals/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "lm-evaluation-harness",
+    "note": "Прогони MMLU, GSM8K, HumanEval (подмножества) на базовой и дообученной моделях.",
+    "resources": [
+     [
+      "lm-eval-harness",
+      "https://github.com/EleutherAI/lm-evaluation-harness"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Статьи о бенчмарках",
+    "note": "Знай, что измеряет каждый и в чём его известные проблемы.",
+    "resources": [
+     [
+      "MMLU",
+      "https://arxiv.org/abs/2009.03300"
+     ],
+     [
+      "GSM8K",
+      "https://arxiv.org/abs/2110.14168"
+     ],
+     [
+      "HumanEval",
+      "https://arxiv.org/abs/2107.03374"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "LLM-как-судья и его предубеждения",
+    "note": "Парное сравнение, position bias, length bias, многословие.",
+    "resources": [
+     [
+      "MT-Bench / judge paper",
+      "https://arxiv.org/abs/2306.05685"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Своя оценка для своей области",
+    "note": "100 отложенных промптов, рубрика, автоматический судья и ручная проверка 30. Отчёт о разбросе по 3 сидам.",
+    "resources": [
+     [
+      "Hamel: your AI product needs evals",
+      "https://hamel.dev/blog/posts/evals/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w09-build-your-dataset-with-sql-python"
+ ]
+}

@@ -1,0 +1,262 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: what this week is really about</h3>
+<p>Think about the difference between a recipe you follow once in your kitchen and a recipe used in a restaurant kitchen every night. The home recipe can be vague ("cook until done"). The restaurant recipe must work when you are tired, when an ingredient is missing, when the power flickers, and when someone else cooks it. Nothing can be left to memory or luck.</p>
+<p>The Python you know is home-kitchen Python: a script you run, watch, and fix by hand. The Python this career needs is restaurant Python: a program that runs for six hours on a rented machine while you sleep, handles a network failure at 3 a.m. by itself, and when it finishes you can trust the result without re-checking everything.</p>
+<p>Four habits turn home Python into restaurant Python. This week teaches each one:</p>
+<ol>
+<li><strong>Process data one piece at a time</strong> instead of loading everything into memory. (Generators.)</li>
+<li><strong>Write down what type of thing each function expects and returns</strong>, so a tool can catch mistakes before you run anything. (Type hints.)</li>
+<li><strong>Write small automatic checks</strong> that prove your code does what you think. (Tests.)</li>
+<li><strong>Make the program report what it is doing and survive failures</strong>: write a diary of its actions, retry when something temporary goes wrong, and continue from where it stopped after a crash. (Logging, retries, resumability.)</li>
+</ol>
+<p>None of these is about AI. All of them are what separates a person a lab will trust with a $200,000 training run from a person it won't.</p>
+
+<h4>Concept A: iterating lazily (generators)</h4>
+<p><em>The problem.</em> You have a text file of 2 GB. Your laptop has 8 GB of memory. If you write <code>lines = open("big.txt").readlines()</code>, Python tries to build a list of every line at once. That list, with Python's overhead per string, can need 6–10 GB. The program crashes or freezes.</p>
+<p><em>The idea.</em> You almost never need all the lines at once. You need them one after another. A <strong>generator</strong> is a function that hands you items one at a time, on request, and forgets each one after you've taken it. Memory stays tiny no matter how big the file is.</p>
+<p><em>Analogy.</em> A list is like printing the entire phone book and handing it to you. A generator is like a person who reads you one name each time you say "next." The second person can "hold" a phone book of any size, because they only ever say one name at a time.</p>
+<p><em>The key word.</em> In Python, a function becomes a generator when it contains the keyword <code>yield</code> instead of <code>return</code>. <code>return</code> gives one answer and ends. <code>yield</code> gives one answer, pauses, and waits to be asked for the next.</p>
+
+<h4>Concept B: type hints</h4>
+<p><em>The problem.</em> Python lets you pass anything to any function. <code>total_chars("hello")</code> and <code>total_chars(["hello"])</code> both run; one of them is probably a mistake, and you find out only when something crashes later, perhaps hours into a run.</p>
+<p><em>The idea.</em> You can write next to each parameter what kind of value it should be: <code>def total_chars(lines: list[str]) -> int:</code>. Python itself ignores these notes. But a separate tool, <strong>mypy</strong>, reads them and tells you "you are passing a string where a list of strings is expected" without running the program at all. It is like a spell-checker for types.</p>
+<p><em>Analogy.</em> Labels on kitchen containers. The jar still works unlabeled, but with labels, anyone (including you in six months) can see that this one holds salt, not sugar, before cooking.</p>
+
+<h4>Concept C: tests</h4>
+<p><em>The problem.</em> You change one function and something unrelated breaks. You don't notice for a week.</p>
+<p><em>The idea.</em> A test is a tiny program that calls your function with a known input and checks that the output is what you expect. You write it once; a tool called <strong>pytest</strong> runs all of them in one command. If a change breaks something, a test turns red within seconds.</p>
+<p><em>Where bugs live.</em> Two places, almost always: at the <strong>boundary</strong> (if you keep documents "with at least 5 words," what happens to a document with exactly 5?) and at the <strong>empty case</strong> (what happens with zero documents?). Always test those two.</p>
+
+<h4>Concept D: logging, retries, and resuming</h4>
+<p><em>Logging</em> means the program writes a diary: what it did, when, and whether it worked. When you come back after six hours and something is wrong, the diary is how you find out what happened. <code>print()</code> is not enough: it has no timestamps, no importance levels, and goes only to the screen, which you won't be watching.</p>
+<p><em>Retries with backoff</em>: when a network call fails because the server was briefly busy, the right move is to wait and try again. But if 1,000 programs all retry immediately, they overload the server further. So each retry waits <em>longer</em> than the last: 0.5 s, then 1 s, then 2 s, then 4 s. This is "exponential backoff." Adding a small random extra wait ("jitter") makes sure many programs don't all retry at the same instant.</p>
+<p><em>Resumability</em>: if the program is killed after processing 7,000 of 10,000 items, restarting should process only the remaining 3,000. The trick: give every item an id, save each result as soon as it is done, and on startup skip the ids that already have results. You know this pattern from SQL (a results table with a primary key); it is exactly the same idea, and later it is how training "checkpoints" work.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+
+<h4>Example 1: reading a huge file without loading it</h4>
+<pre><code>def read_lines(path):
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            yield line.rstrip("\\n")</code></pre>
+<p>Line by line:</p>
+<ul>
+<li><code>def read_lines(path):</code> defines a function that takes a file path. Because the body contains <code>yield</code>, calling this function will not run it; it will create a generator object that runs lazily.</li>
+<li><code>with open(path, encoding="utf-8") as f:</code> opens the file and names it <code>f</code>. The <code>with</code> block guarantees the file is closed when we leave the block, even if an error happens. <code>encoding="utf-8"</code> says how to turn bytes into text; always specify it, or Windows and Linux will read the same file differently.</li>
+<li><code>for line in f:</code> a file object in Python is itself lazy: this loop reads one line from disk per iteration, never the whole file.</li>
+<li><code>yield line.rstrip("\\n")</code> hands one line to whoever asked, with the trailing newline character removed (<code>rstrip</code> strips characters from the right end). Then the function <em>pauses</em> here until the next line is requested.</li>
+</ul>
+<p>Using it:</p>
+<pre><code>gen = read_lines("corpus_2gb.txt")   # 1
+first = next(gen)                    # 2
+for line in gen:                     # 3
+    print(len(line))</code></pre>
+<ul>
+<li>Line 1 creates the generator. <strong>Nothing is read from disk yet.</strong> This is the fact most beginners get wrong.</li>
+<li>Line 2 asks for exactly one item. The function runs until its first <code>yield</code>, returns that line, and pauses.</li>
+<li>Line 3 asks for the rest, one at a time, continuing from the <em>second</em> line (the first was already consumed).</li>
+</ul>
+<p>Expected behavior: memory use stays flat (tens of MB) even for a 2 GB file. Try it: run it on a large file while watching your system monitor.</p>
+
+<h4>Example 2: chaining generators into a pipeline</h4>
+<p>Real data processing is several steps in a row: read, split into words, drop short documents, count. With generators each step hands items to the next one at a time, so the whole pipeline uses almost no memory.</p>
+<pre><code>def tokenize(lines):
+    for line in lines:
+        yield line.split()
+
+def drop_short(token_lists, min_len=5):
+    for toks in token_lists:
+        if len(toks) >= min_len:
+            yield toks
+
+pipeline = drop_short(tokenize(read_lines("corpus_2gb.txt")))
+n = sum(1 for _ in pipeline)
+print(n)</code></pre>
+<ul>
+<li><code>tokenize</code> takes any source of lines (a generator, a list, anything iterable) and yields each line split into a list of words. <code>"a b c".split()</code> gives <code>["a", "b", "c"]</code>.</li>
+<li><code>drop_short</code> takes lists of words and yields only those with at least <code>min_len</code> words. Lists shorter than 5 are silently skipped (no <code>yield</code> happens for them).</li>
+<li><code>pipeline = drop_short(tokenize(read_lines(...)))</code> builds the chain from the inside out. Still nothing has been read. It is a description of work, not the work itself.</li>
+<li><code>sum(1 for _ in pipeline)</code> finally pulls items through. For each item that comes out the end, it adds 1. The underscore <code>_</code> is a conventional name for a value we don't use. Result: the number of documents with at least 5 words, computed with constant memory.</li>
+</ul>
+<p>Expected result on a small test file with lines <code>"a b c d e"</code>, <code>"a b"</code>, <code>"one two three four five six"</code>: prints <code>2</code>.</p>
+
+<h4>Example 3: type hints and what mypy catches</h4>
+<pre><code>from pathlib import Path
+from typing import Iterator
+
+def read_lines(path: Path) -> Iterator[str]:
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            yield line.rstrip("\\n")
+
+def total_chars(lines: Iterator[str]) -> int:
+    return sum(len(l) for l in lines)
+
+total_chars(read_lines("x.txt"))</code></pre>
+<ul>
+<li><code>from pathlib import Path</code>: <code>Path</code> is Python's object for file paths; <code>Path("x.txt").open()</code> is the same as <code>open("x.txt")</code>, but a <code>Path</code> also knows how to join folders, check existence, etc.</li>
+<li><code>path: Path</code> says "this parameter should be a Path." <code>-> Iterator[str]</code> says "this function produces a stream of strings." The square brackets mean "an iterator <em>of</em> strings."</li>
+<li><code>lines: Iterator[str]</code> and <code>-> int</code>: takes a stream of strings, returns an integer.</li>
+<li>The last line has a bug: it passes the <em>string</em> <code>"x.txt"</code>, not a <code>Path</code>. Python would happily run this and crash inside <code>path.open</code> (strings have no <code>.open</code> method). Run <code>mypy script.py</code> and it reports, without running anything: <code>Argument 1 to "read_lines" has incompatible type "str"; expected "Path"</code>.</li>
+</ul>
+<p>The fix is <code>total_chars(read_lines(Path("x.txt")))</code>. Modern type syntax you'll use constantly: <code>list[int]</code>, <code>dict[str, float]</code>, <code>str | None</code> (meaning "a string or None").</p>
+
+<h4>Example 4: a test file</h4>
+<pre><code># file: test_pipeline.py
+from pipeline import drop_short
+
+def test_keeps_docs_with_at_least_min_len_words():
+    docs = [["a"] * 4, ["b"] * 5, ["c"] * 6]
+    assert list(drop_short(docs, min_len=5)) == [["b"] * 5, ["c"] * 6]
+
+def test_empty_input_gives_empty_output():
+    assert list(drop_short([])) == []</code></pre>
+<ul>
+<li>pytest finds any file named <code>test_*.py</code> and runs any function inside named <code>test_*</code>. No registration needed.</li>
+<li><code>["a"] * 4</code> builds the list <code>["a","a","a","a"]</code>: a quick way to make a 4-word "document."</li>
+<li><code>assert X == Y</code> passes silently if equal and fails with a clear message if not. We wrap the generator in <code>list()</code> because you can't compare a generator directly; <code>list()</code> pulls out all its items.</li>
+<li>The first test checks the <strong>boundary</strong>: 4 words is dropped, exactly 5 is kept. The second checks the <strong>empty case</strong>.</li>
+</ul>
+<p>Run with <code>pytest -q</code>. Expected output: <code>2 passed</code>. Now change <code>&gt;=</code> to <code>&gt;</code> in <code>drop_short</code> and run again: the first test fails and tells you exactly which value was wrong. That is the point of tests.</p>
+
+<h4>Example 5: logging instead of print</h4>
+<pre><code>import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    handlers=[logging.FileHandler("run.log"), logging.StreamHandler()],
+)
+log = logging.getLogger("labeler")
+
+log.info("starting, %d items to process", 10_000)
+log.warning("item %d failed once, retrying", 42)
+log.error("item %d failed permanently", 43)</code></pre>
+<ul>
+<li><code>basicConfig</code> sets up logging once, at the top of your program.</li>
+<li><code>level=logging.INFO</code>: show messages of importance INFO and above (INFO, WARNING, ERROR), hide DEBUG. Levels let you turn detail up or down without deleting code.</li>
+<li><code>format=...</code>: each line will start with the time (<code>asctime</code>), the level, the logger name, then your message. Timestamps are what let you reconstruct "what happened at 3 a.m."</li>
+<li><code>handlers=[FileHandler("run.log"), StreamHandler()]</code>: write every message to the file <em>and</em> to the screen.</li>
+<li><code>getLogger("labeler")</code> gives a named logger; in a big program each module uses its own name, so you can tell where a message came from.</li>
+<li><code>log.info("...%d...", 10_000)</code>: the <code>%d</code> is a placeholder for an integer, filled in with the second argument. We pass the value separately instead of building the string ourselves, so that if the level is turned off, no work is done. (<code>10_000</code> is just 10000; the underscore is allowed for readability.)</li>
+</ul>
+<p>Expected output (on screen and in <code>run.log</code>):</p>
+<pre><code>2026-10-26 09:12:01,334 INFO labeler: starting, 10000 items to process
+2026-10-26 09:12:01,335 WARNING labeler: item 42 failed once, retrying
+2026-10-26 09:12:01,335 ERROR labeler: item 43 failed permanently</code></pre>
+
+<h4>Example 6: command-line flags with argparse</h4>
+<pre><code>import argparse
+
+p = argparse.ArgumentParser()
+p.add_argument("--db", required=True)
+p.add_argument("--limit", type=int, default=10_000)
+p.add_argument("--resume", action="store_true")
+args = p.parse_args()
+print(args.db, args.limit, args.resume)</code></pre>
+<ul>
+<li>This lets you run <code>python script.py --db work.db --limit 500 --resume</code> instead of editing the code each time you change a setting.</li>
+<li><code>required=True</code>: the program refuses to start without <code>--db</code> and prints a helpful message.</li>
+<li><code>type=int, default=10_000</code>: converts the text "500" to the number 500; if the flag is omitted, uses 10000.</li>
+<li><code>action="store_true"</code>: a flag with no value. Present means <code>True</code>, absent means <code>False</code>.</li>
+<li><code>args.db</code> etc. are the parsed values. <code>python script.py --help</code> prints documentation for free.</li>
+</ul>
+
+<h4>Example 7: retrying with exponential backoff</h4>
+<pre><code>import time, random
+
+def with_retries(fn, attempts=5, base=0.5):
+    for i in range(attempts):
+        try:
+            return fn()
+        except TimeoutError as e:
+            if i == attempts - 1:
+                raise
+            delay = base * 2 ** i + random.random() * 0.1
+            log.warning("attempt %d failed (%s); retrying in %.1fs", i + 1, e, delay)
+            time.sleep(delay)</code></pre>
+<ul>
+<li><code>fn</code> is a function we will call. Passing a function as an argument lets <code>with_retries</code> wrap <em>any</em> operation.</li>
+<li><code>for i in range(attempts)</code>: try up to 5 times; <code>i</code> goes 0, 1, 2, 3, 4.</li>
+<li><code>try: return fn()</code>: call it; if it succeeds, return its result immediately and we're done.</li>
+<li><code>except TimeoutError as e:</code> only catch the specific error that is worth retrying. Catching every <code>Exception</code> would also retry your own bugs (like a typo), which can never succeed.</li>
+<li><code>if i == attempts - 1: raise</code>: on the last attempt, give up and re-raise the error so the caller knows.</li>
+<li><code>delay = base * 2 ** i + random.random() * 0.1</code>: <code>2 ** i</code> is 2 to the power i, so delays are 0.5, 1, 2, 4, 8 seconds. <code>random.random()</code> is a number between 0 and 1; times 0.1 adds up to 0.1 s of jitter.</li>
+<li><code>%.1f</code> in the log message formats a decimal number with one digit after the point.</li>
+</ul>
+<p>Usage: <code>result = with_retries(lambda: call_api(text))</code>. The <code>lambda:</code> wraps the call in a function without arguments so that <code>with_retries</code> can call it repeatedly. Without <code>lambda</code>, <code>call_api(text)</code> would run once, immediately, before <code>with_retries</code> even started.</p>
+
+<h4>Example 8: resumable processing with SQLite</h4>
+<pre><code>import sqlite3, json
+
+con = sqlite3.connect("work.db")
+con.execute("CREATE TABLE IF NOT EXISTS results(id INTEGER PRIMARY KEY, output TEXT)")
+
+done = {row[0] for row in con.execute("SELECT id FROM results")}
+items = con.execute("SELECT id, text FROM items ORDER BY id").fetchall()
+todo = [(id_, text) for id_, text in items if id_ not in done]
+log.info("%d done, %d to do", len(done), len(todo))
+
+for id_, text in todo:
+    out = with_retries(lambda: call_api(text))
+    con.execute("INSERT INTO results VALUES (?, ?)", (id_, json.dumps(out)))
+    con.commit()</code></pre>
+<ul>
+<li><code>sqlite3.connect("work.db")</code> opens (or creates) a database that is a single file. No server to install.</li>
+<li><code>CREATE TABLE IF NOT EXISTS</code> makes the results table only the first time; on a restart it already exists.</li>
+<li><code>done = {row[0] for row in ...}</code> is a <em>set comprehension</em>: it builds a set of all ids that already have a result. Sets make <code>id_ not in done</code> fast even with millions of ids.</li>
+<li><code>todo = [...]</code> keeps only items whose id is not in <code>done</code>. On a fresh start that's everything; after a crash it's only the remainder.</li>
+<li><code>json.dumps(out)</code> turns a Python dict/list into a JSON string so it can be stored in a TEXT column.</li>
+<li><code>INSERT ... VALUES (?, ?)</code> with a tuple of values is the safe way to insert (never build SQL by string formatting; it's slow and insecure).</li>
+<li><code>con.commit()</code> after each row makes the write permanent immediately. This is slow (each commit touches the disk) but means a crash loses at most the item in progress. Next week you'll speed this up by committing in batches.</li>
+</ul>
+<p>Expected behavior: run the script, kill it with Ctrl-C midway, run it again. The log should say something like <code>6,812 done, 3,188 to do</code>, and it finishes the rest.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Do these in order. Each builds on the previous. Put them in one folder with a <code>pyproject.toml</code> or <code>requirements.txt</code>, and commit after each task.</p>
+
+<h4>Task 1 (warm-up, 20 min): a generator by hand</h4>
+<p>Write <code>countdown(n)</code> that yields <code>n, n-1, ..., 1</code>. Then write <code>evens(gen)</code> that takes any generator of numbers and yields only the even ones. Check: <code>list(evens(countdown(10)))</code> should give <code>[10, 8, 6, 4, 2]</code>. <em>Hint:</em> <code>x % 2 == 0</code> tests for even.</p>
+
+<h4>Task 2 (30 min): big-file statistics</h4>
+<p>Create a text file of at least 500 MB (for example, repeat a paragraph in a loop and write it with a generator so you don't build it in memory either). Then write <code>stats(path)</code> that uses <code>read_lines</code> and returns the number of lines, the total number of words, and the length of the longest line, in one pass, without storing lines. Watch memory in your system monitor while it runs: it should stay flat. <em>Hint:</em> keep three running counters and update them per line.</p>
+
+<h4>Task 3 (30 min): types and tests</h4>
+<p>Add type hints to everything from Tasks 1–2. Run <code>mypy .</code> until it reports no errors. Write at least four tests in <code>test_week1.py</code>: the two from Example 4 for <code>drop_short</code>, one for <code>countdown(0)</code> (what should it yield? decide, then test), and one for <code>stats</code> on a 3-line temporary file using pytest's <code>tmp_path</code> fixture. <em>Hint:</em> a test function can take <code>tmp_path</code> as a parameter; pytest provides a fresh temporary folder. Write the file with <code>(tmp_path / "f.txt").write_text("a b\\nc\\n\\n")</code>.</p>
+
+<h4>Task 4 (2–3 hours): the resilient batch script</h4>
+<p>This is the week's main deliverable. Build <code>label.py</code> that:</p>
+<ol>
+<li>Takes <code>--db</code>, <code>--limit</code>, and <code>--resume</code> flags with argparse.</li>
+<li>If the <code>items</code> table doesn't exist, creates it and fills it with <code>--limit</code> rows of fake text (e.g. <code>f"document number {i}"</code>).</li>
+<li>Defines <code>call_api(text)</code> as a <em>fake</em> API: it sleeps 0.05 s, then with probability 10% raises <code>TimeoutError</code>, otherwise returns <code>{"length": len(text), "upper": text.upper()}</code>. (Using a fake lets you test failure handling without a real service or cost.)</li>
+<li>Processes every item not yet in <code>results</code>, using <code>with_retries</code>, committing after each row, logging progress every 100 items to both <code>run.log</code> and the screen.</li>
+<li>At the end logs how many items succeeded, how many failed permanently, and total seconds.</li>
+</ol>
+<p>Test it the way an engineer would: run it, press Ctrl-C after ~3 seconds, run it again with <code>--resume</code>, and confirm from the logs that it continued rather than restarting. Then set the failure probability to 60% and confirm the retry messages appear and the script still finishes.</p>
+<p><em>Expected numbers:</em> 10,000 items at 0.05 s each is about 8–9 minutes serially. Write that down. Next week you'll make the same job take under a minute.</p>
+
+<h4>Task 5 (optional, 30 min): read the recipes</h4>
+<p>The <code>itertools</code> documentation ends with a section called "Itertools Recipes". Read it and rewrite Task 1's <code>evens</code> using <code>filter</code> or a recipe. Notice how much standard tooling exists for generator pipelines.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Before taking the quiz, answer these in your own words (write them down; don't just think them):</p>
+<ul>
+<li>What happens, exactly, when you call a function that contains <code>yield</code>? What has been read from disk at that moment?</li>
+<li>Why does each retry wait twice as long as the previous one? What would go wrong if every retry waited the same 0.1 seconds?</li>
+<li>Why does <code>mypy</code> catch the bug in Example 3 without running the program? What kind of bug can it <em>not</em> catch?</li>
+<li>Where are the two places bugs most often hide, and what test covers each?</li>
+<li>In Example 8, why is <code>done</code> a set rather than a list?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://docs.python.org/3/tutorial/classes.html#iterators" target="_blank" rel="noopener">Python tutorial: iterators and generators</a></li>
+<li><a href="https://docs.python.org/3/library/itertools.html#itertools-recipes" target="_blank" rel="noopener">itertools recipes</a></li>
+<li><a href="https://mypy.readthedocs.io/en/stable/getting_started.html" target="_blank" rel="noopener">mypy getting started</a></li>
+<li><a href="https://docs.pytest.org/en/stable/getting-started.html" target="_blank" rel="noopener">pytest getting started</a></li>
+<li><a href="https://docs.python.org/3/howto/logging.html" target="_blank" rel="noopener">Logging HOWTO</a></li>
+</ul>

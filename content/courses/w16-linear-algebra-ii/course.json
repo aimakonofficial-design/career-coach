@@ -1,0 +1,93 @@
+{
+ "id": "w16-linear-algebra-ii",
+ "week": 16,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Linear algebra II",
+  "ru": "Линейная алгебра II"
+ },
+ "goal": {
+  "en": "Eigen-things, SVD, and why low rank matters.",
+  "ru": "Собственные значения, SVD и почему важен низкий ранг."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "watch",
+    "title": "MIT 18.06 selected lectures",
+    "note": "Lectures on eigenvalues, SVD, and least squares.",
+    "resources": [
+     [
+      "MIT 18.06 OCW",
+      "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "MML ch. 4",
+    "note": "Matrix decompositions.",
+    "resources": [
+     [
+      "MML book",
+      "https://mml-book.github.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "SVD on real weights",
+    "note": "Take a LoRA-merged weight matrix, compute its SVD, plot singular values, reconstruct at rank 8/32/128 and measure error.",
+    "resources": [
+     [
+      "torch.linalg.svd",
+      "https://pytorch.org/docs/stable/generated/torch.linalg.svd.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "watch",
+    "title": "MIT 18.06, избранные лекции",
+    "note": "Собственные значения, SVD, наименьшие квадраты.",
+    "resources": [
+     [
+      "MIT 18.06 OCW",
+      "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "MML, гл. 4",
+    "note": "Матричные разложения.",
+    "resources": [
+     [
+      "MML book",
+      "https://mml-book.github.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "SVD на реальных весах",
+    "note": "Возьми матрицу весов после слияния LoRA, посчитай SVD, построй сингулярные значения, восстанови при ранге 8/32/128 и измерь ошибку.",
+    "resources": [
+     [
+      "torch.linalg.svd",
+      "https://pytorch.org/docs/stable/generated/torch.linalg.svd.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w15-linear-algebra-i"
+ ]
+}

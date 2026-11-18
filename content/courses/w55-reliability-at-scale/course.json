@@ -1,0 +1,83 @@
+{
+ "id": "w55-reliability-at-scale",
+ "week": 55,
+ "phase": "p3",
+ "hours": 12,
+ "title": {
+  "en": "Reliability at scale",
+  "ru": "Надёжность в масштабе"
+ },
+ "goal": {
+  "en": "What breaks in long runs and how labs handle it.",
+  "ru": "Что ломается в долгих запусках и как с этим справляются лаборатории."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "Llama 3 paper, infrastructure sections",
+    "note": "Failure rates, checkpointing, straggler detection, numerics at scale.",
+    "resources": [
+     [
+      "Llama 3 herd of models",
+      "https://arxiv.org/abs/2407.21783"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Elastic training and fast checkpointing",
+    "note": "Async checkpoints, resume-from-failure, deterministic data order.",
+    "resources": [
+     [
+      "Distributed checkpoint",
+      "https://pytorch.org/docs/stable/distributed.checkpoint.html"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Chaos test your trainer",
+    "note": "Kill a worker mid-run; verify exact resume (same loss trajectory). Add NaN/inf detection with automatic rollback.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Статья Llama 3, разделы про инфраструктуру",
+    "note": "Частота сбоев, чекпоинты, обнаружение отстающих, численные вопросы в масштабе.",
+    "resources": [
+     [
+      "Llama 3 herd of models",
+      "https://arxiv.org/abs/2407.21783"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Эластичное обучение и быстрые чекпоинты",
+    "note": "Асинхронные чекпоинты, возобновление после сбоя, детерминированный порядок данных.",
+    "resources": [
+     [
+      "Distributed checkpoint",
+      "https://pytorch.org/docs/stable/distributed.checkpoint.html"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Chaos-тест своего тренера",
+    "note": "Убей воркер посреди запуска; проверь точное возобновление (та же траектория loss). Добавь детекцию NaN/inf с автоматическим откатом.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w54-project-5-continued"
+ ]
+}

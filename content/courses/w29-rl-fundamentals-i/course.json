@@ -1,0 +1,93 @@
+{
+ "id": "w29-rl-fundamentals-i",
+ "week": 29,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "RL fundamentals I",
+  "ru": "Основы RL I"
+ },
+ "goal": {
+  "en": "MDPs, value functions, Bellman equations.",
+  "ru": "MDP, функции ценности, уравнения Беллмана."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "Sutton & Barto ch. 1–4",
+    "note": "Bandits, MDPs, dynamic programming.",
+    "resources": [
+     [
+      "Sutton & Barto (free)",
+      "http://incompleteideas.net/book/the-book-2nd.html"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "David Silver RL lectures 1–3",
+    "note": "Intro, MDPs, planning by DP.",
+    "resources": [
+     [
+      "Silver's course",
+      "https://www.davidsilver.uk/teaching/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Gridworld solver",
+    "note": "Value iteration and policy iteration on a gridworld you write.",
+    "resources": [
+     [
+      "Gymnasium",
+      "https://gymnasium.farama.org/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Sutton & Barto, гл. 1–4",
+    "note": "Бандиты, MDP, динамическое программирование.",
+    "resources": [
+     [
+      "Sutton & Barto (бесплатно)",
+      "http://incompleteideas.net/book/the-book-2nd.html"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "Лекции David Silver 1–3",
+    "note": "Введение, MDP, планирование через DP.",
+    "resources": [
+     [
+      "Курс Silver",
+      "https://www.davidsilver.uk/teaching/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Решатель gridworld",
+    "note": "Value iteration и policy iteration на своём gridworld.",
+    "resources": [
+     [
+      "Gymnasium",
+      "https://gymnasium.farama.org/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w28-buffer-and-phase-1-review"
+ ]
+}

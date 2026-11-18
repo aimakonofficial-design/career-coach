@@ -1,0 +1,101 @@
+{
+ "id": "w48-triton-kernels",
+ "week": 48,
+ "phase": "p3",
+ "hours": 12,
+ "title": {
+  "en": "Triton kernels",
+  "ru": "Ядра на Triton"
+ },
+ "goal": {
+  "en": "Write kernels that beat PyTorch eager on real workloads.",
+  "ru": "Пиши ядра, которые бьют PyTorch eager на реальных нагрузках."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "Triton tutorials",
+    "note": "Vector add, fused softmax, matmul, layer norm.",
+    "resources": [
+     [
+      "Triton tutorials",
+      "https://triton-lang.org/main/getting-started/tutorials/index.html"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "FlashAttention",
+    "note": "Tiling, online softmax, IO-awareness. Understand why it is exact yet faster.",
+    "resources": [
+     [
+      "FlashAttention",
+      "https://arxiv.org/abs/2205.14135"
+     ],
+     [
+      "FlashAttention-2",
+      "https://arxiv.org/abs/2307.08691"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Fused RMSNorm + a minimal flash-attention forward",
+    "note": "In Triton; benchmark vs PyTorch; verify numerics.",
+    "resources": [
+     [
+      "Liger kernels (reference)",
+      "https://github.com/linkedin/Liger-Kernel"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "Туториалы Triton",
+    "note": "Сложение векторов, fused softmax, matmul, layer norm.",
+    "resources": [
+     [
+      "Triton tutorials",
+      "https://triton-lang.org/main/getting-started/tutorials/index.html"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "FlashAttention",
+    "note": "Тайлинг, online softmax, IO-awareness. Пойми, почему оно точное и при этом быстрее.",
+    "resources": [
+     [
+      "FlashAttention",
+      "https://arxiv.org/abs/2205.14135"
+     ],
+     [
+      "FlashAttention-2",
+      "https://arxiv.org/abs/2307.08691"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Fused RMSNorm + минимальный forward flash-attention",
+    "note": "На Triton; бенчмарк против PyTorch; проверь численно.",
+    "resources": [
+     [
+      "Liger kernels (эталон)",
+      "https://github.com/linkedin/Liger-Kernel"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w47-gpu-architecture-and-the-memory-hierarch"
+ ]
+}

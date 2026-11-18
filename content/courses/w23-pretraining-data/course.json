@@ -1,0 +1,93 @@
+{
+ "id": "w23-pretraining-data",
+ "week": 23,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Pretraining data",
+  "ru": "Данные для предобучения"
+ },
+ "goal": {
+  "en": "Where tokens come from and how they are cleaned.",
+  "ru": "Откуда берутся токены и как их чистят."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "FineWeb report",
+    "note": "The full pipeline: extraction, filtering, dedup, quality classifiers.",
+    "resources": [
+     [
+      "FineWeb blog",
+      "https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "datatrove pipelines",
+    "note": "Run a small pipeline over Common Crawl samples.",
+    "resources": [
+     [
+      "datatrove",
+      "https://github.com/huggingface/datatrove"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Prepare 6B tokens",
+    "note": "Download a FineWeb-Edu subset, tokenize with your tokenizer, shard into binary files with a document index. Measure throughput.",
+    "resources": [
+     [
+      "FineWeb-Edu",
+      "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Отчёт FineWeb",
+    "note": "Полный пайплайн: извлечение, фильтрация, дедупликация, классификаторы качества.",
+    "resources": [
+     [
+      "FineWeb blog",
+      "https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Пайплайны datatrove",
+    "note": "Прогони небольшой пайплайн по сэмплам Common Crawl.",
+    "resources": [
+     [
+      "datatrove",
+      "https://github.com/huggingface/datatrove"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Подготовь 6B токенов",
+    "note": "Скачай подмножество FineWeb-Edu, токенизируй своим токенизатором, разложи на бинарные шарды с индексом документов. Измерь throughput.",
+    "resources": [
+     [
+      "FineWeb-Edu",
+      "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w22-scaling-laws-and-compute-budgets"
+ ]
+}

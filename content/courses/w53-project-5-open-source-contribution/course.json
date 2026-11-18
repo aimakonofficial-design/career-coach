@@ -1,0 +1,101 @@
+{
+ "id": "w53-project-5-open-source-contribution",
+ "week": 53,
+ "phase": "p3",
+ "hours": 12,
+ "title": {
+  "en": "Project 5: open-source contribution",
+  "ru": "Проект 5: вклад в open source"
+ },
+ "goal": {
+  "en": "A merged PR in a repo labs use is a strong hiring signal.",
+  "ru": "Принятый PR в репозиторий, которым пользуются лаборатории, — сильный сигнал для найма."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "Contribution guides",
+    "note": "Pick one: transformers, TRL, vLLM, torchtitan, verl. Read open issues tagged good-first-issue or help-wanted.",
+    "resources": [
+     [
+      "transformers CONTRIBUTING",
+      "https://github.com/huggingface/transformers/blob/main/CONTRIBUTING.md"
+     ],
+     [
+      "vLLM contributing",
+      "https://docs.vllm.ai/en/latest/contributing/"
+     ],
+     [
+      "torchtitan",
+      "https://github.com/pytorch/torchtitan"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Ship a measurable improvement",
+    "note": "A fused kernel, a throughput fix, a correctness bug with a regression test, or a missing feature. Include benchmarks in the PR.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Get it merged",
+    "note": "Respond to review fast; iterate; engage respectfully. Then do a second one.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Руководства по контрибьюции",
+    "note": "Выбери: transformers, TRL, vLLM, torchtitan, verl. Прочитай открытые issue с метками good-first-issue или help-wanted.",
+    "resources": [
+     [
+      "transformers CONTRIBUTING",
+      "https://github.com/huggingface/transformers/blob/main/CONTRIBUTING.md"
+     ],
+     [
+      "vLLM contributing",
+      "https://docs.vllm.ai/en/latest/contributing/"
+     ],
+     [
+      "torchtitan",
+      "https://github.com/pytorch/torchtitan"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Сделай измеримое улучшение",
+    "note": "Fused-ядро, исправление throughput, баг корректности с регрессионным тестом или недостающая функция. Приложи бенчмарки к PR.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Доведи до merge",
+    "note": "Быстро отвечай на ревью; итерируй; общайся уважительно. Потом сделай второй.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": {
+   "deliverables": [
+    "At least one merged PR in a major ML repo",
+    "Benchmark or test evidence attached to the PR",
+    "A second PR opened"
+   ]
+  },
+  "ru": {
+   "deliverables": [
+    "Хотя бы один принятый PR в крупный ML-репозиторий",
+    "Бенчмарк или тест, приложенный к PR",
+    "Открыт второй PR"
+   ]
+  }
+ },
+ "prerequisites": [
+  "w52-jax-basics"
+ ]
+}

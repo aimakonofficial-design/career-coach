@@ -1,0 +1,225 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: every matrix is a rotation, a stretch, and a rotation</h3>
+<p>Last week you learned to see a matrix as a transformation. This week you learn to take one apart. The headline result is the <strong>singular value decomposition</strong> (SVD): any matrix, square or not, is a rotation, followed by a stretch along perpendicular axes, followed by another rotation. The stretch factors are the <strong>singular values</strong>, and they tell you almost everything worth knowing about the matrix: its rank, its norm, how much of it you can throw away, and how badly it amplifies rounding errors.</p>
+<p>Why this matters to you specifically. In week 8 you fine-tuned a model with LoRA, which bets that the <em>change</em> to a weight matrix is low rank. That bet is a statement about singular values. When a paper plots "the spectrum of the weight matrices", or says a representation "collapses to a few dimensions", or an interpretability post does PCA on activations, it is the SVD every time. By the end of this week you will take a real weight matrix, compute its SVD, and measure exactly how much of it survives at rank 8, 32 and 128.</p>
+<p>Four concepts: eigenvectors (the directions a matrix only stretches); the SVD itself; low-rank approximation and why it is optimal; least squares and conditioning. Then the examples, which build up from a 2×2 matrix to a 256×256 weight.</p>
+
+<h4>Concept A: eigenvectors, the directions a matrix only stretches</h4>
+<p><em>The problem.</em> A matrix moves almost every vector to a new direction. Are there vectors it does not turn?</p>
+<p><em>The idea.</em> For most square matrices, yes. An <strong>eigenvector</strong> <code>v</code> is a nonzero vector that the matrix only scales: <code>A @ v = λ v</code>. The scale factor <code>λ</code> (lambda) is the <strong>eigenvalue</strong>. Along an eigenvector the matrix acts like multiplication by a single number, which is as simple as a transformation gets. For the matrix <code>[[2,1],[1,2]]</code>, the diagonal direction <code>[1,1]</code> is stretched by 3 and the anti-diagonal <code>[1,-1]</code> by 1: those are its two eigenvectors.</p>
+<p><em>Analogy.</em> Push on a sheet of rubber pinned at the center. Most marked lines on the sheet rotate as they stretch. A few special lines stay pointing the same way and only get longer or shorter. Those are the eigen-directions; how much they lengthen is the eigenvalue.</p>
+<p><em>Why you care.</em> Apply a matrix 100 times in a row, as a recurrent network or a deep stack of similar layers does. Any input decomposes into eigenvector pieces, and each piece gets multiplied by its eigenvalue 100 times. A piece with <code>|λ| &gt; 1</code> explodes, a piece with <code>|λ| &lt; 1</code> vanishes, and after enough steps only the largest eigenvalue's direction is left. That is the whole story of exploding and vanishing gradients, and also a working algorithm: <strong>power iteration</strong>, repeatedly multiply and renormalize, finds the top eigenvector.</p>
+<p><em>Symmetric matrices are the nice case.</em> If <code>A = A.T</code> (covariance matrices, Gram matrices <code>X.T @ X</code>, Hessians), the <strong>spectral theorem</strong> says: all eigenvalues are real, and the eigenvectors can be chosen orthonormal. Then <code>A = Q @ diag(λ) @ Q.T</code> with Q orthonormal: rotate into the eigenbasis, scale each axis by its eigenvalue, rotate back. Two bonus facts: the determinant is the product of the eigenvalues and the trace (sum of the diagonal) is their sum. Non-symmetric matrices may have complex eigenvalues (a pure rotation has none that are real), which is why for general matrices we use the SVD instead.</p>
+
+<h4>Concept B: the SVD</h4>
+<p><em>The problem.</em> Eigenvectors need a square matrix and behave well only when it is symmetric. A weight of shape <code>(768, 3072)</code> is neither. You still want to take it apart.</p>
+<p><em>The idea.</em> Every matrix <code>M</code> of shape <code>(n, m)</code> can be written as <code>M = U @ diag(σ) @ V.T</code>, where <code>U</code> (<code>(n, n)</code>) and <code>V</code> (<code>(m, m)</code>) have orthonormal columns and <code>σ</code> is a list of non-negative numbers sorted from largest to smallest, the <strong>singular values</strong>. Reading right to left: <code>V.T</code> rotates the input into a special basis, <code>diag(σ)</code> stretches each axis by <code>σᵢ</code> (axes beyond the smaller of n and m are dropped or padded with zeros), and <code>U</code> rotates the result into the output space. Rotation, stretch, rotation. The columns of V are the <strong>right singular vectors</strong> (input directions), the columns of U the <strong>left singular vectors</strong> (where they land). In code you usually ask for the <em>thin</em> SVD (<code>full_matrices=False</code>), which keeps only the <code>min(n, m)</code> columns that matter.</p>
+<p><em>Relation to eigenvectors.</em> <code>M.T @ M</code> is symmetric, its eigenvectors are the columns of V, and its eigenvalues are <code>σ²</code>. So singular values are square roots of eigenvalues of the Gram matrix; this is how you can prove the SVD exists, and it is what the examples check numerically. For a symmetric matrix with non-negative eigenvalues, singular values and eigenvalues coincide.</p>
+<p><em>What the singular values tell you.</em> The number of nonzero singular values is the <strong>rank</strong>. The largest, <code>σ₁</code>, is the <strong>spectral norm</strong>: the most the matrix can stretch any unit vector. The square root of the sum of all <code>σᵢ²</code> is the <strong>Frobenius norm</strong>, the same as the square root of the sum of all squared entries. The product of the singular values of a square matrix is the absolute value of its determinant. One decomposition, all the invariants.</p>
+
+<h4>Concept C: low rank, and why truncating the SVD is optimal</h4>
+<p><em>The problem.</em> A <code>(4096, 4096)</code> weight has 16.7 million numbers. Does it need them all? LoRA says the update does not. How do you measure that?</p>
+<p><em>The idea.</em> The SVD writes M as a sum of rank-1 pieces: <code>M = σ₁ u₁ v₁ᵀ + σ₂ u₂ v₂ᵀ + ...</code>. Each piece <code>uᵢ vᵢᵀ</code> is an outer product (a column times a row, the simplest nonzero matrix there is), weighted by its singular value. Keep only the first k terms and you have the <strong>rank-k truncated SVD</strong>, <code>M_k = U[:, :k] @ diag(σ[:k]) @ V[:, :k].T</code>, storing <code>k(n + m)</code> numbers instead of <code>n·m</code>.</p>
+<p><em>Eckart–Young theorem.</em> Of all rank-k matrices, <code>M_k</code> is the closest to M, in both the Frobenius and the spectral norm. The Frobenius error is exactly <code>sqrt(σ_{k+1}² + σ_{k+2}² + ...)</code>: the energy you threw away. So a plot of singular values is a plot of how compressible a matrix is. A spectrum that drops off a cliff after a few values means the matrix is "effectively low rank"; a flat spectrum means every direction matters and no compression is free. Random matrices have flat spectra. Trained weight matrices, and especially fine-tuning <em>updates</em>, usually do not, which is the empirical observation that made LoRA work.</p>
+<p><em>PCA is this.</em> Center a data matrix X (<code>(samples, features)</code>, subtract the column means) and take its SVD. The right singular vectors are the <strong>principal components</strong>, directions of greatest variance, and <code>σᵢ²</code> divided by their total is the fraction of variance each one explains. Projecting onto the first k components (<code>X_c @ V[:, :k]</code>) is the best k-dimensional linear summary of the data. When someone plots 768-dimensional embeddings in 2-d, this is usually what they did.</p>
+
+<h4>Concept D: least squares, the pseudo-inverse, and conditioning</h4>
+<p><em>Least squares.</em> Fitting <code>X @ w ≈ y</code> with more equations than unknowns has no exact solution; the least-squares solution minimizes <code>|X @ w - y|²</code>. Last week you saw it as a projection onto the columns of X. With the SVD it is one formula: <code>w = V @ diag(1/σ) @ U.T @ y</code>, which is the <strong>pseudo-inverse</strong> <code>X⁺</code> applied to y. Invert the stretches, reverse the rotations, and drop any direction with <code>σ = 0</code> (you cannot undo a collapse). <code>np.linalg.lstsq</code> and <code>np.linalg.pinv</code> do this for you, stably.</p>
+<p><em>Condition number.</em> The ratio <code>σ₁ / σ_min</code> is the <strong>condition number</strong>. It measures how much a tiny change in the input (or a rounding error) can be amplified in the solution. A condition number of 1 (orthonormal matrices) is perfect; 1e6 means you can lose six of your sixteen decimal digits; in float16, with about three decimal digits, you have lost everything. Two columns that are almost parallel make a badly conditioned matrix. This is the mathematical reason behind habits you already have: normalize inputs, use LayerNorm, keep activations at unit scale, and keep a float32 master copy of the weights in mixed-precision training.</p>
+<p><em>Where this week's ideas appear in your work.</em> LoRA: an update of rank r has at most r nonzero singular values by construction. Spectral analysis of weights: compare a trained layer's singular values to a random one. PCA on activations: find what directions a layer "uses". Spectral normalization and weight decay: both control <code>σ₁</code>. Exploding gradients: eigenvalues above one, repeated. Next week moves from matrices to probability, where the covariance matrix brings eigenvectors back.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Start every file with <code>import numpy as np</code> and <code>np.set_printoptions(suppress=True)</code> so small numbers print as <code>0.</code> instead of <code>1e-17</code>.</p>
+
+<h4>Example 1: eigenvectors of a symmetric matrix</h4>
+<pre><code>A = np.array([[2., 1.], [1., 2.]])
+vals, vecs = np.linalg.eigh(A)
+print(vals)
+print(np.round(vecs, 4))
+for i in range(2):
+    v = vecs[:, i]
+    print(np.allclose(A @ v, vals[i] * v))
+print(round(float(vecs[:, 0] @ vecs[:, 1]), 10))
+print(np.allclose(vecs @ np.diag(vals) @ vecs.T, A))
+print(np.linalg.det(A), vals.prod(), np.trace(A), vals.sum())</code></pre>
+<ul>
+<li><code>np.linalg.eigh</code> is the eigen-solver for symmetric (Hermitian) matrices: it returns real eigenvalues in ascending order and orthonormal eigenvectors as columns. Use <code>eig</code> only for non-symmetric matrices; it may return complex numbers.</li>
+<li><code>vals</code> prints <code>[1. 3.]</code>. <code>vecs</code> prints columns <code>[-0.7071, 0.7071]</code> and <code>[0.7071, 0.7071]</code>: the anti-diagonal (stretched by 1) and the diagonal (stretched by 3), normalized. The sign of an eigenvector is arbitrary; <code>-v</code> is as good as <code>v</code>.</li>
+<li>The loop checks the definition, <code>A @ v == λ v</code>, for each column: <code>True</code>, <code>True</code>.</li>
+<li>The dot product of the two eigenvectors is <code>0.0</code>: orthogonal, as the spectral theorem promised.</li>
+<li><code>vecs @ diag(vals) @ vecs.T</code> rebuilds A exactly: rotate into the eigenbasis, scale, rotate back. <code>True</code>.</li>
+<li>Determinant <code>3.0</code> (up to a 1e-16 rounding) equals the product of eigenvalues, <code>1 · 3</code>. Trace <code>4.0</code> equals their sum.</li>
+</ul>
+
+<h4>Example 2: power iteration, and why repeated multiplication explodes or vanishes</h4>
+<pre><code>rng = np.random.default_rng(0)
+x = rng.standard_normal(2)
+for step in range(20):
+    x = A @ x
+    x = x / np.linalg.norm(x)
+print(np.round(x, 4), round(float(x @ A @ x), 4))
+
+y = np.array([1., 0.])
+for name, M in [("A", A), ("A/3", A / 3), ("A/4", A / 4)]:
+    z = y.copy()
+    for _ in range(30):
+        z = M @ z
+    print(name, f"{np.linalg.norm(z):.4g}")</code></pre>
+<ul>
+<li>Start from a random vector. Each step multiplies by A and rescales to unit length so the numbers stay readable. The component along the eigenvector with eigenvalue 3 grows three times faster than the one with eigenvalue 1, so after 20 steps the ratio is <code>3²⁰ ≈ 3.5e9</code> to 1: only the top direction survives.</li>
+<li>Output <code>[-0.7071 -0.7071] 3.0</code>: the dominant eigenvector (sign arbitrary) and its eigenvalue, recovered by <code>x @ A @ x</code>, the <strong>Rayleigh quotient</strong>, which for a unit eigenvector is exactly λ.</li>
+<li>Second loop: apply the same matrix 30 times without rescaling. With A, whose top eigenvalue is 3, the norm reaches <code>1.456e+14</code>. With <code>A/3</code> (eigenvalues 1 and 1/3) it settles at <code>0.7071</code>, the component along the eigenvalue-1 direction. With <code>A/4</code> (top eigenvalue 0.75) it shrinks to <code>0.0001263</code>.</li>
+<li>This is a 30-layer linear network. Eigenvalues above 1 explode, below 1 vanish, and only a spectrum pinned near 1 lets signal through. Week 19 turns this observation into initialization rules and residual connections.</li>
+</ul>
+
+<h4>Example 3: the SVD of a 2×2 matrix and what the singular values encode</h4>
+<pre><code>M = np.array([[3., 0.], [4., 5.]])
+U, S, Vt = np.linalg.svd(M)
+print(U.shape, S.shape, Vt.shape)
+print(S)
+print(np.allclose(U @ np.diag(S) @ Vt, M))
+print(np.sqrt(np.linalg.eigvalsh(M.T @ M))[::-1])
+print(np.allclose(U.T @ U, np.eye(2)), np.allclose(Vt @ Vt.T, np.eye(2)))
+print(np.linalg.norm(M, 2), S[0])
+print(np.linalg.norm(M), np.sqrt((S ** 2).sum()))
+print(abs(np.linalg.det(M)), S.prod())</code></pre>
+<ul>
+<li><code>np.linalg.svd</code> returns <code>U</code>, the singular values <code>S</code> as a 1-d array (not a matrix), and <code>Vt</code>, which is already <code>V.T</code>. Shapes <code>(2, 2) (2,) (2, 2)</code>. Forgetting that the third output is transposed is the classic SVD bug.</li>
+<li><code>S</code> prints <code>[6.708 2.236]</code>, sorted descending, always.</li>
+<li><code>U @ diag(S) @ Vt</code> rebuilds M: <code>True</code>.</li>
+<li><code>eigvalsh(M.T @ M)</code> gives the eigenvalues of the Gram matrix in ascending order; square-rooting and reversing gives exactly S. Singular values are the square roots of the eigenvalues of <code>M.T @ M</code>.</li>
+<li>Both U and V are orthonormal: <code>True True</code>. They are the two rotations.</li>
+<li><code>norm(M, 2)</code> is the spectral norm, equal to <code>S[0]</code>: the biggest stretch. <code>norm(M)</code> with no order is Frobenius, <code>sqrt(9 + 16 + 25) = 7.071</code>, equal to the root-sum-square of S. And <code>|det M| = 15 = 6.708 · 2.236</code>: the area scaling is the product of the stretches.</li>
+</ul>
+
+<h4>Example 4: low-rank approximation and Eckart–Young, checked</h4>
+<pre><code>rng = np.random.default_rng(1)
+W_true = rng.standard_normal((50, 3)) @ rng.standard_normal((3, 40))
+W = W_true + 0.01 * rng.standard_normal((50, 40))
+U, S, Vt = np.linalg.svd(W, full_matrices=False)
+print(U.shape, S.shape, Vt.shape)
+print(np.round(S[:5], 3))
+for k in [1, 2, 3, 4]:
+    W_k = (U[:, :k] * S[:k]) @ Vt[:k]
+    err = np.linalg.norm(W - W_k)
+    print(k, round(err, 4), round(float(np.sqrt((S[k:] ** 2).sum())), 4))
+print(np.linalg.matrix_rank(W), np.linalg.matrix_rank(W, tol=0.5))</code></pre>
+<ul>
+<li><code>W_true</code> is a <code>(50, 3) @ (3, 40)</code> product, rank 3 exactly. Adding a little noise makes it technically full rank, like every real matrix, while leaving it <em>effectively</em> rank 3.</li>
+<li><code>full_matrices=False</code> gives the thin SVD: <code>U</code> is <code>(50, 40)</code>, <code>S</code> has 40 values, <code>Vt</code> is <code>(40, 40)</code>. The full version would make U <code>(50, 50)</code> with 10 columns that multiply zeros; never ask for it on a weight matrix.</li>
+<li>The first five singular values: <code>[44.174 37.861 29.635 0.13 0.119]</code>. Three large, then a cliff to the noise floor. That cliff is what "low rank" looks like in numbers.</li>
+<li><code>(U[:, :k] * S[:k]) @ Vt[:k]</code> is the rank-k reconstruction. Multiplying <code>U[:, :k]</code> by the 1-d <code>S[:k]</code> broadcasts along columns, scaling column i by <code>σᵢ</code>, the same as <code>@ diag(S[:k])</code> without building a matrix.</li>
+<li>Each line prints k, the actual Frobenius error, and the Eckart–Young prediction <code>sqrt(sum of discarded σ²)</code>. They agree to four decimals: <code>48.0818</code>, <code>29.6384</code>, <code>0.4247</code>, <code>0.4044</code>. At k = 3 the error is already the noise; k = 4 buys almost nothing.</li>
+<li><code>matrix_rank(W)</code> says <code>40</code> because noise makes every singular value nonzero. With <code>tol=0.5</code> it says <code>3</code>. Numerical rank is always a decision about a threshold.</li>
+</ul>
+
+<h4>Example 5: PCA as the SVD of centered data</h4>
+<pre><code>rng = np.random.default_rng(2)
+t = rng.standard_normal(200)
+X = np.stack([t, 0.5 * t + 0.1 * rng.standard_normal(200)], axis=1)   # (200, 2)
+Xc = X - X.mean(axis=0)
+U, S, Vt = np.linalg.svd(Xc, full_matrices=False)
+print(np.round(np.abs(Vt[0]), 3), np.round(S ** 2 / (S ** 2).sum(), 3))
+Z = Xc @ Vt[0]
+print(Z.shape)
+cov = Xc.T @ Xc / (len(Xc) - 1)
+w, v = np.linalg.eigh(cov)
+print(np.round(np.abs(v[:, -1]), 3))</code></pre>
+<ul>
+<li>200 points whose second coordinate is about half the first: a thin cloud along the direction <code>(1, 0.5)</code>.</li>
+<li><code>X - X.mean(axis=0)</code> centers each column. PCA without centering finds the direction of the mean, not of the variance; forgetting this is the most common PCA bug.</li>
+<li><code>Vt[0]</code> is the first principal component, <code>[0.892, 0.452]</code> up to sign (hence <code>np.abs</code>), which is the unit vector along <code>(1, 0.5)</code>. The variance fractions <code>S² / ΣS²</code> print <code>[0.992 0.008]</code>: one direction explains 99.2% of the spread.</li>
+<li><code>Xc @ Vt[0]</code> projects every point onto that component: 200 scalars, shape <code>(200,)</code>, the data in one dimension with almost nothing lost.</li>
+<li>The covariance matrix's top eigenvector (last column from <code>eigh</code>, which sorts ascending) is the same direction, <code>[0.892 0.452]</code>. PCA by covariance eigenvectors and PCA by SVD are the same computation; the SVD route is more accurate because it never squares the data.</li>
+</ul>
+
+<h4>Example 6: least squares, the pseudo-inverse, and the condition number</h4>
+<pre><code>rng = np.random.default_rng(0)
+x = np.linspace(0, 1, 50)
+y = 3 * x + 2 + 0.1 * rng.standard_normal(50)
+X = np.stack([np.ones(50), x], axis=1)
+coef, *_ = np.linalg.lstsq(X, y, rcond=None)
+print(np.round(coef, 3))
+pinv = np.linalg.pinv(X)
+print(pinv.shape, np.allclose(pinv @ y, coef))
+print(round(np.linalg.cond(X), 2))
+X_bad = np.stack([x, x + 1e-6 * rng.standard_normal(50)], axis=1)
+print(f"{np.linalg.cond(X_bad):.1e}")
+print(np.linalg.cond(np.eye(3)))</code></pre>
+<ul>
+<li>The design matrix <code>X</code> has a column of ones (for the intercept) and the inputs. <code>lstsq</code> returns four things; the <code>*_</code> swallows the residuals, rank and singular values we do not need. <code>rcond=None</code> silences a compatibility warning.</li>
+<li>Coefficients <code>[1.955 3.116]</code>: intercept near 2, slope near 3, found in one line, no learning rate, no iterations. Week 4 took 200 gradient steps for this.</li>
+<li><code>pinv(X)</code> is the pseudo-inverse, shape <code>(2, 50)</code>: it maps 50 observations to 2 coefficients. <code>pinv @ y</code> equals the <code>lstsq</code> answer, <code>True</code>. Under the hood both use the SVD and invert only the nonzero singular values.</li>
+<li><code>cond(X)</code> is <code>4.31</code>: well conditioned; errors are amplified at most 4×.</li>
+<li><code>X_bad</code> has two columns that differ by one part in a million. Condition number <code>1.2e+06</code>: a tiny perturbation of y moves the coefficients enormously. In float32 (7 digits) you would keep about one digit of the answer; in float16 none. Nearly duplicate features, unnormalized inputs, and saturated activations all produce this.</li>
+<li>The identity has condition number <code>1.0</code>, the best possible. Orthonormal matrices share it, which is why they are numerically safe building blocks.</li>
+</ul>
+
+<h4>Example 7: SVD of a weight matrix in PyTorch</h4>
+<pre><code>import torch
+torch.manual_seed(0)
+W = torch.nn.Linear(256, 256).weight.detach()
+A = torch.randn(8, 256) / 16
+B = torch.randn(256, 8) / 16
+W_merged = W + B @ A
+
+print(int((torch.linalg.svdvals(B @ A) &gt; 1e-4).sum()))
+U, S, Vh = torch.linalg.svd(W_merged, full_matrices=False)
+print(S.shape, S[0].item() &gt; S[-1].item())
+for k in [8, 32, 128, 256]:
+    W_k = U[:, :k] @ torch.diag(S[:k]) @ Vh[:k]
+    rel = torch.linalg.norm(W_merged - W_k) / torch.linalg.norm(W_merged)
+    print(k, round(rel.item(), 4))</code></pre>
+<ul>
+<li><code>nn.Linear(256, 256).weight</code> is a freshly initialized weight; <code>.detach()</code> drops it from autograd so the SVD is plain arithmetic. <code>B @ A</code> is a LoRA update of rank 8, exactly the shape from week 8.</li>
+<li><code>torch.linalg.svdvals</code> returns only the singular values, cheaper when you do not need U and V. The update has exactly <code>8</code> singular values above 1e-4; the other 248 are rounding noise. A rank-r product has rank r. No surprise, but now you have seen it.</li>
+<li><code>torch.linalg.svd</code> mirrors numpy, with <code>Vh</code> as the name for V-transpose. <code>S.shape</code> is <code>torch.Size([256])</code>, descending.</li>
+<li>Relative Frobenius error at ranks 8, 32, 128, 256: <code>0.9208, 0.7683, 0.3156, 0.0</code>. A random matrix has a flat spectrum, so rank 8 keeps only 8% of it and rank 128 still misses 32%. Hold onto these numbers. In Task 5 you will run the same loop on a <em>trained</em> weight and watch the errors fall much faster, which is the empirical fact behind LoRA.</li>
+<li>Run SVD on CPU or GPU in float32. In float16 the small singular values are garbage; cast up first with <code>.float()</code>.</li>
+</ul>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Continue in the <code>linalg/</code> folder from last week; import your <code>linalg_scratch</code> module where useful.</p>
+
+<h4>Task 1 (warm-up, 30 min): eigen-things by hand</h4>
+<p>For <code>A = [[4, 1], [1, 4]]</code>, guess the eigenvectors from Example 1 (the matrix has the same structure), compute the eigenvalues by applying A to your guesses, and check with <code>np.linalg.eigh</code>. Then verify determinant = product and trace = sum. For the rotation matrix <code>[[0, -1], [1, 0]]</code>, call <code>np.linalg.eig</code> and look at the result. <em>Expected:</em> eigenvalues 3 and 5 for the first matrix; the rotation has eigenvalues <code>±1j</code>, complex, because no real direction survives a quarter turn unchanged.</p>
+
+<h4>Task 2 (45 min): power iteration as a function</h4>
+<p>Write <code>power_iteration(A, steps=100)</code> returning the dominant eigenvector (unit norm) and eigenvalue via the Rayleigh quotient. Test it on symmetric random matrices against <code>eigh</code> (compare the eigenvalue, and the eigenvector up to sign, using <code>abs</code>). Then write <code>top_singular(M, steps)</code> that runs power iteration on <code>M.T @ M</code> and returns <code>sqrt</code> of the eigenvalue; check against <code>svdvals(M)[0]</code>. <em>Hint:</em> convergence speed depends on the ratio of the top two eigenvalues; a matrix with eigenvalues 3 and 2.99 needs many more steps than one with 3 and 1. Try both and record how many steps each needs to reach 1e-6 agreement.</p>
+
+<h4>Task 3 (1 hour): image compression with truncated SVD</h4>
+<p>Load any grayscale image as a 2-d array (<code>PIL.Image.open(path).convert("L")</code>, then <code>np.asarray</code>, divided by 255). Compute its SVD. Plot the singular values on a log scale. Reconstruct at ranks 5, 20, 50, 100 and show the images side by side with the relative Frobenius error and the compression ratio <code>k(n+m) / (n·m)</code> in each title. Confirm the Eckart–Young prediction of the error for each k. <em>Expected:</em> the spectrum drops steeply then flattens; at rank 50 most photos are recognizable with under 10% error and under 20% of the storage.</p>
+
+<h4>Task 4 (1 hour): PCA of embeddings</h4>
+<p>Load a small pretrained model you used in week 8 (GPT-2 is fine: <code>AutoModel.from_pretrained("gpt2")</code>) and take its token embedding matrix, shape <code>(50257, 768)</code>. Center it and compute the SVD of the centered matrix (<code>full_matrices=False</code>; it takes a few seconds on CPU). Plot the cumulative explained variance. How many components explain 50%, 90%, 99%? Project onto the first two components and scatter-plot 300 tokens: the digits "0"–"9", some common English words, and some punctuation, labeled. <em>Hint:</em> <code>tokenizer.convert_tokens_to_ids</code>; words usually need a leading space in GPT-2's vocabulary, as in <code>"Ġthe"</code>. <em>Expected:</em> far fewer than 768 components for 90%; digits and punctuation form visible clusters in 2-d.</p>
+
+<h4>Task 5 (2–3 hours): SVD of real weights, random vs trained vs LoRA update</h4>
+<p>This is the week's main deliverable, and a figure you can put in your repo's README. For a model you trained or fine-tuned (your week 8 or Project 1 LoRA model, with adapters merged into the base weights via <code>merge_and_unload()</code>; or GPT-2 if you have nothing local), pick one attention projection and one MLP matrix and compute, in float32 on CPU:</p>
+<ol>
+<li>Singular values of the trained weight, of a random matrix of the same shape and the same Frobenius norm, and of the LoRA update alone (<code>merged - base</code>), on one log-scale plot per matrix.</li>
+<li>Relative reconstruction error at ranks 8, 32, 128 and full, for each of the three matrices, in a table.</li>
+<li>The numerical rank of the update at tolerance <code>1e-3 · σ₁</code>. It should equal your LoRA rank.</li>
+<li>A paragraph of findings: how much faster does the trained spectrum decay than the random one? At what rank does the trained weight reach 10% error? Does that explain why LoRA with r = 8 or 16 worked in week 8?</li>
+</ol>
+<p><em>Expected:</em> the random matrix's errors match Example 7's within a few percent; the trained weight reaches a given error at a much smaller rank; the update has exactly r nonzero singular values. Write the numbers down. They will come back when you read about model compression and about why fine-tuning changes so little of a network.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<ul>
+<li>Define eigenvector and eigenvalue in one sentence each. Why does repeatedly multiplying by a matrix leave only the top eigenvector's direction, and what does that have to do with vanishing and exploding gradients?</li>
+<li>Write the SVD of a matrix M and name the three factors. Which one is a stretch, and in what order are they applied to an input vector?</li>
+<li>Which three properties of a matrix can you read directly from its singular values? What is the relation between singular values of M and eigenvalues of <code>M.T @ M</code>?</li>
+<li>State the Eckart–Young theorem. Given singular values <code>[10, 5, 1, 1]</code>, what is the Frobenius error of the best rank-2 approximation?</li>
+<li>What does a condition number of 1e6 mean in practice? Name two habits from your training code that keep condition numbers small.</li>
+</ul>
+<p>If anything is unclear, re-run the matching example with your own small matrix. Then check off the items and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/" target="_blank" rel="noopener">MIT 18.06 (Strang): lectures 21–22 (eigenvalues), 16 (least squares), 29 (SVD)</a></li>
+<li><a href="https://mml-book.github.io/" target="_blank" rel="noopener">Mathematics for Machine Learning, chapter 4 (matrix decompositions) and chapter 10 (PCA)</a></li>
+<li><a href="https://www.3blue1brown.com/topics/linear-algebra" target="_blank" rel="noopener">3Blue1Brown: Essence of Linear Algebra, chapters 10–16</a></li>
+<li><a href="https://pytorch.org/docs/stable/generated/torch.linalg.svd.html" target="_blank" rel="noopener">torch.linalg.svd documentation</a></li>
+<li><a href="https://arxiv.org/abs/2106.09685" target="_blank" rel="noopener">LoRA paper, section 7: the rank of the update</a></li>
+</ul>

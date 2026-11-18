@@ -1,0 +1,284 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: what this week is really about</h3>
+<p>Training a model is a one-time cost. Serving it is a cost that runs for as long as the product exists, and for a popular model it dwarfs training within months. That is why every frontier lab has an inference team the size of a training team, and why "how would you serve this model to a million users" is a standard interview question. The answer is an <strong>inference engine</strong>: a server that holds the model on GPUs, accepts requests, batches them cleverly, and streams tokens back. vLLM and SGLang are the two open-source engines labs actually use. This week you learn the three ideas that make them fast and deploy your Project 3 model on both.</p>
+<p>The ideas are: the <strong>KV cache</strong> is the memory bottleneck of serving, and <strong>PagedAttention</strong> manages it like an operating system manages RAM; <strong>continuous batching</strong> keeps the GPU full by scheduling at the level of single decode steps rather than whole requests; <strong>speculative decoding</strong> makes one slow model produce several tokens per step by letting a fast model guess and the slow one verify, without changing the output distribution at all. Then you measure what matters: time to first token, throughput, and dollars per million tokens.</p>
+
+<h4>Concept A: prefill, decode, and why serving is memory-bound</h4>
+<p><em>Two phases.</em> A request arrives with a prompt of, say, 500 tokens. <strong>Prefill</strong> runs the whole prompt through the model in one forward pass: 500 tokens of matmuls, compute-bound, like a training step. Its output is the first generated token and the KV cache for all 500 positions. Then <strong>decode</strong> runs: one forward pass per new token, each consuming one token and attending over the cache. A decode step for a single request multiplies every weight matrix by a single vector. From the roofline in week 47 you know what that is: arithmetic intensity of about 1, deeply memory-bound. Every decode step reads all 16 GB of an 8B model's weights from HBM to produce 2 bytes of output. At 3.35 TB/s that is about 5 ms per token no matter how few FLOPs it takes.</p>
+<p><em>Batching is the fix.</em> If 64 requests decode together, the weights are read once per step and multiplied by 64 vectors. The step takes about the same time and produces 64 tokens. Throughput scales almost linearly with batch size until the batch is big enough that compute, not weight bandwidth, limits it. Everything in serving is about keeping that batch large.</p>
+<p><em>The metrics.</em> <strong>TTFT</strong> (time to first token) is prefill latency plus queueing: what the user feels as "it is thinking." <strong>ITL</strong> or <strong>TPOT</strong> (inter-token latency, time per output token) is the decode step time: what the user feels as typing speed. <strong>Throughput</strong> is total tokens per second across all users: what the operator pays for. They fight. A bigger batch raises throughput and raises ITL. Prefilling a new long prompt in the middle of a decode batch stalls every other user's next token. The operating point is a choice, and the load test in Example 8 is how you make it.</p>
+<p><em>Cost.</em> An H100 rents for about $2 to $3 an hour. If your engine sustains 3,000 output tokens per second, that is 10.8 million tokens per hour, so about 25 cents per million output tokens. If it sustains 300 tokens per second, $2.50. The whole industry's price list follows from this division, which is why batch size is money.</p>
+
+<h4>Concept B: the KV cache and PagedAttention</h4>
+<p><em>The problem.</em> Each token in each sequence stores a key and a value vector in every layer: <code>2 * n_layers * n_kv_heads * head_dim * bytes</code> per token. For Llama-3-8B in bf16 (32 layers, 8 KV heads with GQA, head dim 128) that is 128 KiB per token; for Llama-2-7B without GQA, 512 KiB. A 4,000-token conversation on Llama-2-7B holds 2 GB of cache. The batch size you can serve is the free memory after weights divided by cache per request, so the cache, not the weights, is what caps throughput.</p>
+<p><em>How the first servers wasted it.</em> They allocated each request a contiguous buffer for its maximum possible length (prompt plus <code>max_tokens</code>), because the attention kernel needed contiguous memory. A request that asked for up to 2,048 tokens and stopped after 80 held 2,048 slots the whole time. The vLLM paper measured 60 to 80 percent of cache memory wasted this way: reserved but never used, plus fragmentation between differently sized buffers.</p>
+<p><em>The idea.</em> Operating systems solved this exact problem for RAM fifty years ago with virtual memory: cut memory into fixed-size <strong>pages</strong>, give each process a <strong>page table</strong> mapping its logical addresses to whatever physical pages are free, and allocate pages on demand. <strong>PagedAttention</strong> does the same with the KV cache. Memory is cut into <strong>blocks</strong> of, typically, 16 tokens. Each sequence has a <strong>block table</strong>: a list of the physical block ids holding its tokens in order. When a sequence grows past a block boundary, the allocator hands it any free block. The attention kernel takes the block table and gathers keys and values from wherever they are. Waste drops to less than one block per sequence.</p>
+<p><em>Analogy.</em> A restaurant that reserves a 12-seat table for every party "in case friends join" seats few parties. One that seats people at any free chair and keeps a list of which chairs belong to which party seats the room.</p>
+<p><em>What paging buys beyond density.</em> Two sequences with the same prefix (the same system prompt, or the n samples of one request) can share blocks: the block table of each points at the same physical blocks, with copy-on-write when one of them diverges. <strong>Prefix caching</strong> keeps blocks of recently seen prompts alive after their request finishes, so the next request with that system prompt skips most of prefill. SGLang's <strong>RadixAttention</strong> organizes this cache as a radix tree over token sequences, so any shared prefix of any length is found and reused automatically. For a chat product where every request begins with the same 1,000-token system prompt, this alone halves TTFT.</p>
+
+<h4>Concept C: continuous batching</h4>
+<p><em>The problem.</em> Static batching collects, say, 32 requests, runs them together, and returns when all 32 are done. The request that generates 20 tokens finishes early and its slot idles while the one that generates 800 tokens runs on. Meanwhile new requests wait for the whole batch to finish. Average GPU utilization in such a system is often below 30 percent.</p>
+<p><em>The idea.</em> Schedule at the granularity of a <strong>single forward step</strong>, not a request. After every decode step, the scheduler looks at the batch: a sequence that emitted its end-of-sequence token is removed and its blocks freed; waiting requests are admitted if there are free blocks for their prompts; the next step runs with the new mix. New requests do their prefill in the same step as everyone else's decode (modern engines <strong>chunk</strong> long prefills into pieces of a few hundred tokens so one long prompt cannot stall the batch). When memory runs out, the scheduler <strong>preempts</strong> the youngest sequences: it frees their blocks and later recomputes them from the prompt (or swaps the blocks to CPU memory). This is what Orca introduced and vLLM made standard. The loop in Example 3 is a small working model of it.</p>
+<p><em>The scheduler's knobs.</em> <code>max_num_seqs</code> (the largest batch), <code>max_num_batched_tokens</code> (tokens per step across prefill and decode, which bounds step time and therefore ITL), <code>gpu_memory_utilization</code> (how much of the card to give the engine, weights plus cache), and <code>max_model_len</code> (the longest sequence allowed, which sets the worst case per request). You will set all four in Example 6 and see how they move TTFT and throughput in Example 8.</p>
+
+<h4>Concept D: speculative decoding</h4>
+<p><em>The problem.</em> Decode is memory-bound: a step for one sequence reads all the weights to produce one token, and the GPU's arithmetic units sit mostly idle. Verifying several candidate tokens in one step would cost almost the same as producing one.</p>
+<p><em>The idea.</em> Run a small, fast <strong>draft</strong> model to propose <code>k</code> tokens one at a time (cheap, because it is small). Then run the big <strong>target</strong> model once on the prompt plus all <code>k</code> drafts; one forward gives the target's next-token distribution at every one of the <code>k+1</code> positions. Walk through the drafts left to right and decide for each whether to accept. Accepted tokens are output as if the target had generated them; at the first rejection, sample a corrected token from the target and discard the rest. One target forward yields between 1 and <code>k+1</code> tokens.</p>
+<p><em>The exactness guarantee.</em> The acceptance rule is not "accept if the target agrees." It is <strong>rejection sampling</strong>. Let <code>q(x)</code> be the draft's probability of the proposed token and <code>p(x)</code> the target's. Accept with probability <code>min(1, p(x) / q(x))</code>. If rejected, sample the replacement from the <strong>residual</strong> distribution <code>norm(max(0, p - q))</code>: the part of <code>p</code> that <code>q</code> under-covers, renormalized. With this rule the token that comes out is distributed exactly as <code>p</code>, for any draft at all. A bad draft only lowers the acceptance rate; it can never change what the target would have said. Example 4 proves this with arithmetic you can run.</p>
+<p><em>The speedup.</em> If each draft token is accepted with probability <code>alpha</code> independently, the expected number of tokens per target step is <code>(1 - alpha^(k+1)) / (1 - alpha)</code>. With <code>alpha = 0.8</code> and <code>k = 4</code>, that is 3.36 tokens per step. The wall-clock speedup is that divided by the relative cost of one target step plus <code>k</code> draft steps. The draft must be much smaller than the target (a 1B draft for a 70B target), or the acceptance high, or you lose. Modern variants replace the separate draft model with extra heads on the target (Medusa, EAGLE) or with simple n-gram lookup in the prompt, which costs nothing and works well for code and summarization where output copies input.</p>
+
+<h4>Concept E: vLLM and SGLang, and how to compare them</h4>
+<p>Both engines implement everything above: paged cache, continuous batching with chunked prefill, prefix caching, speculative decoding, tensor parallelism across GPUs, quantized weights (next week), and an OpenAI-compatible HTTP API, so the same client code talks to either. vLLM is the reference implementation of PagedAttention and the default choice for a plain completion or chat server. SGLang adds RadixAttention, which matters when prompts share long prefixes (agents, multi-turn chat, few-shot evaluation), and a fast <strong>constrained decoding</strong> path: you give it a JSON schema or a regular expression and it compiles that into a finite-state machine that masks the logits so every token keeps the output valid. You stop parsing model output with try/except.</p>
+<p>Comparing engines fairly means the same model, the same GPU, the same prompt mix, the same request rate, and reporting TTFT and ITL percentiles (p50 and p99) alongside throughput at several load levels. A single "tokens per second" number with no latency attached is marketing, not measurement.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+
+<h4>Example 1: how big is the KV cache</h4>
+<pre><code>def kv_bytes_per_token(n_layers, n_kv_heads, head_dim, dtype_bytes=2):
+    return 2 * n_layers * n_kv_heads * head_dim * dtype_bytes
+
+def max_cached_tokens(gpu_bytes, weight_bytes, per_token, utilization=0.9):
+    return int(gpu_bytes * utilization - weight_bytes) // per_token
+
+llama2_7b = kv_bytes_per_token(32, 32, 128)
+llama3_8b = kv_bytes_per_token(32, 8, 128)
+print(llama2_7b // 1024, llama3_8b // 1024)                 # KiB per token
+h100 = 80 * 2**30
+print(max_cached_tokens(h100, 16 * 2**30, llama3_8b))</code></pre>
+<ul>
+<li>The factor 2 is keys and values. Each is <code>n_kv_heads * head_dim</code> numbers per layer per token, stored in bf16 (2 bytes).</li>
+<li>Llama-2-7B has 32 attention heads and 32 KV heads: 2 x 32 x 32 x 128 x 2 = 524,288 bytes, 512 KiB per token. Llama-3-8B uses grouped-query attention with 8 KV heads: 128 KiB per token, four times less. GQA was adopted largely for this reason.</li>
+<li><code>max_cached_tokens</code> mirrors what vLLM does at startup: take <code>gpu_memory_utilization</code> of the card, subtract the weights (and a profiled activation reserve, omitted here), and divide the rest into cache. Integer division because you cannot store part of a token.</li>
+<li>With 16 GiB of bf16 weights on an 80 GiB H100 at 90 percent utilization: 56 GiB of cache, 458,752 tokens of Llama-3-8B context in flight at once. Divide by your average sequence length to get the batch size the card can hold.</li>
+</ul>
+<p>Expected output: <code>512 128</code> then <code>458752</code>. Repeat for your Project 3 model's config; this is the first number in your load-test report.</p>
+
+<h4>Example 2: a block table allocator</h4>
+<pre><code>class BlockManager:
+    def __init__(self, n_blocks, block_size=16):
+        self.free = list(range(n_blocks)); self.block_size = block_size
+        self.tables = {}                       # seq_id -> list of block ids
+
+    def blocks_needed(self, n_tokens):
+        return -(-n_tokens // self.block_size)  # ceiling division
+
+    def allocate(self, seq_id, n_tokens):
+        need = self.blocks_needed(n_tokens) - len(self.tables.get(seq_id, []))
+        if need &gt; len(self.free):
+            return False
+        self.tables.setdefault(seq_id, []).extend(self.free.pop() for _ in range(need))
+        return True
+
+    def release(self, seq_id):
+        self.free.extend(self.tables.pop(seq_id))
+
+bm = BlockManager(n_blocks=8)
+print(bm.allocate("a", 40), bm.tables["a"], len(bm.free))
+print(bm.allocate("a", 41), bm.tables["a"], len(bm.free))
+print(bm.allocate("b", 100))
+bm.release("a"); print(len(bm.free))</code></pre>
+<ul>
+<li><code>self.free</code> is the pool of physical blocks; <code>self.tables</code> maps each sequence to its block table, exactly the page table of virtual memory.</li>
+<li><code>-(-n // b)</code> is ceiling division with integers: 40 tokens in blocks of 16 need 3 blocks (the third is only half full; that half block is the only waste).</li>
+<li><code>allocate</code> computes how many <em>more</em> blocks the sequence needs beyond what it has and refuses if the pool is short. This refusal is what makes the scheduler in Example 3 wait or preempt.</li>
+<li><code>self.free.pop()</code> takes any free block; the block table records the order, so the attention kernel can find token 37 in the third block, offset 5.</li>
+<li>Growing "a" from 40 to 41 tokens crosses a block boundary (3 blocks hold 48 tokens, 41 fits) so no new block is needed. Growing to 49 would allocate a fourth.</li>
+<li>"b" wants 100 tokens, 7 blocks; only 5 are free: <code>False</code>. After "a" is released all 8 return to the pool.</li>
+</ul>
+<p>Expected output: <code>True [7, 6, 5] 5</code>, <code>True [7, 6, 5] 5</code>, <code>False</code>, <code>8</code>. Compare with the contiguous scheme: "a" with <code>max_tokens=2048</code> would have reserved 128 blocks up front.</p>
+
+<h4>Example 3: continuous batching, simulated</h4>
+<pre><code>def static_batching(reqs, batch_size):
+    steps = 0
+    for i in range(0, len(reqs), batch_size):
+        steps += max(reqs[i:i + batch_size])      # batch ends when the longest finishes
+    return steps
+
+def continuous_batching(reqs, batch_size):
+    waiting, running, steps = list(reqs), [], 0
+    while waiting or running:
+        while waiting and len(running) &lt; batch_size:
+            running.append(waiting.pop(0))
+        running = [r - 1 for r in running]
+        running = [r for r in running if r &gt; 0]
+        steps += 1
+    return steps
+
+reqs = [20, 800, 30, 50, 700, 10, 40, 60]
+print(static_batching(reqs, 4), continuous_batching(reqs, 4))</code></pre>
+<ul>
+<li>Each request is represented only by its output length in tokens; one decode step produces one token for every running sequence. Prefill is ignored to keep the model small.</li>
+<li><code>static_batching</code> runs requests in fixed groups of 4 and the group takes as long as its longest member. Group one: <code>max(20, 800, 30, 50) = 800</code> steps, during which three slots are idle for 750+ of them. Group two: 700. Total 1,500 steps for 1,710 tokens: 29 percent of the slots did work.</li>
+<li><code>continuous_batching</code> admits a waiting request the moment a slot is free. <code>running = [r - 1 ...]</code> is one decode step; the filter drops sequences that finished; the inner <code>while</code> refills. <code>steps</code> counts forward passes.</li>
+<li>Result: 800 steps, the length of the longest request, because the other seven fit in the three other slots while it runs. Same hardware, nearly twice the throughput, and the short requests got their answers in tens of steps instead of waiting behind the long one.</li>
+</ul>
+<p>Expected output: <code>1500 800</code>. Extend this in Practice Task 2 with a block budget from Example 2 and admission only when blocks are free.</p>
+
+<h4>Example 4: the speculative acceptance rule, verified exactly</h4>
+<pre><code>from fractions import Fraction as F
+
+p = [F(1, 2), F(3, 10), F(1, 5)]          # target distribution over 3 tokens
+q = [F(1, 5), F(3, 5), F(1, 5)]           # draft distribution
+
+accept = [min(F(1), p[x] / q[x]) for x in range(3)]
+p_reject = sum(q[x] * (1 - accept[x]) for x in range(3))
+residual = [max(F(0), p[x] - q[x]) for x in range(3)]
+residual = [r / sum(residual) for r in residual]
+
+out = [q[x] * accept[x] + p_reject * residual[x] for x in range(3)]
+print(out == p, [str(v) for v in out], str(p_reject))</code></pre>
+<ul>
+<li><code>Fraction</code> makes the arithmetic exact, so equality is a real test rather than a float comparison.</li>
+<li>Token 0: target wants it half the time, the draft proposes it a fifth of the time, so whenever proposed it is always accepted (<code>min(1, 2.5) = 1</code>). Token 1: draft over-proposes it (0.6 versus 0.3), so it is accepted with probability 0.5. Token 2: equal, always accepted.</li>
+<li><code>p_reject</code> is the total probability that the draft's proposal gets rejected: <code>0.6 * 0.5 = 0.3</code>.</li>
+<li>The residual is <code>max(0, p - q)</code> normalized: only token 0 has <code>p &gt; q</code> (by 0.3), so the residual puts all its mass on token 0.</li>
+<li><code>out</code> is the law of total probability: the output is <code>x</code> either because the draft proposed <code>x</code> and it was accepted, or because a rejection happened and the residual produced <code>x</code>.</li>
+<li>The check prints <code>True</code>: the output distribution equals the target's exactly. Change <code>q</code> to anything with full support and it stays <code>True</code>. That is the exactness guarantee, and it is why speculative decoding is a free lunch in quality.</li>
+</ul>
+<p>Expected output: <code>True ['1/2', '3/10', '1/5'] 3/10</code>. Note what the draft quality changed: with this poor draft the acceptance probability of a proposed token is 0.7 overall; a better draft pushes it toward 1 and the speedup up.</p>
+
+<h4>Example 5: expected tokens per step and the break-even draft</h4>
+<pre><code>def expected_tokens(alpha, k):
+    return (1 - alpha ** (k + 1)) / (1 - alpha)
+
+def speedup(alpha, k, draft_cost):           # draft_cost: one draft step / one target step
+    return expected_tokens(alpha, k) / (1 + k * draft_cost)
+
+for alpha in (0.5, 0.7, 0.9):
+    print(alpha, round(expected_tokens(alpha, 4), 2), round(speedup(alpha, 4, 0.05), 2))</code></pre>
+<ul>
+<li><code>expected_tokens</code> is the geometric sum: with probability <code>alpha</code> the first draft is accepted, <code>alpha^2</code> the first two, and so on, plus the one token the target always contributes (the corrected or bonus token).</li>
+<li><code>speedup</code> divides by the cost of a speculative step relative to a plain decode step: one target forward plus <code>k</code> draft forwards each costing <code>draft_cost</code>. A 1B draft for a 70B target is about 0.015 to 0.05; a same-family 7B draft for 70B is 0.1 and often not worth it.</li>
+<li>At <code>alpha = 0.5</code> you get fewer than 2 tokens per step and a 1.6x speedup; at 0.9 almost 4.1 tokens and 3.4x. Acceptance rate is everything, which is why drafts are trained or distilled on the target's outputs.</li>
+</ul>
+<p>Expected output: <code>0.5 1.94 1.61</code>, <code>0.7 2.77 2.31</code>, <code>0.9 4.1 3.41</code>. In a real engine the step also gets slower with batch size, so speculative decoding helps most at low batch (latency-sensitive) and least at high batch, where the GPU is already busy.</p>
+
+<h4>Example 6: serving with vLLM</h4>
+<pre><code># shell
+# pip install vllm
+# vllm serve ./project3-sft --dtype bfloat16 --max-model-len 4096 \
+#     --gpu-memory-utilization 0.90 --max-num-seqs 256 \
+#     --enable-prefix-caching --port 8000
+
+# python client, OpenAI-compatible
+from openai import OpenAI
+client = OpenAI(base_url="http://localhost:8000/v1", api_key="none")
+import time
+t0 = time.perf_counter(); first = None; n = 0
+stream = client.chat.completions.create(
+    model="./project3-sft", stream=True, max_tokens=256,
+    messages=[{"role": "user", "content": "Explain PagedAttention in two sentences."}])
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        if first is None: first = time.perf_counter() - t0
+        n += 1
+total = time.perf_counter() - t0
+print(f"TTFT {first*1000:.0f} ms, {n} chunks, ITL {(total-first)/max(n-1,1)*1000:.1f} ms")</code></pre>
+<ul>
+<li><code>vllm serve</code> loads the model, profiles one max-size forward to reserve activation memory, and carves the rest of <code>--gpu-memory-utilization</code> into KV blocks. The log line "# GPU blocks: N" is Example 1's number divided by the block size.</li>
+<li><code>--max-model-len 4096</code> caps prompt plus output; longer requests are rejected rather than crashing the batch. <code>--max-num-seqs 256</code> caps the running batch. <code>--enable-prefix-caching</code> keeps finished prompts' blocks for reuse (default on in recent versions).</li>
+<li>The client is the standard OpenAI SDK pointed at your server. Nothing in the client changes if you swap to SGLang on the same port.</li>
+<li><code>stream=True</code> delivers tokens as they are produced, which is the only way to measure TTFT from the client side: the first chunk with content marks it.</li>
+<li>ITL is estimated as the remaining time divided by the gaps between chunks. For one request at a time this is the raw decode step time of your model on that card.</li>
+</ul>
+<p>Expected behavior: a single 8B-class model on an H100 shows TTFT around 50 to 150 ms for a short prompt and ITL around 8 to 15 ms. Write both down; the load test will show how they degrade.</p>
+
+<h4>Example 7: serving with SGLang and constraining the output</h4>
+<pre><code># shell
+# pip install "sglang[all]"
+# python -m sglang.launch_server --model-path ./project3-sft --port 8000 \
+#     --mem-fraction-static 0.90 --context-length 4096
+
+import json, requests
+schema = {"type": "object",
+          "properties": {"city": {"type": "string"}, "population": {"type": "integer"}},
+          "required": ["city", "population"]}
+r = requests.post("http://localhost:8000/v1/chat/completions", json={
+    "model": "./project3-sft", "max_tokens": 64,
+    "messages": [{"role": "user", "content": "Give the largest city in Japan as JSON."}],
+    "response_format": {"type": "json_schema",
+                        "json_schema": {"name": "city", "schema": schema}}})
+print(json.loads(r.json()["choices"][0]["message"]["content"]))</code></pre>
+<ul>
+<li><code>--mem-fraction-static</code> is SGLang's equivalent of <code>gpu_memory_utilization</code>. The radix prefix cache is on by default; watch the log's cache hit rate when you send requests that share a system prompt.</li>
+<li><code>response_format</code> with a JSON schema turns on constrained decoding. SGLang compiles the schema to a grammar, and at every step masks every token that would make the partial output invalid. The model cannot emit a stray word or an unquoted key.</li>
+<li><code>json.loads</code> on the result succeeds every time, by construction. Compare with the unconstrained call, where a small model fails to produce valid JSON a few percent of the time.</li>
+</ul>
+<p>Expected output: a dict like <code>{'city': 'Tokyo', 'population': 13960000}</code>, with types guaranteed by the schema (the number is the model's guess; the structure is not). Constrained decoding costs a small per-step overhead for the mask; measure it in your load test.</p>
+
+<h4>Example 8: a load test that reports what matters</h4>
+<pre><code>import asyncio, random, time, statistics
+from openai import AsyncOpenAI
+
+client = AsyncOpenAI(base_url="http://localhost:8000/v1", api_key="none")
+
+async def one(prompt, max_tokens):
+    t0 = time.perf_counter(); first = None; n = 0
+    s = await client.completions.create(model=MODEL, prompt=prompt, max_tokens=max_tokens, stream=True)
+    async for ch in s:
+        if first is None: first = time.perf_counter() - t0
+        n += 1
+    return first, time.perf_counter() - t0, n
+
+async def run(prompts, rate_per_s):
+    tasks = []
+    for p, mt in prompts:
+        tasks.append(asyncio.create_task(one(p, mt)))
+        await asyncio.sleep(random.expovariate(rate_per_s))
+    return await asyncio.gather(*tasks)
+
+def report(results, wall_s, gpu_dollars_per_hour):
+    ttft = sorted(r[0] for r in results); toks = sum(r[2] for r in results)
+    p = lambda xs, q: xs[min(len(xs) - 1, int(q * len(xs)))]
+    tps = toks / wall_s
+    print(f"TTFT p50 {p(ttft,.5)*1000:.0f} ms  p99 {p(ttft,.99)*1000:.0f} ms")
+    print(f"throughput {tps:.0f} tok/s  cost {gpu_dollars_per_hour / (tps * 3600) * 1e6:.2f} USD per M tokens")</code></pre>
+<ul>
+<li><code>AsyncOpenAI</code> and <code>asyncio</code> let one Python process keep hundreds of requests in flight, which is how you load a server from a laptop.</li>
+<li><code>one</code> measures a single request the way Example 6 did and returns TTFT, total time, and tokens.</li>
+<li><code>random.expovariate(rate)</code> draws the gap to the next arrival from an exponential distribution: a Poisson arrival process, the standard model of independent users. Sending all requests at once would measure a burst, not a load.</li>
+<li>The prompt mix should look like production: a system prompt plus varying user turns, output lengths drawn from a realistic distribution (many short, a few long). Build it from your Project 3 eval set.</li>
+<li><code>report</code> computes percentiles by sorting and indexing (p99 is the value 99 percent of requests beat), throughput as total generated tokens over the wall time, and cost per million tokens from the hourly price.</li>
+<li>Run <code>run</code> at increasing <code>rate_per_s</code> (1, 2, 4, 8, 16) and plot throughput and p99 TTFT against rate. Throughput rises then flattens; p99 TTFT stays flat then explodes. The knee is your capacity.</li>
+</ul>
+<p>Expected behavior: at low rate, cost per million tokens is high (the GPU is mostly idle); it falls as the batch fills; then TTFT blows past 1 second as requests queue. Report the rate at which p99 TTFT first exceeds your target (say 500 ms) and the cost at that point. That is the number a product team needs from you.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Tasks 1 to 3 run on your laptop. Tasks 4 and 5 need a GPU with your Project 3 model.</p>
+
+<h4>Task 1 (20 min): cache arithmetic for your model</h4>
+<p>Using Example 1, compute bytes per token for your Project 3 model, the number of blocks vLLM will create on your GPU at utilization 0.9, and the batch size that fits at your average request length (prompt plus output). <em>Expected result:</em> three numbers you later compare against the "# GPU blocks" line in the vLLM log; they should agree within the activation reserve.</p>
+
+<h4>Task 2 (1 hour): the scheduler with memory</h4>
+<p>Combine Examples 2 and 3: requests have a prompt length and an output length; a running request needs blocks for prompt plus tokens generated so far; admit a waiting request only if its prompt's blocks are free; when a growing sequence cannot get a block, preempt the most recently admitted sequence (release its blocks, put it back at the front of the queue, to be recomputed). Report total steps and the number of preemptions for a block budget of 64, 128, and 256 blocks. <em>Hint:</em> keep <code>(prompt, remaining, generated)</code> per sequence. <em>Expected result:</em> preemptions fall to zero as the budget grows, and total steps approach the Example 3 value.</p>
+
+<h4>Task 3 (45 min): speculative sampling end to end</h4>
+<p>Implement <code>speculative_step(p_rows, q_rows, drafts, rng)</code> with numpy: for each of <code>k</code> draft positions, accept with probability <code>min(1, p/q)</code> of the drafted token, else sample from the residual and stop; if all are accepted, sample a bonus token from the last target row. Then run it a million times on the Example 4 distributions with <code>k = 1</code> and check the empirical output histogram matches <code>p</code> to three decimals. <em>Expected result:</em> frequencies within 0.002 of (0.5, 0.3, 0.2); the mean number of accepted tokens close to 0.7.</p>
+
+<h4>Task 4 (2 hours): serve and measure</h4>
+<p>Serve your model with vLLM (Example 6) and then with SGLang (Example 7), each with the same memory fraction and context length. For each engine, record single-request TTFT and ITL, then run the Example 8 load test with the same prompt mix at five arrival rates. Turn prefix caching off and on and repeat one rate. <em>Expected result:</em> a table per engine (rate, throughput, p50 and p99 TTFT, cost) and one paragraph on where they differ and why, naming RadixAttention if the prefix-sharing run is where SGLang pulls ahead.</p>
+
+<h4>Task 5 (2 to 3 hours): the serving report</h4>
+<p>The week's deliverable. Add speculative decoding to the better engine (vLLM: <code>--speculative-config</code> with an n-gram or small draft model; SGLang: EAGLE if a head is available for your base model, otherwise n-gram) and re-run the load test at low and high rate. Then choose an operating point: the highest arrival rate at which p99 TTFT is under 500 ms and ITL under 30 ms, and compute the cost per million output tokens there. Write <code>SERVING.md</code> with the cache arithmetic from Task 1, the two engine tables, the speculative results, the chosen operating point, and the cost. <em>Expected result:</em> a document a product manager could read to decide how many GPUs to rent for 1,000 concurrent users, with every number traceable to a measurement.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<ul>
+<li>Why is a single-sequence decode step memory-bound, and what does batching 64 sequences change about the arithmetic intensity?</li>
+<li>Compute the KV cache per token for a model with 40 layers, 8 KV heads, head dim 128 in bf16. How many tokens fit in 60 GiB of cache?</li>
+<li>What did pre-PagedAttention servers waste, and what are the two kinds of waste that blocks of 16 tokens reduce to less than one block per sequence?</li>
+<li>In continuous batching, what happens at the end of each decode step, and what does the scheduler do when the block pool is empty?</li>
+<li>State the speculative decoding acceptance rule and the residual distribution. Why does a bad draft model slow things down but never change the output distribution?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/2309.06180" target="_blank" rel="noopener">Efficient Memory Management for LLM Serving with PagedAttention (vLLM paper)</a></li>
+<li><a href="https://docs.vllm.ai/" target="_blank" rel="noopener">vLLM documentation</a></li>
+<li><a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener">Fast Inference from Transformers via Speculative Decoding</a></li>
+<li><a href="https://docs.sglang.ai/" target="_blank" rel="noopener">SGLang documentation</a></li>
+<li><a href="https://arxiv.org/abs/2312.07104" target="_blank" rel="noopener">SGLang: Efficient Execution of Structured Language Model Programs (RadixAttention)</a></li>
+<li><a href="https://www.usenix.org/conference/osdi22/presentation/yu" target="_blank" rel="noopener">Orca: A Distributed Serving System for Transformer-Based Generative Models (continuous batching)</a></li>
+</ul>

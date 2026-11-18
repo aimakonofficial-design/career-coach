@@ -1,0 +1,253 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: thirteen weeks of systems, fifteen minutes at a whiteboard</h3>
+<p>Phase 3 is done when two things are true. Every item from weeks 44 to 55 is checked, skipped with a written reason, or deferred to a specific week; the two you may not skip are the Triton kernel with verified numerics and the FSDP plus tensor-parallel run with a throughput chart, because the systems interview in week 59 will ask you about exactly those. And you can stand at a whiteboard and explain, in fifteen minutes and with numbers, how a large model is trained across thousands of GPUs and served to thousands of users: all-reduce, the three parallelisms and what each one moves over the wire, the roofline and why attention is memory-bound, how FlashAttention fixes that, and how PagedAttention fixes the serving side. This lesson is that whiteboard talk, written out once with every number derived, so that you can rehearse it until the arithmetic is automatic.</p>
+<p>The third deliverable is the portfolio site: one page, five projects, one reproduction, your merged PRs, your paper notes, each with a number and a link. Recruiters at the labs you will apply to in week 60 will read it before they read your CV.</p>
+
+<h4>Concept A: triage</h4>
+<p>Same rule as weeks 14 and 43. For each unchecked item: finish it this week, skip it with one sentence of reason, or defer it to a named week. Not skippable: the Triton RMSNorm or flash-attention forward with a numerics test (week 48), and the torchtitan FSDP plus TP run with a chart of throughput against TP degree (week 45). If either is missing, it is the first thing you do. After those, in order of interview value: the all-reduce benchmark against theoretical (week 46), the roofline chart (week 47), the chaos test (week 55), the quantization chart (week 51), and the JAX port if xAI is on your list.</p>
+
+<h4>Concept B: all-reduce, and what it costs</h4>
+<p><em>The operation.</em> Every one of <code>N</code> GPUs holds a tensor of <code>S</code> bytes; afterwards every GPU holds the elementwise sum. This is the operation data parallelism does to gradients every step.</p>
+<p><em>Ring all-reduce.</em> Arrange the GPUs in a ring and cut the tensor into <code>N</code> chunks. Phase one, <strong>reduce-scatter</strong>: in each of <code>N - 1</code> rounds, each GPU sends one chunk to its right neighbor and adds the chunk it receives to its own. After <code>N - 1</code> rounds each GPU holds the complete sum for one chunk. Phase two, <strong>all-gather</strong>: in <code>N - 1</code> more rounds each GPU passes its finished chunk around the ring. Each GPU sends <code>S / N</code> bytes per round for <code>2(N - 1)</code> rounds, so each GPU sends and receives <code>2(N - 1) / N × S</code> bytes in total, under <code>2S</code> for any <code>N</code>. The cost does not grow with the number of GPUs; that is what makes it bandwidth-optimal. Time is roughly <code>2(N - 1) / N × S / B</code> where <code>B</code> is the per-GPU link bandwidth, plus a latency term proportional to <code>N</code> that NCCL's tree algorithm reduces at large scale.</p>
+<p><em>Numbers.</em> A 7B model's bf16 gradients are 14 GB. Over NVLink within a node at about 400 GB/s usable per GPU, the all-reduce across 8 GPUs costs <code>2 × 7/8 × 14 / 400</code>, about 61 ms. Across nodes at 400 Gbit/s InfiniBand (50 GB/s) it costs about 490 ms. A training step for a 7B model at good MFU on 8 H100s takes about a second, so the inter-node all-reduce must be overlapped with the backward pass or it eats half the throughput. That is why DDP buckets gradients and starts reducing each bucket as soon as its backward is done, and why you looked for the overlap gap in your week 46 trace.</p>
+<p><em>The identity to remember.</em> all-reduce = reduce-scatter + all-gather. FSDP and ZeRO use the two halves separately around the forward and backward passes; once you see that, FSDP is a rearrangement of the same two primitives.</p>
+
+<h4>Concept C: FSDP, TP, PP, and what each moves</h4>
+<p><em>The memory problem first.</em> Training in mixed precision with Adam holds per parameter: bf16 weights (2 bytes), bf16 or fp32 gradients (2 to 4), fp32 master weights (4), fp32 Adam first and second moments (8). Call it 16 bytes per parameter. A 70B model needs 1.12 TB of state before a single activation. Eight 80 GB GPUs hold 640 GB. So a 70B model cannot be trained on one node with plain data parallelism, whatever the batch size; the state must be split across GPUs. That is what all three parallelisms do, in different ways, and the choice among them is about what gets communicated, how often, and over which links.</p>
+<p><em>FSDP (ZeRO-3).</em> Shard parameters, gradients and optimizer state across the <code>N</code> data-parallel ranks; each holds <code>1/N</code>. Before a layer's forward, all-gather its parameters (every rank now has the full layer, briefly); run the forward; free the gathered copy. Before the backward, all-gather again; after the backward, reduce-scatter the gradients so each rank keeps its shard. Per step, per rank, the traffic is about three times the parameter bytes (two all-gathers and one reduce-scatter), against two times for DDP's one all-reduce; the extra cost buys a <code>1/N</code> memory footprint for state. Communication is per layer and can be prefetched one layer ahead, so it overlaps with compute. FSDP works across nodes because each collective is on a slice of the model, and it is the default first choice: it needs no changes to the model code.</p>
+<p><em>Tensor parallel.</em> Split individual matmuls. For the MLP, cut the first weight matrix by columns across <code>T</code> GPUs (each computes a slice of the hidden activation, no communication needed) and the second by rows (each computes a partial sum of the output), then all-reduce the partial sums. The attention block splits by heads the same way. That is two all-reduces of the <em>activations</em> per transformer layer, every forward and every backward, each of size <code>batch × seq × hidden</code>. For a 70B model with <code>hidden = 8192</code>, batch 1, sequence 8192, that is 128 MB per all-reduce in bf16, 80 layers, four all-reduces per layer counting backward: 41 GB per step per GPU, with no way to hide it because the next matmul needs the result. This only works over NVLink, which is why TP degree is almost always at most 8, the GPUs in one node.</p>
+<p><em>Pipeline parallel.</em> Put layers 1 to 20 on GPU group 1, 21 to 40 on group 2, and so on. The only communication is the activation at the boundary, once per micro-batch, in one direction: tiny. The cost is the <strong>bubble</strong>: with <code>p</code> stages and <code>m</code> micro-batches, stage <code>p</code> idles while the first micro-batch travels through stages 1 to <code>p - 1</code>, and the fraction of time lost is <code>(p - 1) / (m + p - 1)</code> for the simple schedule. With 8 stages and 8 micro-batches that is 7/15, nearly half. With 64 micro-batches it is 7/71, about 10 percent. Interleaved schedules cut it further. PP is what you use across nodes when FSDP's all-gathers over InfiniBand become the bottleneck, at very large scale.</p>
+<p><em>Putting it together for 70B on 512 GPUs</em> (week 59 does this in detail): TP 8 inside each node because activation all-reduces need NVLink; PP 4 across groups of nodes to split the layers; the remaining <code>512 / 32 = 16</code> is data parallelism with the optimizer state sharded across it. The bf16 weights split 32 ways, 140 GB becomes 4.4 GB per GPU, and activations with checkpointing at 8k sequence length fit in what remains. Example 2 does the arithmetic in code; you should be able to redo it in two minutes.</p>
+
+<h4>Concept D: the roofline, and why attention is memory-bound</h4>
+<p><em>The idea.</em> A kernel's time is bounded by two things: how long the math takes at peak FLOP rate, and how long moving its inputs and outputs takes at peak memory bandwidth. Which bound applies depends on the kernel's <strong>arithmetic intensity</strong>: floating-point operations per byte moved. An H100 does about 989 TFLOP/s of dense bf16 matmul and moves 3.35 TB/s from HBM, so the <strong>ridge point</strong> is <code>989e12 / 3.35e12</code>, about 295 FLOP per byte. A kernel below that intensity is memory-bound and cannot reach peak FLOPs no matter how well it is written; the only way to speed it up is to move fewer bytes.</p>
+<p><em>Matmul.</em> <code>(M × K) @ (K × N)</code> does <code>2MKN</code> FLOPs and, done once from HBM, moves <code>2(MK + KN + MN)</code> bytes in bf16. For <code>M = N = K = 8192</code> that is <code>2 × 8192³ / (2 × 3 × 8192²)</code> = 8192/3, about 2,730 FLOP/byte: compute-bound, and your week 47 benchmarks showed it reaching 600 to 700 TFLOP/s. For <code>M = 1</code> (decoding one token) it is <code>2KN / (2KN + ...)</code>, under 1 FLOP per byte: completely memory-bound, which is why decoding speed is set by how fast you can read the weights, and why batching requests together is the whole game in serving.</p>
+<p><em>Attention, done naively.</em> <code>Q @ K^T</code> produces an <code>N × N</code> matrix per head. For <code>N = 8192</code>, that is 64M entries, 128 MB in bf16 per head; it is written to HBM, read back for softmax, written again, read again to multiply by <code>V</code>. The FLOPs are <code>4 N² d</code> with <code>d = 128</code> per head; the bytes are several times <code>2 N²</code>. Intensity is roughly <code>d</code> divided by a small constant: about 20 to 60 FLOP per byte, well under the ridge. Softmax and layernorm are worse: a handful of operations per element read and written, intensity around 1. Those kernels run at a few percent of peak FLOPs and are limited purely by bandwidth. That is the entire motivation for kernel fusion and for FlashAttention.</p>
+
+<h4>Concept E: FlashAttention in one paragraph and one trick</h4>
+<p>Never materialize the <code>N × N</code> matrix. Load a block of <code>Q</code> rows into SRAM, then stream blocks of <code>K</code> and <code>V</code> through; for each block compute the scores, update the running softmax and the running output, move on. The output for each query row is finished when the last block passes. HBM traffic drops from <code>O(N²)</code> to <code>O(N² d² / M)</code> where <code>M</code> is SRAM size, which for realistic sizes is a 5 to 10x reduction in bytes, and because the kernel was memory-bound, the speedup is similar. The result is exact, not approximate, because of the <strong>online softmax</strong> trick: softmax needs the row maximum before it can normalize, which seems to need two passes, but you can keep a running maximum <code>m</code> and running denominator <code>l</code>, and when a new block raises the maximum from <code>m_old</code> to <code>m_new</code>, rescale what you have by <code>exp(m_old - m_new)</code>. Example 4 shows the arithmetic; you should be able to write it on a board. The backward pass recomputes the attention probabilities from the saved <code>m</code> and <code>l</code> instead of storing them, trading FLOPs (cheap, the kernel is memory-bound) for bytes (expensive).</p>
+
+<h4>Concept F: PagedAttention, and serving in general</h4>
+<p>Serving a model means holding a KV cache per active request: for every layer and every token, a <code>K</code> and a <code>V</code> vector. For a 70B-class model with 80 layers, 8 KV heads (grouped-query attention) of dimension 128, bf16: <code>2 × 80 × 8 × 128 × 2</code> bytes = 320 KB per token. A 4k-token request holds 1.3 GB. Before vLLM, systems reserved each request's maximum possible length up front, contiguously; most of that reservation sat empty, and between 60 and 80 percent of KV memory was wasted. <strong>PagedAttention</strong> allocates the cache in fixed blocks (16 tokens each by default), on demand, with a per-request block table mapping logical to physical blocks, exactly like virtual memory pages. Waste falls to under 4 percent (only the last partial block per request), so more requests fit, so the decode matmuls run at higher batch size, so the memory-bound decode step reads the weights once for more tokens. Throughput goes up 2 to 4x at the same latency. The cost is an indirection in the attention kernel and a scheduler that now decides, every iteration, which requests to run (<strong>continuous batching</strong>: new requests join and finished ones leave at every decode step, not every batch). Prefix sharing falls out for free: two block tables can point at the same physical block.</p>
+
+<h4>Concept G: the portfolio page</h4>
+<p>One page, no framework, loads in a second. At the top: name, one sentence on what you do, links to GitHub, paper notes and email. Then five project cards, each with a title, two sentences, the headline number and links to code, write-up and artifact. Then the reproduction, the merged PRs (repository, number, measured effect) and the paper-notes index. Every number is one you measured. Example 7 generates the page from a JSON file so numbers live in one place.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+
+<h4>Example 1: all-reduce cost</h4>
+<pre><code>def ring_allreduce_bytes(size_bytes, n):
+    return 2 * (n - 1) / n * size_bytes
+
+def allreduce_time_s(size_bytes, n, link_gbps, latency_us=20):
+    bytes_per_s = link_gbps * 1e9 / 8
+    return ring_allreduce_bytes(size_bytes, n) / bytes_per_s + 2 * (n - 1) * latency_us * 1e-6
+
+grads = 7e9 * 2                                     # 7B params, bf16
+for name, n, gbps in [("NVLink 8 GPU", 8, 3200), ("IB 400G, 64 GPU", 64, 400), ("IB 400G, 512 GPU", 512, 400)]:
+    t = allreduce_time_s(grads, n, gbps)
+    print(f"{name:18s} moves {ring_allreduce_bytes(grads, n) / 1e9:5.1f} GB per GPU, {t * 1000:7.1f} ms")</code></pre>
+<ul>
+<li><code>ring_allreduce_bytes</code> is the <code>2(N - 1) / N × S</code> result from Concept B. For <code>n = 2</code> it is exactly <code>S</code>; for large <code>n</code> it approaches <code>2S</code>.</li>
+<li><code>allreduce_time_s</code> divides by the link bandwidth (converted from gigabits to bytes) and adds a latency term for each of the <code>2(N - 1)</code> ring steps. The latency term is why ring all-reduce gets slow at hundreds of GPUs and NCCL switches to tree algorithms.</li>
+<li>3,200 Gbit/s is about 400 GB/s in one direction, a realistic usable NVLink figure on an H100 node; 400G InfiniBand is one NIC per GPU on a well-built cluster.</li>
+</ul>
+<p>Expected output: about <code>24.5 GB, 61.5 ms</code> on NVLink, <code>27.6 GB, 553.8 ms</code> for 64 GPUs over IB and <code>27.9 GB, 579.3 ms</code> for 512. The bytes barely change with scale; the time is set by the slowest link. Compare against your week 46 nccl-tests numbers: the measured bus bandwidth is typically 70 to 90 percent of this.</p>
+
+<h4>Example 2: memory per GPU under a parallelism plan</h4>
+<pre><code>def state_bytes_per_gpu(params, tp, pp, dp, shard_optimizer=True, bytes_weights=2, bytes_grads=2, bytes_master_and_adam=12):
+    model_split = tp * pp
+    weights = params * bytes_weights / model_split
+    grads = params * bytes_grads / model_split
+    opt = params * bytes_master_and_adam / model_split
+    if shard_optimizer:
+        opt /= dp
+    return weights, grads, opt
+
+def activation_bytes_per_gpu(layers, batch, seq, hidden, tp, pp, checkpointing=True, bytes_per=2):
+    per_layer_full = 34 * batch * seq * hidden * bytes_per / tp
+    per_layer = per_layer_full if not checkpointing else batch * seq * hidden * bytes_per / tp
+    return per_layer * layers / pp
+
+P = 70e9
+for tp, pp, dp in [(1, 1, 512), (8, 1, 64), (8, 4, 16), (8, 8, 8)]:
+    w, g, o = state_bytes_per_gpu(P, tp, pp, dp)
+    a = activation_bytes_per_gpu(80, 1, 8192, 8192, tp, pp)
+    print(f"TP{tp} PP{pp} DP{dp}: weights {w/1e9:5.1f} grads {g/1e9:5.1f} opt {o/1e9:5.1f} act {a/1e9:5.1f} total {(w+g+o+a)/1e9:6.1f} GB")</code></pre>
+<ul>
+<li><code>state_bytes_per_gpu</code>: TP and PP split the model itself, so weights and gradients divide by <code>tp × pp</code>. The optimizer state (fp32 master plus two Adam moments, 12 bytes) divides additionally by the data-parallel degree when sharded (ZeRO-1 or FSDP). Without sharding, each DP replica holds the full 12 bytes per parameter of its model slice.</li>
+<li><code>activation_bytes_per_gpu</code> uses the Megatron estimate of about <code>34 × batch × seq × hidden</code> bytes per layer for the full set of saved activations in bf16 (attention scores excluded, assuming FlashAttention). With full activation checkpointing only the layer input is saved and the rest recomputed, so it drops to <code>1 ×</code>. TP divides activations across ranks; PP divides layers.</li>
+<li>The four plans go from pure data parallel (impossible: 70B does not fit on one GPU even sharded, because the forward needs a full layer at a time and activations are per replica) to the realistic TP 8, PP 4 plan.</li>
+</ul>
+<p>Expected output (GB): <code>TP1 PP1 DP512: weights 140.0 grads 140.0 opt 1.6 act 10.7 total 292.4</code>; <code>TP8 PP1 DP64: 17.5 17.5 1.6 1.3 total 38.0</code>; <code>TP8 PP4 DP16: 4.4 4.4 1.6 0.3 total 10.7</code>; <code>TP8 PP8 DP8: 2.2 2.2 1.6 0.2 total 6.2</code>. The optimizer column is the same in every row because <code>tp × pp × dp</code> is always 512 and the optimizer state is sharded over all of it. Note that this function follows the Megatron convention (TP and PP split the model, DP splits the optimizer); with FSDP the weights and gradients are divided by <code>dp</code> too, and the run becomes communication-limited rather than memory-limited. The smaller plans leave most of an 80 GB GPU free for a larger micro-batch, which is how you raise MFU. The right plan is the one with the least communication that still fits with headroom.</p>
+
+<h4>Example 3: arithmetic intensity against the ridge</h4>
+<pre><code>H100_FLOPS, H100_BW = 989e12, 3.35e12
+RIDGE = H100_FLOPS / H100_BW
+
+def matmul_intensity(m, k, n, bytes_per=2):
+    flops = 2 * m * k * n
+    byts = bytes_per * (m * k + k * n + m * n)
+    return flops / byts
+
+def bound(intensity):
+    return "compute-bound" if intensity &gt; RIDGE else "memory-bound"
+
+print(f"ridge {RIDGE:.0f} FLOP/byte")
+for m, k, n in [(8192, 8192, 8192), (512, 8192, 8192), (64, 8192, 8192), (1, 8192, 8192)]:
+    i = matmul_intensity(m, k, n)
+    peak = min(H100_FLOPS, i * H100_BW)
+    print(f"M={m:5d}: intensity {i:7.1f} {bound(i):14s} max {peak / 1e12:6.1f} TFLOP/s")</code></pre>
+<ul>
+<li><code>RIDGE</code> is peak FLOPs over peak bandwidth; above it a kernel can be compute-bound, below it the bandwidth caps the achievable FLOP rate at <code>intensity × bandwidth</code>.</li>
+<li><code>matmul_intensity</code> counts <code>2MKN</code> FLOPs (one multiply and one add per inner-product term) and the bytes of the two inputs and one output in bf16, assuming each is read or written once from HBM, which a good tiled kernel achieves.</li>
+<li>The loop shrinks <code>M</code>, which is the batch of tokens in a decode step. The weight matrix (<code>K × N</code>) dominates the bytes and does not shrink; the FLOPs do.</li>
+</ul>
+<p>Expected: <code>ridge 295 FLOP/byte</code>; <code>M=8192: intensity 2730.7 compute-bound max 989.0</code>; <code>M=512: 455.1 compute-bound max 989.0</code>; <code>M=64: 63.0 memory-bound max 211.1</code>; <code>M=1: 1.0 memory-bound max 3.3</code>. At batch 1 the GPU can use 0.3 percent of its FLOPs. That single table explains continuous batching, PagedAttention, speculative decoding and weight quantization: all of them exist to raise effective <code>M</code> or shrink the bytes of the weights.</p>
+
+<h4>Example 4: online softmax, the FlashAttention trick</h4>
+<pre><code>import numpy as np
+
+def softmax_two_pass(s):
+    m = s.max()
+    e = np.exp(s - m)
+    return e / e.sum()
+
+def softmax_online(s, block=4):
+    m, l, out = -np.inf, 0.0, np.zeros_like(s)
+    for start in range(0, len(s), block):
+        blk = s[start:start + block]
+        m_new = max(m, blk.max())
+        l = l * np.exp(m - m_new) + np.exp(blk - m_new).sum()
+        out[:start] *= np.exp(m - m_new)
+        out[start:start + block] = np.exp(blk - m_new)
+        m = m_new
+    return out / l
+
+s = np.array([3.0, 1.0, 0.2, 9.0, 2.0, 2.5, 8.9, -1.0])
+print(np.allclose(softmax_two_pass(s), softmax_online(s)))
+print(softmax_online(s).sum().round(6))</code></pre>
+<ul>
+<li><code>softmax_two_pass</code> is the standard numerically stable form: subtract the max so <code>exp</code> never overflows. It needs the whole row before it can start, which is why naive attention materializes the full score matrix.</li>
+<li><code>softmax_online</code> processes the row in blocks. <code>m</code> is the running maximum, <code>l</code> the running sum of exponentials relative to that maximum, <code>out</code> the unnormalized numerators so far.</li>
+<li>When a block raises the maximum, every quantity computed with the old maximum is multiplied by <code>exp(m - m_new)</code>, which is at most 1. This rescaling is exact algebra: <code>exp(x - m_old) × exp(m_old - m_new) = exp(x - m_new)</code>. In FlashAttention the same factor rescales the running output rows <code>O</code>, and the <code>K</code> and <code>V</code> blocks stream past once.</li>
+<li>Initializing <code>m = -inf</code> makes the first block's rescale factor <code>exp(-inf) = 0</code>, so <code>l</code> and <code>out</code> start clean without a special case.</li>
+</ul>
+<p>Expected: <code>True</code> and <code>1.0</code>. Change <code>block</code> to 1 or 8 and it stays true; the result does not depend on how you cut the row, which is what makes the kernel's tiling a free choice.</p>
+
+<h4>Example 5: a block table, and the waste it removes</h4>
+<pre><code>class KVBlockManager:
+    def __init__(self, n_blocks, block_size=16):
+        self.free, self.block_size = list(range(n_blocks)), block_size
+        self.tables, self.lengths = {}, {}
+
+    def append_token(self, req_id):
+        n = self.lengths.get(req_id, 0)
+        if n % self.block_size == 0:
+            if not self.free: raise MemoryError("no free KV blocks")
+            self.tables.setdefault(req_id, []).append(self.free.pop())
+        self.lengths[req_id] = n + 1
+
+    def release(self, req_id):
+        self.free.extend(self.tables.pop(req_id)); del self.lengths[req_id]
+
+    def waste_fraction(self):
+        used = sum(len(t) for t in self.tables.values()) * self.block_size
+        return 0.0 if used == 0 else 1 - sum(self.lengths.values()) / used
+
+mgr = KVBlockManager(n_blocks=1000)
+for req, n in [("a", 100), ("b", 17), ("c", 4096)]:
+    for _ in range(n): mgr.append_token(req)
+print({r: len(t) for r, t in mgr.tables.items()}, f"waste {mgr.waste_fraction():.3f}")
+reserved_waste = 1 - (100 + 17 + 4096) / (3 * 4096)
+print(f"contiguous max-length reservation waste {reserved_waste:.3f}")</code></pre>
+<ul>
+<li><code>free</code> is the pool of physical block ids. <code>tables[req]</code> is the request's block table, logical block <code>i</code> stored at physical block <code>tables[req][i]</code>. <code>lengths</code> is how many tokens each request has.</li>
+<li><code>append_token</code> allocates a new physical block only when the current one is full (<code>n % block_size == 0</code>, which is also true at <code>n = 0</code>). Physical blocks are not contiguous and do not need to be; the attention kernel looks up the table.</li>
+<li><code>release</code> returns blocks to the pool, where any request can reuse them. There is no fragmentation, because every block is the same size.</li>
+<li><code>waste_fraction</code> is allocated-but-unfilled slots over allocated slots: only the tail of each request's last block.</li>
+</ul>
+<p>Expected: <code>{'a': 7, 'b': 2, 'c': 256} waste 0.006</code> versus <code>contiguous max-length reservation waste 0.657</code>. The second number is the 60 to 80 percent figure from the vLLM paper, reproduced in two lines. At a whiteboard, this is the version to write: state is two dicts and a free list.</p>
+
+<h4>Example 6: the pipeline bubble</h4>
+<pre><code>from fractions import Fraction
+
+def bubble(p, m):
+    return Fraction(p - 1, m + p - 1)
+
+for p, m in [(4, 4), (4, 16), (8, 8), (8, 64), (8, 256)]:
+    b = bubble(p, m)
+    print(f"stages {p:2d} microbatches {m:3d}: bubble {str(b):6s} = {float(b):.1%}")</code></pre>
+<ul>
+<li><code>bubble</code> is the idle fraction of the simple GPipe schedule: <code>p - 1</code> slots of fill and drain against <code>m</code> slots of useful work. <code>Fraction</code> keeps it exact so the printed fraction is recognizable.</li>
+<li>More micro-batches shrink the bubble but each micro-batch is smaller, which lowers per-kernel efficiency and raises the number of activations held in flight; interleaved (1F1B) schedules reduce the bubble without needing enormous <code>m</code>.</li>
+</ul>
+<p>Expected: <code>stages 4 microbatches 4: bubble 3/7 = 42.9%</code>, <code>4/16: 3/19 = 15.8%</code>, <code>8/8: 7/15 = 46.7%</code>, <code>8/64: 7/71 = 9.9%</code>, <code>8/256: 7/263 = 2.7%</code>. The rule of thumb at the board: micro-batches should be at least 4 to 8 times the number of stages.</p>
+
+<h4>Example 7: generating the portfolio page</h4>
+<pre><code>import json, html
+
+def card(p):
+    links = " · ".join(f'&lt;a href="{html.escape(u)}"&gt;{html.escape(t)}&lt;/a&gt;' for t, u in p["links"])
+    return (f'&lt;section&gt;&lt;h2&gt;{html.escape(p["title"])}&lt;/h2&gt;'
+            f'&lt;p&gt;{html.escape(p["summary"])}&lt;/p&gt;'
+            f'&lt;p class="num"&gt;{html.escape(p["headline"])}&lt;/p&gt;&lt;p&gt;{links}&lt;/p&gt;&lt;/section&gt;')
+
+def build(data):
+    head = ('&lt;!doctype html&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="viewport" content="width=device-width"&gt;'
+            f'&lt;title&gt;{html.escape(data["name"])}&lt;/title&gt;'
+            '&lt;style&gt;body{max-width:720px;margin:40px auto;padding:0 16px;font:16px/1.5 system-ui}'
+            '.num{font-weight:600}section{margin:28px 0}&lt;/style&gt;')
+    intro = f'&lt;h1&gt;{html.escape(data["name"])}&lt;/h1&gt;&lt;p&gt;{html.escape(data["tagline"])}&lt;/p&gt;'
+    return head + intro + "".join(card(p) for p in data["projects"])
+
+data = json.load(open("portfolio.json"))
+assert all(any(ch.isdigit() for ch in p["headline"]) for p in data["projects"]), "every headline needs a number"
+open("index.html", "w", encoding="utf-8").write(build(data))
+print(len(data["projects"]), "projects written")</code></pre>
+<ul>
+<li><code>portfolio.json</code> holds a <code>name</code>, a <code>tagline</code> and a list of <code>projects</code>, each with <code>title</code>, <code>summary</code>, <code>headline</code> (the number) and <code>links</code> as <code>[text, url]</code> pairs. Updating a number means editing one JSON field.</li>
+<li><code>html.escape</code> on every string keeps a stray <code>&lt;</code> in a title from breaking the page. The angle brackets in the template strings are written as entities here because this lesson is itself HTML; in your file they are plain characters.</li>
+<li>The <code>assert</code> enforces the rule from Concept G: a project without a number in its headline fails the build.</li>
+<li>Commit <code>index.html</code> to a repository named <code>yourname.github.io</code>, enable Pages in the repository settings with the main branch as source, and the page is live at that address within a minute. No build step, no framework.</li>
+</ul>
+<p>Expected: <code>7 projects written</code> (five projects, the reproduction, the PR list) and a page that loads instantly on a phone.</p>
+
+<h3 id="practice">3 · Practice</h3>
+
+<h4>Task 1 (1 hour): triage Phase 3</h4>
+<p>Go through weeks 44 to 55. Every unchecked item gets one of: done this week, skipped (one sentence why), deferred (to which week). Confirm the Triton kernel has a numerics test that passes and the FSDP plus TP run has its chart. <em>Hint:</em> if the TP chart is missing and you have no multi-GPU machine this week, rent 8 GPUs for two hours; it is the cheapest interview preparation you will buy. Expected: a triage note with zero undecided items.</p>
+
+<h4>Task 2 (2 hours): finish the non-skippable items</h4>
+<p>Whatever Task 1 found. If both are done, use the time on the all-reduce benchmark versus theoretical (Example 1 gives you the theoretical) and write the ratio into your notes. Expected: the two artifacts exist, are linked from your portfolio data, and each has one number you can quote.</p>
+
+<h4>Task 3 (3 hours): the systems whiteboard, timed</h4>
+<p>Prepare and deliver, aloud, to a camera or a friend, in 15 minutes, no notes: ring all-reduce with the <code>2(N - 1)/N</code> derivation and one worked number; the 16-bytes-per-parameter memory arithmetic for 70B and why it forces model splitting; FSDP, TP and PP with what each one communicates, how often, and over which link, ending with a TP 8, PP 4, DP 16 plan for 512 GPUs; the roofline with the H100 ridge point and the decode-at-batch-1 intensity; online softmax with the rescale factor; PagedAttention with the block table and the waste numbers. Watch the recording. Fix the two weakest minutes and record again. <em>Hint:</em> the arithmetic from Examples 1 to 6 should be reproduced from memory; if you reach for a calculator, that is the part to drill. Expected: a second recording under 15 minutes in which every number is derived, not recited.</p>
+
+<h4>Task 4 (3 hours): the portfolio site</h4>
+<p>This is the deliverable. Write <code>portfolio.json</code> with five projects (Phase 0 fine-tune, Phase 1 from-scratch model, Phase 2 post-training, the paper reproduction, Phase 3 systems work), the merged PRs as one card with each PR's number and effect, and the paper notes as one card with a count. Every headline has a number from a run you did. Build with Example 7, deploy to GitHub Pages, and check it on a phone. Put the URL at the top of your CV and GitHub profile. Then read the week 57 items and book a daily 25-minute coding slot starting tomorrow. <em>Hint:</em> ask one person who does not know you to read the page for 30 seconds and tell you what you do; if they cannot, rewrite the tagline. Expected: a live URL, seven cards, every one with a number and at least two links.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in your own words, in writing, then aloud:</p>
+<ul>
+<li>Derive the bytes each GPU sends in a ring all-reduce. Why does the result not grow with the number of GPUs, and what does grow?</li>
+<li>Compute the training state for a 70B model in mixed precision with Adam. Why does it force splitting the model, and which parallelism splits what?</li>
+<li>What does tensor parallelism communicate, how often, and why does that confine it to one node?</li>
+<li>Compute the arithmetic intensity of an <code>8192 × 8192 × 8192</code> matmul and of a batch-1 decode matmul against the same weights. What does the second number imply for serving?</li>
+<li>Write the online softmax update for a new block. Why is the result exact, and why does FlashAttention recompute in the backward pass?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://huggingface.co/spaces/nanotron/ultrascale-playbook" target="_blank" rel="noopener">Ultrascale Playbook (the parallelism and memory arithmetic in full)</a></li>
+<li><a href="https://arxiv.org/abs/2104.04473" target="_blank" rel="noopener">Megatron-LM: efficient large-scale training (activation memory estimate, interleaved pipeline)</a></li>
+<li><a href="https://arxiv.org/abs/1910.02054" target="_blank" rel="noopener">ZeRO (the reduce-scatter plus all-gather view of sharding)</a></li>
+<li><a href="https://horace.io/brrr_intro.html" target="_blank" rel="noopener">Making deep learning go brrrr (roofline intuition)</a></li>
+<li><a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener">FlashAttention</a></li>
+<li><a href="https://arxiv.org/abs/2309.06180" target="_blank" rel="noopener">PagedAttention / vLLM</a></li>
+<li><a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html" target="_blank" rel="noopener">NCCL collective operations</a></li>
+<li><a href="https://pages.github.com/" target="_blank" rel="noopener">GitHub Pages</a></li>
+</ul>

@@ -1,0 +1,348 @@
+
+<div class="lesson-nav"><a href="#idea">1 · Идея</a><a href="#examples">2 · Примеры, строка за строкой</a><a href="#practice">3 · Практика</a><a href="#check">4 · Проверь себя</a></div>
+
+<h3 id="idea">1 · Идея: о чём на самом деле эта неделя</h3>
+<p>На прошлой неделе ты обучила CNN смотреть на картинку и называть её. На этой неделе ты обучаешь модель читать текст и угадывать следующий символ. Вот и всё, что такое языковая модель. GPT, Claude, Llama: в основе каждая — функция, которая принимает последовательность токенов и выдаёт вероятность для каждого возможного следующего токена. Всё остальное получается само, когда эта функция очень хороша и очень велика.</p>
+<p>Ты построишь эту функцию с нуля, в том порядке, в котором это делает Карпатый в видео:</p>
+<ol>
+<li><strong>Биграммная модель.</strong> Предсказать следующий символ только по текущему. Таблица поиска. Она учит пайплайну данных, loss и сэмплированию, и никакая архитектура не отвлекает.</li>
+<li><strong>Self-attention.</strong> Позволить каждой позиции оглядываться на предыдущие и собирать с них информацию. Единственная новая математическая идея недели. Ты реализуешь её явными матричными умножениями и докажешь, что она совпадает со встроенной версией PyTorch.</li>
+<li><strong>Блок трансформера.</strong> Обернуть attention в feed-forward слой, остаточные связи и layer normalization, сложить несколько блоков в стопку — и у тебя маленький GPT. Обучи его на Шекспире (около 1 МБ текста).</li>
+</ol>
+<p>Результат — причинная (causal) голова attention, написанная руками и проверенная против <code>F.scaled_dot_product_attention</code>. Если ты можешь сделать это по памяти на доске, ты прошла вопрос, который встречается почти на каждом собеседовании на research engineer.</p>
+
+<h4>Понятие A: языковое моделирование как предсказание следующего токена</h4>
+<p><em>Проблема.</em> Тебе нужна программа, которая может продолжить любой текст. За «To be or not to» должно следовать «be». Никакое правило, которое ты могла бы написать, этого не охватывает.</p>
+<p><em>Идея.</em> Превратить это в обучение с учителем. Взять большой текст и нарезать на куски. Для каждой позиции в куске вход — всё до этой позиции, а метка — следующий символ. Получаются миллионы пар (вход, метка) без ручной разметки. Модель выдаёт оценку для каждого символа словаря, а кросс-энтропия, тот же loss, что ты использовала для MNIST и CIFAR, наказывает её, когда настоящий следующий символ получил низкую оценку.</p>
+<p><em>Словарь и токены.</em> На этой неделе токен — один символ. Шекспир использует 65 различных символов, так что размер словаря 65, и каждый символ получает целочисленный id от 0 до 64. <em>Кодирование</em> превращает строку в id; <em>декодирование</em> превращает id обратно в строку. Настоящие модели используют более крупные единицы; это на следующей неделе.</p>
+<p><em>Длина контекста.</em> Модель видит окно из <code>block_size</code> токенов (8 для игрушечной версии, 256 позже). Окно длины 8 содержит 8 предсказаний: по первому токену предсказать второй, по первым двум — третий, и так далее. Вот почему тензор целей <code>y</code> — это вход <code>x</code>, сдвинутый на одну позицию вправо.</p>
+<p><em>Формы.</em> Батч имеет форму <code>(B, T)</code>: B независимых кусков, каждый длиной T токенов. Держи эту картинку в голове всю неделю: <strong>B — batch, T — time (позиция в последовательности), C — channels (длина вектора, представляющего один токен)</strong>.</p>
+
+<h4>Понятие B: биграммная модель</h4>
+<p><em>Идея.</em> Простейшая языковая модель предсказывает следующий символ только по текущему. После «q» идёт «u», почти всегда. Храни ответ как таблицу с одной строкой на символ и одной колонкой на символ. Это матрица формы <code>(vocab_size, vocab_size)</code>, а обучаемая таблица поиска в PyTorch — <code>nn.Embedding</code>. Если подать ей id токена, она вернёт строку этого id, которая читается напрямую как логиты для следующего токена.</p>
+<p><em>Генерация.</em> Прогони модель на том, что у тебя уже есть, возьми логиты на последней позиции, преврати их в вероятности через softmax и вытяни один токен из этого распределения через <code>torch.multinomial</code>. Добавь его, повтори. Сэмплирование, а не постоянный выбор самого вероятного токена, не даёт выводу зациклиться. Как только это работает, каждое последующее улучшение — изменение одного метода, <code>forward</code>.</p>
+<p><em>Каким должен быть loss.</em> У необученной модели каждый из 65 символов равновероятен, и кросс-энтропия равномерного угадывания равна <code>ln(65) = 4.17</code>. Если твой loss на шаге 0 около 4.17, пайплайн собран правильно. Если 10, что-то не так ещё до начала обучения. Это прошлонедельное правило «проверь loss при инициализации» в действии.</p>
+
+<h4>Понятие C: self-attention</h4>
+<p><em>Проблема.</em> Биграммная модель слепа ко всему, кроме текущего символа. Чтобы предсказать, что идёт за «the ca», модель должна знать всю фразу. Позициям нужно <strong>общаться</strong>: поздние позиции должны собирать информацию с ранних. И позиция никогда не должна видеть токены после себя; модель, подглядывающая в будущее при обучении, бесполезна при генерации, когда будущего ещё не существует.</p>
+<p><em>Первая идея: усреднить прошлое.</em> Простейший способ для позиции 5 узнать о позициях от 0 до 5 — усреднить их векторы, и это можно сделать для всех позиций сразу одним матричным умножением: нижнетреугольная матрица весов (каждая строка в сумме даёт 1), умноженная на последовательность. Усреднение считает каждый прошлый токен одинаково важным — слабая сводка правильной формы. Attention сохраняет форму и делает веса обучаемыми и зависящими от данных.</p>
+<p><em>Аналогия.</em> Каждый токен — человек в очереди. Каждый держит табличку с тем, что у него <em>есть</em> (<strong>ключ, key</strong>), и другую с тем, что он <em>ищет</em> (<strong>запрос, query</strong>). Каждый смотрит на таблички всех, кто стоит перед ним, и больше всего внимания уделяет тем, чья табличка «есть» лучше всего совпадает с его табличкой «ищу». Затем каждый собирает сообщение (<strong>значение, value</strong>) от этих людей, взвешенное по тому, сколько внимания он им уделил.</p>
+<p><em>Точная формулировка.</em> Каждый вектор токена <code>x</code> (длины C) умножается на три обучаемые матрицы, давая запрос <code>q</code>, ключ <code>k</code> и значение <code>v</code>, каждый длины <code>head_size</code>. Сродство между позициями i и j — скалярное произведение <code>q_i</code> и <code>k_j</code>; все сродства образуют матрицу <code>(T, T)</code>: <code>wei = q @ k.T</code>. Разделить на квадратный корень из <code>head_size</code>. Каждый элемент, где j &gt; i (будущее), установить в минус бесконечность. Применить softmax к каждой строке, чтобы веса были положительными и давали в сумме 1. Выход для позиции i — взвешенная сумма значений: <code>out = wei @ v</code>.</p>
+<p><em>Почему делить на квадратный корень из head_size.</em> Если у q и k единичная дисперсия, у их скалярного произведения дисперсия <code>head_size</code>. Без деления входы softmax растут с head_size, softmax становится почти one-hot, каждая позиция смотрит на одну-единственную другую позицию, а градиенты через насыщенный softmax крошечные. Масштабирование держит дисперсию на уровне 1. Это самый частый вопрос «почему» про attention на собеседованиях.</p>
+<p><em>Почему минус бесконечность, а не ноль.</em> Softmax от минус бесконечности — ровно 0. Softmax от 0 — положительный вес, так что токен всё равно просачивал бы информацию из будущего.</p>
+<p><em>Словарь.</em> Это <strong>self</strong>-attention, потому что q, k, v берутся из одной и той же последовательности, и <strong>causal</strong> из-за маски. У attention самого по себе нет понятия позиции, поэтому модель ещё добавляет к каждому эмбеддингу токена обучаемый <strong>позиционный эмбеддинг</strong>.</p>
+
+<h4>Понятие D: от одной головы к блоку трансформера</h4>
+<p><em>Multi-head attention.</em> Одна голова выучивает один тип отношений. Запусти несколько голов параллельно с меньшим head_size у каждой и склей их выходы. При <code>n_embd = 64</code> и 4 головах у каждой головы head_size 16, и склейка снова шириной 64. Финальный линейный слой (<em>проекция</em>) смешивает головы.</p>
+<p><em>Feed-forward.</em> Attention — место, где токены разговаривают друг с другом. После этого каждому токену нужно <em>подумать</em> над тем, что он собрал: маленький MLP, применяемый к каждой позиции независимо, Linear вверх до 4-кратной ширины, ReLU, Linear обратно вниз.</p>
+<p><em>Остаточные связи.</em> Вместо <code>x = layer(x)</code> пиши <code>x = x + layer(x)</code>. Градиенты текут прямо через сложение, поэтому глубокая стопка всё ещё обучаема, как в прошлонедельном ResNet. Думай об <code>x</code> как об <strong>остаточном потоке (residual stream)</strong>: шоссе, с которого каждый блок читает и в которое дописывает небольшой вклад.</p>
+<p><em>Layer normalization.</em> LayerNorm нормализует вектор каждого токена по его C каналам к среднему 0 и дисперсии 1, затем перемасштабирует обучаемыми параметрами. Современные трансформеры применяют её <em>до</em> каждого подслоя («pre-norm»), и именно так ты будешь писать. <em>Dropout</em> случайно обнуляет активации во время обучения, чтобы бороться с переобучением; Шекспир крошечный, так что он понадобится, как только ты увеличишь модель.</p>
+<p>Полный блок: <code>x = x + attention(norm(x)); x = x + feedforward(norm(x))</code>. GPT — это: эмбеддинг токенов плюс позиционный эмбеддинг, N блоков, финальный LayerNorm, линейный слой в логиты размера vocab_size. GPT-2 отличается от того, что ты напишешь, только размером и несколькими константами.</p>
+
+<h3 id="examples">2 · Примеры, строка за строкой</h3>
+<p>Скачай данные один раз: <code>curl -O https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt</code>. Всё ниже работает на CPU за секунды, кроме финального обучения.</p>
+
+<h4>Пример 1: от текста к батчам</h4>
+<pre><code>import torch
+
+text = open("input.txt", encoding="utf-8").read()
+chars = sorted(set(text))
+vocab_size = len(chars)                       # 65
+stoi = {ch: i for i, ch in enumerate(chars)}
+itos = {i: ch for ch, i in stoi.items()}
+encode = lambda s: [stoi[c] for c in s]
+decode = lambda ids: "".join(itos[i] for i in ids)
+
+data = torch.tensor(encode(text), dtype=torch.long)
+n = int(0.9 * len(data))
+train_data, val_data = data[:n], data[n:]
+
+block_size, batch_size = 8, 4
+
+def get_batch(split):
+    d = train_data if split == "train" else val_data
+    ix = torch.randint(len(d) - block_size, (batch_size,))
+    x = torch.stack([d[i:i + block_size] for i in ix])
+    y = torch.stack([d[i + 1:i + block_size + 1] for i in ix])
+    return x, y
+
+xb, yb = get_batch("train")
+print(xb.shape, yb.shape)</code></pre>
+<ul>
+<li><code>sorted(set(text))</code> собирает все различные символы в фиксированном порядке. <code>sorted</code> важен: у голого <code>set</code> нет гарантированного порядка, а словарь должен быть одинаковым при каждом запуске.</li>
+<li><code>stoi</code> («string to integer») и <code>itos</code> — два направления словаря; <code>encode</code> и <code>decode</code> — однострочные лямбды поверх них. <code>decode(encode("hi"))</code> должен вернуть <code>"hi"</code>.</li>
+<li><code>dtype=torch.long</code>: id токенов должны быть 64-битными целыми, потому что <code>nn.Embedding</code> и <code>cross_entropy</code> требуют целочисленных индексов.</li>
+<li>Разбиение 90/10 даёт валидационную выборку, на которой ты никогда не обучаешься. Разрыв между train и val loss — то, по чему ты увидишь переобучение.</li>
+<li><code>torch.randint(len(d) - block_size, (batch_size,))</code> вытягивает 4 случайных смещения, оставляя место для куска плюс один дополнительный токен для цели.</li>
+<li><code>x</code> — 8 токенов от каждого смещения; <code>y</code> — те же позиции, сдвинутые вправо на один, так что <code>y[b, t]</code> — правильный следующий токен после <code>x[b, :t+1]</code>. Один батч формы <code>(4, 8)</code> содержит 32 обучающих примера. <code>torch.stack</code> превращает список одномерных тензоров в один двумерный.</li>
+</ul>
+<p>Ожидаемый вывод: <code>torch.Size([4, 8]) torch.Size([4, 8])</code>. Напечатай <code>xb[0]</code> и <code>yb[0]</code> и убедись в сдвиге глазами.</p>
+
+<h4>Пример 2: биграммная модель, loss и генерация</h4>
+<pre><code>import torch.nn as nn
+import torch.nn.functional as F
+
+class Bigram(nn.Module):
+    def __init__(self, vocab_size):
+        super().__init__()
+        self.table = nn.Embedding(vocab_size, vocab_size)
+
+    def forward(self, idx, targets=None):
+        logits = self.table(idx)                   # (B, T, vocab)
+        loss = None
+        if targets is not None:
+            B, T, C = logits.shape
+            loss = F.cross_entropy(logits.view(B * T, C), targets.view(B * T))
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens):
+        for _ in range(max_new_tokens):
+            logits, _ = self(idx)
+            logits = logits[:, -1, :]               # (B, vocab)
+            probs = F.softmax(logits, dim=-1)
+            nxt = torch.multinomial(probs, num_samples=1)
+            idx = torch.cat([idx, nxt], dim=1)
+        return idx
+
+m = Bigram(vocab_size)
+logits, loss = m(xb, yb)
+print(logits.shape, loss.item())
+start = torch.zeros((1, 1), dtype=torch.long)
+print(decode(m.generate(start, 100)[0].tolist()))</code></pre>
+<ul>
+<li><code>nn.Embedding(vocab_size, vocab_size)</code> — таблица <code>(65, 65)</code> обучаемых чисел. Индексирование её id формы <code>(B, T)</code> возвращает <code>(B, T, 65)</code>: каждый id заменяется своей строкой, которую мы читаем напрямую как логиты. Вот почему ширина равна vocab_size здесь, и только здесь.</li>
+<li><code>F.cross_entropy</code> хочет логиты <code>(N, C)</code> и целочисленные цели <code>(N,)</code>, поэтому <code>.view(B * T, C)</code> сплющивает batch и time в один список из 32 предсказаний. Внутри он применяет softmax; никогда не делай softmax перед cross_entropy.</li>
+<li><code>targets=None</code> позволяет использовать тот же <code>forward</code> при генерации, когда правильного ответа нет.</li>
+<li><code>@torch.no_grad()</code> на <code>generate</code>: здесь нет обучения, так что не строим граф autograd.</li>
+<li><code>logits[:, -1, :]</code> оставляет только последний временной шаг. Для трансформера позже эта строка останется той же: последняя позиция видела весь контекст.</li>
+<li><code>torch.multinomial(probs, 1)</code> вытягивает один индекс с заданными вероятностями; <code>torch.cat(..., dim=1)</code> добавляет его вдоль оси времени.</li>
+<li><code>start</code> — один токен с id 0, символ перевода строки в этом словаре.</li>
+</ul>
+<p>Ожидаемо: <code>torch.Size([4, 8, 65])</code>, loss около 4.17, затем 100 символов мусора вроде <code>SKIcLTpjpGzO!a?LrCNc</code>. Мусор — это правильно: модель не обучена. Обучи её циклом с недели 4 (<code>AdamW</code>, lr 1e-3, 10 000 шагов), и loss упадёт примерно до 2.5; вывод тогда будет иметь очертания слов, но без настоящих слов.</p>
+
+<h4>Пример 3: математический трюк, усреднение прошлого матрицей</h4>
+<pre><code>T = 4
+tril = torch.tril(torch.ones(T, T))
+wei = tril / tril.sum(1, keepdim=True)
+print(wei)
+
+x = torch.arange(1, 5, dtype=torch.float).view(T, 1)   # токены 1,2,3,4 с C=1
+print((wei @ x).squeeze())</code></pre>
+<ul>
+<li><code>torch.tril</code> оставляет нижний треугольник (включая диагональ) и обнуляет остальное. В строке i единицы стоят в колонках 0..i: «позиция i может смотреть на позиции от 0 до i».</li>
+<li>Деление каждой строки на её сумму превращает единицы в равные веса: строка 1 — <code>[0.5, 0.5, 0, 0]</code>, строка 3 — <code>[0.25, 0.25, 0.25, 0.25]</code>. <code>keepdim=True</code> оставляет суммы колонкой <code>(T, 1)</code>, чтобы broadcasting делил каждую строку на её собственную сумму.</li>
+<li><code>wei @ x</code> вычисляет для каждой позиции среднее всех векторов токенов до неё включительно, одним матричным умножением, без цикла на Python.</li>
+</ul>
+<p>Ожидаемый вывод: матрица весов, затем <code>tensor([1.0000, 1.5000, 2.0000, 2.5000])</code>: скользящие средние 1, 2, 3, 4. Attention — это та же операция с двумя изменениями: веса берутся из данных, а не равномерные, и маска применяется как минус бесконечность перед softmax.</p>
+
+<h4>Пример 4: одна голова причинного self-attention, руками</h4>
+<pre><code>torch.manual_seed(1337)
+B, T, C = 4, 8, 32
+head_size = 16
+x = torch.randn(B, T, C)
+
+key   = nn.Linear(C, head_size, bias=False)
+query = nn.Linear(C, head_size, bias=False)
+value = nn.Linear(C, head_size, bias=False)
+k, q, v = key(x), query(x), value(x)                  # каждый (B, T, 16)
+
+wei = q @ k.transpose(-2, -1) * head_size ** -0.5     # (B, T, T)
+tril = torch.tril(torch.ones(T, T))
+wei = wei.masked_fill(tril == 0, float("-inf"))
+wei = F.softmax(wei, dim=-1)
+out = wei @ v                                          # (B, T, 16)
+print(out.shape)
+print(wei[0, 2])</code></pre>
+<ul>
+<li><code>x</code> изображает эмбеддинги токенов: 4 последовательности, 8 позиций, 32 канала. Случайные числа годятся для проверки форм и математики.</li>
+<li>Три слоя <code>nn.Linear</code> с <code>bias=False</code> — обучаемые матрицы W_K, W_Q, W_V, каждая <code>(32, 16)</code>. Применённые к <code>x</code>, они дают ключи, запросы и значения ширины 16 для каждого токена.</li>
+<li><code>k.transpose(-2, -1)</code> меняет местами последние два измерения: <code>(B, T, 16)</code> становится <code>(B, 16, T)</code>. Тогда <code>q @ k^T</code> — батчевое матричное умножение, дающее <code>(B, T, T)</code>: элемент <code>[b, i, j]</code> — скалярное произведение запроса i с ключом j.</li>
+<li><code>* head_size ** -0.5</code> делит на квадратный корень из 16, то есть на 4.</li>
+<li><code>masked_fill(tril == 0, float("-inf"))</code> заменяет каждый элемент над диагональю на минус бесконечность. <code>tril == 0</code> — булева маска, которая равна <code>True</code> ровно в будущем; она broadcast-ится по измерению батча.</li>
+<li><code>F.softmax(wei, dim=-1)</code> нормализует каждую строку. Элементы с минус бесконечностью становятся ровно 0; остальные дают в сумме 1.</li>
+<li><code>wei @ v</code>: <code>(B, T, T) @ (B, T, 16)</code> даёт <code>(B, T, 16)</code>. Каждая выходная строка — взвешенная смесь значений текущей и предыдущих позиций.</li>
+</ul>
+<p>Ожидаемо: <code>torch.Size([4, 8, 16])</code>, затем строка вроде <code>tensor([0.36, 0.32, 0.32, 0., 0., 0., 0., 0.], grad_fn=...)</code>: позиция 2 распределяет внимание по позициям 0, 1, 2 и даёт ровно ноль позициям с 3 по 7. Твои числа могут отличаться в зависимости от версии PyTorch; картина нулей — нет.</p>
+
+<h4>Пример 5: доказываем, что совпадает с PyTorch</h4>
+<pre><code>ref = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+print(torch.allclose(out, ref, atol=1e-6))
+print((out - ref).abs().max().item())</code></pre>
+<ul>
+<li><code>F.scaled_dot_product_attention</code> — слитный (fused) attention из PyTorch: масштабирование, маскирование и softmax в одном вызове, часто с гораздо более быстрым ядром на GPU (FlashAttention). <code>is_causal=True</code> применяет ту же нижнетреугольную маску, которую ты собрала руками.</li>
+<li><code>torch.allclose(a, b, atol=1e-6)</code> равно <code>True</code>, если каждый элемент отличается меньше чем примерно на 1e-6. Никогда не сравнивай float-тензоры через <code>==</code>; две правильные реализации различаются в последних битах, потому что складывают числа в разном порядке.</li>
+<li>Последняя строка печатает наибольшую разницу, чтобы ты видела, насколько близко.</li>
+</ul>
+<p>Ожидаемо: <code>True</code> и число около <code>6e-08</code>. Если получаешь <code>False</code>, обычные виновники: забыла масштабирование, делила на head_size вместо его квадратного корня, маскировала нулём вместо минус бесконечности или транспонировала не те измерения.</p>
+
+<h4>Пример 6: multi-head attention, feed-forward и блок</h4>
+<pre><code>n_embd, n_head, block_size, dropout = 64, 4, 32, 0.0
+
+class Head(nn.Module):
+    def __init__(self, head_size):
+        super().__init__()
+        self.key = nn.Linear(n_embd, head_size, bias=False)
+        self.query = nn.Linear(n_embd, head_size, bias=False)
+        self.value = nn.Linear(n_embd, head_size, bias=False)
+        self.register_buffer("tril", torch.tril(torch.ones(block_size, block_size)))
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        B, T, C = x.shape
+        k, q, v = self.key(x), self.query(x), self.value(x)
+        wei = q @ k.transpose(-2, -1) * k.shape[-1] ** -0.5
+        wei = wei.masked_fill(self.tril[:T, :T] == 0, float("-inf"))
+        wei = self.dropout(F.softmax(wei, dim=-1))
+        return wei @ v
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, n_head, head_size):
+        super().__init__()
+        self.heads = nn.ModuleList([Head(head_size) for _ in range(n_head)])
+        self.proj = nn.Linear(n_head * head_size, n_embd)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        out = torch.cat([h(x) for h in self.heads], dim=-1)
+        return self.dropout(self.proj(out))
+
+class FeedForward(nn.Module):
+    def __init__(self, n_embd):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(n_embd, 4 * n_embd), nn.ReLU(),
+            nn.Linear(4 * n_embd, n_embd), nn.Dropout(dropout))
+
+    def forward(self, x):
+        return self.net(x)
+
+class Block(nn.Module):
+    def __init__(self, n_embd, n_head):
+        super().__init__()
+        self.sa = MultiHeadAttention(n_head, n_embd // n_head)
+        self.ffwd = FeedForward(n_embd)
+        self.ln1 = nn.LayerNorm(n_embd)
+        self.ln2 = nn.LayerNorm(n_embd)
+
+    def forward(self, x):
+        x = x + self.sa(self.ln1(x))
+        x = x + self.ffwd(self.ln2(x))
+        return x</code></pre>
+<ul>
+<li><code>register_buffer("tril", ...)</code> хранит маску внутри модуля, так что она переезжает на GPU вместе с <code>model.to(device)</code> и сохраняется в чекпоинтах, но это не параметр, поэтому оптимизатор её никогда не трогает.</li>
+<li><code>self.tril[:T, :T]</code> обрезает маску до реальной длины последовательности, так что голова работает и на более коротких входах во время генерации. <code>k.shape[-1] ** -0.5</code> читает head_size из тензора, а не зашивает его в код.</li>
+<li><code>nn.ModuleList</code> — список, о котором знает PyTorch, так что параметры каждой головы регистрируются и обучаются. Обычный список Python молча оставил бы их вне <code>model.parameters()</code>.</li>
+<li><code>torch.cat([...], dim=-1)</code> соединяет 4 выхода голов ширины 16 в ширину 64 вдоль оси каналов; <code>self.proj</code> затем смешивает между головами.</li>
+<li><code>FeedForward</code> расширяет в 4 раза, применяет ReLU, сужает обратно. Он видит одну позицию за раз.</li>
+<li>В <code>Block.forward</code> обе строки имеют вид <code>x = x + sublayer(norm(x))</code>: сложение — остаточная связь, а нормализация входа подслоя — pre-norm. <code>n_embd // n_head</code> даёт head_size 16.</li>
+</ul>
+<p>Проверь: <code>Block(64, 4)(torch.randn(2, 10, 64)).shape</code> должен быть <code>torch.Size([2, 10, 64])</code>. Блок никогда не меняет форму остаточного потока; именно это позволяет складывать их в стопку любой высоты.</p>
+
+<h4>Пример 7: полная модель и цикл обучения</h4>
+<pre><code>n_layer = 2
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+class GPT(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.tok_emb = nn.Embedding(vocab_size, n_embd)
+        self.pos_emb = nn.Embedding(block_size, n_embd)
+        self.blocks = nn.Sequential(*[Block(n_embd, n_head) for _ in range(n_layer)])
+        self.ln_f = nn.LayerNorm(n_embd)
+        self.head = nn.Linear(n_embd, vocab_size)
+
+    def forward(self, idx, targets=None):
+        B, T = idx.shape
+        x = self.tok_emb(idx) + self.pos_emb(torch.arange(T, device=idx.device))
+        x = self.ln_f(self.blocks(x))
+        logits = self.head(x)
+        loss = None
+        if targets is not None:
+            loss = F.cross_entropy(logits.view(B * T, -1), targets.view(B * T))
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens):
+        for _ in range(max_new_tokens):
+            logits, _ = self(idx[:, -block_size:])
+            probs = F.softmax(logits[:, -1, :], dim=-1)
+            idx = torch.cat([idx, torch.multinomial(probs, 1)], dim=1)
+        return idx
+
+model = GPT().to(device)
+print(sum(p.numel() for p in model.parameters()), "parameters")
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+
+@torch.no_grad()
+def estimate_loss(split, iters=50):
+    model.eval()
+    losses = torch.zeros(iters)
+    for i in range(iters):
+        x, y = get_batch(split)
+        _, loss = model(x.to(device), y.to(device))
+        losses[i] = loss.item()
+    model.train()
+    return losses.mean().item()
+
+for step in range(3000):
+    if step % 500 == 0:
+        print(step, estimate_loss("train"), estimate_loss("val"))
+    x, y = get_batch("train")
+    _, loss = model(x.to(device), y.to(device))
+    opt.zero_grad(set_to_none=True)
+    loss.backward()
+    opt.step()</code></pre>
+<ul>
+<li><code>tok_emb</code> теперь <code>(65, 64)</code>: каждый символ становится 64-мерным вектором. <code>pos_emb</code> — <code>(32, 64)</code>: один обучаемый вектор на позицию. Их сумма означает, что каждый вектор токена несёт и «кто я», и «где я».</li>
+<li><code>torch.arange(T, device=idx.device)</code> строит <code>[0, ..., T-1]</code> на том же устройстве, что и вход; CPU-тензор, прибавленный к CUDA-тензору, упал бы.</li>
+<li><code>nn.Sequential(*[...])</code> прогоняет блоки один за другим; <code>*</code> распаковывает список в аргументы. <code>ln_f</code> и <code>head</code> отображают финальные 64 канала в 65 логитов, заменяя таблицу биграммной модели.</li>
+<li>В <code>generate</code> <code>idx[:, -block_size:]</code> обрезает контекст до последних block_size токенов, потому что в позиционной таблице только block_size строк.</li>
+<li><code>estimate_loss</code> усредняет 50 батчей, потому что loss одного батча шумный. <code>model.eval()</code> выключает dropout для измерения; забыть после этого <code>model.train()</code> — классический баг.</li>
+</ul>
+<p>Ожидаемо: около 110 000 параметров. Loss начинается около 4.2 и достигает примерно 2.0 после 3 000 шагов на CPU. Увеличь до <code>n_embd=384, n_head=6, n_layer=6, block_size=256, batch_size=64, dropout=0.2, lr=3e-4</code> на GPU, обучи 5 000 шагов, и val loss дойдёт примерно до 1.5: настоящие слова, имена персонажей заглавными с двоеточием после, переносы строк в правильных местах, от 10 миллионов параметров за 15 минут.</p>
+
+<h3 id="practice">3 · Практика</h3>
+<p>Сначала посмотри видео, набирая каждую строку сама и останавливаясь всякий раз, когда не можешь предсказать следующую. Затем сделай эти задания по порядку, в одном файле <code>gpt.py</code> плюс <code>test_attention.py</code>.</p>
+
+<h4>Задание 1 (разминка, 30 мин): пайплайн данных с тестами</h4>
+<p>Собери пример 1 и напиши три pytest-теста: <code>decode(encode(s)) == s</code> для строки с переводом строки; <code>vocab_size == 65</code>; и для батча из <code>get_batch</code> — <code>torch.equal(x[:, 1:], y[:, :-1])</code>. <em>Подсказка:</em> третий тест ловит ошибки на единицу в сдвиге, самый частый баг в загрузчике данных для языковой модели.</p>
+
+<h4>Задание 2 (45 мин): обучи биграммную модель и прочитай её таблицу</h4>
+<p>Обучи пример 2 на 10 000 шагов с AdamW при lr 1e-3. Запиши финальный loss (ожидай около 2.5). Затем возьми строку таблицы для <code>'q'</code>, примени softmax и напечатай топ-3 следующих символа с вероятностями. <em>Ожидаемо:</em> <code>'u'</code> наверху с вероятностью выше 0,9. Сделай то же для символа пробела и объясни, почему его распределение настолько более плоское.</p>
+
+<h4>Задание 3 (1 час): голова attention с тестами</h4>
+<p>Напиши <code>causal_attention(q, k, v)</code> как чистую функцию на тензорах формы <code>(B, T, d)</code>, возвращающую <code>(B, T, d)</code>, используя только matmul, tril, masked_fill и softmax. Тесты: (a) она совпадает с <code>F.scaled_dot_product_attention(q, k, v, is_causal=True)</code> с <code>atol=1e-5</code> для нескольких форм, включая T=1; (b) изменение <code>v[:, 5, :]</code> меняет выход на позициях 5, 6, 7, но оставляет позиции с 0 по 4 идентичными по <code>torch.equal</code> (тест причинности); (c) каждая строка весов attention в сумме даёт 1.</p>
+
+<h4>Задание 4 (2–3 часа): полный GPT на Шекспире</h4>
+<p>Это главный результат недели. Собери примеры 6 и 7 в <code>gpt.py</code> с флагом <code>--size tiny|small</code>, выбирающим между двумя конфигурациями из примера 7. Требования:</p>
+<ol>
+<li>Сначала переобучись на одном батче: обучайся на одной и той же паре <code>(x, y)</code> 300 шагов и убедись, что loss падает ниже 0,1. Если нет, в модели баг.</li>
+<li>Обучи конфигурацию tiny на CPU до val loss ниже 2.1, логируя train и val loss каждые 500 шагов в файл с настройкой логирования с недели 1.</li>
+<li>Сохрани чекпоинт (состояние модели и оптимизатора) в конце, как на неделе 5. Перезагрузи его в свежем процессе и сгенерируй 500 символов.</li>
+<li>С GPU (своим или арендованным) обучи конфигурацию small до val loss ниже 1.6 и сохрани сэмпл в <code>sample.txt</code>.</li>
+</ol>
+<p><em>Ожидаемый результат:</em> текст, похожий на Шекспира, лог, показывающий, что val loss достигает целей, чекпоинт, который перезагружается. Запиши число параметров, финальные loss и реальное время; на следующей неделе ты сравнишь их с nanoGPT.</p>
+
+<h4>Задание 5 (по желанию, 30 мин): сломай его</h4>
+<p>На конфигурации tiny, по 1 000 шагов каждый: убери масштабирование; замени <code>float("-inf")</code> на <code>0.0</code> в маске; удали позиционный эмбеддинг. По одному предложению на эксперимент о том, что изменилось и почему.</p>
+
+<h3 id="check">4 · Проверь себя</h3>
+<p>Перед квизом ответь на эти вопросы своими словами (запиши):</p>
+<ul>
+<li>Батч имеет форму <code>(B, T)</code>. Сколько обучающих примеров он содержит, и почему цель — это вход, сдвинутый на один?</li>
+<li>Почему loss необученной 65-классовой модели должен быть около 4.17? Что сказал бы тебе loss 10 на шаге 0?</li>
+<li>Что такое запрос, ключ и значение токена, и какая пара перемножается, чтобы получить веса attention?</li>
+<li>Почему маска применяется минус бесконечностью перед softmax, а не нулём? Что утекает, если сделать это неправильно?</li>
+<li>Что даёт остаточная связь <code>x = x + sublayer(x)</code>, и почему блок можно складывать в стопку любое число раз?</li>
+</ul>
+<p>Если какой-то ответ шаткий, перечитай тот раздел. Затем отметь пункты ниже и пройди квиз.</p>
+
+<h3>Бесплатные материалы (по желанию, для углубления)</h3>
+<ul>
+<li><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY" target="_blank" rel="noopener">Карпатый: Let's build GPT: from scratch, in code, spelled out</a></li>
+<li><a href="https://jalammar.github.io/illustrated-transformer/" target="_blank" rel="noopener">Jay Alammar: The Illustrated Transformer</a></li>
+<li><a href="https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html" target="_blank" rel="noopener">Документация torch.nn.functional.scaled_dot_product_attention</a></li>
+<li><a href="https://github.com/karpathy/ng-video-lecture" target="_blank" rel="noopener">Код из видео (репозиторий ng-video-lecture)</a></li>
+<li><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">Attention Is All You Need (Vaswani et al., 2017)</a></li>
+</ul>

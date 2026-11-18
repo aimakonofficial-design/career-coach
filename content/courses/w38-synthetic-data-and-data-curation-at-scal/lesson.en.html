@@ -1,0 +1,301 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: what this week is really about</h3>
+<p>You have now trained the same model four ways and read 120 of its answers. If you are honest about where the gains came from, most of them came from the data: the 50k SFT mix you built in week 32, the preference pairs, the math problems with checkable answers. The algorithms are published; everyone has them. The data is where labs differ, and building it is mostly the skill you came in with: joining tables, filtering by predicates, counting by group, deduplicating, sampling with weights. This week you apply that skill at a scale that matters, one million examples, and you learn the handful of ideas that make synthetic data work instead of poisoning the model.</p>
+<p>Four ideas. <strong>Generation</strong>: how to get a stronger model to write training data that is diverse rather than a thousand rewordings of the same prompt (textbook-style seeding, Magpie's template trick, distillation). <strong>Verification</strong>: rejection sampling, which keeps only the generated answers a checker can confirm, so the synthetic data is at least as correct as your verifier. <strong>Filtering and deduplication</strong>: a quality classifier that scores a million rows in minutes, and MinHash, which finds near-duplicates without comparing every pair. <strong>Mixing</strong>: deciding how much of each source goes into the final corpus, with weights you can defend and a document that records them.</p>
+<p>The deliverable is a 1M-example SFT corpus in Parquet, queryable with DuckDB, built from public sets plus synthetic data aimed at the weaknesses your Project 3 analysis found, deduplicated, scored, and documented. It is the data for your next SFT run and a portfolio piece that shows you can do the part of the job that fills most of a research engineer's week.</p>
+
+<h4>Concept A: where synthetic data comes from</h4>
+<p><em>The problem.</em> Human-written instruction data is scarce, expensive and uneven. Public sets are a few hundred thousand examples with a long tail of low quality. You need more, aimed at specific skills, with a known quality floor.</p>
+<p><em>Textbook-style generation (phi).</em> The "Textbooks Are All You Need" insight is that a model trained on a small amount of textbook-quality text beats one trained on far more web text. The generation recipe has one trick worth stealing: <strong>diversity by seeding</strong>. Instead of asking the generator for "a Python exercise" a million times (you get the same twenty exercises), you condition each request on a random combination of seeds: a topic drawn from a long list, an audience, a constraint, a few random words. The seeds force the generator into different corners of its distribution.</p>
+<p><em>Magpie.</em> An aligned chat model has been trained to produce user turns too, in the sense that its template begins with markers for the user role. Feed it only the pre-query template, <code>&lt;|im_start|&gt;user\n</code> with no content, and it continues with a plausible user request. Sample a million times at temperature 1 and you get a million instructions that match the distribution the model was aligned on, with no seed prompts at all. Then generate responses normally and filter. The Magpie paper shows a 300k set built this way training Llama-3-8B-Base to match the official instruct model on AlpacaEval 2.</p>
+<p><em>Distillation.</em> Prompt a stronger model and keep its answers: the R1 recipe for its small models, and the source of most public reasoning sets (OpenR1-Math, OpenThoughts). Check the license of the teacher; many forbid training competitors on outputs.</p>
+<p><em>Targeted generation.</em> Your week 37 analysis gave you a list of weaknesses with examples: constraint violations on IFEval, over-reasoning on chat prompts, a false premise accepted. Each is a template for synthetic data: generate 20k instruction-following prompts with explicit, checkable constraints and verified responses; 10k short-answer chat prompts where the response must not contain a think block; 5k false-premise prompts with responses that correct the premise. This is the data only you can build, because it comes from your own eval failures.</p>
+
+<h4>Concept B: rejection sampling, the quality floor</h4>
+<p><em>The problem.</em> Generated answers are wrong some fraction of the time. Training on wrong answers teaches wrong answers.</p>
+<p><em>The idea.</em> For every prompt where you have a verifier (math with a gold answer, code with tests, constraints with a checker), sample N candidate responses, keep only those the verifier accepts, then deduplicate the survivors and keep at most k per prompt. The result is a dataset whose error rate is the verifier's false-positive rate, not the generator's error rate. This is Rejection sampling Fine-Tuning (RFT) from the DeepSeekMath and Tülu 3 recipes, and the "rejection sampling SFT" stage of R1 that produced its 800k examples.</p>
+<p><em>Analogy.</em> A factory that cannot build perfect parts can still ship perfect parts if it has a perfect gauge and throws away everything that fails it. The cost is yield: if the generator is right 40 percent of the time, you pay for 2.5 samples per kept one, more after deduplication.</p>
+<p><em>Two details that matter.</em> Deduplicate the kept responses per prompt by their normalized reasoning (not only by final answer), or you keep eight copies of the same solution. And record the yield per prompt: prompts with zero survivors out of N are too hard for the generator and are exactly the prompts you should look at by hand, because they mark the frontier of what the data can teach.</p>
+
+<h4>Concept C: quality classifiers</h4>
+<p><em>The problem.</em> A judge model can score a sample for quality (clarity, correctness, helpfulness) on a 0 to 5 scale, but calling it on a million rows costs hundreds of dollars and a day.</p>
+<p><em>The idea.</em> Score 50k to 100k rows with the judge, then train a small, fast classifier to reproduce the scores and run that on everything. FineWeb-Edu did this for pretraining data with an embedding-based regressor; for SFT text a <strong>fastText</strong> classifier works: bag of word and character n-grams into a linear layer, training in minutes on CPU, scoring a million rows in under a minute. Train it as binary (score at least 4 versus below 3; drop the ambiguous middle) and use the probability as a continuous score. Hold out 10 percent of judge labels; report precision and recall at your chosen threshold.</p>
+<p><em>What to check before trusting it.</em> Plot the score against response length: a classifier that learned "long is good" will throw out every correct short answer. Check score distributions per source: if one public set scores uniformly low, read twenty rows and decide whether the set is bad or the classifier is biased against its style. Keep the threshold decision in your mix document with these plots.</p>
+
+<h4>Concept D: deduplication with MinHash</h4>
+<p><em>The problem.</em> Public sets overlap (many were built from the same seeds), rejection sampling produces near-copies, and duplicates make the model memorize instead of generalize. Exact-match dedup via a hash of normalized text catches identical rows. It misses the row that differs by one word. Comparing all pairs is a million squared, impossible.</p>
+<p><em>The idea.</em> Represent each document as its set of word 5-grams (shingles). The similarity of two documents is the Jaccard index: shared shingles over total shingles. MinHash estimates Jaccard without comparing sets: apply a hash function to every shingle and keep the minimum. The probability that two documents have the same minimum equals their Jaccard similarity. With 128 hash functions you get a 128-number signature, and the fraction of matching positions estimates Jaccard with a standard error around 0.04.</p>
+<p><em>Finding the pairs.</em> Still a million squared if done naively. Locality-sensitive hashing (LSH) splits the signature into b bands of r rows (128 = 16 × 8, say). Two documents become candidates if <em>any</em> band matches exactly, which you detect by hashing each band into a bucket table: one pass, linear time. The probability that documents with Jaccard s become candidates is 1 − (1 − s<sup>r</sup>)<sup>b</sup>, an S-curve whose threshold is about (1/b)<sup>1/r</sup>: 0.707 for 16 bands of 8. Tune b and r to the similarity you consider a duplicate. datatrove implements all of this as four pipeline stages (signatures, buckets, clusters, filter) that run on one machine or a Slurm cluster.</p>
+<p><em>Decontamination</em> is the same machinery against the eval sets, as in week 36, run again on the final corpus because synthetic data can regenerate test problems.</p>
+
+<h4>Concept E: data mixing</h4>
+<p><em>The problem.</em> You have twelve sources of different sizes and quality. Concatenating them gives the mix their sizes happen to produce, which is never what you want: the 600k-row web-scraped set drowns the 20k-row expert set.</p>
+<p><em>The idea.</em> Decide a weight per domain (not per source; group sources into domains such as math, code, instruction following, general chat, safety) that sums to one, and sample rows per domain as weight × target size. Two constraints. A domain cannot contribute more unique rows than it has; if its target exceeds its size, you <strong>upsample</strong> by repeating rows, and the ratio target / size is its number of epochs. Keep epochs below about 4: beyond that, repeated data stops helping and starts hurting. And when one domain is capped, redistribute the remainder across the others proportionally, or lower the target. The Tülu 3 paper's ablations on mixes are the best public evidence for how much the weights matter; the lesson is that small, high-quality domains deserve weights far above their size share.</p>
+<p><em>Documenting it.</em> A mix document lists each source with license, size before and after each filter, the domain, the weight, the rows sampled and the epochs, plus the classifier threshold and the dedup parameters. It is the datasheet a lab will ask for, and it is the only way you will be able to answer "why did the model get worse at X" in two months.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Install: <code>pip install duckdb pyarrow fasttext-wheel datatrove</code>. Examples 1 to 4 and 6 run on CPU with standard library plus the named packages. Generation at scale (the Magpie and rejection-sampling runs) needs vLLM on a GPU; the examples show the logic on small inputs.</p>
+
+<h4>Example 1: the Magpie template trick</h4>
+<pre><code>from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-7B-Instruct")
+full = tok.apply_chat_template([{"role": "user", "content": "PLACEHOLDER"}], tokenize=False)
+pre_query = full.split("PLACEHOLDER")[0]
+print(repr(pre_query))
+
+# with vLLM (GPU): sample user turns, stopping at the end-of-turn marker
+# from vllm import LLM, SamplingParams
+# llm = LLM("Qwen/Qwen2.5-7B-Instruct")
+# params = SamplingParams(temperature=1.0, top_p=1.0, max_tokens=256, stop=["&lt;|im_end|&gt;"], n=8)
+# instructions = [o.text.strip() for out in llm.generate([pre_query] * 1000, params) for o in out.outputs]</code></pre>
+<ul>
+<li><code>apply_chat_template</code> with a placeholder user message renders the full template; splitting on the placeholder gives everything that precedes the user content: the system turn Qwen adds by default, then <code>&lt;|im_start|&gt;user\n</code>.</li>
+<li>That string, with no content after it, is the Magpie prompt. The model has only ever seen a user request follow this marker, so it writes one.</li>
+<li>Sampling at temperature 1.0 with no top-p truncation is deliberate: you want the model's full distribution of user requests, including the rare ones. <code>stop=["&lt;|im_end|&gt;"]</code> cuts the generation at the end of the user turn so it does not continue into an assistant answer. <code>n=8</code> gives eight instructions per call.</li>
+<li>Expect duplicates and near-duplicates (the model's favorite requests recur); that is what Example 4 is for. Expect a few percent of malformed outputs; filter by length and a language check.</li>
+</ul>
+<p>Expected output: the system prefix followed by <code>'&lt;|im_start|&gt;user\n'</code>. The generation step produces about 8,000 instructions per 1,000 calls; with vLLM on one GPU, a 7B model yields a few hundred thousand per hour.</p>
+
+<h4>Example 2: rejection sampling with per-prompt dedup and caps</h4>
+<pre><code>import re
+from collections import defaultdict
+
+def normalize(text):
+    return re.sub(r"\s+", "", re.sub(r"\d", "0", text.lower()))
+
+def rejection_sample(samples, verify, k=4):
+    kept, stats = [], defaultdict(lambda: {"n": 0, "correct": 0, "kept": 0})
+    seen = defaultdict(set)
+    for s in samples:
+        st = stats[s["prompt_id"]]
+        st["n"] += 1
+        if not verify(s["response"], s["gold"]):
+            continue
+        st["correct"] += 1
+        key = normalize(s["response"])
+        if key in seen[s["prompt_id"]] or st["kept"] &gt;= k:
+            continue
+        seen[s["prompt_id"]].add(key)
+        st["kept"] += 1
+        kept.append(s)
+    return kept, dict(stats)
+
+verify = lambda resp, gold: resp.strip().endswith(f"#### {gold}")
+samples = [
+    {"prompt_id": 1, "gold": "18", "response": "16-3-4=9, 9*2=18\n#### 18"},
+    {"prompt_id": 1, "gold": "18", "response": "16 - 3 - 4 = 9,  9 * 2 = 18\n#### 18"},
+    {"prompt_id": 1, "gold": "18", "response": "She has 9 left, sells for 18\n#### 18"},
+    {"prompt_id": 1, "gold": "18", "response": "#### 16"},
+    {"prompt_id": 2, "gold": "5", "response": "#### 4"},
+    {"prompt_id": 2, "gold": "5", "response": "#### 6"},
+]
+kept, stats = rejection_sample(samples, verify, k=4)
+print(len(kept), stats[1], stats[2])</code></pre>
+<ul>
+<li><code>normalize</code> lowercases, replaces every digit with 0 and removes all whitespace. Two solutions that differ only in spacing or in the numbers become the same key. This is a deliberately coarse notion of "same reasoning"; a stricter one would compare the sequence of operations.</li>
+<li><code>rejection_sample</code> walks the samples once. Per prompt it counts how many were generated, how many the verifier accepted, and how many were kept after dedup and the cap <code>k</code>.</li>
+<li>The verifier here is the GSM8K-style check from week 35; in practice you pass your strict reward function.</li>
+<li>Prompt 1: four samples, three correct, but the first two normalize to the same key, so two are kept. Prompt 2: two samples, zero correct, zero kept; this prompt goes on the "too hard for the generator" list.</li>
+</ul>
+<p>Expected output: <code>2 {'n': 4, 'correct': 3, 'kept': 2} {'n': 2, 'correct': 0, 'kept': 0}</code>. Yield here is 2 of 6. At scale, log yield per source and per difficulty level; it tells you where to spend generation budget.</p>
+
+<h4>Example 3: MinHash signatures and the LSH threshold</h4>
+<pre><code>import hashlib, random, re
+
+P = (1 &lt;&lt; 61) - 1
+
+def shingles(text, k=5):
+    w = re.findall(r"\w+", text.lower())
+    return {" ".join(w[i:i + k]) for i in range(len(w) - k + 1)}
+
+def h64(s):
+    return int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big")
+
+def minhash(sh, n=128, seed=0):
+    rng = random.Random(seed)
+    coeffs = [(rng.randrange(1, P), rng.randrange(0, P)) for _ in range(n)]
+    xs = [h64(s) for s in sh]
+    return [min((a * x + b) % P for x in xs) for a, b in coeffs]
+
+def estimate(sig1, sig2):
+    return sum(x == y for x, y in zip(sig1, sig2)) / len(sig1)
+
+a = "Write a Python function that returns the sum of all even numbers in a list of integers."
+b = "Write a Python function that returns the sum of all odd numbers in a list of integers."
+c = "Explain how photosynthesis converts light energy into chemical energy in plants."
+sa, sb, sc = shingles(a), shingles(b), shingles(c)
+print(round(len(sa &amp; sb) / len(sa | sb), 4))
+print(estimate(minhash(sa), minhash(sb)), estimate(minhash(sa), minhash(sc)))
+print(round((1 / 16) ** (1 / 8), 3), round((1 / 20) ** (1 / 5), 3))</code></pre>
+<ul>
+<li><code>shingles</code> returns the set of word 5-grams, as in week 36's decontamination but with k = 5; near-duplicate detection wants shorter windows than contamination checks.</li>
+<li><code>h64</code> maps a shingle to a 64-bit integer with blake2b. Python's built-in <code>hash()</code> is randomized per process for strings, which would make signatures non-reproducible; never use it for this.</li>
+<li><code>minhash</code> builds 128 hash functions of the form (a · x + b) mod P with P a Mersenne prime, seeded so the same functions are used for every document. Each signature entry is the minimum over the document's shingles. A document is now 128 integers regardless of its length.</li>
+<li><code>estimate</code> is the fraction of positions where two signatures agree, which estimates Jaccard. For a and b, the true Jaccard is 8 shared 5-grams out of 18 (0.4444); the estimate from 128 hashes is 0.4375. For a and c, nothing is shared and the estimate is 0.</li>
+<li>The last line is the LSH threshold (1/b)<sup>1/r</sup>: 16 bands of 8 rows flag pairs above roughly 0.71 similarity; 20 bands of 5 rows flag above 0.55. datatrove's default is 14 buckets of 8 hashes, a threshold near 0.72.</li>
+</ul>
+<p>Expected output: <code>0.4444</code>, then <code>0.4375 0.0</code>, then <code>0.707 0.549</code>. Two prompts that differ by one word have Jaccard well below 0.7 at the prompt level; near-duplicate detection on full prompt-plus-response text is what catches the regenerated solutions from rejection sampling.</p>
+
+<h4>Example 4: MinHash dedup at scale with datatrove</h4>
+<pre><code>from datatrove.executor import LocalPipelineExecutor
+from datatrove.pipeline.dedup import (MinhashDedupSignature, MinhashDedupBuckets,
+                                      MinhashDedupCluster, MinhashDedupFilter)
+from datatrove.pipeline.dedup.minhash import MinhashConfig
+from datatrove.pipeline.readers import ParquetReader
+from datatrove.pipeline.writers import ParquetWriter
+
+cfg = MinhashConfig(n_grams=5, num_buckets=14, hashes_per_bucket=8)
+reader = ParquetReader("data/merged/", text_key="text", id_key="id")
+
+s1 = LocalPipelineExecutor([reader, MinhashDedupSignature("work/sigs", config=cfg)], tasks=16)
+s2 = LocalPipelineExecutor([MinhashDedupBuckets("work/sigs", "work/buckets", config=cfg)],
+                           tasks=cfg.num_buckets, depends=s1)
+s3 = LocalPipelineExecutor([MinhashDedupCluster("work/buckets", "work/clusters", config=cfg)],
+                           tasks=1, depends=s2)
+s4 = LocalPipelineExecutor([reader, MinhashDedupFilter("work/clusters"),
+                            ParquetWriter("data/deduped/")], tasks=16, depends=s3)
+s4.run()</code></pre>
+<ul>
+<li>The <code>text</code> column should be prompt and response concatenated, so that a prompt reused with a different response is not removed. Make the <code>id</code> column unique before this step; the filter needs it to map clusters back to rows.</li>
+<li><code>MinhashConfig</code> is Example 3 with 14 × 8 = 112 hashes. Stage 1 computes signatures in parallel over 16 shards. Stage 2 groups by band (one task per bucket). Stage 3 builds clusters of candidates with a union-find and keeps one representative per cluster. Stage 4 re-reads the data and drops every row whose id is in a cluster but is not its representative.</li>
+<li><code>depends=</code> chains the executors so each stage waits for the previous one; <code>skip_completed</code> (the default) makes a rerun resume where it stopped, the manifest idea again.</li>
+<li>Swap <code>LocalPipelineExecutor</code> for <code>SlurmPipelineExecutor</code> and the same code runs across a cluster. This is how FineWeb was processed.</li>
+</ul>
+<p>Expected behavior: on 1.2M rows with 16 cores, under an hour; typically 5 to 15 percent of merged public SFT sets are removed, more if you included several sets derived from the same seeds. Record the number in the mix document.</p>
+
+<h4>Example 5: a fastText quality classifier</h4>
+<pre><code>import fasttext, json, random
+
+rows = [json.loads(l) for l in open("judge_scores.jsonl", encoding="utf-8")]  # {text, score 0-5}
+random.Random(0).shuffle(rows)
+labeled = [(("__label__hq" if r["score"] &gt;= 4 else "__label__lq"), r["text"])
+           for r in rows if r["score"] &gt;= 4 or r["score"] &lt;= 2]
+split = int(0.9 * len(labeled))
+for name, part in (("train", labeled[:split]), ("valid", labeled[split:])):
+    with open(f"{name}.txt", "w", encoding="utf-8") as f:
+        for label, text in part:
+            f.write(f"{label} {text.replace(chr(10), ' ')}\n")
+
+model = fasttext.train_supervised("train.txt", epoch=10, lr=0.5, wordNgrams=2, dim=100, minn=3, maxn=6)
+n, precision, recall = model.test("valid.txt")
+print(n, round(precision, 3), round(recall, 3))
+labels, probs = model.predict("Here is a clear, correct, step-by-step solution ...", k=2)
+print(labels, [round(p, 3) for p in probs])
+model.save_model("quality.bin")</code></pre>
+<ul>
+<li>The judge scores (from your week 26 judge, run on a 50k sample) are turned into two classes: 4 and 5 are high quality, 0 to 2 low quality, 3 is dropped because the judge itself is unsure there.</li>
+<li>fastText's file format is one example per line: the label token, a space, the text. Newlines inside the text must go, hence the <code>replace</code>. The 90/10 split is by shuffled order.</li>
+<li><code>train_supervised</code>: 10 epochs, learning rate 0.5, word bigrams, 100-dimensional embeddings, character n-grams of 3 to 6 letters (which makes the model robust to typos and rare words). Training on 45k examples takes under a minute on CPU.</li>
+<li><code>model.test</code> reports the number of validation examples and precision and recall at 1 (for a binary problem these are equal to accuracy). Aim above 0.85; below that the judge labels may be too noisy, or the texts need the prompt included.</li>
+<li><code>predict(..., k=2)</code> returns both labels with probabilities; use the <code>__label__hq</code> probability as the continuous score for every row in the corpus, and store it in a column.</li>
+</ul>
+<p>Expected output: something like <code>4812 0.882 0.882</code> and a label pair with probabilities summing to 1. Then score all 1.2M rows (a few minutes), and make the length-versus-score plot from Concept C before choosing a threshold.</p>
+
+<h4>Example 6: the mix calculator</h4>
+<pre><code>def plan_mix(domain_sizes, weights, target, max_epochs=4.0):
+    assert abs(sum(weights.values()) - 1.0) &lt; 1e-9, "weights must sum to 1"
+    plan, remaining, free = {}, target, dict(weights)
+    for d in sorted(weights, key=lambda d: domain_sizes[d] / weights[d]):
+        want = round(remaining * free[d] / sum(free.values()))
+        cap = int(domain_sizes[d] * max_epochs)
+        take = min(want, cap)
+        plan[d] = {"rows": take, "epochs": round(take / domain_sizes[d], 2), "capped": take &lt; want}
+        remaining -= take
+        del free[d]
+    return plan, target - remaining
+
+sizes = {"math": 120_000, "code": 200_000, "ifeval_synth": 20_000, "chat": 600_000, "safety": 15_000}
+weights = {"math": 0.25, "code": 0.25, "ifeval_synth": 0.10, "chat": 0.35, "safety": 0.05}
+plan, total = plan_mix(sizes, weights, target=1_000_000)
+for d, p in plan.items():
+    print(f"{d:13s} rows {p['rows']:8d}  epochs {p['epochs']:5.2f}" + ("  CAPPED" if p["capped"] else ""))
+print(total)</code></pre>
+<ul>
+<li>Inputs: unique rows available per domain after filtering and dedup, the target weight per domain, the target corpus size, and the maximum number of times any row may be repeated.</li>
+<li>The domains are processed in order of how constrained they are: <code>size / weight</code> is small when a domain is small relative to its weight, so <code>ifeval_synth</code> (20k rows asked to be 10 percent) and <code>safety</code> come first.</li>
+<li>For each domain, <code>want</code> is its share of what is still to be allocated, using the weights of the domains not yet processed, renormalized. <code>cap</code> is size × max_epochs. If capped, the shortfall flows to the remaining domains through <code>remaining</code>.</li>
+<li><code>epochs</code> above 1.0 means upsampling by repetition; the sampler that builds the corpus repeats rows that many times (fractional epochs mean a random subset is repeated once more).</li>
+<li>The second return value is the total actually planned, which is below the target only if every domain hit its cap.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>ifeval_synth  rows    80000  epochs  4.00  CAPPED
+safety        rows    51111  epochs  3.41
+math          rows   255556  epochs  2.13
+code          rows   255555  epochs  1.28
+chat          rows   357778  epochs  0.60
+1000000</code></pre>
+<p>The IFEval synthetic set was asked for 100k but has only 20k rows, so it is capped at 4 epochs and the missing 20k are spread over the other four domains in proportion to their weights (safety gets 20k × 0.05 / 0.90 = 1,111 extra rows, math and code 5,556 each, chat 7,778). Four epochs is a lot; the right response is to generate more IFEval data, not to raise <code>max_epochs</code>.</p>
+
+<h4>Example 7: the corpus in Parquet, queried with DuckDB</h4>
+<pre><code>import duckdb
+
+con = duckdb.connect()
+print(con.sql("""
+    SELECT source, domain, count(*) AS rows,
+           round(avg(length(response)), 0) AS avg_chars,
+           round(quantile_cont(quality, 0.5), 3) AS median_quality,
+           round(avg(CASE WHEN quality &gt;= 0.8 THEN 1 ELSE 0 END), 3) AS frac_hq
+    FROM read_parquet('data/final/*.parquet')
+    GROUP BY source, domain
+    ORDER BY domain, rows DESC
+"""))
+print(con.sql("""
+    SELECT count(*) AS n, count(DISTINCT md5(lower(trim(prompt)))) AS distinct_prompts
+    FROM read_parquet('data/final/*.parquet')
+"""))
+con.sql("""
+    COPY (SELECT * FROM read_parquet('data/final/*.parquet') WHERE quality &gt;= 0.6)
+    TO 'data/final_hq.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)
+""")</code></pre>
+<ul>
+<li>DuckDB reads a directory of Parquet files as one table with no import step; a million rows of SFT data is a few gigabytes and these queries return in seconds on a laptop.</li>
+<li>The first query is the mix document's main table: rows, average response length, median classifier score and fraction above a high threshold, per source and domain. The window functions and quantiles you know from SQL are all available.</li>
+<li>The second query checks that prompt dedup worked: <code>n</code> and <code>distinct_prompts</code> should be equal unless you deliberately kept several responses per prompt.</li>
+<li><code>COPY ... TO</code> writes a filtered corpus as a new Parquet file with zstd compression, which <code>datasets.load_dataset("parquet", ...)</code> and <code>push_to_hub</code> read directly.</li>
+</ul>
+<p>Expected behavior: two printed tables and a new file. Everything you would otherwise write as a pandas script is a query here, and queries go in the mix document verbatim, so the numbers are reproducible by anyone with the Parquet files.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Budget: one day on generation setup and the classifier, one GPU-day of generation, one day of filtering and mixing, one day of documentation. Keep everything in <code>data_pipeline/</code> with DuckDB queries saved as <code>.sql</code> files.</p>
+
+<h4>Task 1 (2 hours): the inventory</h4>
+<p>Pick at least six public SFT sources (for example the Tülu 3 SFT mixture, OpenHermes-2.5, a Magpie set, OpenMathInstruct-2, an OpenR1-Math subset, a code-instruct set). For each, record license, size, format, and assign a domain. Download, convert every one to the same schema (<code>id, source, domain, prompt, response, messages</code>) in Parquet with a script per source, and run Example 7's first query. <em>Expected:</em> an inventory table in <code>MIX.md</code> and a <code>data/merged/</code> directory of 1.2M or more rows.</p>
+
+<h4>Task 2 (1 GPU-day plus 2 hours): targeted synthetic data with rejection sampling</h4>
+<p>From your week 37 weakness list, design three synthetic sets with a verifier each: constraint-following prompts (verify with the IFEval checker functions), short-answer chat prompts (verify: no think block, under 80 words, judge score at least 4), and math from a fresh template (verify with your week 35 reward). Generate instructions with Magpie-style sampling or seeded templates, 8 responses per prompt with a 7B or larger generator on vLLM, and run Example 2 with k = 2. <em>Hint:</em> start with 500 prompts per set, check yield and read 30 kept rows before scaling. <em>Expected:</em> at least 50k verified synthetic rows, a yield table per set, and a list of the 100 prompts with zero survivors.</p>
+
+<h4>Task 3 (3 hours): classifier and dedup</h4>
+<p>Score a stratified 50k sample (equal per source) with your judge; train Example 5's classifier; report validation precision and recall; score the full merged plus synthetic corpus; make the score-versus-length and score-per-source plots. Choose a threshold and write down why. Run Example 4 on the surviving rows with the text column as prompt plus response, then run week 36's decontamination against every eval set you use. <em>Expected:</em> classifier above 0.85 validation accuracy, dedup and decontamination counts per source, and the plots in <code>MIX.md</code>.</p>
+
+<h4>Task 4 (half a day): build and document the 1M corpus</h4>
+<p>This is the week's main deliverable. Set domain weights with a one-sentence rationale each, run Example 6, and build the corpus by sampling per the plan with a fixed seed (upsampling where epochs exceed 1). Write the final Parquet, run Example 7's queries, and push to the Hub as a dataset with <code>MIX.md</code> as the card: inventory, licenses, every filter with before/after counts, classifier details and threshold plots, dedup parameters and counts, decontamination counts, weights and epochs, the DuckDB queries, and known limitations. <em>Hint:</em> if any domain exceeds 3 epochs, your note should say what data you would generate to fix it. <em>Expected:</em> exactly 1,000,000 rows (or your target), a card someone could audit, and a plan for re-running week 32's SFT on it in Phase 2's buffer week.</p>
+
+<h4>Task 5 (optional, 2 hours): one mix ablation on a small scale</h4>
+<p>Build two 100k subsets with different chat weights (0.2 and 0.5), SFT a 1.5B model on each with the week 32 recipe, and evaluate on your suite. <em>Expected:</em> a measurable IFEval and GSM8K trade-off that justifies, or revises, the weights you chose in Task 4.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in writing before taking the quiz:</p>
+<ul>
+<li>Why does the Magpie trick produce user instructions, and why sample at temperature 1 without top-p?</li>
+<li>After rejection sampling, what determines the error rate of the kept data? Why deduplicate per prompt by normalized reasoning rather than by final answer?</li>
+<li>Explain why the fraction of matching MinHash positions estimates Jaccard similarity, and what the LSH threshold (1/b)<sup>1/r</sup> means for b = 16, r = 8.</li>
+<li>What two checks should you run on a quality classifier before using its threshold, and what bias is each looking for?</li>
+<li>In Example 6, why is the IFEval domain processed first, and where do its missing 20k rows go?</li>
+</ul>
+<p>If any answer feels shaky, re-read that concept. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/2306.11644" target="_blank" rel="noopener">Gunasekar et al. 2023: Textbooks Are All You Need</a></li>
+<li><a href="https://arxiv.org/abs/2406.08464" target="_blank" rel="noopener">Xu et al. 2024: Magpie, alignment data synthesis from scratch</a></li>
+<li><a href="https://arxiv.org/abs/2411.15124" target="_blank" rel="noopener">Tülu 3 (Section 3: the SFT data mix and its ablations)</a></li>
+<li><a href="https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1" target="_blank" rel="noopener">FineWeb blog post (dedup, quality classifiers, and the ablation method)</a></li>
+<li><a href="https://fasttext.cc/docs/en/supervised-tutorial.html" target="_blank" rel="noopener">fastText supervised classification tutorial</a></li>
+<li><a href="https://github.com/huggingface/datatrove" target="_blank" rel="noopener">datatrove (MinHash dedup pipeline and examples)</a></li>
+<li><a href="http://infolab.stanford.edu/~ullman/mmds/ch3.pdf" target="_blank" rel="noopener">Mining of Massive Datasets, chapter 3: shingling, MinHash, LSH (free PDF)</a></li>
+<li><a href="https://duckdb.org/docs/stable/data/parquet/overview" target="_blank" rel="noopener">DuckDB: reading and writing Parquet</a></li>
+<li><a href="https://arxiv.org/abs/2203.14371" target="_blank" rel="noopener">STaR: Self-Taught Reasoner (the origin of verified self-generated training data)</a></li>
+</ul>

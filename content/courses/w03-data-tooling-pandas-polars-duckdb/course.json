@@ -1,0 +1,115 @@
+{
+ "id": "w03-data-tooling-pandas-polars-duckdb",
+ "week": 3,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "Data tooling: pandas, polars, DuckDB",
+  "ru": "Данные: pandas, polars, DuckDB"
+ },
+ "goal": {
+  "en": "Your SQL advantage, now in Python. Learn to process datasets larger than memory.",
+  "ru": "Твоё преимущество в SQL — теперь в Python. Научись обрабатывать данные больше памяти."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "pandas essentials",
+    "note": "Indexing, groupby, merge, apply vs vectorization, memory usage of dtypes.",
+    "resources": [
+     [
+      "pandas 10 minutes",
+      "https://pandas.pydata.org/docs/user_guide/10min.html"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "polars and lazy frames",
+    "note": "Expressions, lazy evaluation, streaming over Parquet. Compare speed to pandas on 50M rows.",
+    "resources": [
+     [
+      "polars user guide",
+      "https://docs.pola.rs/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "DuckDB over Parquet",
+    "note": "Run SQL directly on files; this is how most data curation pipelines start.",
+    "resources": [
+     [
+      "DuckDB docs",
+      "https://duckdb.org/docs/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Dataset profiler",
+    "note": "A tool that takes any Parquet/CSV and reports schema, nulls, duplicates, length distribution, and a 20-row sample. You will reuse it all year.",
+    "resources": [
+     [
+      "Apache Parquet",
+      "https://parquet.apache.org/docs/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "Основы pandas",
+    "note": "Индексация, groupby, merge, apply против векторизации, память по dtype.",
+    "resources": [
+     [
+      "pandas: 10 минут",
+      "https://pandas.pydata.org/docs/user_guide/10min.html"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "polars и ленивые фреймы",
+    "note": "Выражения, ленивые вычисления, потоковая обработка Parquet. Сравни скорость с pandas на 50 млн строк.",
+    "resources": [
+     [
+      "polars user guide",
+      "https://docs.pola.rs/"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "DuckDB поверх Parquet",
+    "note": "SQL прямо по файлам; так начинается большинство пайплайнов курирования данных.",
+    "resources": [
+     [
+      "DuckDB docs",
+      "https://duckdb.org/docs/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Профилировщик датасетов",
+    "note": "Инструмент, который берёт любой Parquet/CSV и выдаёт схему, пропуски, дубликаты, распределение длин и 20 примеров. Будешь пользоваться весь год.",
+    "resources": [
+     [
+      "Apache Parquet",
+      "https://parquet.apache.org/docs/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w02-async-concurrency-profiling"
+ ]
+}

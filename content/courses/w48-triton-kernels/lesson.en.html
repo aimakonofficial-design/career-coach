@@ -1,0 +1,337 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: what this week is really about</h3>
+<p>Last week's inventory said that much of a transformer layer's time goes to operations that move bytes and barely compute, and that unfused attention writes a score matrix it should never have written. The remedy is always "touch HBM fewer times", and the tool is a custom kernel: a program that loads a tile once into fast memory, does <em>all</em> the work on it, and writes the result once. This week you write such kernels in <strong>Triton</strong>, a Python-embedded language that compiles to GPU code, and build <strong>FlashAttention</strong> from its two ingredients: tiling and the online softmax.</p>
+<p>Why Triton and not CUDA. In CUDA you program a single thread: compute my index, load my element, synchronize with my block, manage shared memory by hand. In Triton you program a <strong>block</strong>: load this tile, multiply it by that tile, store the result; the compiler splits the tile across threads, places it in shared memory and registers, and coalesces the loads. You lose some control and gain a competitive fused kernel in forty lines, which is why Liger, Unsloth and torch.compile's Inductor backend are written in it. A Triton program is exactly the thread block from week 47, and its tile index math is the one you wrote in Example 4 there.</p>
+<p>One practical gift: Triton has an <strong>interpreter mode</strong>. Set <code>TRITON_INTERPRET=1</code> before importing it and your kernels run on the CPU in numpy, slowly, with ordinary Python debugging. Every kernel in this lesson has been run that way; develop Tasks 1 to 3 on a laptop before renting a GPU. (Triton needs Linux or WSL, not macOS.)</p>
+
+<h4>Concept A: the Triton programming model</h4>
+<p>A kernel is a Python function decorated with <code>@triton.jit</code>. You launch it on a <strong>grid</strong> of program instances: <code>kernel[(n_blocks,)](args)</code>. Inside, <code>tl.program_id(0)</code> tells each instance which block it is. Everything else is tile arithmetic:</p>
+<ul>
+<li><code>tl.arange(0, BLOCK)</code> makes a vector of offsets <code>0..BLOCK-1</code>. <code>BLOCK</code> must be a <code>tl.constexpr</code> (a compile-time constant) and a power of two.</li>
+<li>Pointers plus offsets: <code>x_ptr + offs</code> is a tensor of addresses. Two-dimensional tiles come from broadcasting, <code>rows[:, None] * stride_row + cols[None, :]</code>. Strides are passed in as arguments so the same kernel handles any layout.</li>
+<li><code>tl.load(ptrs, mask=..., other=...)</code> and <code>tl.store(ptrs, vals, mask=...)</code> move tiles between HBM and the program. The <strong>mask</strong> handles edges: the last block of a 1000-element vector with <code>BLOCK=1024</code> must not touch elements 1000 to 1023, and <code>other</code> gives the value to use in their place (0 for sums, minus infinity for maxima).</li>
+<li>Tile operations: elementwise arithmetic, <code>tl.sum</code>, <code>tl.max</code> along an axis, <code>tl.exp</code>, <code>tl.where</code>, and <code>tl.dot(a, b)</code> for a tile matmul on tensor cores, which needs tile dimensions of at least 16.</li>
+<li>The only control flow you write is a loop over tiles (for the K dimension of a matmul, or over key blocks in attention). There is no synchronization, no shared memory declaration, no thread index: the compiler owns those.</li>
+</ul>
+<p><em>Analogy.</em> CUDA is giving each of 256 workers an individual instruction sheet and a rule for when to wait for the others. Triton is handing the team one sheet that says "process this pallet", and letting a foreman (the compiler) divide the pallet among workers.</p>
+
+<h4>Concept B: fusion kernels, one program per row</h4>
+<p>Softmax, RMSNorm and LayerNorm are <strong>row operations</strong>: each output row depends only on its input row. The natural kernel gives one program to each row: load the whole row into the program (a tile of <code>next_power_of_2(n_cols)</code> elements, masked), compute the statistic (max and sum, or mean of squares) with a reduction, apply it, store the row. One read and one write of HBM for the whole operation, which is the floor. A row of 4096 bf16 values is 8 KB and lives comfortably in registers and shared memory; for very long rows (a 128k vocabulary) you loop over column tiles with the online trick from Concept D.</p>
+<p>Two rules for numerics. Load in whatever dtype the tensor has, <strong>compute in float32</strong> (<code>.to(tl.float32)</code> after the load), and cast back on the store. A sum of squares over 4096 bf16 values in bf16 arithmetic would be wrong in the second digit. And compare your kernel to a reference computed in float32, with a tolerance that matches the output dtype: bf16 has about three significant digits, so <code>atol</code> around 1e-2 of the output scale is correct, and 1e-6 would fail for reasons that have nothing to do with your kernel.</p>
+<p>Where the speedup comes from. Eager <code>torch.softmax</code> is already one fused kernel, so a Triton softmax mostly ties it. RMSNorm written as <code>x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + eps) * w</code> is five kernels and five passes over HBM; one fused kernel moves a fifth of the bytes and, being memory-bound, runs up to five times faster. The production win is bigger still: fuse the norm with the residual add before it, or the SwiGLU multiply with the matmul after it, and the intermediate never exists. Liger's kernels are a catalogue of these fusions.</p>
+
+<h4>Concept C: the tiled matmul</h4>
+<p>The kernel is week 47's Example 4 made real. Each program owns one <code>BM x BN</code> tile of C, computed from <code>pid_m = pid // n_tiles_n</code> and <code>pid_n = pid % n_tiles_n</code>. It holds an fp32 accumulator tile and loops over K in steps of <code>BK</code>: load a <code>BM x BK</code> tile of A and a <code>BK x BN</code> tile of B (masked at the edges), <code>acc = tl.dot(a, b, acc)</code>, advance both pointers by <code>BK</code> along K. After the loop, cast the accumulator to the output dtype and store it with a mask. The tile sizes are <code>constexpr</code> so that the compiler can lay the tiles out in shared memory; the right values depend on the GPU and the shapes, which is what <code>@triton.autotune</code> is for: give it a list of configurations and it benchmarks them on the first call for each new shape. The production kernel in the Triton tutorial adds grouped ordering (Task 3 of last week) so that concurrently running programs share A rows in L2. A good Triton matmul reaches 70 to 90 percent of cuBLAS; you will not beat cuBLAS on a plain matmul, and that is not the point. The point is that once you own the kernel you can fuse an epilogue (bias, GELU, residual add, a cast to fp8) into the store and remove a whole memory-bound pass.</p>
+
+<h4>Concept D: online softmax</h4>
+<p><em>The problem.</em> <code>softmax(x) = exp(x - max(x)) / sum(exp(x - max(x)))</code>. Computing it needs the max before any exponential can be taken, which seems to force two passes over the row (max, then sum) plus a third to normalize. For attention this is fatal: the row is a row of the T by T score matrix and we want never to hold it.</p>
+<p><em>The idea</em> (Milakov and Gimelshein 2018). Walk the row in blocks and carry two numbers: the running max <code>m</code> and the running denominator <code>l</code> <em>expressed relative to m</em>. When a new block arrives with its own max, the new running max is <code>m_new = max(m, block_max)</code>, and the old denominator was computed against the wrong reference, so you rescale it: <code>l = l * exp(m - m_new) + sum(exp(block - m_new))</code>. The factor <code>exp(m - m_new)</code> is at most 1 and corrects every previously accumulated term in one multiplication. After the last block, <code>m</code> and <code>l</code> are exactly the full-row max and denominator, and the result is exact, not approximate. Example 5 prints the state after every block.</p>
+<p><em>Analogy.</em> You are averaging exam scores as they arrive, but the scale of the exam changes partway through. Rather than re-reading every earlier paper, you multiply your running total by the conversion factor once and continue.</p>
+<p><em>For attention</em> you carry a third quantity, the running numerator <code>acc = sum(p_j v_j)</code>, which rescales by the same factor. Three statistics per query row (<code>m</code>, <code>l</code>, <code>acc</code>), updated per key block, and the exact attention output is <code>acc / l</code> at the end.</p>
+
+<h4>Concept E: FlashAttention</h4>
+<p><em>Tiling.</em> One program owns a block of <code>BQ</code> queries for one head. It loads its Q tile once and loops over key/value blocks of <code>BK</code> rows: load K and V tiles, compute the <code>BQ x BK</code> score tile with <code>tl.dot</code>, apply the causal mask (set to minus infinity where key index exceeds query index), update <code>m</code>, <code>l</code> and <code>acc</code> by the online rule, move to the next block. The score tile lives in registers and shared memory for one iteration and is gone. Nothing of size T by T is ever written. Memory traffic becomes Q, K, V and O, each <code>T x d</code>, read a small number of times, instead of <code>T x T</code> written and read twice. With d = 128 and T = 8192 that is a 30x reduction in bytes, and attention moves from the memory roof to the compute roof. The FLOPs are unchanged (slightly higher, because of the rescaling), which is why "exact yet faster" is not a paradox: it was never the FLOPs that were slow.</p>
+<p><em>Backward.</em> The backward pass needs P. Storing it would bring back the T by T tensor; instead, FlashAttention stores only the per-row <code>logsumexp L = m + log(l)</code> (one number per query) and <strong>recomputes</strong> P tile by tile in backward from Q, K and L. Extra FLOPs (about 2.5x forward total instead of 2x), far fewer bytes, net faster. The same idea as activation checkpointing, applied inside one kernel.</p>
+<p><em>FlashAttention-2.</em> Three refinements, visible in Example 6's structure: keep <code>acc</code> unnormalized and divide by <code>l</code> once at the end (fewer non-matmul FLOPs, which on an H100 are 16x slower than tensor-core FLOPs); parallelize the grid over query blocks as well as batch and heads, so long sequences at small batch still fill the GPU; and in backward, loop over key blocks in parallel with queries inside, avoiding atomic adds on dK and dV. With causal masking a query block needs only key blocks up to its own position, so the loop bound is <code>(pid_q + 1) * BQ</code> and half the tiles are skipped; blocks that straddle the diagonal need the elementwise mask, blocks fully below it do not.</p>
+
+<h4>Concept F: verify, then benchmark</h4>
+<p>A kernel that is fast and wrong is worse than useless, because it is wrong quietly. The routine: compare to a float32 PyTorch reference at a dtype-appropriate tolerance; test shapes that are not multiples of your block sizes (where mask bugs live); test causal and non-causal; test a single row. Then benchmark with <code>triton.testing.do_bench</code>, which warms up, synchronizes and reports a median, and convert to GB/s or TFLOPS to place the kernel on last week's roofline. Expectations for an H100: a fused RMSNorm at 2.5 to 3 TB/s; a minimal flash forward at 150 to 300 TFLOPS against 500+ for the official kernel. Beating eager PyTorch is the week's goal; matching the tuned libraries is not.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Every Triton example starts with <code>os.environ["TRITON_INTERPRET"] = "1"</code> so it runs on a CPU. Remove that line and move tensors to <code>"cuda"</code> on a GPU; nothing else changes. Install with <code>pip install triton</code> (it comes with recent PyTorch CUDA builds).</p>
+
+<h4>Example 1: vector add, the smallest complete kernel</h4>
+<pre><code>import os
+os.environ["TRITON_INTERPRET"] = "1"
+import torch, triton, triton.language as tl
+
+@triton.jit
+def add_kernel(x_ptr, y_ptr, out_ptr, n, BLOCK: tl.constexpr):
+    pid = tl.program_id(0)
+    offs = pid * BLOCK + tl.arange(0, BLOCK)
+    mask = offs &lt; n
+    x = tl.load(x_ptr + offs, mask=mask)
+    y = tl.load(y_ptr + offs, mask=mask)
+    tl.store(out_ptr + offs, x + y, mask=mask)
+
+def add(x, y):
+    out = torch.empty_like(x)
+    n = x.numel()
+    grid = (triton.cdiv(n, 1024),)
+    add_kernel[grid](x, y, out, n, BLOCK=1024)
+    return out
+
+x = torch.arange(10.0); y = torch.ones(10)
+print(add(x, y).tolist())
+x = torch.randn(5000); y = torch.randn(5000)
+print(torch.allclose(add(x, y), x + y))</code></pre>
+<ul>
+<li>The environment variable must be set before <code>import triton</code>; in interpreter mode programs run one after another as numpy code.</li>
+<li><code>@triton.jit</code> marks the kernel. Tensors passed at launch arrive as pointers to their first element; <code>n</code> is an ordinary integer; <code>BLOCK</code> is a compile-time constant.</li>
+<li><code>offs</code> is this program's 1024 element indices. For <code>n = 5000</code> the grid has <code>cdiv(5000, 1024) = 5</code> programs; the last covers indices 4096 to 5119, and <code>mask</code> is false for the 120 that do not exist. Forgetting the mask reads and writes past the buffer: on a GPU, memory corruption that may not crash until much later.</li>
+<li><code>add_kernel[grid](...)</code> launches. Prints <code>[1.0, 2.0, ..., 10.0]</code> and <code>True</code>.</li>
+</ul>
+
+<h4>Example 2: fused softmax, one program per row</h4>
+<pre><code>@triton.jit
+def softmax_kernel(x_ptr, out_ptr, n_cols, stride_row, BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    cols = tl.arange(0, BLOCK)
+    mask = cols &lt; n_cols
+    x = tl.load(x_ptr + row * stride_row + cols, mask=mask, other=-float("inf"))
+    x = x - tl.max(x, axis=0)
+    num = tl.exp(x)
+    y = num / tl.sum(num, axis=0)
+    tl.store(out_ptr + row * stride_row + cols, y, mask=mask)
+
+def softmax(x):
+    rows, cols = x.shape
+    out = torch.empty_like(x)
+    BLOCK = triton.next_power_of_2(cols)
+    softmax_kernel[(rows,)](x, out, cols, x.stride(0), BLOCK=BLOCK)
+    return out
+
+x = torch.randn(4, 1000)
+print(torch.allclose(softmax(x), torch.softmax(x, -1), atol=1e-6), triton.next_power_of_2(1000))</code></pre>
+<ul>
+<li>Grid of <code>rows</code> programs; program <code>row</code> handles row <code>row</code>. <code>stride_row</code> (elements between consecutive rows, <code>x.stride(0)</code>) makes the kernel correct for non-contiguous inputs such as a transposed view.</li>
+<li><code>BLOCK</code> is the next power of two at or above the row length: 1024 for 1000 columns. The 24 padding positions are loaded as <code>-inf</code>, so they do not affect the max, and <code>exp(-inf) = 0</code> so they do not affect the sum. Choosing <code>other</code> correctly for each reduction is the recurring subtlety of masked kernels.</li>
+<li>Subtracting the max before <code>exp</code> is the standard numerical safeguard; <code>tl.max</code> and <code>tl.sum</code> with <code>axis=0</code> reduce the one-dimensional tile to a scalar within the program, with no communication because the whole row is here.</li>
+<li>Prints <code>True 1024</code>. The row was read once and written once; that is the floor. In fp32 the kernel reproduces PyTorch to 1e-6.</li>
+</ul>
+
+<h4>Example 3: fused RMSNorm with mixed precision</h4>
+<pre><code>@triton.jit
+def rmsnorm_kernel(x_ptr, w_ptr, out_ptr, n_cols, stride_row, eps, BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    cols = tl.arange(0, BLOCK)
+    mask = cols &lt; n_cols
+    x = tl.load(x_ptr + row * stride_row + cols, mask=mask, other=0.0).to(tl.float32)
+    w = tl.load(w_ptr + cols, mask=mask, other=0.0).to(tl.float32)
+    ms = tl.sum(x * x, axis=0) / n_cols
+    y = x * (1.0 / tl.sqrt(ms + eps)) * w
+    tl.store(out_ptr + row * stride_row + cols, y.to(out_ptr.dtype.element_ty), mask=mask)
+
+def rmsnorm(x, w, eps=1e-6):
+    out = torch.empty_like(x)
+    rows, cols = x.shape
+    rmsnorm_kernel[(rows,)](x, w, out, cols, x.stride(0), eps, BLOCK=triton.next_power_of_2(cols))
+    return out
+
+x = torch.randn(8, 768, dtype=torch.bfloat16); w = torch.randn(768, dtype=torch.bfloat16)
+ref = torch.nn.functional.rms_norm(x.float(), (768,), w.float(), eps=1e-6).to(torch.bfloat16)
+print((rmsnorm(x, w).float() - ref.float()).abs().max().item() &lt;= 0.0625, rmsnorm(x, w).dtype)</code></pre>
+<ul>
+<li>Same skeleton as the softmax. The input and weight arrive in bf16 and are cast to fp32 immediately; <code>other=0.0</code> for the padding so it contributes nothing to the sum of squares. Dividing by <code>n_cols</code>, not <code>BLOCK</code>, gives the true mean.</li>
+<li><code>tl.sqrt</code> on the mean square plus <code>eps</code>, then the reciprocal, then scale by the weight: week 21's RMSNorm, all inside one program with the row in registers.</li>
+<li><code>y.to(out_ptr.dtype.element_ty)</code> casts to whatever dtype the output buffer has, so the kernel serves fp32, bf16 and fp16 without change.</li>
+<li>The check compares against a float32 reference rounded to bf16 and allows a difference of one bf16 unit at magnitude 8 (<code>0.0625</code>). Prints <code>True torch.bfloat16</code>. On an H100 this kernel on a <code>32768 x 4096</code> bf16 tensor should run in about 180 µs, near the 160 µs floor from last week's inventory; the five-kernel eager version takes several times longer.</li>
+</ul>
+
+<h4>Example 4: the tiled matmul</h4>
+<pre><code>@triton.jit
+def matmul_kernel(a_ptr, b_ptr, c_ptr, M, N, K,
+                  stride_am, stride_ak, stride_bk, stride_bn, stride_cm, stride_cn,
+                  BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
+    pid = tl.program_id(0)
+    n_tiles_n = tl.cdiv(N, BN)
+    pid_m, pid_n = pid // n_tiles_n, pid % n_tiles_n
+    rm = pid_m * BM + tl.arange(0, BM)
+    rn = pid_n * BN + tl.arange(0, BN)
+    rk = tl.arange(0, BK)
+    a_ptrs = a_ptr + rm[:, None] * stride_am + rk[None, :] * stride_ak
+    b_ptrs = b_ptr + rk[:, None] * stride_bk + rn[None, :] * stride_bn
+    acc = tl.zeros((BM, BN), dtype=tl.float32)
+    for k in range(0, K, BK):
+        a = tl.load(a_ptrs, mask=(rm[:, None] &lt; M) &amp; (rk[None, :] + k &lt; K), other=0.0)
+        b = tl.load(b_ptrs, mask=(rk[:, None] + k &lt; K) &amp; (rn[None, :] &lt; N), other=0.0)
+        acc = tl.dot(a, b, acc)
+        a_ptrs += BK * stride_ak
+        b_ptrs += BK * stride_bk
+    c_ptrs = c_ptr + rm[:, None] * stride_cm + rn[None, :] * stride_cn
+    tl.store(c_ptrs, acc.to(c_ptr.dtype.element_ty), mask=(rm[:, None] &lt; M) &amp; (rn[None, :] &lt; N))
+
+def matmul(a, b, BM=32, BN=32, BK=16):
+    M, K = a.shape; K2, N = b.shape
+    c = torch.empty(M, N, dtype=a.dtype)
+    grid = (triton.cdiv(M, BM) * triton.cdiv(N, BN),)
+    matmul_kernel[grid](a, b, c, M, N, K, a.stride(0), a.stride(1), b.stride(0), b.stride(1),
+                        c.stride(0), c.stride(1), BM=BM, BN=BN, BK=BK)
+    return c
+
+a = torch.randn(70, 50, dtype=torch.float32); b = torch.randn(50, 90, dtype=torch.float32)
+c = matmul(a, b)
+print(c.shape, torch.allclose(c, a @ b, atol=1e-3), triton.cdiv(70, 32) * triton.cdiv(90, 32))</code></pre>
+<ul>
+<li>The first three lines of the body are last week's <code>tile_of</code>. <code>rm</code> and <code>rn</code> are the row and column indices this program owns; <code>rk</code> walks the reduction dimension in steps of <code>BK</code>.</li>
+<li><code>a_ptrs</code> is a <code>BM x BK</code> tile of addresses built by broadcasting: row index times row stride plus column index times column stride. Passing strides rather than assuming row-major means <code>matmul(a, b.T)</code> works without a copy.</li>
+<li>The loop loads one tile of A and one of B per iteration, both masked in two dimensions (rows past M, columns past N, and the K tail), and feeds them to <code>tl.dot</code>, which accumulates into the fp32 <code>acc</code>. Advancing the pointers by <code>BK</code> strides moves both tiles along K.</li>
+<li>Deliberately awkward sizes: 70 by 50 times 50 by 90 with 32 by 32 tiles and <code>BK = 16</code>, so every edge is partial and K has a tail of 2. Prints <code>torch.Size([70, 90]) True 9</code>: 3 row tiles by 3 column tiles. Had any mask been wrong, the <code>allclose</code> would fail; this is the test to keep.</li>
+<li>On a GPU, wrap the kernel in <code>@triton.autotune(configs=[triton.Config({"BM": 128, "BN": 128, "BK": 32}, num_warps=8), ...], key=["M", "N", "K"])</code> and drop the explicit tile arguments from <code>matmul</code>. Tiles of 128 and <code>num_warps</code> of 4 to 8 are typical; <code>BK = 32</code> or 64.</li>
+</ul>
+
+<h4>Example 5: online softmax and tiled attention, in numpy</h4>
+<pre><code>import numpy as np
+
+def online_softmax(x, block):
+    m, l = -np.inf, 0.0
+    for start in range(0, len(x), block):
+        s = x[start:start + block]
+        m_new = max(m, s.max())
+        l = l * np.exp(m - m_new) + np.exp(s - m_new).sum()
+        m = m_new
+        print(f"after block {start // block}: m={m:.1f} l={l:.4f}")
+    return np.exp(x - m) / l
+
+x = np.array([1.0, 3.0, 2.0, 5.0, 4.0, 0.0])
+y = online_softmax(x, block=2)
+ref = np.exp(x - x.max()) / np.exp(x - x.max()).sum()
+print(np.allclose(y, ref), round(float(y.sum()), 6))</code></pre>
+<ul>
+<li>Blocks of two. After <code>[1, 3]</code>: <code>m = 3</code>, <code>l = e^-2 + e^0 = 1.1353</code>. The second block <code>[2, 5]</code> raises the max to 5, so the old <code>l</code> is multiplied by <code>e^(3-5) = 0.1353</code> before adding <code>e^-3 + e^0</code>: <code>l = 0.1537 + 1.0498 = 1.2034</code>. The third block <code>[4, 0]</code> leaves the max alone (<code>alpha = 1</code>) and adds <code>e^-1 + e^-5</code>: <code>1.5781</code>.</li>
+<li>Prints the three state lines, then <code>True 1.0</code>: the result equals the two-pass softmax to floating-point precision and sums to one. Nothing was approximated; the rescaling is an algebraic identity.</li>
+<li>The attention version carries <code>acc</code> alongside <code>l</code> and rescales it by the same <code>alpha</code>. Example 6 is that recurrence as a kernel; Task 1 asks you to write it in numpy first, with the causal mask, which is the fastest way to understand the kernel.</li>
+</ul>
+
+<h4>Example 6: a minimal FlashAttention forward</h4>
+<pre><code>import math
+
+@triton.jit
+def flash_fwd_kernel(q_ptr, k_ptr, v_ptr, o_ptr, T, scale,
+                     stride_h, stride_t,
+                     D: tl.constexpr, BQ: tl.constexpr, BK: tl.constexpr, CAUSAL: tl.constexpr):
+    pid_q, head = tl.program_id(0), tl.program_id(1)
+    base = head * stride_h
+    rq = pid_q * BQ + tl.arange(0, BQ)
+    rd = tl.arange(0, D)
+    q = tl.load(q_ptr + base + rq[:, None] * stride_t + rd[None, :], mask=rq[:, None] &lt; T, other=0.0)
+    m = tl.full((BQ,), -float("inf"), tl.float32)       # running max per query row
+    l = tl.zeros((BQ,), tl.float32)                      # running denominator
+    acc = tl.zeros((BQ, D), tl.float32)                  # running numerator (unnormalized output)
+    hi = (pid_q + 1) * BQ if CAUSAL else T
+    for start in range(0, hi, BK):
+        rk = start + tl.arange(0, BK)
+        k = tl.load(k_ptr + base + rk[:, None] * stride_t + rd[None, :], mask=rk[:, None] &lt; T, other=0.0)
+        v = tl.load(v_ptr + base + rk[:, None] * stride_t + rd[None, :], mask=rk[:, None] &lt; T, other=0.0)
+        s = tl.dot(q, tl.trans(k)) * scale                # (BQ, BK) scores for this tile
+        valid = rk[None, :] &lt; T
+        if CAUSAL:
+            valid = valid &amp; (rk[None, :] &lt;= rq[:, None])
+        s = tl.where(valid, s, -float("inf"))
+        m_new = tl.maximum(m, tl.max(s, axis=1))
+        alpha = tl.exp(m - m_new)                          # rescale factor for the old statistics
+        p = tl.exp(s - m_new[:, None])
+        l = alpha * l + tl.sum(p, axis=1)
+        acc = alpha[:, None] * acc + tl.dot(p.to(v.dtype), v)
+        m = m_new
+    o = acc / l[:, None]
+    tl.store(o_ptr + base + rq[:, None] * stride_t + rd[None, :], o.to(o_ptr.dtype.element_ty), mask=rq[:, None] &lt; T)
+
+def flash_attention(q, k, v, causal=True, BQ=16, BK=16):
+    H, T, D = q.shape
+    o = torch.empty_like(q)
+    grid = (triton.cdiv(T, BQ), H)
+    flash_fwd_kernel[grid](q, k, v, o, T, 1.0 / math.sqrt(D), q.stride(0), q.stride(1),
+                           D=D, BQ=BQ, BK=BK, CAUSAL=causal)
+    return o
+
+torch.manual_seed(0)
+H, T, D = 2, 40, 32
+q, k, v = (torch.randn(H, T, D) for _ in range(3))
+ref = torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)
+o = flash_attention(q, k, v)
+print(o.shape, (o - ref).abs().max().item() &lt; 1e-4)
+ref2 = torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=False)
+print((flash_attention(q, k, v, causal=False) - ref2).abs().max().item() &lt; 1e-4)</code></pre>
+<ul>
+<li>A two-dimensional grid: axis 0 over query blocks, axis 1 over heads (batch would be folded into the head axis). This is FlashAttention-2's parallelization; with T = 8192 and BQ = 128 a single head already yields 64 programs.</li>
+<li>Each program loads its <code>BQ x D</code> query tile once and initializes the three statistics: <code>m</code> at minus infinity, <code>l</code> at zero, <code>acc</code> at zero, all fp32.</li>
+<li><code>hi</code> is the causal loop bound: query block <code>pid_q</code> never needs keys beyond <code>(pid_q + 1) * BQ</code>, so programs for early queries do a fraction of the work. Non-causal loops over all T.</li>
+<li>Inside the loop: load K and V tiles, scores by <code>tl.dot(q, tl.trans(k))</code> scaled by <code>1/sqrt(D)</code>, then the mask. <code>valid</code> excludes padded keys past T and, if causal, keys after the query. Masked scores become <code>-inf</code>, which exponentiate to exactly zero and cannot raise the max.</li>
+<li>The online update, line for line from Example 5: new max, <code>alpha</code> for the old statistics, probabilities relative to the new max, rescale-and-add for <code>l</code> and <code>acc</code>. <code>p.to(v.dtype)</code> lets <code>tl.dot</code> use the tensor cores in bf16 on a GPU while <code>acc</code> stays fp32.</li>
+<li>Division by <code>l</code> happens once, after the loop (FA2), and the <code>BQ x D</code> output tile is stored. No tensor of size T by T existed at any point. T = 40 is not a multiple of 16, so the last query block and last key block are partial, exercising both masks. Prints <code>torch.Size([2, 40, 32]) True</code> and <code>True</code>.</li>
+<li>What this kernel lacks against the real one: the block-diagonal specialization, autotuned tile sizes (128 by 64 is typical for d = 128), pipelined K and V loads, writing out <code>L = m + log(l)</code> for backward, and the backward itself. Each is an addition to this structure, not a different structure.</li>
+</ul>
+
+<h4>Example 7: verification and benchmark harness (GPU)</h4>
+<pre><code>import torch, triton
+from triton.testing import do_bench
+
+def check(kernel_fn, ref_fn, shapes, dtype, atol, rtol):
+    for shape in shapes:
+        x = torch.randn(*shape, device="cuda", dtype=dtype)
+        got, want = kernel_fn(x), ref_fn(x.float()).to(dtype)
+        err = (got.float() - want.float()).abs().max().item()
+        ok = torch.allclose(got.float(), want.float(), atol=atol, rtol=rtol)
+        print(f"{str(shape):18s} max err {err:.3e}  {'ok' if ok else 'FAIL'}")
+
+def bench(fn, nbytes=None, flops=None, label=""):
+    ms = do_bench(fn, warmup=25, rep=100)
+    out = f"{label:24s} {ms*1e3:9.1f} us"
+    if nbytes: out += f"  {nbytes / ms / 1e6:8.1f} GB/s"
+    if flops:  out += f"  {flops / ms / 1e9:8.1f} TFLOPS"
+    print(out)
+
+w = torch.randn(4096, device="cuda", dtype=torch.bfloat16)
+check(lambda x: rmsnorm(x, w), lambda x: torch.nn.functional.rms_norm(x, (4096,), w.float(), eps=1e-6),
+      [(1, 4096), (37, 4096), (32768, 4096)], torch.bfloat16, atol=2e-2, rtol=2e-2)
+x = torch.randn(32768, 4096, device="cuda", dtype=torch.bfloat16)
+nbytes = 2 * x.numel() * 2
+bench(lambda: rmsnorm(x, w), nbytes, label="triton rmsnorm")
+bench(lambda: x * torch.rsqrt(x.float().pow(2).mean(-1, keepdim=True) + 1e-6) * w, nbytes, label="eager rmsnorm")
+bench(lambda: torch.nn.functional.rms_norm(x, (4096,), w, eps=1e-6), nbytes, label="F.rms_norm")</code></pre>
+<ul>
+<li><code>check</code> runs several shapes through the kernel and a float32 reference cast to the kernel's dtype. The shapes include a single row and a row count of 37 (not a multiple of anything) because that is where bugs hide. Tolerances of 2e-2 are right for bf16 outputs of unit scale; tighten to 1e-5 for fp32.</li>
+<li><code>do_bench</code> is Triton's timer: it warms up, flushes L2 between runs by default, synchronizes, and returns the median in milliseconds. Dividing the bytes moved by the time gives achieved bandwidth, the number to compare with the 3.35 TB/s roof.</li>
+<li>Three contestants: your kernel, the five-op eager expression, and PyTorch's fused <code>F.rms_norm</code> (added in 2.4). Expected on an H100: Triton and <code>F.rms_norm</code> near 2.5 to 3 TB/s; the eager version several times slower because of its temporaries. If your kernel lags, try <code>num_warps=8</code> at launch.</li>
+<li>For attention, pass <code>flops = 4 * H * T * T * D</code> (halved for causal) and compare to <code>F.scaled_dot_product_attention</code>, which dispatches to the official FlashAttention kernel. A first kernel at a third of its speed that passes <code>check</code> at T = 1 and T = 4097 is the deliverable.</li>
+</ul>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Tasks 1 to 3 run on a CPU in interpreter mode. Task 4 needs a GPU for one to two hours. Develop everything locally first; the interpreter is slow (seconds for small shapes) but it catches every indexing and masking error before you pay for a GPU.</p>
+
+<h4>Task 1 (45 min): tiled attention in numpy</h4>
+<p>Write <code>tiled_attention(Q, K, V, BQ, BK, causal)</code> for a single head in numpy, following Example 5's recurrence with the <code>acc</code> statistic added and a causal mask built from query and key indices. Verify against the materialized <code>softmax(QKᵀ/√d) V</code> for T = 37, d = 16, with block sizes 8 and 5 that do not divide T, causal and not. Then count how many <code>BQ x BK</code> score tiles your loops computed with and without causal masking for T = 64, BQ = BK = 16: expected 10 versus 16.</p>
+
+<h4>Task 2 (1 hour): fused SwiGLU, and a two-pass softmax for huge rows</h4>
+<p>Write a Triton kernel <code>swiglu_kernel</code> that computes <code>silu(gate) * up</code> from two bf16 inputs in one pass, with fp32 math inside, and verify in interpreter mode on shapes <code>(3, 1000)</code> and <code>(1, 1)</code>. Then write a softmax for rows longer than a single tile: loop over column blocks twice, first accumulating <code>m</code> and <code>l</code> with the online rule, then writing <code>exp(x - m) / l</code>. Verify on a <code>(2, 5000)</code> fp32 input with <code>BLOCK = 1024</code>. <em>Hint:</em> the second pass re-reads the row; that is still two reads and one write instead of the many passes of a naive implementation, and it is how vocabulary-sized softmaxes are done.</p>
+
+<h4>Task 3 (1.5 hours): finish the flash kernel's forward</h4>
+<p>Extend Example 6: (a) add a batch dimension by folding it into the head axis of the grid and passing a batch stride; (b) write <code>L = m + log(l)</code> per query row to a separate output, as the backward pass needs; (c) support bf16 inputs with the fp32 statistics unchanged; (d) specialize the loop so that key blocks fully below the diagonal skip the <code>tl.where</code>. Verify in interpreter mode against <code>F.scaled_dot_product_attention</code> for B = 2, H = 3, T in {16, 40, 100}, D in {16, 32}, causal and not, bf16 at <code>atol = 2e-2</code> and fp32 at <code>1e-4</code>. Confirm <code>L</code> against <code>torch.logsumexp</code> of the masked scores.</p>
+
+<h4>Task 4 (1–2 hours of GPU time): benchmark and write up</h4>
+<p>The week's deliverable. On an H100 or A100:</p>
+<ol>
+<li>RMSNorm: run Example 7 as written. Add the fused SwiGLU from Task 2 against its eager equivalent at <code>(32768, 11008)</code>. Report GB/s for each and the fraction of the HBM roof.</li>
+<li>Attention: autotune your Task 3 kernel over <code>BQ</code> in {64, 128}, <code>BK</code> in {32, 64}, <code>num_warps</code> in {4, 8}. Benchmark at B = 4, H = 32, D = 128, T in {1024, 4096, 16384}, causal, bf16, against <code>F.scaled_dot_product_attention</code> and against a materialized <code>softmax(QKᵀ)V</code> in eager mode (it will run out of memory at 16384; record that as a result). Report TFLOPS.</li>
+<li>Place all points on last week's roofline chart. Expected: RMSNorm and SwiGLU on the memory roof within 20 percent; your flash kernel at 30 to 60 percent of the official kernel and far above the materialized version at every T; a widening gap as T grows.</li>
+<li>Read the forward kernel in Liger's <code>rms_norm.py</code> and compare it to yours: what does it do that you do not? (Look for the handling of the backward, the in-place option, and the casting mode.)</li>
+<li>Write one page: the two tables, the chart, the diff against Liger, and three sentences on what you would fuse next in your Project 2 training step.</li>
+</ol>
+
+<h4>Task 5 (optional, 2 hours): the papers</h4>
+<p>Read FlashAttention sections 2 and 3 and map every line of Algorithm 1 onto a line of Example 6. Read FlashAttention-2 section 3 and find each of its three changes in Example 6, or note its absence. Then read the Triton layer-norm tutorial and note how it computes the weight gradient with a partial-sum buffer.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Before taking the quiz, answer these in your own words (write them down):</p>
+<ul>
+<li>What does a Triton program correspond to in GPU hardware, and what three things does the compiler handle that CUDA makes you write?</li>
+<li>In a masked load for a max reduction, why must <code>other</code> be minus infinity rather than zero? What should it be for a sum, and for a product?</li>
+<li>State the online softmax update for <code>m</code> and <code>l</code>. Why is the result exact rather than approximate?</li>
+<li>FlashAttention does more FLOPs than standard attention. Explain in terms of last week's roofline why it is nonetheless faster, and what it stores instead of P for the backward pass.</li>
+<li>Your fused kernel passes all tests at T = 1024 but fails at T = 1000. Where is the bug, almost certainly, and what test would have found it earlier?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://triton-lang.org/main/getting-started/tutorials/index.html" target="_blank" rel="noopener">Triton tutorials: vector add, fused softmax, matmul, layer norm, fused attention</a></li>
+<li><a href="https://triton-lang.org/main/programming-guide/chapter-1/introduction.html" target="_blank" rel="noopener">Triton programming guide (the blocked programming model)</a></li>
+<li><a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness (arXiv)</a></li>
+<li><a href="https://arxiv.org/abs/2307.08691" target="_blank" rel="noopener">FlashAttention-2 (arXiv)</a></li>
+<li><a href="https://arxiv.org/abs/1805.02867" target="_blank" rel="noopener">Online normalizer calculation for softmax (arXiv)</a></li>
+<li><a href="https://github.com/linkedin/Liger-Kernel" target="_blank" rel="noopener">Liger Kernel: production Triton kernels for training (GitHub)</a></li>
+<li><a href="https://github.com/gpu-mode/lectures" target="_blank" rel="noopener">GPU MODE lecture 14 (Triton) and lecture 12 (Flash Attention)</a></li>
+</ul>

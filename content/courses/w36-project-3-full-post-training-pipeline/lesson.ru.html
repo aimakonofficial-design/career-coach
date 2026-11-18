@@ -1,0 +1,353 @@
+
+<div class="lesson-nav"><a href="#idea">1 · Идея</a><a href="#examples">2 · Примеры, строка за строкой</a><a href="#practice">3 · Практика</a><a href="#check">4 · Проверь себя</a></div>
+
+<h3 id="idea">1 · Идея: о чём на самом деле эта неделя</h3>
+<p>Ты уже прогнала каждую стадию современного пост-обучения по отдельности: полный SFT на неделе 32, reward-модель на неделе 33, DPO на неделе 34, GRPO на неделе 35. Каждая была скриптом, датасетом, GPU и отчётом. На этой неделе ты соединяешь их в один пайплайн, который берёт базовую модель и выдаёт по порядку SFT-чекпоинт, DPO-чекпоинт и GRPO-чекпоинт, с одним и тем же набором оценок, запускаемым после каждой стадии, и отчётом, который говорит, что каждая стадия дала и во что обошлась.</p>
+<p>Почему это заслуживает недели, если стадии уже работают? Потому что стадии взаимодействуют, и именно во взаимодействиях инженерия. DPO на плохо отформатированной SFT-модели выучивает форматирование вместо предпочтений. GRPO на модели, которая уже решает 80 процентов GSM8K, тратит бюджет на группы с нулевым преимуществом. Оценка, которая на каждой стадии использует чуть разное декодирование, даёт таблицу, которая лжёт. Запуск, который нельзя возобновить после падения DPO-стадии, стоит тебе SFT-стадии ещё раз. Лаборатории решают это кодом пайплайна, а не аккуратностью, и на этой неделе ты строишь маленькую версию этого кода.</p>
+<p>Сдаваемые работы — те, что в твоей программе: три чекпоинта одной модели на Hub, таблица оценок по стадиям с доверительными интервалами, публичный отчёт со стоимостью и провалами и репозиторий пайплайна, который мог бы запустить кто-то другой. На следующей неделе ты анализируешь, что получилось; на этой — убеждаешься, что что-то получится.</p>
+
+<h4>Понятие A: почему такой порядок и для чего каждая стадия</h4>
+<p><em>Проблема.</em> Базовая модель продолжает текст. Тебе нужна модель, которая следует инструкциям, предпочитает полезные ответы и аккуратно рассуждает на трудных задачах. Ни одна обучающая цель сама по себе не даёт все три.</p>
+<p><em>Идея.</em> Рецепты Tülu 3 и DeepSeek-R1 сходятся к одному порядку, и причина в том, что каждой стадии нужно то, что произвела предыдущая.</p>
+<ul>
+<li><strong>SFT</strong> учит формату: шаблон чата, когда останавливаться, как устроен полезный ответ. Это единственная стадия, которая может научить чему-то с нуля, потому что показывает модели полные примеры. Она же задаёт распределение, из которого каждая поздняя стадия сэмплирует или с которым сравнивает.</li>
+<li><strong>DPO</strong> подстраивает вкус. Имея два ответа, оба в формате, он сдвигает вероятность к предпочтённому. Он не может научить новому навыку (примеров навыков нет, только сравнения), и ему нужна референсная политика, которая уже выдаёт разумные ответы: SFT-модель.</li>
+<li><strong>GRPO</strong> учит через попытки. Он работает, только когда модель на обучающих промптах иногда успешна и иногда нет, чтобы у групп была дисперсия. Стадии SFT и DPO — то, что доводит 3B-модель до «иногда успешна» на MATH.</li>
+</ul>
+<p><em>Аналогия.</em> Учить кого-то готовить: сначала точно следовать рецептам (SFT), потом пробовать пары блюд и понимать, какая приправа работает (DPO), потом готовить без рецепта и слышать, вышло ли вкусно (RL). С последнего шага начать нельзя.</p>
+<p><em>Чего ожидать на каждой стадии.</em> SFT: большой прирост на следовании инструкциям (IFEval) и соблюдении формата; GSM8K улучшается, потому что модель теперь показывает выкладки. DPO: доля побед в чате над SFT растёт; GSM8K и IFEval немного двигаются в любую сторону; меняется длина ответов. GRPO на математике: GSM8K и MATH растут на пункты; IFEval и доля побед в чате могут слегка упасть, когда модель становится лаконичной или начинает рассуждать обо всём. Если стадия двигает метрику в направлении, которого ты не ожидаешь, это находка, а не провал, и её место в отчёте.</p>
+
+<h4>Понятие B: пайплайн как код</h4>
+<p><em>Проблема.</em> Три скрипта с зашитыми путями, запущенные руками за четыре дня, с оценкой, сделанной «так же» по памяти, дают результат, который никто не может воспроизвести, включая тебя.</p>
+<p><em>Идея.</em> Сделай весь запуск функцией одного конфигурационного файла. Каждая стадия — шаг, который берёт из конфига путь входной модели и путь к данным, пишет выходную директорию и записывает <strong>манифест</strong>: JSON-файл с хешем конфига, хешем входной модели, git-коммитом, временем начала и конца и результатами оценки. Стадия, чей манифест уже существует с теми же хешами, пропускается. Это возобновляемость с недели 1, применённая на уровне стадий, и именно она позволяет перезапустить пайплайн после правки GRPO-награды, не переделывая SFT.</p>
+<p><em>Структура.</em></p>
+<pre><code>post_train/
+  config.yaml            # один файл: модель, данные, гиперпараметры каждой стадии, настройки оценки
+  pipeline.py            # python pipeline.py --config config.yaml --stage sft|dpo|grpo|eval|all
+  stages/sft.py  dpo.py  grpo.py  evaluate.py
+  common/config.py  manifest.py  decontam.py  cost.py  hub.py
+  runs/&lt;run_id&gt;/sft/  dpo/  grpo/   # чекпоинты, манифесты, отчёты оценок</code></pre>
+<p>Каждый скрипт стадии тонкий: загружает свою секцию конфига, вызывает уже знакомый тебе тренер TRL, сохраняет, оценивает, пишет манифест. Код, написанный тобой на неделях 32–35, переезжает в <code>stages/</code> почти без изменений; новое — это клей.</p>
+
+<h4>Понятие C: оценочные ворота</h4>
+<p><em>Проблема.</em> Нельзя судить о стадии по её обучающему лоссу, и нельзя сравнивать стадии, оценённые с разными промптами, декодированием или парсерами ответов.</p>
+<p><em>Идея.</em> Пайплайн запускает одну функцию оценки на каждом чекпоинте, включая базовую модель, с идентичными настройками, замороженными в конфиге: набор промптов, жадное декодирование, лимит токенов, парсер, модель-судья и её промпт. Каждая метрика идёт с бутстрап-доверительным интервалом из твоего набора с недели 26. Затем стадия проходит <strong>ворота</strong> (gate): правило, записанное до запуска, например «GRPO не должен снизить IFEval больше чем на 3 пункта» или «DPO должен обойти SFT по доле побед в чате с интервалом, исключающим 50 процентов». Если ворота не пройдены, пайплайн останавливается, и ты разбираешься, вместо того чтобы продолжать обучение на сломанном чекпоинте.</p>
+<p><em>Парное сравнение.</em> Когда ты сравниваешь две стадии на одних промптах, бутстрапируй попромптовые разности, а не две точности отдельно. Две модели с 71 и 74 процентами на 1319 задачах GSM8K имеют перекрывающиеся индивидуальные интервалы, но парный интервал разности часто исключает ноль, потому что большинство задач обе решают или обе проваливают. Ты собрала <code>compare_reports</code> на неделе 28; он идёт в <code>evaluate.py</code>.</p>
+<p><em>Набор для этого проекта.</em> Минимум: тест GSM8K (точное совпадение), подмножество MATH из 500 задач (точное совпадение ответов в боксах с нормализатором), IFEval (строгая точность уровня промпта) и доля побед в чате на 300 промптах против SFT-чекпоинта с судьёй без позиционного смещения с недели 34. Сначала замерь время на базовой модели; набор должен занимать меньше часа на чекпоинт с vLLM, иначе ты будешь пропускать его, когда устанешь.</p>
+
+<h4>Понятие D: данные и проверка на контаминацию, которую ты обязана выполнить</h4>
+<p>Данные по стадиям: твой SFT-микс с недели 32 (50k), UltraFeedback binarized для DPO и обучающий GSM8K плюс подмножество MATH для GRPO. Выбирай подмножество MATH по сложности: с 3B-моделью уровни 1–3 дают группы с дисперсией; уровень 5 даёт в основном целиком неверные группы.</p>
+<p><em>Деконтаминация.</em> Публичные SFT-миксы содержат задачи GSM8K и MATH, иногда дословно, иногда перефразированные. Если в твоих SFT-данных есть тестовые задачи, твоя таблица оценок — вымысел. Перед обучением просканируй каждый обучающий промпт на пересечение n-грамм с каждым eval-промптом: токенизируй в слова, возьми все окна по 13 слов (конвенция GPT-3 и Llama; обычно от 8 до 13) и помечай любой обучающий пример, делящий окно с eval-примером. Убери помеченные примеры и отчитайся, сколько их. Для GSM8K это обычно ловит несколько сотен из 50k. Сделай это один раз, сохрани чистые данные и захешируй их в манифест.</p>
+
+<h4>Понятие E: стоимость, провалы и отчёт</h4>
+<p>Записывай тип GPU, число GPU, время начала и конца для каждой стадии, включая оценки и неудачные попытки. Считай GPU-часы и доллары по цене, которую ты заплатила. Таблица стоимости в отчёте — то, что нанимающий менеджер читает первым, потому что она говорит ему, знаешь ли ты, сколько что стоит. Упавший запуск, который ты перезапустила, — строка в таблице стоимости и абзац в разделе провалов, а не то, что скрывают; в этом абзаце ты демонстрируешь суждение.</p>
+<p>Структура отчёта, которая работает: одна заголовочная таблица (стадия × метрика с интервалами плюс стоимость на стадию), один график четырёх метрик по стадиям, по разделу на стадию с тем, что ты ожидала, что увидела и что бы поменяла, раздел провалов и раздел воспроизведения, указывающий на конфиг и коммит. Опубликуй три чекпоинта с карточками моделей, называющими базовую модель, данные, стадию и числа оценок.</p>
+
+<h3 id="examples">2 · Примеры, строка за строкой</h3>
+<p>Каждый пример здесь работает на CPU; само обучение происходит внутри скриптов стадий, которые у тебя уже есть. Зафиксируй версии в <code>requirements.txt</code> перед запуском; манифест их записывает.</p>
+
+<h4>Пример 1: один конфиг для всего пайплайна</h4>
+<pre><code># config.yaml
+run_id: qwen3b-v1
+base_model: Qwen/Qwen2.5-3B
+hub_user: your-hub-id
+gpu: {type: H100-80GB, count: 1, usd_per_hour: 2.5}
+eval:
+  gsm8k_n: 1319
+  math_n: 500
+  ifeval: true
+  chat_prompts: data/chat300.jsonl
+  judge: your-judge-config
+  max_new_tokens: 1024
+sft:   {data: data/sft_mix_clean.parquet, lr: 1.0e-5, epochs: 2, max_length: 4096}
+dpo:   {data: data/ultrafeedback_dpo.parquet, beta: 0.1, lr: 5.0e-7, epochs: 1}
+grpo:  {data: data/gsm8k_math_l1-3.parquet, lr: 1.0e-6, num_generations: 8, beta: 0.0, max_completion_length: 1024, steps: 600}
+gates:
+  sft:  {ifeval_min: 0.50}
+  dpo:  {chat_winrate_vs_sft_lower_ci_min: 0.50, ifeval_max_drop: 0.03}
+  grpo: {gsm8k_min_gain: 0.03, ifeval_max_drop: 0.03}</code></pre>
+<pre><code># common/config.py
+from dataclasses import dataclass, field
+import hashlib, json, yaml
+
+@dataclass
+class Stage:
+    data: str
+    lr: float
+    epochs: int = 1
+    extra: dict = field(default_factory=dict)
+
+def load_config(path):
+    with open(path, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    for name in ("sft", "dpo", "grpo"):
+        raw = dict(cfg[name])
+        cfg[name] = Stage(data=raw.pop("data"), lr=float(raw.pop("lr")),
+                          epochs=int(raw.pop("epochs", 1)), extra=raw)
+    return cfg
+
+def config_hash(section) -&gt; str:
+    blob = json.dumps(section, sort_keys=True, default=vars).encode()
+    return hashlib.sha256(blob).hexdigest()[:12]</code></pre>
+<ul>
+<li>YAML собирает каждое число, влияющее на запуск, в одном месте: модель, пути к данным, гиперпараметры каждой стадии, настройки оценки и ворота. Читающий отчёт может увидеть каждый выбор, не открывая код.</li>
+<li><code>gpu</code> хранит то, что нужно для таблицы стоимости. <code>usd_per_hour</code> — то, что ты реально заплатила.</li>
+<li>Датакласс <code>Stage</code> даёт каждой стадии три поля, нужные каждому тренеру, и держит остальное в <code>extra</code>, так что <code>num_generations</code> у GRPO и <code>beta</code> у DPO не навязывают общую схему. <code>raw.pop</code> убирает известные ключи и оставляет специфичные для стадии.</li>
+<li><code>float(raw.pop("lr"))</code>: YAML разбирает <code>5e-7</code> как строку, если не записать <code>5.0e-7</code>; явное преобразование делает рабочим любое написание.</li>
+<li><code>config_hash</code> сериализует секцию с отсортированными ключами, так что одинаковые настройки всегда дают одинаковый хеш; <code>default=vars</code> позволяет <code>json.dumps</code> обработать датакласс. Двенадцати hex-символов достаточно, чтобы различать конфиги в имени директории.</li>
+</ul>
+<p>Ожидаемое поведение: <code>load_config("config.yaml")["dpo"].extra</code> равен <code>{"beta": 0.1}</code>, и правка любого значения DPO меняет <code>config_hash(cfg["dpo"])</code>, оставляя хеш SFT неизменным.</p>
+
+<h4>Пример 2: идемпотентная стадия с манифестом</h4>
+<pre><code># common/manifest.py
+import json, subprocess, time
+from pathlib import Path
+
+def git_commit() -&gt; str:
+    try:
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return "unknown"
+
+def is_done(out_dir: Path, cfg_hash: str, input_hash: str) -&gt; bool:
+    m = out_dir / "manifest.json"
+    if not m.exists():
+        return False
+    old = json.loads(m.read_text(encoding="utf-8"))
+    return old.get("config_hash") == cfg_hash and old.get("input_hash") == input_hash and old.get("status") == "ok"
+
+def run_stage(name, out_dir: Path, cfg_hash, input_hash, fn):
+    if is_done(out_dir, cfg_hash, input_hash):
+        print(f"[{name}] up to date, skipping")
+        return out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest = {"stage": name, "config_hash": cfg_hash, "input_hash": input_hash,
+                "commit": git_commit(), "start": time.time(), "status": "running"}
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    try:
+        manifest["result"] = fn(out_dir)
+        manifest["status"] = "ok"
+    except Exception as e:
+        manifest["status"] = "failed"
+        manifest["error"] = repr(e)
+        raise
+    finally:
+        manifest["end"] = time.time()
+        (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    return out_dir</code></pre>
+<ul>
+<li><code>is_done</code> — проверка возобновляемости: стадия считается сделанной, только если существует манифест со статусом <code>ok</code>, тем же хешем конфига и тем же хешем входа. Поменяй β у DPO — и DPO-стадия перезапустится; не меняй ничего — и она пропустится. Поменяй скорость обучения SFT — и SFT перезапустится, что меняет хеш входа DPO, что заставляет перезапуститься и DPO. Зависимости распространяются через хеши без графа зависимостей.</li>
+<li><code>run_stage</code> принимает работу стадии как функцию <code>fn(out_dir)</code>, тот же паттерн, что <code>with_retries</code> на неделе 1. Манифест пишется <em>до</em> начала работы со статусом <code>running</code>, так что падение оставляет след.</li>
+<li><code>try / except / finally</code>: при провале текст ошибки записывается и исключение пробрасывается дальше, чтобы пайплайн остановился; <code>finally</code> пишет время окончания и финальный статус независимо от того, был ли провал. Из упавшего манифеста пишется раздел провалов из Понятия E.</li>
+<li><code>fn</code> возвращает результаты оценки, которые попадают в манифест под ключом <code>result</code>, так что директория запуска самоописательна.</li>
+</ul>
+<p>Ожидаемое поведение: запусти стадию дважды с тем же конфигом; второй вызов печатает <code>[sft] up to date, skipping</code> и сразу возвращается. Проверь это фиктивной <code>fn</code>, которая пишет файл, и вторым тестом, где <code>fn</code> бросает исключение, а манифест показывает <code>"status": "failed"</code>.</p>
+
+<h4>Пример 3: деконтаминация по n-граммам</h4>
+<pre><code>import re
+
+def ngrams(text, n=13):
+    words = re.findall(r"\w+", text.lower())
+    return {" ".join(words[i:i + n]) for i in range(len(words) - n + 1)}
+
+def contaminated_indices(train_texts, eval_texts, n=13):
+    eval_grams = set()
+    for t in eval_texts:
+        eval_grams |= ngrams(t, n)
+    return [i for i, t in enumerate(train_texts) if ngrams(t, n) &amp; eval_grams]
+
+evals = ["Janet's ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four."]
+train = [
+    "Janet's ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. How many are left?",
+    "A farmer has 16 eggs and eats three. How many remain?",
+]
+print(contaminated_indices(train, evals))
+print(len(ngrams(evals[0])))</code></pre>
+<ul>
+<li><code>ngrams</code> приводит к нижнему регистру, разбивает по словесным символам регулярным выражением (чтобы различия в пунктуации и регистре не скрывали совпадение) и возвращает множество всех окон по n слов как строк.</li>
+<li><code>contaminated_indices</code> строит одно множество всех eval-n-грамм (несколько миллионов строк для 1319 задач GSM8K, в память помещается) и помечает любой обучающий текст, чьё множество n-грамм с ним пересекается. <code>&amp;</code> — пересечение множеств; непустое множество истинно.</li>
+<li>Первый обучающий текст содержит eval-задачу дословно и помечается; второй делит слова, но не 13-словное окно. Меньшее n ловит перефразирования ценой ложных срабатываний на частых фразах вроде «how many are left»; 13 — конвенция, потому что оно почти никогда не срабатывает случайно.</li>
+<li>Eval-предложение разбивается на 25 словесных токенов (regex разбивает «Janet's» по апострофу), так что у него 25 − 13 + 1 = 13 окон.</li>
+</ul>
+<p>Ожидаемый вывод: <code>[0]</code>, затем <code>13</code>. Прогони это на своём SFT-миксе против теста GSM8K, теста MATH и промптов IFEval до SFT, выбрось помеченные строки и запиши число в отчёт. Прогони также на промптах UltraFeedback: там есть несколько задач в стиле GSM8K.</p>
+
+<h4>Пример 4: парное сравнение и ворота</h4>
+<pre><code>import random
+
+def paired_delta(scores_a, scores_b, n_boot=2000, seed=0):
+    rng = random.Random(seed)
+    diffs = [b - a for a, b in zip(scores_a, scores_b)]
+    mean = sum(diffs) / len(diffs)
+    boots = sorted(sum(rng.choices(diffs, k=len(diffs))) / len(diffs) for _ in range(n_boot))
+    return mean, boots[int(0.025 * n_boot)], boots[int(0.975 * n_boot)]
+
+def check_gate(prev, new, gate):
+    failures = []
+    for key, limit in gate.items():
+        suffix = next(s for s in ("_max_drop", "_min_gain", "_min") if key.endswith(s))
+        metric = key[: -len(suffix)]
+        if suffix == "_max_drop" and prev[metric] - new[metric] &gt; limit:
+            failures.append(f"{metric} dropped {prev[metric] - new[metric]:.3f} &gt; {limit}")
+        elif suffix == "_min_gain" and new[metric] - prev[metric] &lt; limit:
+            failures.append(f"{metric} gained {new[metric] - prev[metric]:.3f} &lt; {limit}")
+        elif suffix == "_min" and new[metric] &lt; limit:
+            failures.append(f"{metric} = {new[metric]:.3f} &lt; {limit}")
+    return failures
+
+prev = {"gsm8k": 0.71, "ifeval": 0.62}
+new = {"gsm8k": 0.78, "ifeval": 0.57}
+print(check_gate(prev, new, {"gsm8k_min_gain": 0.03, "ifeval_max_drop": 0.03}))</code></pre>
+<ul>
+<li><code>paired_delta</code> бутстрапирует попромптовые разности (<code>scores_b − scores_a</code>, каждая 0 или 1 для задач с точным совпадением). Её интервал гораздо уже разности двух независимых интервалов, потому что задачи, которые обе модели решают, дают нулевую дисперсию.</li>
+<li><code>check_gate</code> читает правила трёх форм из конфига: <code>metric_max_drop</code>, <code>metric_min_gain</code>, <code>metric_min</code>. <code>next(...)</code> находит, каким суффиксом заканчивается ключ (проверка <code>_min_gain</code> раньше <code>_min</code> важна), а имя метрики — всё, что ему предшествует. Текст ворот в YAML — спецификация.</li>
+<li>Пример: GRPO набрал 7 пунктов на GSM8K (проходит минимум в 3 пункта) и потерял 5 на IFEval (не проходит потолок в 3 пункта). Пайплайн остановился бы здесь, и ты бы решала, принять ли компромисс, снизить скорость обучения GRPO или подмешать промпты на инструкции в GRPO-данные.</li>
+</ul>
+<p>Ожидаемый вывод: <code>['ifeval dropped 0.050 &gt; 0.03']</code>. Используй нижнюю границу <code>paired_delta</code>, а не точечную оценку, когда ворота про то, чтобы обойти предыдущую стадию.</p>
+
+<h4>Пример 5: таблица стоимости</h4>
+<pre><code>import json
+from pathlib import Path
+
+def stage_costs(run_dir: Path, usd_per_hour: float, n_gpus: int):
+    rows = []
+    for m in sorted(run_dir.glob("*/manifest.json")):
+        d = json.loads(m.read_text(encoding="utf-8"))
+        if "end" not in d:
+            continue
+        hours = (d["end"] - d["start"]) / 3600
+        gpu_hours = hours * n_gpus
+        rows.append((d["stage"], d["status"], round(hours, 2), round(gpu_hours, 2), round(gpu_hours * usd_per_hour, 2)))
+    total = sum(r[4] for r in rows)
+    return rows, round(total, 2)
+
+rows, total = stage_costs(Path("runs/qwen3b-v1"), usd_per_hour=2.5, n_gpus=1)
+for r in rows:
+    print("%-6s %-7s %6.2f h %6.2f gpu-h $%7.2f" % r)
+print("total $%.2f" % total)</code></pre>
+<ul>
+<li>Таблица стоимости вычисляется из манифестов, так что автоматически включает неудачные попытки (статус <code>failed</code>). Забыть их посчитать невозможно.</li>
+<li><code>run_dir.glob("*/manifest.json")</code> находит каждую директорию стадии; если ты держишь неудачные попытки в <code>sft_attempt1/</code>, они появляются отдельными строками.</li>
+<li>GPU-часы — это часы на стене, умноженные на число GPU; доллары — GPU-часы, умноженные на почасовую цену. Время оценки входит в окно каждой стадии, потому что <code>fn</code> запускает оценку перед возвратом.</li>
+</ul>
+<p>Ожидаемый вывод, например:</p>
+<pre><code>sft    ok        6.10 h   6.10 gpu-h $  15.25
+dpo    failed    0.40 h   0.40 gpu-h $   1.00
+dpo    ok        3.20 h   3.20 gpu-h $   8.00
+grpo   ok       11.50 h  11.50 gpu-h $  28.75
+total $53.00</code></pre>
+
+<h4>Пример 6: скрипт стадии, тонкий</h4>
+<pre><code># stages/dpo.py
+from pathlib import Path
+from datasets import load_dataset
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from trl import DPOConfig, DPOTrainer
+from stages.evaluate import evaluate_checkpoint
+
+def run_dpo(cfg, input_model: str, out_dir: Path):
+    st = cfg["dpo"]
+    tok = AutoTokenizer.from_pretrained(input_model)
+    model = AutoModelForCausalLM.from_pretrained(input_model, dtype="bfloat16")
+    ds = load_dataset("parquet", data_files=st.data, split="train")
+    args = DPOConfig(output_dir=str(out_dir / "ckpt"), beta=st.extra["beta"], learning_rate=st.lr,
+                     num_train_epochs=st.epochs, per_device_train_batch_size=2,
+                     gradient_accumulation_steps=16, max_length=2048, max_prompt_length=512,
+                     precompute_ref_log_probs=True, bf16=True, gradient_checkpointing=True,
+                     logging_steps=10, save_strategy="no", report_to="wandb", run_name=f"{cfg['run_id']}-dpo")
+    trainer = DPOTrainer(model=model, ref_model=None, args=args, train_dataset=ds, processing_class=tok)
+    trainer.train()
+    trainer.save_model(str(out_dir / "final"))
+    tok.save_pretrained(str(out_dir / "final"))
+    return evaluate_checkpoint(str(out_dir / "final"), cfg["eval"], out_dir / "eval.json")</code></pre>
+<ul>
+<li>Сигнатура функции — контракт стадии: конфиг, путь входной модели, выходная директория. <code>pipeline.py</code> вызывает <code>run_stage("dpo", out_dir, config_hash(cfg["dpo"]), hash_of(input_model), lambda d: run_dpo(cfg, sft_dir / "final", d))</code>.</li>
+<li>Каждый гиперпараметр берётся из конфига; в скрипте ничего не вбито. То, что здесь зафиксировано (размер батча, максимальная длина), зафиксировано по причинам железа, и ты могла бы вынести это в конфиг тоже.</li>
+<li><code>save_strategy="no"</code> с явным <code>save_model</code> в конце держит в директории запуска один чекпоинт; GRPO-стадия сохраняет промежуточные чекпоинты, потому что ты хочешь выбрать лучший по оценке.</li>
+<li>Стадия заканчивается оценкой собственного выхода и возвратом метрик, которые <code>run_stage</code> сохраняет в манифест. Функция оценки — тот же объект, который вызывают другие стадии; именно это делает стадии сравнимыми.</li>
+</ul>
+<p>Ожидаемое поведение: <code>python pipeline.py --config config.yaml --stage dpo</code> находит выход SFT, запускает DPO, пишет <code>runs/qwen3b-v1/dpo/manifest.json</code> с результатами оценки и отказывается переходить к GRPO, если ворота DPO не пройдены.</p>
+
+<h4>Пример 7: публикация стадии с карточкой модели</h4>
+<pre><code>from huggingface_hub import HfApi
+
+CARD = """---
+base_model: {base}
+license: apache-2.0
+tags: [post-training, {stage}, week36]
+---
+# {repo}
+Stage: **{stage}** of a base -&gt; SFT -&gt; DPO -&gt; GRPO pipeline on {base}.
+Data: {data}. Config hash: {cfg_hash}. Commit: {commit}.
+
+| metric | value | 95% CI |
+|---|---|---|
+{rows}
+Report: {report_url}
+"""
+
+def publish(api: HfApi, user, run_id, stage, out_dir, manifest, cfg):
+    repo = f"{user}/{run_id}-{stage}"
+    api.create_repo(repo, exist_ok=True)
+    rows = "\n".join(f"| {k} | {v['mean']:.3f} | [{v['lo']:.3f}, {v['hi']:.3f}] |" for k, v in manifest["result"].items())
+    card = CARD.format(base=cfg["base_model"], stage=stage, repo=repo, data=cfg[stage].data,
+                       cfg_hash=manifest["config_hash"], commit=manifest["commit"], rows=rows,
+                       report_url=f"https://github.com/{user}/post_train/blob/main/REPORT.md")
+    (out_dir / "final" / "README.md").write_text(card, encoding="utf-8")
+    api.upload_folder(folder_path=str(out_dir / "final"), repo_id=repo)
+    return repo</code></pre>
+<ul>
+<li>Один репозиторий на Hub на стадию, названный <code>run_id-stage</code>, так что три чекпоинта очевидно родственники.</li>
+<li>Front matter карточки модели (<code>base_model</code>, <code>license</code>, <code>tags</code>) — то, что индексирует Hub; тело генерируется из манифеста, так что числа на карточке — числа из отчёта.</li>
+<li><code>str.format</code> заполняет шаблон; таблица <code>{rows}</code> строится из результатов оценки в манифесте, каждый со своим интервалом.</li>
+<li><code>upload_folder</code> пушит чекпоинт и README вместе. Для 8B-модели это 16 GB; запускай один раз, в конце, после прохождения ворот.</li>
+</ul>
+<p>Ожидаемое поведение: три публичных репозитория с карточками, совпадающими с <code>REPORT.md</code> до третьего знака.</p>
+
+<h3 id="practice">3 · Практика</h3>
+<p>Эта неделя — один проект. Бюджет: два дня кода и данных на CPU, затем три-четыре дня GPU-времени с оценкой между ними. Забронируй GPU до того, как он понадобится.</p>
+
+<h4>Задание 1 (полдня): скелет пайплайна с тестами</h4>
+<p>Создай структуру репозитория из Понятия B. Реализуй Примеры 1, 2, 4 и 5 в <code>common/</code> с тестами: хеш конфига меняется при изменении любого значения и стабилен при перестановке ключей; стадия запускается один раз и пропускается во второй; падающая стадия пишет <code>status: failed</code> и пробрасывает исключение; <code>check_gate</code> на входах из Примера 4 возвращает ровно один провал; <code>stage_costs</code> на двух фальшивых манифестах возвращает правильную сумму. Перенеси свой обучающий код с недель 32, 34 и 35 в <code>stages/</code> за контракт <code>run_x(cfg, input_model, out_dir)</code>. <em>Ожидается:</em> <code>pytest -q</code> зелёный, а <code>python pipeline.py --config config.yaml --stage all --dry-run</code> печатает план с хешами и больше ничего не делает.</p>
+
+<h4>Задание 2 (полдня): данные и деконтаминация</h4>
+<p>Собери три файла данных из конфига. Прогони Пример 3 на SFT-миксе и на промптах UltraFeedback против теста GSM8K, теста MATH и IFEval, с n = 13 и ещё раз с n = 8. Запиши оба числа, выбрось совпадения при n = 13 и прочитай десять совпадений, найденных только при n = 8, чтобы решить, настоящие ли это утечки. Собери GRPO-набор из обучающего GSM8K плюс MATH уровней 1–3, с эталонным ответом в колонке, и прогони на нём тесты награды с недели 35. <em>Подсказка:</em> ответам MATH нужен нормализатор (убрать <code>\\text{}</code>, пробелы, <code>\\left</code>, <code>\\right</code>, точки в конце) перед точным сравнением; протестируй его на 50 проверенных вручную случаях. <em>Ожидается:</em> несколько сотен убранных SFT-строк; чистый Parquet-файл на стадию с его хешем в конфиге.</p>
+
+<h4>Задание 3 (полдня): функция оценки и базовая модель</h4>
+<p>Напиши <code>stages/evaluate.py</code>: по пути к чекпоинту и конфигу оценки запусти GSM8K, MATH-500, IFEval и долю побед в чате через vLLM, верни словарь метрика → {mean, lo, hi}, сохрани сырые попромптовые оценки для парных сравнений и запиши <code>eval.json</code>. Запусти на базовой модели и запиши время. <em>Подсказка:</em> базовой модели нужен few-shot промпт для GSM8K; доля побед в чате против SFT для базовой модели не определена, так что верни <code>None</code> и пусть отчёт её пропускает. <em>Ожидается:</em> базовая строка твоей таблицы и время оценки меньше часа.</p>
+
+<h4>Задание 4 (3–4 дня GPU-времени): запусти пайплайн</h4>
+<p>Это главная сдаваемая работа недели и ядро проекта.</p>
+<ol>
+<li>Запусти SFT по рецепту недели 32 на чистом миксе. Оцени. Проверь ворота SFT. Публикуй чекпоинт только после завершения всего пайплайна.</li>
+<li>Запусти DPO от SFT-чекпоинта с β, которое ты выбрала на неделе 34. Оцени, включая долю побед в чате против SFT с парным бутстрапом. Проверь ворота.</li>
+<li>Запусти GRPO от DPO-чекпоинта на заданное число шагов, оценивая каждые 200 шагов только на GSM8K (быстро), затем полный набор на финальном и лучшем промежуточном чекпоинте. Проверь ворота. Если IFEval падает за потолок, запиши это и реши: принять и задокументировать или перезапустить с 20 процентами промптов в стиле IFEval, подмешанными в GRPO-данные с наградой за формат.</li>
+<li>Подготовь <code>REPORT.md</code> с заголовочной таблицей (база, SFT, DPO, GRPO × четыре метрики с интервалами), таблицей стоимости из Примера 5, одним графиком, разделом на стадию, разделом провалов и разделом воспроизведения.</li>
+<li>Опубликуй три чекпоинта через Пример 7 и репозиторий с конфигом и коммитом, которые породили запуск.</li>
+</ol>
+<p><em>Подсказка:</em> когда что-то падает в 2 часа ночи, в манифесте и W&amp;B есть всё, что тебе нужно; не исправляй вещи руками внутри директории запуска, исправь конфиг или код и перезапусти стадию, чтобы запуск оставался воспроизводимым. <em>Ожидается:</em> для базы Qwen2.5-3B: SFT поднимает IFEval почти с нуля до 0.5 или выше; DPO выигрывает 60–70 процентов против SFT; GRPO добавляет 5–10 пунктов на GSM8K и немного на MATH; общая стоимость от 50 до 200 долларов на одном арендованном H100. Твои числа будут другими; в твоей таблице будут интервалы, и именно это делает её отчётом, а не заявлением.</p>
+
+<h4>Задание 5 (по желанию, 2 часа): второй run id</h4>
+<p>Скопируй конфиг, поменяй только <code>run_id</code> и <code>beta</code> у GRPO на 0.04 и запусти <code>--stage grpo</code>. Убедись, что SFT и DPO пропущены как актуальные и что запускается только GRPO. <em>Ожидается:</em> вторая строка GRPO в таблице от одной команды, что является заготовкой для абляции следующей недели.</p>
+
+<h3 id="check">4 · Проверь себя</h3>
+<p>Ответь письменно, прежде чем проходить квиз:</p>
+<ul>
+<li>Почему SFT перед DPO перед GRPO? Назови конкретную вещь, которая нужна каждой стадии от предыдущей.</li>
+<li>В Примере 2 что заставляет DPO-стадию перезапуститься при смене скорости обучения SFT, хотя конфиг DPO не менялся?</li>
+<li>Почему функция оценки должна быть одним и тем же объектом для всех стадий, и назови три настройки, которые сделали бы оценки двух стадий несравнимыми, если бы различались.</li>
+<li>Почему при сравнении стадий бутстрапировать попромптовые разности, а не две отдельные точности?</li>
+<li>Что такое деконтаминация по 13-граммам, что она упускает, и почему ты отчитываешь число убранных строк?</li>
+</ul>
+<p>Если какой-то ответ кажется шатким, перечитай это понятие. Затем отметь пункты ниже и пройди квиз.</p>
+
+<h3>Бесплатные материалы (по желанию, для углубления)</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/2411.15124" target="_blank" rel="noopener">Tülu 3: полный открытый рецепт, включая разделы о деконтаминации и оценке</a></li>
+<li><a href="https://github.com/volcengine/verl/tree/main/examples" target="_blank" rel="noopener">Примеры verl (скрипты GRPO и PPO для GSM8K и MATH)</a></li>
+<li><a href="https://huggingface.co/datasets/hendrycks/competition_math" target="_blank" rel="noopener">Датасет MATH (уровни и темы для подмножества GRPO)</a></li>
+<li><a href="https://huggingface.co/datasets/HuggingFaceH4/MATH-500" target="_blank" rel="noopener">Оценочное подмножество MATH-500</a></li>
+<li><a href="https://arxiv.org/abs/2311.07911" target="_blank" rel="noopener">IFEval: Instruction-Following Evaluation</a></li>
+<li><a href="https://github.com/huggingface/alignment-handbook" target="_blank" rel="noopener">Alignment handbook: многостадийные рецепты и конфиги</a></li>
+<li><a href="https://huggingface.co/docs/hub/model-cards" target="_blank" rel="noopener">Документация карточек моделей на Hub</a></li>
+<li><a href="https://arxiv.org/abs/2005.14165" target="_blank" rel="noopener">Статья GPT-3, приложение C: происхождение деконтаминации по 13-граммам</a></li>
+</ul>

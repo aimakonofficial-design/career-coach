@@ -1,0 +1,26 @@
+[
+ {
+  "title": "Формы шардов по PartitionSpec",
+  "task": "Напиши shard_shape(shape, spec, mesh), где shape — кортеж int, spec — кортеж с одной записью на измерение (имя оси mesh, None или кортеж имён осей, означающий, что измерение разрезано по произведению этих осей), а mesh — словарь, отображающий имена осей в размеры. Верни форму шарда на устройство кортежем. Бросай ValueError, если измерение не делится на размер своей оси (или произведение) или если spec называет неизвестную ось. Spec короче shape означает, что хвостовые измерения реплицированы.",
+  "starter": "def shard_shape(shape, spec, mesh):\n    ...\n",
+  "checks": "mesh = {'data': 2, 'model': 4}: shard_shape((16, 64), (None, 'model'), mesh) == (16, 16); shard_shape((64, 4), ('model', None), mesh) == (16, 4); shard_shape((32, 16), ('data',), mesh) == (16, 16); shard_shape((32, 16), (('data', 'model'), None), mesh) == (4, 16); shard_shape((8, 8), (), mesh) == (8, 8); shard_shape((10, 4), ('model', None), mesh) бросает ValueError; shard_shape((8,), ('tensor',), mesh) бросает ValueError."
+ },
+ {
+  "title": "SGD с моментом по pytree, numpy",
+  "task": "Напиши tree_map(fn, *trees), применяющую fn полистно к вложенным dict/list/tuple из numpy-массивов с идентичной структурой (ключи dict обрабатываются в одном порядке, структура сохраняется). Затем напиши sgd_momentum(params, grads, moments, lr, beta), возвращающую (new_params, new_moments) с moments = beta * moments + (1 - beta) * grads и params = params - lr * moments, реализованную только через tree_map (никаких явных циклов по листьям внутри sgd_momentum). Входы не должны изменяться.",
+  "starter": "import numpy as np\n\ndef tree_map(fn, *trees):\n    ...\n\ndef sgd_momentum(params, grads, moments, lr, beta):\n    ...\n",
+  "checks": "tree_map(lambda a, b: a + b, {'w': np.ones(2), 'l': [np.zeros(1), np.ones(1)]}, {'w': np.ones(2), 'l': [np.ones(1), np.ones(1)]}) == {'w': [2, 2], 'l': [[1], [2]]} (сравнение через np.array_equal лист за листом); p = {'w': np.array([1.0, 1.0])}, g = {'w': np.array([2.0, 4.0])}, m = {'w': np.zeros(2)}: sgd_momentum(p, g, m, 0.5, 0.9) == ({'w': [0.9, 0.8]}, {'w': [0.2, 0.4]}); после вызова p['w'] по-прежнему [1.0, 1.0]; tree_map(lambda a: a.shape, {'a': np.zeros((2, 3)), 'b': (np.zeros(1),)}) == {'a': (2, 3), 'b': ((1,),)}; кортежи остаются кортежами, списки — списками."
+ },
+ {
+  "title": "Симулятор кэша трассировок",
+  "task": "Напиши класс TraceCache с методом call(shape, dtype, static_args=()), моделирующим правило ретрассировки jit: он возвращает 'trace' при первом появлении данного ключа (shape, dtype, static_args) и 'cached' впоследствии. Добавь свойство n_traces. Значения никогда не важны, только форма, dtype и статические аргументы. Формы — кортежи; форма, переданная списком, должна трактоваться так же, как эквивалентный кортеж.",
+  "starter": "class TraceCache:\n    def __init__(self):\n        ...\n\n    def call(self, shape, dtype, static_args=()):\n        ...\n\n    @property\n    def n_traces(self):\n        ...\n",
+  "checks": "c = TraceCache(); [c.call((3,), 'float32'), c.call((3,), 'float32'), c.call((4,), 'float32'), c.call([3], 'float32')] == ['trace', 'cached', 'trace', 'cached']; c.n_traces == 2; c.call((3,), 'int32') == 'trace'; c.call((3,), 'float32', static_args=(4,)) == 'trace' и c.call((3,), 'float32', static_args=(4,)) == 'cached'; c.n_traces == 4."
+ },
+ {
+  "title": "Каузальное внимание для одной последовательности, numpy",
+  "task": "Напиши attention(q, k, v) для одной последовательности с массивами формы (heads, T, hd): scores = q @ k^T / sqrt(hd), каузальная маска (позиция t смотрит на позиции <= t), применяемая установкой замаскированных оценок в -inf перед численно устойчивым softmax по последней оси, output = probs @ v формы (heads, T, hd). Затем напиши batched_attention(q, k, v), которая обрабатывает ведущее измерение батча (B, heads, T, hd), применяя attention к каждому примеру (Python-цикл или np.vectorize подойдут), повторяя то, что сделал бы jax.vmap.",
+  "starter": "import numpy as np\n\ndef attention(q, k, v):\n    ...\n\ndef batched_attention(q, k, v):\n    ...\n",
+  "checks": "При q = k = v = np.eye(3)[None] (1 голова, T = 3, hd = 3): attention(q, k, v)[0, 0].tolist() == [1.0, 0.0, 0.0] (позиция 0 смотрит только на себя); attention(q, k, v)[0, 1] приблизительно [0.3595, 0.6405, 0.0] (softmax от [0, 1/sqrt(3)] по двум разрешённым позициям); каждая строка неявных вероятностей суммируется в 1, а вероятности над диагональю ровно 0; batched_attention на форме (2, 1, 3, 3) возвращает форму (2, 1, 3, 3) и равна attention, применённой к каждому примеру; для T = 1 не появляется NaN."
+ }
+]

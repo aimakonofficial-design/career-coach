@@ -1,0 +1,26 @@
+[
+ {
+  "title": "countdown + evens",
+  "task": "Напиши countdown(n), который выдаёт n, n-1, ..., 1, и evens(gen), который выдаёт только чётные числа из любого итерируемого объекта целых. list(evens(countdown(10))) должен быть равен [10, 8, 6, 4, 2].",
+  "starter": "def countdown(n):\n    ...\n\ndef evens(gen):\n    ...\n",
+  "checks": "list(evens(countdown(10))) == [10,8,6,4,2]; list(countdown(0)) == []; обе функции должны использовать yield (быть генераторами), а не строить списки."
+ },
+ {
+  "title": "with_retries",
+  "task": "Напиши with_retries(fn, attempts=5, base=0.5), который вызывает fn(); при TimeoutError ждёт base*2**i секунд (реальный sleep можно пропустить или использовать time.sleep) и повторяет, пробрасывая ошибку после последней попытки. Любое другое исключение НЕ должно повторяться.",
+  "starter": "import time\n\ndef with_retries(fn, attempts=5, base=0.5):\n    ...\n",
+  "checks": "Успех с первой попытки возвращает значение fn; fn, бросающая TimeoutError дважды и потом возвращающая 7, даёт 7; fn, всегда бросающая TimeoutError, вызывает TimeoutError ровно после `attempts` вызовов; fn с ValueError вызывается один раз, и ValueError пробрасывается."
+ },
+ {
+  "title": "stats за один проход",
+  "task": "Напиши stats(lines), который принимает итерируемый объект строк и возвращает кортеж (число_строк, число_слов, длина_самой_длинной_строки) за один проход, не храня строки.",
+  "starter": "def stats(lines):\n    ...\n",
+  "checks": "stats(['a b', 'c', '']) == (3, 3, 3); stats([]) == (0, 0, 0); нельзя вызывать list() на входе или хранить все строки."
+ },
+ {
+  "title": "фильтр возобновления",
+  "task": "Напиши todo_items(items, done), где items — список кортежей (id, text), а done — множество id; верни список (id, text), чьих id нет в done, сохраняя порядок.",
+  "starter": "def todo_items(items, done):\n    ...\n",
+  "checks": "todo_items([(1,'a'),(2,'b'),(4,'d')], {1,2}) == [(4,'d')]; todo_items([], set()) == []; порядок сохранён."
+ }
+]

@@ -1,0 +1,101 @@
+{
+ "id": "w41-interpretability-basics",
+ "week": 41,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "Interpretability basics",
+  "ru": "Основы интерпретируемости"
+ },
+ "goal": {
+  "en": "Enough to speak Anthropic's language and run real experiments.",
+  "ru": "Достаточно, чтобы говорить на языке Anthropic и ставить реальные эксперименты."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "Transformer Circuits: A Mathematical Framework",
+    "note": "Residual stream, attention heads as information movers, induction heads.",
+    "resources": [
+     [
+      "Mathematical framework",
+      "https://transformer-circuits.pub/2021/framework/index.html"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "TransformerLens / ARENA",
+    "note": "Hooks, activation patching, logit lens.",
+    "resources": [
+     [
+      "TransformerLens",
+      "https://github.com/TransformerLensOrg/TransformerLens"
+     ],
+     [
+      "ARENA curriculum",
+      "https://www.arena.education/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Find induction heads",
+    "note": "In GPT-2 small, locate induction heads with the standard test, then ablate them and measure in-context loss change.",
+    "resources": [
+     [
+      "Induction heads paper",
+      "https://transformer-circuits.pub/2022/in-context-learning-and-induction-heads/index.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Transformer Circuits: A Mathematical Framework",
+    "note": "Residual stream, головы внимания как переносчики информации, induction heads.",
+    "resources": [
+     [
+      "Mathematical framework",
+      "https://transformer-circuits.pub/2021/framework/index.html"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "TransformerLens / ARENA",
+    "note": "Хуки, activation patching, logit lens.",
+    "resources": [
+     [
+      "TransformerLens",
+      "https://github.com/TransformerLensOrg/TransformerLens"
+     ],
+     [
+      "ARENA curriculum",
+      "https://www.arena.education/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Найди induction heads",
+    "note": "В GPT-2 small найди induction heads стандартным тестом, затем отключи их и измерь изменение in-context loss.",
+    "resources": [
+     [
+      "Induction heads paper",
+      "https://transformer-circuits.pub/2022/in-context-learning-and-induction-heads/index.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w40-project-4-continued"
+ ]
+}

@@ -1,0 +1,101 @@
+{
+ "id": "w51-quantization-and-efficient-inference",
+ "week": 51,
+ "phase": "p3",
+ "hours": 12,
+ "title": {
+  "en": "Quantization and efficient inference",
+  "ru": "Квантование и эффективный инференс"
+ },
+ "goal": {
+  "en": "Fit more model into less memory without losing capability.",
+  "ru": "Уместить больше модели в меньше памяти без потери способностей."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "GPTQ and AWQ",
+    "note": "Post-training weight quantization; activation-aware scaling.",
+    "resources": [
+     [
+      "GPTQ",
+      "https://arxiv.org/abs/2210.17323"
+     ],
+     [
+      "AWQ",
+      "https://arxiv.org/abs/2306.00978"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "fp8 and KV-cache quantization",
+    "note": "When fp8 training/inference works; cache quantization trade-offs.",
+    "resources": [
+     [
+      "fp8 formats",
+      "https://arxiv.org/abs/2209.05433"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Quantize and re-evaluate",
+    "note": "Produce int4 and fp8 variants of your model; run your full eval suite; chart quality vs memory vs throughput.",
+    "resources": [
+     [
+      "llm-compressor",
+      "https://github.com/vllm-project/llm-compressor"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "GPTQ и AWQ",
+    "note": "Пост-обучающее квантование весов; масштабирование с учётом активаций.",
+    "resources": [
+     [
+      "GPTQ",
+      "https://arxiv.org/abs/2210.17323"
+     ],
+     [
+      "AWQ",
+      "https://arxiv.org/abs/2306.00978"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "fp8 и квантование KV-кэша",
+    "note": "Когда работает fp8 в обучении/инференсе; компромиссы квантования кэша.",
+    "resources": [
+     [
+      "fp8 formats",
+      "https://arxiv.org/abs/2209.05433"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Квантуй и переоцени",
+    "note": "Сделай int4 и fp8 варианты своей модели; прогони полный набор evals; построй качество vs память vs throughput.",
+    "resources": [
+     [
+      "llm-compressor",
+      "https://github.com/vllm-project/llm-compressor"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w50-inference-engines"
+ ]
+}

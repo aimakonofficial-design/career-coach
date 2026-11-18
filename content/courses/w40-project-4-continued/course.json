@@ -1,0 +1,73 @@
+{
+ "id": "w40-project-4-continued",
+ "week": 40,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "Project 4 continued",
+  "ru": "Проект 4: продолжение"
+ },
+ "goal": {
+  "en": "Finish the reproduction; iterate on what didn't match.",
+  "ru": "Заверши воспроизведение; разберись с несовпадениями."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Close the gap or explain it",
+    "note": "Run the two or three experiments that would explain the discrepancy.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Publish",
+    "note": "Blog post + repo. Share with the authors and your network.",
+    "resources": []
+   },
+   {
+    "kind": "read",
+    "title": "Constitutional AI",
+    "note": "Anthropic's approach to AI feedback; essential for an Anthropic interview.",
+    "resources": [
+     [
+      "Constitutional AI",
+      "https://arxiv.org/abs/2212.08073"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Закрой разрыв или объясни его",
+    "note": "Проведи два-три эксперимента, которые объяснят расхождение.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Опубликуй",
+    "note": "Пост в блоге + репозиторий. Поделись с авторами и своей сетью.",
+    "resources": []
+   },
+   {
+    "kind": "read",
+    "title": "Constitutional AI",
+    "note": "Подход Anthropic к обратной связи от ИИ; обязательно для собеседования в Anthropic.",
+    "resources": [
+     [
+      "Constitutional AI",
+      "https://arxiv.org/abs/2212.08073"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w39-project-4-reproduce-a-post-training-pape"
+ ]
+}

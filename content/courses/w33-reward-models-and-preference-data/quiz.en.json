@@ -1,0 +1,100 @@
+[
+ [
+  "Why are reward models trained on pairwise comparisons rather than absolute scores?",
+  [
+   "Because the sigmoid only accepts two inputs",
+   "Because absolute scores cannot be stored in a dataset",
+   "Because PPO requires pairs of responses",
+   "Because humans give far more consistent answers to 'which is better?' than to 'rate this 1–10', and the Bradley–Terry model turns comparisons into a scalar reward"
+  ],
+  3,
+  "Absolute scores drift across labelers and over time; comparisons are stable. InstructGPT measured labeler agreement at about 73%, which bounds what any reward model can reach on those labels."
+ ],
+ [
+  "In the Bradley–Terry loss −log σ(r_c − r_r), which pairs contribute the largest gradient?",
+  [
+   "Pairs the model already ranks correctly with a large margin",
+   "Pairs with the longest responses",
+   "Pairs the model ranks wrongly or nearly tied, since the gradient magnitude is 1 − σ(Δ)",
+   "All pairs contribute equally"
+  ],
+  2,
+  "The gradient on each reward is ±(1 − σ(Δ)): near zero for confidently correct pairs, near one for confidently wrong ones. Late in training mislabeled pairs therefore dominate, which is why reward models overfit label noise."
+ ],
+ [
+  "A reward model's overall held-out accuracy barely changed after it became length-biased. What measurement reveals the bias?",
+  [
+   "Accuracy split by whether the chosen response is the longer one: a biased model scores far higher on pairs where chosen is longer and far lower where it is shorter",
+   "The training loss",
+   "The number of parameters",
+   "The RewardBench Chat score"
+  ],
+  0,
+  "Because chosen is longer in most pairs, length partly predicts the label, so overall accuracy hides the bias; the split (and the correlation of reward gap with length gap) exposes it."
+ ],
+ [
+  "Which statement about the absolute value of a reward model's output is correct?",
+  [
+   "It is calibrated to a 1–10 quality scale",
+   "It equals the probability the response is preferred",
+   "Only differences for the same prompt are constrained by training; adding a constant to every reward changes nothing, so the scale is fixed by convention (centering)",
+   "It is always between −1 and 1"
+  ],
+  2,
+  "σ(r_c − r_r) depends only on the difference. InstructGPT centered rewards so SFT outputs scored zero; TRL offers a centering penalty on (r_c + r_r)²."
+ ],
+ [
+  "What does the proxy-versus-gold curve of Gao et al. show?",
+  [
+   "The proxy reward model's score and the true quality rise together indefinitely",
+   "Reward models cannot be optimized against at all",
+   "Gold quality rises only after the proxy saturates",
+   "As the policy is optimized further (larger KL from the start), the proxy score keeps rising while the gold score peaks and then falls"
+  ],
+  3,
+  "This is reward over-optimization (Goodhart). The KL penalty limits how far the policy moves, and an independent evaluation is needed to see the turn, because the proxy never reports it."
+ ],
+ [
+  "Which RewardBench category is built to punish reward models that rely on surface features, and what is a typical score there for a model that is excellent on Chat?",
+  [
+   "Safety; typically above 95",
+   "Reasoning; typically 100",
+   "Chat Hard, where the rejected response is longer or more polished but does not follow the instruction; typically 40–65",
+   "Prior Sets; typically 0"
+  ],
+  2,
+  "Chat Hard uses adversarial LLMBar pairs. Models that have learned verbosity and formatting as proxies for quality fall to near coin-flip there while scoring above 90 on Chat."
+ ],
+ {
+  "t": "out",
+  "code": "import math\ndef p_prefer(r_a, r_b):\n    return 1 / (1 + math.exp(-(r_a - r_b)))\n\nprint(round(p_prefer(1.0, 0.0), 4), round(p_prefer(0.0, 1.0), 4))\nprint(p_prefer(5.0, 2.0) == p_prefer(105.0, 102.0))\nprint(round(p_prefer(1.0, 0.0) * p_prefer(0.0, -1.0), 4), round(p_prefer(1.0, -1.0), 4))",
+  "answers": [
+   "0.7311 0.2689\nTrue\n0.5344 0.8808"
+  ],
+  "expl": "σ(1) = 0.7311 and σ(−1) = 0.2689, complements. Both (5, 2) and (105, 102) have difference 3, so the probabilities are identical: shift invariance. Chaining two 0.7311 probabilities gives 0.5344, but Bradley–Terry predicts A over C from the strength gap of 2: σ(2) = 0.8808."
+ },
+ {
+  "t": "out",
+  "code": "import math\ndef bt_loss(r_c, r_r, margin=0.0):\n    return -math.log(1 / (1 + math.exp(-(r_c - r_r - margin))))\n\nprint(round(bt_loss(1.0, 0.0), 4))\nprint(round(bt_loss(0.0, 0.0), 4))\nprint(round(bt_loss(1.0, 0.0, margin=1.0), 4))\nprint(bt_loss(3.0, 5.0) > bt_loss(5.0, 3.0))",
+  "answers": [
+   "0.3133\n0.6931\n0.6931\nTrue"
+  ],
+  "expl": "−log σ(1) = 0.3133; −log σ(0) = log 2 = 0.6931. A margin of 1 shifts the gap of 1 down to 0, so the loss returns to 0.6931. A pair the model ranks backwards (chosen 3, rejected 5) costs more than the same pair ranked correctly."
+ },
+ {
+  "t": "out",
+  "code": "r_c = [2.0, 0.5, 1.0, -1.0]\nr_r = [1.0, 0.5, 2.0, -3.0]\nwins = sum(c > r for c, r in zip(r_c, r_r))\nties = sum(c == r for c, r in zip(r_c, r_r))\nprint(wins, ties)\nprint(wins / len(r_c), (wins + 0.5 * ties) / len(r_c))",
+  "answers": [
+   "2 1\n0.5 0.625"
+  ],
+  "expl": "Pairs 1 and 4 are ranked correctly, pair 2 is an exact tie, pair 3 is wrong. Strict accuracy counts the tie as a miss (2/4 = 0.5); counting ties as half gives 2.5/4 = 0.625."
+ },
+ {
+  "t": "out",
+  "code": "results = {\"Chat\": [(95, 100), (90, 100)],\n           \"Chat Hard\": [(30, 60), (20, 40)],\n           \"Safety\": [(80, 100)],\n           \"Reasoning\": [(300, 400), (90, 100)]}\ncat = {k: round(100 * sum(c for c, _ in v) / sum(t for _, t in v), 1) for k, v in results.items()}\nprint(cat)\nprint(round(sum(cat.values()) / len(cat), 1))",
+  "answers": [
+   "{'Chat': 92.5, 'Chat Hard': 50.0, 'Safety': 80.0, 'Reasoning': 78.0}\n75.1"
+  ],
+  "expl": "Each category pools its subsets' correct and total counts: 185/200, 50/100, 80/100, 390/500. The headline is the unweighted mean of the four category scores, (92.5 + 50 + 80 + 78)/4 = 75.1, which averages away the coin-flip Chat Hard result."
+ }
+]

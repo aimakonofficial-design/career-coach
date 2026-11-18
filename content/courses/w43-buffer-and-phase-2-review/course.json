@@ -1,0 +1,63 @@
+{
+ "id": "w43-buffer-and-phase-2-review",
+ "week": 43,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "Buffer and Phase 2 review",
+  "ru": "Буфер и повторение этапа 2"
+ },
+ "goal": {
+  "en": "Consolidate; prepare for the systems phase.",
+  "ru": "Закрепи; подготовься к системному этапу."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Close every unchecked Phase 2 item",
+    "note": "Especially PPO/GRPO from scratch.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "Whiteboard the pipeline",
+    "note": "Explain SFT → RM → PPO, DPO derivation, GRPO advantage, and KL's role in 10 minutes to a friend or a recording.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Update CV, profile, and portfolio index",
+    "note": "Four projects, one reproduction, paper notes.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Закрой все неотмеченные пункты этапа 2",
+    "note": "Особенно PPO/GRPO с нуля.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "Пайплайн на доске",
+    "note": "Объясни SFT → RM → PPO, вывод DPO, преимущество GRPO и роль KL за 10 минут другу или на запись.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Обнови резюме, профиль и индекс портфолио",
+    "note": "Четыре проекта, одно воспроизведение, заметки по статьям.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w42-agents-tool-use-and-environments"
+ ]
+}

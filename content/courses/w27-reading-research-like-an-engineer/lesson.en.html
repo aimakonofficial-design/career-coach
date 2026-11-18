@@ -1,0 +1,226 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: read a paper the way you would review a pull request</h3>
+<p>You have read papers before in this course: Scaling Laws in week 14, Chinchilla in week 22, the architecture papers in week 21, SmolLM last week. You know the three-pass method and you have a notes folder. This week turns reading into a professional skill: the habit of asking, for every claim, "what is the evidence, what else could explain it, and what would I run to find out". Engineers do this instinctively for code in review. Research needs the same reflex, and interviews test for it: "tell me about a paper you disagree with" and "how would you check that result" are standard questions at every lab.</p>
+<p>The two papers that anchor the week are GPT-2 (2019) and GPT-3 (2020). They are the clearest statement of the idea that still organizes the field: a language model trained only to predict the next token, at sufficient scale, performs tasks it was never explicitly trained on, and performs them better when shown a few examples in its prompt. You will read both with an engineer's eye, verify their arithmetic with your week 22 tools, and then apply the same discipline to two papers published this month. The deliverable is your paper-notes repository, public, indexed, and ready to be the thing you talk about in interviews.</p>
+
+<h4>Concept A: what GPT-2 claimed and how it argued</h4>
+<p><em>The claim.</em> "Language models are unsupervised multitask learners": train a large enough decoder on a large and diverse enough corpus, and it will do question answering, summarization, translation and reading comprehension <strong>zero-shot</strong>, with no task-specific training, because those tasks appear implicitly in web text ("the French for cat is chat", "TL;DR:").</p>
+<p><em>The setup.</em> WebText: outbound links from Reddit posts with at least 3 karma as a quality filter, about 45 million links, 8 million documents and 40 GB of text after cleaning, with Wikipedia removed to avoid overlap with test sets. A byte-level BPE tokenizer with 50,257 tokens (you built one in Phase 0). Four model sizes, 117M to 1.5B parameters, 1024-token context. Two architectural changes from GPT-1 that you already use: layer normalization moved to the <em>input</em> of each sub-block (pre-norm) with an extra norm after the final block, and the residual-branch weights scaled at initialization by 1/sqrt(number of residual layers).</p>
+<p><em>The evidence.</em> Zero-shot state of the art on 7 of 8 language-modeling datasets, with the largest model still <em>underfitting</em> WebText (train and held-out perplexity close, and still improving with size). LAMBADA accuracy from 59% to 63%. Children's Book Test near human level. Translation and summarization far below supervised systems but far above chance, which is the point: the ability appears without being trained for.</p>
+<p><em>The engineering detail interviewers like.</em> Appendix on data overlap: the authors built Bloom filters of 8-grams from WebText and measured that standard test sets overlap it by 1–6%, then estimated how much that inflated each score. This is the ancestor of the contamination check you wrote last week, and it is the part of the paper most readers skip.</p>
+<p><em>What to be skeptical of.</em> The "117M" count is wrong; the smallest model has about 124M parameters when you count correctly (Example 1 shows why). WebText's exact token count is not reported, so the data axis is missing from any scaling comparison. Zero-shot results use hand-designed prompts, and the paper does not report how sensitive the numbers are to prompt wording. The 1.5B model was initially withheld, so the headline results could not be reproduced for months.</p>
+
+<h4>Concept B: what GPT-3 added</h4>
+<p><em>The claim.</em> "Language models are few-shot learners": scale the same recipe by 100× and the model can learn a new task from a handful of examples placed in its context, with no gradient update. The paper calls this <strong>in-context learning</strong> and distinguishes zero-shot (instruction only), one-shot (one example) and few-shot (typically 10 to 100 examples, as many as fit in the 2048-token context).</p>
+<p><em>The setup.</em> Eight model sizes from 125M to 175B parameters, so that every result is a scaling curve rather than a single point. The 175B model: 96 layers, model dimension 12,288, 96 attention heads, 2048 context, batch size 3.2M tokens, trained on 300B tokens. The data mix is weighted, not proportional: filtered Common Crawl (410B tokens available, 60% of the mix, seen less than half an epoch), WebText2, two book corpora and Wikipedia (3B tokens, 3% of the mix, seen 3.4 times). The weighting is a quality judgment made by hand; you made the same kind of judgment in week 23.</p>
+<p><em>The evidence.</em> Three results to remember with numbers. LAMBADA: 76.2% zero-shot, 72.5% one-shot, 86.4% few-shot for the 175B model; note that one-shot is <em>worse</em> than zero-shot, because a single example confuses the format more than it helps. TriviaQA: 64.3 / 68.0 / 71.2, beating fine-tuned systems of the time without any fine-tuning. Arithmetic: 100% on two-digit addition few-shot, falling steeply with more digits, which shows the ability is real but shallow. And the central figure: the gap between few-shot and zero-shot <em>grows</em> with model size. Small models barely benefit from examples; the largest benefits most.</p>
+<p><em>The compute.</em> Training GPT-3 175B took about 3.14 × 10<sup>23</sup> FLOPs. Check this yourself with 6ND: 6 × 175 × 10<sup>9</sup> × 300 × 10<sup>9</sup> = 3.15 × 10<sup>23</sup>. The formula you derived in week 22 reproduces the paper's number to within half a percent. That is what "reading like an engineer" means in practice: every number a paper gives you is a chance to check your own understanding.</p>
+<p><em>What to be skeptical of.</em> (1) Chinchilla, two years later, showed that 175B parameters on 300B tokens is far from compute-optimal; the same compute would have trained a roughly 50B model on 1T tokens to a lower loss (Example 4). GPT-3 was under-trained, and every result in the paper is for an under-trained model. (2) The contamination filter (13-gram overlap, Appendix C) had a bug discovered after training, so the authors could only estimate the effect by comparing "clean" and "dirty" subsets of each benchmark. (3) Few-shot results depend on which examples are chosen and in what order; the paper reports one draw. (4) Some tasks (natural language inference, word-in-context) stayed near chance at every scale; the paper is honest about this, but summaries of it rarely are. (5) What in-context learning <em>is</em> remained open. Later work found that demonstrations with <em>random</em> labels often work nearly as well as correct ones, suggesting the examples mostly tell the model the task format and domain rather than teaching it a mapping. A careful reader in 2020 could have proposed that experiment; that is the standard you are aiming for.</p>
+
+<h4>Concept C: the critique template</h4>
+<p><em>The problem.</em> "I liked it" and "seems wrong" are not critiques. Neither is a summary.</p>
+<p><em>The idea.</em> Every critique answers five questions in order. <strong>Claim:</strong> in one sentence, what does the paper say is true? <strong>Evidence:</strong> which figure or table, which number, compared with what baseline, on how many items? <strong>Alternative explanations:</strong> what else could produce that evidence? <strong>What I would test:</strong> one experiment, cheap enough to describe in two sentences, that would distinguish the claim from the alternatives. <strong>Trust:</strong> a rating from 1 to 5 with a reason. One page, no more.</p>
+<p><em>The alternative explanations that recur.</em> Keep this list open while reading pass two:</p>
+<ul>
+<li><strong>Untuned baseline.</strong> The new method got a hyperparameter search; the baseline got defaults. Look for how the baseline's learning rate was chosen.</li>
+<li><strong>Unmatched compute or data.</strong> The new model saw more tokens, or more parameters, or a better data mix. Chinchilla versus Gopher is the canonical case; the fair comparison is at equal FLOPs.</li>
+<li><strong>Contamination.</strong> Was decontamination done, with what n, against which test sets? Silence means no.</li>
+<li><strong>No uncertainty.</strong> A one-point gain on a 500-item test set with no interval is a coin flip (week 26). Count the items.</li>
+<li><strong>Metric artifact.</strong> "Emergent" abilities that appear suddenly at scale often disappear when the metric is changed from exact match to a smooth one such as per-token accuracy; a sharp curve can be the metric's nonlinearity, not the model's (Example 5 shows the mechanism). Ask whether the metric is discontinuous.</li>
+<li><strong>Task selection.</strong> Were the reported tasks chosen before or after seeing results? Appendix tables often show the tasks where the method lost.</li>
+<li><strong>Prompt sensitivity.</strong> One prompt, one few-shot draw, one seed. Ask what the variance across prompts is.</li>
+</ul>
+<p><em>Analogy.</em> Code review. You do not reject a pull request because you dislike it; you point to the line, say what could break, and propose the test that would show it. Same posture, same specificity, same courtesy.</p>
+
+<h4>Concept D: reading lab research pages</h4>
+<p>Anthropic, OpenAI and DeepMind publish most of their work as blog posts with an attached paper or report. Read the blog post as pass one and the paper as pass two; blog posts are written to be persuasive, papers to be checked. For each, note four things before anything else: is there <strong>code</strong>, are there <strong>weights or data</strong>, is the <strong>eval protocol</strong> given in enough detail to reproduce a row of the results table, and what is the <strong>compute</strong> (if not stated, estimate it with 6ND from the model size and tokens). A paper with none of the four can still be true, but your trust rating starts at 2, not 4. Pick two papers this week from these pages; prefer ones with a results table you can interrogate over ones that are purely qualitative.</p>
+
+<h4>Concept E: the notes repository as interview material</h4>
+<p>Your <code>papers/</code> folder has a dozen notes now. Make it public this week, with a generated <code>README.md</code> index grouped by tag, and treat it as a portfolio piece. In an interview, "what have you read recently" gets a two-minute answer with a number in it: "GPT-3 was trained on 300B tokens with 175B parameters, which Chinchilla later showed was about 3× too few tokens per parameter; the few-shot gap grows with scale, and I would want to know how much of that is format-learning, given the random-label results." That sentence is the compressed form of a note. The repository is where you build the habit of being able to say it.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+
+<h4>Example 1: counting parameters from the architecture table</h4>
+<pre><code>def gpt_params(n_layer: int, d_model: int, vocab: int, ctx: int) -&gt; dict[str, int]:
+    attn = 4 * d_model * d_model          # Wq, Wk, Wv, Wo
+    mlp = 8 * d_model * d_model           # two matrices of d x 4d
+    blocks = n_layer * (attn + mlp)
+    embed = vocab * d_model + ctx * d_model
+    return {"blocks": blocks, "embed": embed, "total": blocks + embed}
+
+for name, cfg in {"GPT-2 small": (12, 768, 50257, 1024), "GPT-3 175B": (96, 12288, 50257, 2048)}.items():
+    p = gpt_params(*cfg)
+    print(f"{name:&lt;12} blocks {p['blocks']/1e6:9.1f}M  embed {p['embed']/1e6:7.1f}M  total {p['total']/1e9:7.3f}B")</code></pre>
+<ul>
+<li>Attention has four square matrices of size d×d (queries, keys, values, output), so 4d<sup>2</sup> weights per layer. The GPT MLP expands to 4d and back, so 2 × d × 4d = 8d<sup>2</sup>. Together 12d<sup>2</sup> per layer: the formula from week 22, now applied to published tables.</li>
+<li>The embedding term is the token table plus the learned position table. GPT-2 ties the token embedding with the output head, so it is counted once. Biases and layer-norm parameters are omitted; they are under 0.1% of the total.</li>
+<li>For GPT-2 small, the blocks hold 85M and the embeddings 39M, so the total is 124M, not the 117M in the paper. The paper's number appears to have excluded the embeddings or miscounted; OpenAI later referred to the model as 124M. Reading the architecture table and recomputing is how you find such things.</li>
+<li>For GPT-3, 96 layers at d = 12,288 give 174.0B in the blocks plus 0.6B in embeddings: 174.6B, which the paper rounds to 175B.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>GPT-2 small  blocks      84.9M  embed    39.4M  total   0.124B
+GPT-3 175B   blocks  173946.2M  embed   642.7M  total 174.589B</code></pre>
+
+<h4>Example 2: verifying the compute claim with 6ND</h4>
+<pre><code>N, D = 174.6e9, 300e9
+flops = 6 * N * D
+paper = 3.14e23
+print(f"6ND = {flops:.3e}   paper {paper:.2e}   ratio {flops / paper:.3f}")
+
+H100_BF16, MFU = 989e12, 0.40
+gpu_seconds = flops / (H100_BF16 * MFU)
+print(f"H100-days at 40% MFU: {gpu_seconds / 86400:,.0f}")
+print(f"days on 1024 H100s: {gpu_seconds / 86400 / 1024:.1f}")</code></pre>
+<ul>
+<li><code>flops = 6 * N * D</code> is the week 22 estimate: two FLOPs per parameter per token forward, four backward. The paper's own Table D.1 gives 3.14 × 10<sup>23</sup>; the ratio tells you how close the rule of thumb lands.</li>
+<li>The second block converts to hardware you know. GPT-3 was trained on V100s in 2020; on H100s at a realistic 40% MFU the same compute is about nine thousand GPU-days, or nine days on a thousand GPUs. Every time a paper states FLOPs, do this conversion; it builds the intuition for what "a large run" costs.</li>
+<li><code>:,.0f</code> formats with thousands separators and no decimals.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>6ND = 3.143e+23   paper 3.14e+23   ratio 1.001
+H100-days at 40% MFU: 9,195
+days on 1024 H100s: 9.0</code></pre>
+
+<h4>Example 3: the few-shot gap from the paper's own numbers</h4>
+<pre><code>results = {
+    "LAMBADA acc":   {"zero": 76.2, "one": 72.5, "few": 86.4},
+    "TriviaQA acc":  {"zero": 64.3, "one": 68.0, "few": 71.2},
+}
+for task, r in results.items():
+    gap = r["few"] - r["zero"]
+    one_helps = r["one"] &gt; r["zero"]
+    print(f"{task:&lt;13} zero {r['zero']:5.1f}  one {r['one']:5.1f}  few {r['few']:5.1f}  "
+          f"few-zero {gap:+5.1f}  one-shot helps: {one_helps}")</code></pre>
+<ul>
+<li>These are the 175B numbers from the GPT-3 paper's tables. Writing them into a dict while reading pass two is a good habit: it forces you to find the exact figure and it makes the note checkable later.</li>
+<li>The gap <code>few - zero</code> is the quantity the paper's central figure plots against model size. For the 175B model it is +10.2 on LAMBADA and +6.9 on TriviaQA.</li>
+<li><code>one_helps</code> is the detail most summaries miss: on LAMBADA a single example <em>hurts</em>. The paper's explanation is that one example is enough to confuse the task format but not enough to establish it. Any theory of in-context learning has to explain this row.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>LAMBADA acc   zero  76.2  one  72.5  few  86.4  few-zero +10.2  one-shot helps: False
+TriviaQA acc  zero  64.3  one  68.0  few  71.2  few-zero  +6.9  one-shot helps: True</code></pre>
+
+<h4>Example 4: what Chinchilla would have done with GPT-3's compute</h4>
+<pre><code>def chinchilla_optimal(flops: float, tokens_per_param: float = 20.0) -&gt; tuple[float, float]:
+    n = (flops / (6 * tokens_per_param)) ** 0.5
+    return n, tokens_per_param * n
+
+C = 3.14e23
+n_opt, d_opt = chinchilla_optimal(C)
+print(f"GPT-3 actual:   N = 175.0B  D = 300B  tokens/param = {300e9 / 175e9:.1f}")
+print(f"Chinchilla-opt: N = {n_opt / 1e9:5.1f}B  D = {d_opt / 1e9:4.0f}B  tokens/param = 20.0")</code></pre>
+<ul>
+<li>With C = 6ND and the Chinchilla rule D = 20N, substitution gives C = 120N<sup>2</sup>, so N = sqrt(C/120). The function returns both N and D.</li>
+<li>GPT-3 trained at 1.7 tokens per parameter. The same compute, spent Chinchilla-style, buys a model a third the size trained on three times the tokens, which the Chinchilla paper's fits say reaches a lower loss and is three times cheaper to run at inference.</li>
+<li>This is the single most useful critique of GPT-3 in hindsight, and you can derive it in four lines. Expect to be asked for exactly this derivation.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>GPT-3 actual:   N = 175.0B  D = 300B  tokens/param = 1.7
+Chinchilla-opt: N =  51.2B  D = 1023B  tokens/param = 20.0</code></pre>
+
+<h4>Example 5: how a smooth ability looks "emergent" under a discontinuous metric</h4>
+<pre><code>import math
+
+def per_token_acc(n_params: float) -&gt; float:
+    return 0.5 + 0.49 * (math.log10(n_params) - 8) / 4     # rises smoothly from 0.50 at 1e8 to 0.99 at 1e12
+
+print("params    per-token  exact-match(10 tokens)")
+for e in (8, 9, 10, 11, 12):
+    p = per_token_acc(10 ** e)
+    print(f"1e{e:&lt;6}   {p:.3f}      {p ** 10:.3f}")</code></pre>
+<ul>
+<li><code>per_token_acc</code> is a made-up but smooth function: the probability that the model gets any single token of an answer right rises linearly in log-parameters, from 0.50 to 0.99. There is no jump anywhere in it.</li>
+<li>Exact match on a 10-token answer requires every token right, so its probability is p<sup>10</sup>. That exponent turns a straight line into a hockey stick.</li>
+<li>Read the right-hand column: near zero at 1e8 and 1e9, then 0.3 at 1e11 and 0.9 at 1e12. A plot of exact match versus scale would show "emergence" around 10<sup>11</sup>. The underlying capability improved at the same rate throughout. Schaeffer et al. (2023) showed that many published emergence curves behave exactly like this: switch to a continuous metric and the discontinuity disappears.</li>
+</ul>
+<p>Expected output:</p>
+<pre><code>params    per-token  exact-match(10 tokens)
+1e8        0.500      0.001
+1e9        0.623      0.009
+1e10       0.745      0.053
+1e11       0.867      0.241
+1e12       0.990      0.904</code></pre>
+<p>When a paper claims a capability "emerges" at some scale, your first question is now automatic: what is the metric, and is it a product of many per-token successes?</p>
+
+<h4>Example 6: the critique note and the generated index</h4>
+<pre><code>import re
+from pathlib import Path
+
+REQUIRED = ["## Claim", "## Evidence", "## Alternative explanations", "## What I would test", "## Trust"]
+
+def check_note(text: str) -&gt; list[str]:
+    missing = [h for h in REQUIRED if h not in text]
+    for h in REQUIRED:
+        if h in text:
+            body = text.split(h, 1)[1].split("\n## ", 1)[0]
+            if len(body.split()) &lt; 10:
+                missing.append(f"{h} (empty)")
+    return missing
+
+def build_index(notes: dict[str, str]) -&gt; str:
+    rows = []
+    for fname, text in sorted(notes.items()):
+        title = text.splitlines()[0].lstrip("# ").strip()
+        m = re.search(r"^- Tags:[ \t]*(.*)$", text, flags=re.M)
+        tags = [t.strip() for t in m.group(1).split(",") if t.strip()] if m else []
+        trust = re.search(r"## Trust\s*\n\s*(\d)", text)
+        rows.append(f"| [{title}]({fname}) | {', '.join(tags) or '-'} | {trust.group(1) if trust else '-'} |")
+    return "# Paper notes\n\n| Paper | Tags | Trust |\n|---|---|---|\n" + "\n".join(rows) + "\n"
+
+notes = {p.name: p.read_text(encoding="utf-8") for p in Path("papers").glob("*.md") if p.name != "README.md"}
+for fname, text in notes.items():
+    if problems := check_note(text):
+        print(fname, "->", problems)
+Path("papers/README.md").write_text(build_index(notes), encoding="utf-8")</code></pre>
+<ul>
+<li><code>REQUIRED</code> is the critique template from Concept C as Markdown headings, added to your week 14 note template. <code>check_note</code> reports headings that are missing, and headings whose section has fewer than ten words, which catches the note you started and never finished.</li>
+<li><code>text.split(h, 1)[1].split("\n## ", 1)[0]</code> extracts the body of one section: everything after its heading up to the next heading. Crude, but notes are yours and consistently formatted, so crude is fine.</li>
+<li><code>build_index</code> reads the title from the first line, the tags from the <code>- Tags:</code> line of the template (<code>[ \t]*</code> rather than <code>\s*</code>, because <code>\s</code> would match the newline and swallow the next line when the tag list is empty), and the trust rating as the first digit after the Trust heading. It writes a Markdown table sorted by filename, which with your <code>YYYY-MM-slug</code> naming means sorted by paper date.</li>
+<li>The walrus operator <code>:=</code> assigns and tests in one line: print only the notes with problems.</li>
+<li>Regenerating <code>README.md</code> from the notes means the index can never be out of date; run it from a pre-commit hook or your CI from week 12.</li>
+</ul>
+<p>Expected behavior: a list of notes with missing or empty sections (fix them), then a <code>README.md</code> whose table has one row per paper with tags and a trust score. Test <code>build_index</code> on two hand-written strings and <code>check_note</code> on a note with an empty Trust section.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Everything this week goes into <code>papers/</code> in your template repo. Add the five critique headings to the week 14 note template first.</p>
+
+<h4>Task 1 (2 hours): GPT-2, pass two</h4>
+<p>Read the GPT-2 paper in two passes and write the note. In the evidence section, record the four model configurations and recompute each parameter count with Example 1, noting the discrepancy with the paper's numbers. In the alternative-explanations section, address the 8-gram overlap appendix: how much did the authors estimate contamination inflated LAMBADA and the Children's Book Test? <em>Hint:</em> the overlap appendix is near the end; most readers never reach it. Expected: a complete note with trust rating and your reasoning, plus the recomputed parameter table.</p>
+
+<h4>Task 2 (3–4 hours): GPT-3, pass three</h4>
+<p>Read GPT-3 in three passes. In pass three: (a) reproduce Examples 2, 3 and 4 from the paper's tables, extending Example 3 to at least four tasks and all eight model sizes for one of them, and plot the few-shot minus zero-shot gap against parameters (log x-axis); (b) read Appendix C on contamination and summarize the bug and the clean-versus-dirty methodology in five sentences; (c) write the "what I would test" section with the random-label experiment and one more test of your own. <em>Hint:</em> the model-size table is Table 2.1; the per-task results tables are in the appendix with all sizes. Expected: a note at pass level 3 with the plot, the 6ND check, the Chinchilla reallocation, and a trust rating you can defend.</p>
+
+<h4>Task 3 (3 hours): two papers from this month</h4>
+<p>Pick two papers published in the last few weeks on the Anthropic, OpenAI or DeepMind research pages, preferably with a results table. For each, write the one-page critique: claim, evidence (which table, which row, how many items, what baseline), at least two alternative explanations from the Concept C list that apply, one cheap experiment, and a trust rating. Record the four reproducibility facts from Concept D (code, weights or data, eval protocol, compute) at the top. <em>Hint:</em> if the paper gives model size and tokens but not FLOPs, compute them; if it gives none, say so and mark trust accordingly. Expected: two notes, each under 600 words, with every claim pointing to a specific figure or table.</p>
+
+<h4>Task 4 (2 hours): the public notes repository</h4>
+<p>This is the week's main deliverable. Make <code>papers/</code> its own public repository (or a clearly linked folder in your template repo). Add <code>check_note</code> and <code>build_index</code> from Example 6 as <code>tools/index.py</code> with tests, run it, and fix every note it flags. The README index must list every paper read since week 14 with tags and trust. Add a short top section: how you read (three passes), the critique template, and the one-line rule that nothing goes in without the five sections. <em>Hint:</em> use a pre-commit hook or a CI step that runs <code>check_note</code> on every file and fails on problems, so the rule enforces itself. Expected: a public link you would put on a CV, with at least eight complete notes and a green CI badge.</p>
+
+<h4>Task 5 (45 min): say it out loud</h4>
+<p>For GPT-2, GPT-3 and one of your Task 3 papers, record yourself giving a two-minute explanation: claim, the key number, the main weakness, what you would test. Listen back once. <em>Hint:</em> if you cannot do it without notes, the note is not finished; the test of understanding is compression. Expected: three recordings, and one sentence per paper in the note under a heading "Two-minute version".</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in your own words, in writing:</p>
+<ul>
+<li>State GPT-2's claim in one sentence and name two pieces of evidence with numbers. What did the authors do about test-set overlap?</li>
+<li>Why is one-shot worse than zero-shot on LAMBADA for GPT-3, and what does that tell you about what in-context learning is doing?</li>
+<li>Verify GPT-3's training compute from its parameter count and token count. How would Chinchilla have spent the same budget?</li>
+<li>Give the five parts of the critique template and three recurring alternative explanations for a reported improvement.</li>
+<li>Explain how a smoothly improving capability can look "emergent". What single question do you ask when a paper uses that word?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf" target="_blank" rel="noopener">GPT-2: Language Models are Unsupervised Multitask Learners</a></li>
+<li><a href="https://arxiv.org/abs/2005.14165" target="_blank" rel="noopener">GPT-3: Language Models are Few-Shot Learners</a></li>
+<li><a href="https://arxiv.org/abs/2203.15556" target="_blank" rel="noopener">Chinchilla: Training Compute-Optimal Large Language Models</a></li>
+<li><a href="https://arxiv.org/abs/2202.12837" target="_blank" rel="noopener">Min et al. 2022: Rethinking the Role of Demonstrations (random labels in few-shot prompts)</a></li>
+<li><a href="https://arxiv.org/abs/2304.15004" target="_blank" rel="noopener">Schaeffer et al. 2023: Are Emergent Abilities of Large Language Models a Mirage?</a></li>
+<li><a href="https://www.anthropic.com/research" target="_blank" rel="noopener">Anthropic research</a></li>
+<li><a href="https://openai.com/research" target="_blank" rel="noopener">OpenAI research</a></li>
+<li><a href="https://deepmind.google/research/" target="_blank" rel="noopener">Google DeepMind research</a></li>
+<li><a href="https://web.stanford.edu/class/ee384m/Handouts/HowtoReadPaper.pdf" target="_blank" rel="noopener">Keshav: How to Read a Paper</a></li>
+</ul>

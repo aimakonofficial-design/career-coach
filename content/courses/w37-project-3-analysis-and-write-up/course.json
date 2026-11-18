@@ -1,0 +1,73 @@
+{
+ "id": "w37-project-3-analysis-and-write-up",
+ "week": 37,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "Project 3: analysis and write-up",
+  "ru": "Проект 3: анализ и отчёт"
+ },
+ "goal": {
+  "en": "Turn the run into a document a lab would read.",
+  "ru": "Превратить запуск в документ, который прочитает лаборатория."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Qualitative analysis",
+    "note": "Side-by-side outputs across stages on 30 prompts; identify reward-hacking patterns.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "One ablation",
+    "note": "Remove DPO stage, or vary GRPO group size; measure and explain.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Publish and share",
+    "note": "Post to the HF community and relevant forums; ask three people in the field for critique.",
+    "resources": [
+     [
+      "HF community posts",
+      "https://huggingface.co/posts"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Качественный анализ",
+    "note": "Ответы по этапам рядом на 30 промптах; выяви паттерны reward hacking.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "Одна абляция",
+    "note": "Убери этап DPO или измени размер группы GRPO; измерь и объясни.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Опубликуй и поделись",
+    "note": "Пост в сообществе HF и профильных форумах; попроси трёх людей из области о критике.",
+    "resources": [
+     [
+      "HF community posts",
+      "https://huggingface.co/posts"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w36-project-3-full-post-training-pipeline"
+ ]
+}

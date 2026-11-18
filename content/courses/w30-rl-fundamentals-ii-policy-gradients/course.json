@@ -1,0 +1,93 @@
+{
+ "id": "w30-rl-fundamentals-ii-policy-gradients",
+ "week": 30,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "RL fundamentals II: policy gradients",
+  "ru": "Основы RL II: policy gradients"
+ },
+ "goal": {
+  "en": "The family every LLM RL method belongs to.",
+  "ru": "Семейство, к которому относится каждый RL-метод для LLM."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "Sutton & Barto ch. 13",
+    "note": "Policy gradient theorem, REINFORCE, baselines, actor-critic.",
+    "resources": [
+     [
+      "Sutton & Barto",
+      "http://incompleteideas.net/book/the-book-2nd.html"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Lilian Weng: policy gradient algorithms",
+    "note": "A clear survey from REINFORCE to PPO.",
+    "resources": [
+     [
+      "Policy gradient survey",
+      "https://lilianweng.github.io/posts/2018-04-08-policy-gradient/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "REINFORCE and A2C on CartPole",
+    "note": "With and without a baseline; plot variance of the gradient estimate.",
+    "resources": [
+     [
+      "Spinning Up",
+      "https://spinningup.openai.com/en/latest/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Sutton & Barto, гл. 13",
+    "note": "Теорема policy gradient, REINFORCE, baseline, actor-critic.",
+    "resources": [
+     [
+      "Sutton & Barto",
+      "http://incompleteideas.net/book/the-book-2nd.html"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Lilian Weng: policy gradient algorithms",
+    "note": "Ясный обзор от REINFORCE до PPO.",
+    "resources": [
+     [
+      "Policy gradient survey",
+      "https://lilianweng.github.io/posts/2018-04-08-policy-gradient/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "REINFORCE и A2C на CartPole",
+    "note": "С baseline и без; построй дисперсию оценки градиента.",
+    "resources": [
+     [
+      "Spinning Up",
+      "https://spinningup.openai.com/en/latest/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w29-rl-fundamentals-i"
+ ]
+}

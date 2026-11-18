@@ -1,0 +1,63 @@
+{
+ "id": "w62-offer-or-iterate",
+ "week": 62,
+ "phase": "p4",
+ "hours": 12,
+ "title": {
+  "en": "Offer or iterate",
+  "ru": "Оффер или новая итерация"
+ },
+ "goal": {
+  "en": "Either accept and prepare, or diagnose and run the next cycle.",
+  "ru": "Либо принять и подготовиться, либо диагностировать и пройти следующий цикл."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "If offers: decide",
+    "note": "Compare role, team, mentor, compute access, comp. Choose the team where you will learn fastest.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "If not yet: gap analysis",
+    "note": "Which round failed most? Build the specific artifact that fixes it, then re-enter in 3–6 months. Lab interviews often take two cycles.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Pay it forward",
+    "note": "Write the guide you wish you had. It is also the best networking artifact you will make.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Если есть офферы: решай",
+    "note": "Сравни роль, команду, наставника, доступ к вычислениям, компенсацию. Выбирай команду, где будешь учиться быстрее всего.",
+    "resources": []
+   },
+   {
+    "kind": "build",
+    "title": "Если пока нет: анализ пробелов",
+    "note": "Какой раунд проваливался чаще? Сделай конкретный артефакт, который это исправляет, и вернись через 3–6 месяцев. Собеседования в лабораториях часто занимают два цикла.",
+    "resources": []
+   },
+   {
+    "kind": "ship",
+    "title": "Передай дальше",
+    "note": "Напиши гид, которого тебе не хватало. Это ещё и лучший артефакт для нетворкинга.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w61-interview-loops"
+ ]
+}

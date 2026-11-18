@@ -1,0 +1,93 @@
+{
+ "id": "w15-linear-algebra-i",
+ "week": 15,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Linear algebra I",
+  "ru": "Линейная алгебра I"
+ },
+ "goal": {
+  "en": "The language of every forward pass.",
+  "ru": "Язык каждого forward pass."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "watch",
+    "title": "3Blue1Brown: Essence of Linear Algebra",
+    "note": "All 16 videos. Geometric intuition first.",
+    "resources": [
+     [
+      "Essence of linear algebra",
+      "https://www.3blue1brown.com/topics/linear-algebra"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "MML book ch. 2–3",
+    "note": "Vectors, matrices, norms, inner products, orthogonality.",
+    "resources": [
+     [
+      "Mathematics for ML (free)",
+      "https://mml-book.github.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Implement from numpy",
+    "note": "Matmul, transpose, projection, Gram-Schmidt. Verify against numpy.",
+    "resources": [
+     [
+      "numpy linalg",
+      "https://numpy.org/doc/stable/reference/routines.linalg.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "watch",
+    "title": "3Blue1Brown: Essence of Linear Algebra",
+    "note": "Все 16 видео. Сначала геометрическая интуиция.",
+    "resources": [
+     [
+      "Essence of linear algebra",
+      "https://www.3blue1brown.com/topics/linear-algebra"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "MML book, гл. 2–3",
+    "note": "Векторы, матрицы, нормы, скалярные произведения, ортогональность.",
+    "resources": [
+     [
+      "Mathematics for ML (бесплатно)",
+      "https://mml-book.github.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Реализуй на numpy",
+    "note": "Умножение матриц, транспонирование, проекция, Грам–Шмидт. Сверь с numpy.",
+    "resources": [
+     [
+      "numpy linalg",
+      "https://numpy.org/doc/stable/reference/routines.linalg.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w14-buffer-interviews-and-phase-1-setup"
+ ]
+}

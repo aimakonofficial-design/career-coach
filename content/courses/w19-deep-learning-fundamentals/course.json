@@ -1,0 +1,93 @@
+{
+ "id": "w19-deep-learning-fundamentals",
+ "week": 19,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Deep learning fundamentals",
+  "ru": "Основы глубокого обучения"
+ },
+ "goal": {
+  "en": "Why nets train: init, normalization, residuals, regularization.",
+  "ru": "Почему сети учатся: инициализация, нормализация, residual-связи, регуляризация."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "Deep Learning book ch. 6–8",
+    "note": "Feedforward nets, regularization, optimization.",
+    "resources": [
+     [
+      "Deep Learning book",
+      "https://www.deeplearningbook.org/"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "CS231n: training neural networks",
+    "note": "Init, batchnorm, dropout, hyperparameter search.",
+    "resources": [
+     [
+      "CS231n",
+      "https://cs231n.stanford.edu/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Ablations",
+    "note": "On your CIFAR net: remove residuals, remove norm, change init. Plot training curves for each.",
+    "resources": [
+     [
+      "Kaiming init paper",
+      "https://arxiv.org/abs/1502.01852"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "Deep Learning book, гл. 6–8",
+    "note": "Прямые сети, регуляризация, оптимизация.",
+    "resources": [
+     [
+      "Deep Learning book",
+      "https://www.deeplearningbook.org/"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "CS231n: обучение нейросетей",
+    "note": "Инициализация, batchnorm, dropout, поиск гиперпараметров.",
+    "resources": [
+     [
+      "CS231n",
+      "https://cs231n.stanford.edu/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Абляции",
+    "note": "На своей CIFAR-сети: убери residual, убери нормализацию, поменяй инициализацию. Построй кривые обучения для каждого варианта.",
+    "resources": [
+     [
+      "Kaiming init",
+      "https://arxiv.org/abs/1502.01852"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w18-calculus-and-optimization"
+ ]
+}

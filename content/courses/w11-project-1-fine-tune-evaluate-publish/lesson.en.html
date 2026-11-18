@@ -1,0 +1,328 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: turning ten weeks of pieces into one public result</h3>
+<p>You have a dataset (week 9), a fine-tuning recipe (week 8), and an eval that you trust because you validated it against your own judgment (week 10). This week you put them together into the thing a hiring manager can click on: a model on the Hub, a dataset on the Hub, a repository, and a write-up with real numbers, including the numbers that disappointed you.</p>
+<p>Think of the difference between a chef who says "I cook well" and one who hands you a menu with photos, ingredient sources, and a review from someone who ate there. The second one gets hired. A public project with honest numbers is your menu. Most candidates have none. Many who do have one hide the failures, and an experienced reader can tell.</p>
+<p>Four skills carry this week: choosing a training run by evaluation rather than by loss; analyzing errors systematically and fixing the data instead of fiddling with hyperparameters; accounting for compute cost; and writing a model card that a stranger can trust and reproduce.</p>
+
+<h4>Concept A: pick by eval, not by loss</h4>
+<p><em>The problem.</em> Training prints a loss every few steps. It goes down. Lower feels better, so people pick the run with the lowest loss. But loss is the average negative log-probability of the training (or validation) tokens. Your eval measures something else: whether the answer satisfies a rubric, or whether a judge prefers it. These two are correlated, loosely, and they come apart exactly when it matters. A model can lower its validation loss by matching the style of your data more closely while getting facts wrong. Another can have higher loss and win more pairwise comparisons because it answers more directly.</p>
+<p><em>The idea.</em> Loss is for debugging: is training working at all, is it diverging, is it overfitting (validation loss rising while training loss falls). The decision of which checkpoint to keep is made by the eval from week 10, and only by it. You sweep a small grid of hyperparameters, run the eval on every result, and pick the winner from the eval table.</p>
+<p><em>Analogy.</em> Loss is the thermometer in the oven; the eval is tasting the food. You need the thermometer to notice the oven is off. You decide what to serve by tasting.</p>
+<p><em>What to sweep.</em> For a LoRA fine-tune the two settings that matter most are the learning rate and the number of epochs. Typical LoRA learning rates are 1e-4 to 3e-4; full fine-tuning uses ten times smaller, 1e-5 to 3e-5, because every weight moves. Epochs: one to three. A 3 × 3 grid is nine runs; on a 3B model with 5,000 examples, each run is tens of minutes on one rented GPU. Keep everything else fixed (seed, data, rank, batch size) so the table has one explanation per row. Change one thing at a time, and name every run after its settings.</p>
+
+<h4>Concept B: fitting a 3–8B model on one GPU</h4>
+<p><em>Memory arithmetic.</em> In bf16 every parameter is 2 bytes. An 8B model is 16 GB of weights before you do anything. Full fine-tuning adds gradients (another 2 bytes per parameter) and AdamW's two moment buffers (usually 4 bytes each in fp32), so roughly 16 bytes per parameter: 128 GB for 8B. That does not fit on one 80 GB GPU. This is the practical reason LoRA exists: the base weights are frozen, so there are no gradients or optimizer states for them; only the small adapter matrices (tens of millions of parameters) carry that cost.</p>
+<p><em>Activation memory</em> is the other consumer, and it scales with batch size times sequence length. Two standard tools: <strong>gradient checkpointing</strong> (recompute activations during the backward pass instead of storing them; about 30% slower, far less memory) and <strong>gradient accumulation</strong> (run several small micro-batches, sum their gradients, then take one optimizer step, so the effective batch size is micro-batch × accumulation steps). A 3B model with LoRA, bf16, checkpointing, and micro-batch 4 at 2,048 tokens fits in 24 GB. An 8B model fits in 80 GB, or in 24 GB if you quantize the frozen base to 4-bit (QLoRA).</p>
+<p><em>Loss masking.</em> Your SFT examples are conversations: a user prompt and an assistant response. You want the model to learn to produce the response, not to predict the prompt. Training only on the assistant tokens (masking the prompt tokens out of the loss) is standard; TRL's <code>SFTTrainer</code> supports this for chat-format data with a config flag whose name has changed between versions, so check your installed version's docs.</p>
+
+<h4>Concept C: error analysis is the real work</h4>
+<p><em>The problem.</em> Your fine-tuned model wins 64% of pairwise comparisons. How do you get to 75%? Most people try a different learning rate. That is a coin flip. The information you need is in the 36% you lost, and nobody has looked at it.</p>
+<p><em>The idea.</em> Take 50 failures (pairs where the base won or the judge tied, or rubric items that were missed). Read each one. Give it a short category label. Do not invent the categories in advance; let them emerge from reading, and merge them as you go until you have five to eight. Typical ones: wrong format, missing required element, factual error, too long, wrong tone, refused to answer, ignored part of the prompt. Count. The top category usually holds 30–50% of failures. Fix <em>that one</em> by changing the data: add 300 targeted examples that do the thing correctly, or remove training examples that teach the wrong behavior. Retrain with the winning hyperparameters. Re-run the eval. Report the delta with its uncertainty.</p>
+<p><em>Analogy.</em> A doctor does not prescribe at random and see what happens. She looks at the symptoms, finds the most common cause, treats it, and measures whether the patient improved.</p>
+<p><em>Why data, not hyperparameters.</em> Hyperparameters change how well the model learns what is in the data. If the data never shows the correct behavior for the top failure category, no learning rate will produce it. In post-training teams, this loop (evaluate, categorize, fix data, retrain) is most of the job, and your SQL background makes you fast at it.</p>
+
+<h4>Concept D: compute cost and honest reporting</h4>
+<p><em>GPU-hours.</em> One GPU running for one hour is one GPU-hour. Eight GPUs for two hours is sixteen. Cost is GPU-hours times the hourly rate of that GPU type. Report the total for the <em>whole project</em>, including the sweep, the failed runs, and the evaluation runs, not only the final successful training. A reader who sees "final run: 0.8 GPU-hours, project: 14 GPU-hours, about 30 USD" learns something true about how research works. One who sees only the final number learns nothing.</p>
+<p><em>What did not work.</em> Every real project has a list: the learning rate that diverged, the epoch count that overfit, the data fix that made no measurable difference. Write them down with their numbers. This section is the strongest signal of competence in the whole write-up, because only people who actually did the work can write it.</p>
+
+<h4>Concept E: the model card and the Hub</h4>
+<p>A <strong>model card</strong> is the README of a model repository on the Hugging Face Hub. It starts with a YAML block (base model, license, datasets, language, tags) that the Hub reads to display metadata and link your model to its base and dataset, followed by Markdown sections. The sections a lab engineer expects: what the model is and what it is for; training data (link to your dataset card); training procedure with every hyperparameter and the commit hash of the code; evaluation with a table and uncertainty; limitations and failure modes; compute cost; how to load and run it in five lines. The same structure applies to the dataset card (a "datasheet") you wrote in week 9.</p>
+<p>Everything you publish should be reproducible from the repository: one config file per run, the seed, the exact package versions, and one command that re-creates the final model. Week 12 makes this a template; this week, do it by hand once so you know what the template needs.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+
+<h4>Example 1: a config file that names the run</h4>
+<pre><code>from dataclasses import dataclass, asdict
+import yaml, json
+from pathlib import Path
+
+@dataclass
+class TrainConfig:
+    base_model: str = "Qwen/Qwen2.5-3B"
+    dataset: str = "you/your-sft-dataset"
+    lr: float = 2e-4
+    epochs: int = 2
+    lora_r: int = 16
+    lora_alpha: int = 32
+    micro_batch: int = 4
+    grad_accum: int = 8
+    max_len: int = 2048
+    seed: int = 1
+
+    @property
+    def run_name(self) -&gt; str:
+        return f"lr{self.lr:g}_ep{self.epochs}_r{self.lora_r}_s{self.seed}"
+
+def load_config(path: str, **overrides) -&gt; TrainConfig:
+    raw = yaml.safe_load(Path(path).read_text()) or {}
+    raw.update(overrides)
+    return TrainConfig(**raw)
+
+cfg = load_config("configs/sft.yaml", lr=1e-4)
+print(cfg.run_name)
+Path("runs", cfg.run_name).mkdir(parents=True, exist_ok=True)
+Path("runs", cfg.run_name, "config.json").write_text(json.dumps(asdict(cfg), indent=2))</code></pre>
+<ul>
+<li><code>@dataclass</code> turns a class with annotated fields into a record with a generated constructor and defaults. Every hyperparameter lives here, typed, with a default, in one place.</li>
+<li><code>run_name</code> builds a folder name from the settings that vary. <code>{self.lr:g}</code> formats <code>0.0001</code> as <code>0.0001</code> and <code>2e-4</code> as <code>0.0002</code>, compact and readable. Two runs with different settings can never overwrite each other.</li>
+<li><code>yaml.safe_load</code> reads the file into a dict (<code>or {}</code> handles an empty file). <code>raw.update(overrides)</code> lets a sweep script change one field without editing the file.</li>
+<li><code>TrainConfig(**raw)</code> unpacks the dict into keyword arguments. A misspelled key in the YAML fails loudly here, which is what you want.</li>
+<li>The last two lines create the run folder and save the exact config inside it. Six months later you can look at any run and know exactly what produced it.</li>
+</ul>
+<p>Expected output: <code>lr0.0001_ep2_r16_s1</code>, and a folder <code>runs/lr0.0001_ep2_r16_s1/config.json</code>.</p>
+
+<h4>Example 2: the sweep launcher</h4>
+<pre><code>import itertools, subprocess, sys
+from pathlib import Path
+
+lrs = [1e-4, 2e-4, 3e-4]
+epochs = [1, 2, 3]
+
+for lr, ep in itertools.product(lrs, epochs):
+    cfg = load_config("configs/sft.yaml", lr=lr, epochs=ep)
+    done = Path("runs", cfg.run_name, "eval.json")
+    if done.exists():
+        print("skip", cfg.run_name)
+        continue
+    subprocess.run([sys.executable, "train.py", "--lr", str(lr), "--epochs", str(ep)], check=True)
+    subprocess.run([sys.executable, "evals/run_custom.py", "--run", cfg.run_name], check=True)</code></pre>
+<ul>
+<li><code>itertools.product(lrs, epochs)</code> yields every combination: (1e-4, 1), (1e-4, 2), ... nine pairs. This is the grid.</li>
+<li><code>done = Path(..., "eval.json")</code>: a run is finished only when its <em>eval</em> result exists, not when training finished. If the machine dies mid-sweep, rerunning the launcher skips completed runs. Same resumability pattern as week 1.</li>
+<li><code>subprocess.run([...], check=True)</code> runs training as a separate process so a crash in one run does not kill the sweep, and <code>check=True</code> raises if the process exits with an error so you notice.</li>
+<li>Evaluation runs immediately after training, in the same loop, so every run folder ends up with both <code>config.json</code> and <code>eval.json</code>.</li>
+</ul>
+<p>Expected behavior: nine training runs, nine eval files. Kill it after three and restart: it prints <code>skip</code> three times and continues.</p>
+
+<h4>Example 3: the training script core</h4>
+<pre><code>import torch
+from datasets import load_dataset
+from peft import LoraConfig
+from trl import SFTConfig, SFTTrainer
+
+ds = load_dataset(cfg.dataset, split="train")   # rows: {"messages": [{"role":..., "content":...}, ...]}
+
+peft_cfg = LoraConfig(r=cfg.lora_r, lora_alpha=cfg.lora_alpha, lora_dropout=0.05,
+                      target_modules="all-linear", task_type="CAUSAL_LM")
+
+args = SFTConfig(
+    output_dir=f"runs/{cfg.run_name}",
+    learning_rate=cfg.lr,
+    num_train_epochs=cfg.epochs,
+    per_device_train_batch_size=cfg.micro_batch,
+    gradient_accumulation_steps=cfg.grad_accum,
+    max_length=cfg.max_len,
+    bf16=True,
+    gradient_checkpointing=True,
+    lr_scheduler_type="cosine",
+    warmup_ratio=0.03,
+    logging_steps=10,
+    save_strategy="epoch",
+    seed=cfg.seed,
+    report_to="wandb",
+)
+trainer = SFTTrainer(model=cfg.base_model, args=args, train_dataset=ds, peft_config=peft_cfg)
+trainer.train()
+trainer.save_model(f"runs/{cfg.run_name}/adapter")</code></pre>
+<ul>
+<li><code>load_dataset(..., split="train")</code> pulls your week 9 dataset from the Hub. Each row has a <code>messages</code> list in chat format; TRL applies the model's chat template for you.</li>
+<li><code>LoraConfig</code>: <code>r</code> is the rank of the adapter matrices, <code>lora_alpha</code> the scaling (alpha / r multiplies the adapter output; 2r is a common choice). <code>target_modules="all-linear"</code> attaches adapters to every linear layer, which works better than attention-only for most SFT.</li>
+<li><code>per_device_train_batch_size × gradient_accumulation_steps</code> = 32 sequences per optimizer step. Raise the first until memory runs out, then adjust the second to keep the product constant.</li>
+<li><code>bf16=True</code> and <code>gradient_checkpointing=True</code> are the memory tools from Concept B.</li>
+<li><code>lr_scheduler_type="cosine", warmup_ratio=0.03</code>: ramp the learning rate up over the first 3% of steps, then decay it smoothly to zero. Warmup prevents the first noisy steps from wrecking the adapter.</li>
+<li><code>save_strategy="epoch"</code> saves a checkpoint at every epoch, so a 3-epoch run also gives you the 1- and 2-epoch models for free. Evaluate all of them.</li>
+<li>Passing the model <em>name</em> to <code>SFTTrainer</code> lets TRL load it; you can also pass a loaded model. <code>peft_config</code> wraps it with LoRA. <code>save_model</code> writes only the adapter weights (tens of MB), not the full model.</li>
+</ul>
+<p>The exact argument names (<code>max_length</code> vs <code>max_seq_length</code>, the loss-masking flag) differ across TRL versions. Pin your version in <code>requirements.txt</code> and read the <code>SFTConfig</code> docstring for the one you installed.</p>
+
+<h4>Example 4: the eval table, sorted by what matters</h4>
+<pre><code>import json
+from pathlib import Path
+
+rows = []
+for run in Path("runs").iterdir():
+    cfg = json.loads((run / "config.json").read_text())
+    ev = json.loads((run / "eval.json").read_text())
+    rows.append((cfg["lr"], cfg["epochs"], ev["final_train_loss"], ev["win_rate"], ev["win_rate_std"]))
+
+rows.sort(key=lambda r: -r[3])
+print(f"{'lr':&gt;8} {'ep':&gt;3} {'loss':&gt;6} {'win':&gt;6} {'std':&gt;5}")
+for lr, ep, loss, win, std in rows:
+    print(f"{lr:&gt;8g} {ep:&gt;3} {loss:&gt;6.3f} {win:&gt;6.2f} {std:&gt;5.2f}")</code></pre>
+<ul>
+<li>Each run folder contributes one row: its hyperparameters from <code>config.json</code> and its numbers from <code>eval.json</code> (your week 10 script should write <code>win_rate</code> and <code>win_rate_std</code> over seeds; add the final training loss to it).</li>
+<li><code>rows.sort(key=lambda r: -r[3])</code> sorts by win rate, highest first. Negating is the simple way to sort descending by one numeric field.</li>
+<li>The format specs <code>&gt;8</code>, <code>&gt;6.3f</code> right-align each column to a fixed width so the table lines up.</li>
+</ul>
+<p>Expected output, with made-up but typical numbers:</p>
+<pre><code>      lr  ep   loss    win   std
+  0.0002   2  0.812   0.66  0.03
+  0.0001   3  0.790   0.64  0.02
+  0.0003   3  0.771   0.58  0.04
+  0.0003   1  0.902   0.57  0.03</code></pre>
+<p>Notice the third row: lowest loss, third-best win rate. That is Concept A in one table. If your sweep shows the same pattern, put this table in your write-up.</p>
+
+<h4>Example 5: labeling failures</h4>
+<pre><code>import sqlite3, random
+from collections import Counter
+
+con = sqlite3.connect("evals/results.db")
+con.execute("CREATE TABLE IF NOT EXISTS failure_labels(prompt_id INTEGER PRIMARY KEY, category TEXT)")
+
+failures = con.execute("""
+    SELECT prompt_id, prompt, model_answer, base_answer FROM pairwise
+    WHERE run = ? AND verdict != 'model'
+      AND prompt_id NOT IN (SELECT prompt_id FROM failure_labels)
+""", ("lr0.0002_ep2_r16_s1",)).fetchall()
+random.seed(0)
+random.shuffle(failures)
+
+for pid, prompt, model_ans, base_ans in failures[:50]:
+    print("\n=== PROMPT ===\n", prompt, "\n=== MODEL ===\n", model_ans, "\n=== BASE ===\n", base_ans)
+    cat = input("category (format/missing/fact/long/tone/refuse/other): ").strip()
+    con.execute("INSERT INTO failure_labels VALUES (?, ?)", (pid, cat))
+    con.commit()
+
+print(Counter(c for (c,) in con.execute("SELECT category FROM failure_labels")).most_common())</code></pre>
+<ul>
+<li>The <code>pairwise</code> table is what your week 10 script wrote: one row per prompt per run with both answers and the verdict. Failures are rows where the model did not win.</li>
+<li><code>NOT IN (SELECT prompt_id FROM failure_labels)</code> skips prompts you already labeled, so you can stop and resume. Labeling 50 takes an hour; you will not do it in one sitting.</li>
+<li><code>random.seed(0); random.shuffle</code>: a fixed shuffle so the sample is random but the same every time you resume.</li>
+<li><code>input()</code> is the whole user interface. Resist building something nicer; the point is to read 50 failures, not to build a tool.</li>
+<li><code>con.commit()</code> after each label so a Ctrl-C loses nothing.</li>
+<li><code>Counter(...).most_common()</code> prints categories with counts, largest first. The first entry is what you fix.</li>
+</ul>
+<p>Expected output after 50 labels, for example: <code>[('missing', 19), ('format', 11), ('long', 8), ('fact', 6), ('tone', 4), ('other', 2)]</code>. Here 38% of failures are a missing required element. Look at those 19 again and ask: does the training data contain examples that include that element? Usually the answer is "rarely".</p>
+
+<h4>Example 6: is the improvement real?</h4>
+<pre><code>import math
+
+def diff_with_se(p1: float, p2: float, n: int) -&gt; tuple[float, float, float]:
+    se1 = math.sqrt(p1 * (1 - p1) / n)
+    se2 = math.sqrt(p2 * (1 - p2) / n)
+    diff = p2 - p1
+    se = math.sqrt(se1 ** 2 + se2 ** 2)
+    return diff, se, diff / se
+
+d, se, z = diff_with_se(0.64, 0.73, 100)
+print(f"delta {d:+.2f}, se {se:.3f}, z {z:.1f}")</code></pre>
+<ul>
+<li><code>p1</code> is the win rate before the data fix, <code>p2</code> after, both on the same <code>n</code> prompts.</li>
+<li>Each win rate has a standard error from question sampling (week 10). The standard error of the <em>difference</em> of two independent estimates is the square root of the sum of their squared errors.</li>
+<li><code>diff / se</code> is the z-score: how many standard errors the improvement is. Above about 2 is conventionally "significant"; below 1 is noise. This is the simplest honest test; week 17 replaces it with bootstrap intervals and handles the fact that the two models were scored on the <em>same</em> prompts, which makes the test conservative here.</li>
+</ul>
+<p>Expected output: <code>delta +0.09, se 0.065, z 1.4</code>. A 9-point gain on 100 prompts is only 1.4 standard errors. Honest reporting says: "an improvement of 9 points (z = 1.4); more prompts needed to confirm." Then go add more prompts.</p>
+
+<h4>Example 7: compute cost accounting</h4>
+<pre><code>runs = [
+    # (description, gpus, hours, usd per gpu-hour)
+    ("lr/epoch sweep, 9 runs", 1, 6.5, 1.99),
+    ("diverged run, lr 5e-4", 1, 0.4, 1.99),
+    ("evals, all runs", 1, 3.0, 1.99),
+    ("final retrain after data fix", 1, 0.8, 1.99),
+]
+gpu_hours = sum(g * h for _, g, h, _ in runs)
+usd = sum(g * h * rate for _, g, h, rate in runs)
+print(f"{gpu_hours:.1f} GPU-hours, {usd:.2f} USD")</code></pre>
+<ul>
+<li>Each tuple is one line item. Keep this list in your repo and append to it as you go; reconstructing it afterwards is guesswork.</li>
+<li><code>g * h</code> is GPU-hours for that item; multiplying by the rate gives dollars. The sums are the project total.</li>
+<li>The diverged run and the evals are in the list. They cost money and they are part of the true cost of the result.</li>
+</ul>
+<p>Expected output: <code>10.7 GPU-hours, 21.29 USD</code>. Put both numbers in the write-up, with the GPU type.</p>
+
+<h4>Example 8: the model card and the upload</h4>
+<pre><code>from huggingface_hub import HfApi
+
+card = f"""---
+base_model: {cfg.base_model}
+datasets:
+- {cfg.dataset}
+license: apache-2.0
+language:
+- en
+tags:
+- lora
+- sft
+---
+
+# {repo_id}
+
+LoRA fine-tune of {cfg.base_model} for {domain}. Trained on {n_examples} examples from
+[{cfg.dataset}](https://huggingface.co/datasets/{cfg.dataset}).
+
+## Evaluation (100 held-out prompts, pairwise vs base, 3 seeds)
+
+| model | win rate | MMLU 5-shot | GSM8K strict |
+|---|---|---|---|
+| base | - | {mmlu_base:.3f} ± {mmlu_base_se:.3f} | {gsm_base:.3f} ± {gsm_base_se:.3f} |
+| this model | {win:.2f} ± {win_std:.2f} | {mmlu_ft:.3f} ± {mmlu_ft_se:.3f} | {gsm_ft:.3f} ± {gsm_ft_se:.3f} |
+
+## Training
+lr {cfg.lr:g}, {cfg.epochs} epochs, LoRA r={cfg.lora_r} alpha={cfg.lora_alpha}, effective batch 32,
+cosine schedule, seed {cfg.seed}. Code: {repo_url} at commit {commit}.
+
+## What did not work
+{failures_text}
+
+## Cost
+{gpu_hours:.1f} GPU-hours on one {gpu_type} (about {usd:.0f} USD), including the sweep and evaluation.
+"""
+Path("runs", cfg.run_name, "adapter", "README.md").write_text(card)
+
+api = HfApi()
+api.create_repo(repo_id, exist_ok=True)
+api.upload_folder(folder_path=f"runs/{cfg.run_name}/adapter", repo_id=repo_id)</code></pre>
+<ul>
+<li>The block between the two <code>---</code> lines is YAML front matter. <code>base_model</code> makes the Hub show "fine-tuned from" and lists your model on the base model's page, which is how people find it. <code>datasets</code> links the dataset card.</li>
+<li>Every number in the card comes from a variable that was read from <code>eval.json</code> and the lm-eval results. Never type numbers into a card by hand; you will update the model and forget to update the card.</li>
+<li>The "What did not work" section is filled from a text you write. Keep it factual: the setting, the number, the conclusion.</li>
+<li><code>create_repo(..., exist_ok=True)</code> creates the model repo under your account (run <code>huggingface-cli login</code> once first). <code>upload_folder</code> pushes the adapter weights, the adapter config, and the README together.</li>
+</ul>
+<p>Expected behavior: a model page at <code>huggingface.co/{repo_id}</code> with metadata, a table, and a "Use this model" snippet. Load it back with <code>PeftModel.from_pretrained(base, repo_id)</code> and generate one answer to prove the upload is complete.</p>
+
+<h3 id="practice">3 · Practice</h3>
+<p>This week is the project. Budget 12–16 hours and about 30 USD of GPU time. Commit after every task.</p>
+
+<h4>Task 1 (1 hour): config, run names, launcher</h4>
+<p>Create <code>configs/sft.yaml</code>, <code>TrainConfig</code>, and <code>train.py</code> that accepts <code>--lr</code>, <code>--epochs</code>, <code>--seed</code> overrides via argparse and writes <code>config.json</code> into its run folder. Write the sweep launcher. Test the whole chain with a tiny setting first: 50 examples, 10 steps, on CPU or a small GPU. <em>Hint:</em> add a <code>--max_steps</code> override for smoke tests. Expected: <code>runs/</code> contains one folder with a <code>config.json</code> and an adapter after the smoke test.</p>
+
+<h4>Task 2 (5–7 GPU-hours, mostly waiting): the sweep</h4>
+<p>Rent one GPU (24 GB for a 3B model, 80 GB for 8B). Run the 3 × 3 grid over learning rate and epochs with everything else fixed. Evaluate every run with your week 10 custom eval (3 seeds) and with lm-eval GSM8K (full) and MMLU (<code>--limit 200</code> is acceptable here; note it). Build the table from Example 4. <em>Hint:</em> start the sweep, then work on Task 3's labeling script while it runs; do not sit and watch. Expected: a nine-row table; at least one row where lower loss did not mean higher win rate. Pick the winner by win rate.</p>
+
+<h4>Task 3 (2 hours): error analysis and the data fix</h4>
+<p>Label 50 failures of the winning run with Example 5. Write the category counts into <code>analysis.md</code> with two example failures per category (prompt, model answer, what was wrong). For the top category, write one paragraph on <em>why</em> the model fails: what is in, or missing from, the training data. Then fix the data: generate or select at least 300 examples that demonstrate the correct behavior (reuse your week 9 pipeline), dedup them against the held-out set, and push the dataset as a new version. Retrain with the winning hyperparameters only (one run, not a new sweep). Evaluate. Compute the delta with Example 6. Expected: the top category shrinks in a fresh labeling of 20 failures; the overall win rate moves, and you can state by how many standard errors.</p>
+
+<h4>Task 4 (3 hours): publish everything</h4>
+<p>This is the week's deliverable, and Project 1's. Ship:</p>
+<ol>
+<li>The dataset on the Hub with its datasheet updated for the new version (what changed and why).</li>
+<li>The final adapter on the Hub with a model card generated by Example 8, every number read from files.</li>
+<li>The repository, public, with <code>configs/</code>, <code>train.py</code>, <code>evals/</code>, the sweep launcher, <code>analysis.md</code>, the cost list, and a README whose first section is the eval table and whose second section is "How to reproduce" with the exact commands.</li>
+<li>A blog post (GitHub Pages, or any free host) of 800–1,500 words: what you built, the eval table, the error analysis and the delta, what did not work, cost, and what you would do with ten times the budget. Link everything.</li>
+</ol>
+<p><em>Hint:</em> have one person who is not you follow the "How to reproduce" section on a fresh machine. If they get stuck, that is a bug in the README. Expected: four public links that work in a private browser window. These links go at the top of your CV in week 13.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<p>Answer in your own words, in writing:</p>
+<ul>
+<li>Why can the run with the lowest validation loss lose the pairwise eval? Give one concrete mechanism.</li>
+<li>Why does full fine-tuning of an 8B model need about 128 GB while LoRA on the same model fits in 80 GB (or 24 GB with QLoRA)? Name the four things that take memory per parameter in full fine-tuning.</li>
+<li>Your model lost 36 of 100 comparisons. Describe the steps between "36 losses" and "a data change", in order.</li>
+<li>A 9-point gain on 100 prompts gave z = 1.4. What are two ways to make the next comparison more decisive?</li>
+<li>Why must every number in the model card be read from a file rather than typed?</li>
+</ul>
+<p>If any answer feels shaky, re-read that section. Then check off the items below and take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://github.com/huggingface/alignment-handbook" target="_blank" rel="noopener">Alignment Handbook: recipes and configs for SFT and DPO</a></li>
+<li><a href="https://huggingface.co/docs/trl/sft_trainer" target="_blank" rel="noopener">TRL SFTTrainer documentation</a></li>
+<li><a href="https://huggingface.co/docs/peft/index" target="_blank" rel="noopener">PEFT documentation</a></li>
+<li><a href="https://huggingface.co/docs/hub/model-cards" target="_blank" rel="noopener">Hugging Face model cards guide</a></li>
+<li><a href="https://huggingface.co/docs/huggingface_hub/guides/upload" target="_blank" rel="noopener">huggingface_hub: uploading files</a></li>
+<li><a href="https://pages.github.com/" target="_blank" rel="noopener">GitHub Pages</a></li>
+<li><a href="https://arxiv.org/abs/2305.14314" target="_blank" rel="noopener">QLoRA paper</a></li>
+</ul>

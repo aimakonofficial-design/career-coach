@@ -1,0 +1,73 @@
+{
+ "id": "w54-project-5-continued",
+ "week": 54,
+ "phase": "p3",
+ "hours": 12,
+ "title": {
+  "en": "Project 5 continued",
+  "ru": "Проект 5: продолжение"
+ },
+ "goal": {
+  "en": "Second contribution; build relationships.",
+  "ru": "Второй вклад; выстраивание отношений."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "Second PR",
+    "note": "Ideally in a different repo or a deeper part of the first.",
+    "resources": []
+   },
+   {
+    "kind": "learn",
+    "title": "Engage with maintainers' work",
+    "note": "Review others' PRs; answer issues; be useful.",
+    "resources": []
+   },
+   {
+    "kind": "read",
+    "title": "Paper of the week: a systems paper",
+    "note": "Pick from MLSys or recent arXiv cs.DC.",
+    "resources": [
+     [
+      "MLSys proceedings",
+      "https://proceedings.mlsys.org/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "Второй PR",
+    "note": "Лучше в другой репозиторий или в более глубокую часть первого.",
+    "resources": []
+   },
+   {
+    "kind": "learn",
+    "title": "Участвуй в работе мейнтейнеров",
+    "note": "Ревьюй чужие PR; отвечай на issue; будь полезной.",
+    "resources": []
+   },
+   {
+    "kind": "read",
+    "title": "Статья недели: системная",
+    "note": "Из MLSys или свежего arXiv cs.DC.",
+    "resources": [
+     [
+      "MLSys proceedings",
+      "https://proceedings.mlsys.org/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w53-project-5-open-source-contribution"
+ ]
+}

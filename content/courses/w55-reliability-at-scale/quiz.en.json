@@ -1,0 +1,100 @@
+[
+ [
+  "A cluster has 8,192 GPUs with a per-GPU MTBF of 40,000 hours. Roughly how often does the cluster experience a failure?",
+  [
+   "Every 40,000 hours",
+   "About every 5 hours",
+   "About once a week",
+   "Every 8,192 hours"
+  ],
+  1,
+  "Independent failures add: cluster MTBF is 40,000 / 8,192, about 4.9 hours. This is why Llama 3 saw several interruptions per day on 16k GPUs."
+ ],
+ [
+  "The Young-Daly estimate T = sqrt(2 * C * MTBF) says the optimal checkpoint interval grows with checkpoint write time C. Why?",
+  [
+   "Longer writes are more reliable",
+   "Writing is the only cost, so you should write rarely",
+   "Each checkpoint costs C of lost training, so when C is large you accept more expected rework per failure to amortize fewer writes",
+   "Because MTBF decreases as C grows"
+  ],
+  2,
+  "The optimum balances write overhead (C / T) against rework (about T / 2 per failure); a larger C shifts the balance toward longer intervals."
+ ],
+ [
+  "Which item, if left out of the checkpoint, makes Adam's effective learning rate jump on resume?",
+  [
+   "The optimizer state, including its step counter, so bias correction restarts",
+   "The RNG states",
+   "The data order position",
+   "The model buffers"
+  ],
+  0,
+  "Adam divides its moments by (1 - beta^t); with t reset to 1 the first updates are scaled very differently from what the uninterrupted run would do."
+ ],
+ [
+  "Why does the lesson build the data order from a Generator seeded with (seed + epoch) rather than from the global torch RNG?",
+  [
+   "The global RNG is slower",
+   "So the permutation is a pure function of (seed, epoch): identical on every rank and every restart, no matter what else consumed random numbers",
+   "Generators produce better randomness",
+   "The global RNG cannot produce permutations"
+  ],
+  1,
+  "Exact resume needs 'skip the first k batches' to mean the same batches every time; any dependence on global RNG consumption breaks that."
+ ],
+ [
+  "During a NaN rollback, why does Example 5 reload the previous checkpoint rather than the latest one?",
+  [
+   "The latest checkpoint is still being written",
+   "DCP cannot load the most recent checkpoint",
+   "To save disk space",
+   "The latest one may already contain weights damaged by finite-but-wrong steps taken after the instability began"
+  ],
+  3,
+  "Trouble usually starts before the first non-finite value appears; going back one more checkpoint and advancing the data position avoids replaying the same path."
+ ],
+ [
+  "In the chaos test, the clean and resumed loss curves differ by about 2e-4 relative at every step, with no growth after the restart. What does this indicate?",
+  [
+   "A data-order bug",
+   "A scheduler restart bug",
+   "A dropout RNG bug",
+   "Floating-point reduction noise; the resume is exact in the practical sense"
+  ],
+  3,
+  "Reduction-order noise is small and flat; a real resume bug appears at the restart step and grows because the two runs are now training on different inputs or schedules."
+ ],
+ {
+  "t": "out",
+  "code": "import math\n\ndef young_daly(c, mtbf):\n    return math.sqrt(2 * c * mtbf)\n\nprint(int(young_daly(50, 10_000)))\nprint(int(young_daly(200, 10_000)))",
+  "answers": [
+   "1000\n2000"
+  ],
+  "expl": "sqrt(2 * 50 * 10000) = sqrt(1,000,000) = 1000; quadrupling the write time doubles the interval because of the square root."
+ },
+ {
+  "t": "out",
+  "code": "def batches(n, bs, start_step):\n    for i in range(start_step * bs, n, bs):\n        yield list(range(i, i + bs))\n\nfresh = list(batches(24, 4, 0))\nresumed = list(batches(24, 4, 3))\nprint(len(fresh), len(resumed))\nprint(resumed[0] == fresh[3])",
+  "answers": [
+   "6 3\nTrue"
+  ],
+  "expl": "A fresh pass yields batches starting at 0, 4, ..., 20 (six of them). Resuming at step 3 starts the range at 12, yielding three batches, and the first one is exactly the fourth batch of the fresh pass."
+ },
+ {
+  "t": "out",
+  "code": "import torch\ntorch.manual_seed(0)\ns = torch.get_rng_state()\na = torch.rand(3)\ntorch.set_rng_state(s)\nb = torch.rand(3)\nc = torch.rand(3)\nprint(torch.equal(a, b), torch.equal(a, c))",
+  "answers": [
+   "True False"
+  ],
+  "expl": "Restoring the saved RNG state replays the same draw, so b equals a. The following draw c continues the stream and differs."
+ },
+ {
+  "t": "out",
+  "code": "import math\n\nclass Guard:\n    def __init__(self): self.skips = []\n    def check(self, step, loss, window=100, max_skips=3):\n        if math.isfinite(loss): return \"step\"\n        self.skips = [s for s in self.skips if s > step - window] + [step]\n        return \"rollback\" if len(self.skips) >= max_skips else \"skip\"\n\ng = Guard()\nprint([g.check(s, l) for s, l in [(1, 2.0), (2, float(\"nan\")), (3, 1.9), (50, float(\"inf\")), (90, float(\"nan\"))]])",
+  "answers": [
+   "['step', 'skip', 'step', 'skip', 'rollback']"
+  ],
+  "expl": "Finite losses step. The NaN at 2 and inf at 50 are the first two skips inside the 100-step window; the third non-finite value at step 90 reaches max_skips and triggers a rollback."
+ }
+]

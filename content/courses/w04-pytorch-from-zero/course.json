@@ -1,0 +1,109 @@
+{
+ "id": "w04-pytorch-from-zero",
+ "week": 4,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "PyTorch from zero",
+  "ru": "PyTorch с нуля"
+ },
+ "goal": {
+  "en": "Tensors, autograd, and a training loop you wrote yourself. No `Trainer` classes yet.",
+  "ru": "Тензоры, autograd и цикл обучения, написанный своими руками. Пока без классов `Trainer`."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "Tensors and autograd",
+    "note": "Shapes, broadcasting, `requires_grad`, `.backward()`, why `zero_grad()` exists.",
+    "resources": [
+     [
+      "PyTorch basics tutorial",
+      "https://pytorch.org/tutorials/beginner/basics/intro.html"
+     ],
+     [
+      "60-minute blitz",
+      "https://pytorch.org/tutorials/beginner/deep_learning_60min_blitz.html"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "micrograd: backprop by hand",
+    "note": "Build a scalar autograd engine. This is where backprop stops being magic.",
+    "resources": [
+     [
+      "Karpathy: micrograd video",
+      "https://www.youtube.com/watch?v=VMj-3S1tku0"
+     ],
+     [
+      "micrograd repo",
+      "https://github.com/karpathy/micrograd"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Linear regression and an MLP from scratch",
+    "note": "Manual training loop, SGD, then `nn.Module` and `torch.optim`. Train on MNIST to >97%.",
+    "resources": [
+     [
+      "torchvision datasets",
+      "https://pytorch.org/vision/stable/datasets.html"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "Тензоры и autograd",
+    "note": "Формы, broadcasting, `requires_grad`, `.backward()`, зачем нужен `zero_grad()`.",
+    "resources": [
+     [
+      "PyTorch basics",
+      "https://pytorch.org/tutorials/beginner/basics/intro.html"
+     ],
+     [
+      "60-minute blitz",
+      "https://pytorch.org/tutorials/beginner/deep_learning_60min_blitz.html"
+     ]
+    ]
+   },
+   {
+    "kind": "watch",
+    "title": "micrograd: обратное распространение вручную",
+    "note": "Собери скалярный autograd. Здесь backprop перестаёт быть магией.",
+    "resources": [
+     [
+      "Karpathy: micrograd",
+      "https://www.youtube.com/watch?v=VMj-3S1tku0"
+     ],
+     [
+      "micrograd repo",
+      "https://github.com/karpathy/micrograd"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Линейная регрессия и MLP с нуля",
+    "note": "Ручной цикл обучения, SGD, затем `nn.Module` и `torch.optim`. MNIST до >97%.",
+    "resources": [
+     [
+      "torchvision datasets",
+      "https://pytorch.org/vision/stable/datasets.html"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w03-data-tooling-pandas-polars-duckdb"
+ ]
+}

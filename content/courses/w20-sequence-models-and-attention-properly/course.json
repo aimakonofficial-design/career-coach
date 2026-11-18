@@ -1,0 +1,93 @@
+{
+ "id": "w20-sequence-models-and-attention-properly",
+ "week": 20,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Sequence models and attention, properly",
+  "ru": "Последовательности и внимание, по-настоящему"
+ },
+ "goal": {
+  "en": "CS224N depth on the transformer, then the original paper.",
+  "ru": "Глубина CS224N по трансформеру, затем оригинальная статья."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "watch",
+    "title": "CS224N: transformers and pretraining lectures",
+    "note": "Lectures 8–10 in the current schedule.",
+    "resources": [
+     [
+      "CS224N",
+      "https://web.stanford.edu/class/cs224n/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Attention Is All You Need",
+    "note": "With notes. Draw the full architecture from memory afterwards.",
+    "resources": [
+     [
+      "Vaswani et al.",
+      "https://arxiv.org/abs/1706.03762"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "The Annotated Transformer",
+    "note": "Work through the encoder-decoder implementation.",
+    "resources": [
+     [
+      "Annotated Transformer",
+      "https://nlp.seas.harvard.edu/annotated-transformer/"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "watch",
+    "title": "CS224N: лекции про трансформеры и предобучение",
+    "note": "Лекции 8–10 в текущем расписании.",
+    "resources": [
+     [
+      "CS224N",
+      "https://web.stanford.edu/class/cs224n/"
+     ]
+    ]
+   },
+   {
+    "kind": "read",
+    "title": "Attention Is All You Need",
+    "note": "С заметками. После — нарисуй всю архитектуру по памяти.",
+    "resources": [
+     [
+      "Vaswani et al.",
+      "https://arxiv.org/abs/1706.03762"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "The Annotated Transformer",
+    "note": "Пройди реализацию encoder-decoder.",
+    "resources": [
+     [
+      "Annotated Transformer",
+      "https://nlp.seas.harvard.edu/annotated-transformer/"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w19-deep-learning-fundamentals"
+ ]
+}

@@ -1,0 +1,237 @@
+
+<div class="lesson-nav"><a href="#idea">1 · The idea</a><a href="#examples">2 · Examples, explained line by line</a><a href="#practice">3 · Practice</a><a href="#check">4 · Check yourself</a></div>
+
+<h3 id="idea">1 · The idea: a language model is a probability distribution, and training is making it honest</h3>
+<p>Every number your GPT produced in week 6 was a probability. The softmax over the vocabulary is a distribution over the next token. The loss you minimized, cross-entropy, is a statement about how surprised the model was by the real next token. Temperature and top-p, which you implemented in week 8, reshape that distribution before sampling. And in week 10 you learned that an eval score from 100 prompts is noisy, without yet having the tools to say <em>how</em> noisy. All of this is probability and statistics, and this week you learn enough of it to derive the loss function instead of accepting it.</p>
+<p>The payoff is concrete. You will be able to explain, in an interview, why minimizing cross-entropy is the same as maximizing likelihood and the same as minimizing KL divergence to the data. You will know what the KL penalty in RLHF measures. And you will put confidence intervals on your Project 1 numbers, so that the sentence "fine-tuning improved accuracy from 55% to 58.5%" comes with an honest answer to "is that real?"</p>
+<p>Five concepts: random variables and expectation; Bayes and the Gaussian; entropy, cross-entropy and KL; the sampling math of generation; and the statistics of evaluation.</p>
+
+<h4>Concept A: random variables, expectation, variance</h4>
+<p><em>The problem.</em> You roll a loaded die, draw a token, or measure an eval score. The outcome is not fixed. You need language for "what tends to happen" and "how much it varies".</p>
+<p><em>The idea.</em> A <strong>random variable</strong> is a quantity whose value is drawn according to a <strong>distribution</strong>: a list of possible values with a probability for each (discrete), or a density over a continuum (continuous). The probabilities are non-negative and sum to one. A softmax output is a discrete distribution over the vocabulary; a <code>torch.randn</code> draw is continuous and Gaussian.</p>
+<p><em>Expectation.</em> The <strong>expected value</strong> <code>E[X]</code> is the probability-weighted average of the values: <code>Σ x·p(x)</code>. It is what the sample mean converges to as you draw more samples (the <strong>law of large numbers</strong>). Expectation is linear: <code>E[aX + bY] = aE[X] + bE[Y]</code>, always, even when X and Y are dependent. This single fact is behind every "the gradient is an unbiased estimate" statement you will read.</p>
+<p><em>Variance.</em> <code>Var[X] = E[(X - E[X])²]</code>, the expected squared distance from the mean. Its square root is the <strong>standard deviation</strong>, in the same units as X. For independent variables variances add: <code>Var[X + Y] = Var[X] + Var[Y]</code>. Scaling by a constant multiplies variance by its square: <code>Var[aX] = a²Var[X]</code>. These two rules are why the variance of a sum of n independent unit-variance terms is n, and so its standard deviation is <code>sqrt(n)</code>; that is the <code>sqrt(head_size)</code> in attention and the <code>1/sqrt(fan_in)</code> in weight initialization, both of which you have used and can now derive.</p>
+<p><em>Standard error.</em> The mean of n independent samples has variance <code>Var[X]/n</code>, so its standard deviation, the <strong>standard error</strong>, is <code>std/sqrt(n)</code>. To halve the uncertainty of an eval score you need four times the prompts. You saw this empirically in week 10; now you know why.</p>
+
+<h4>Concept B: conditional probability, Bayes, and the Gaussian</h4>
+<p><em>Conditional probability.</em> <code>P(A | B)</code> is the probability of A given that B happened: <code>P(A and B) / P(B)</code>. A language model is nothing but a conditional distribution, <code>P(next token | previous tokens)</code>. The <strong>chain rule of probability</strong> factors the probability of a whole sequence into a product of such conditionals: <code>P(t₁, t₂, …, t_n) = P(t₁) · P(t₂ | t₁) · P(t₃ | t₁, t₂) · …</code>. That factorization is why a model that only ever predicts one next token can assign a probability to an entire document.</p>
+<p><em>Bayes' rule.</em> Rearranging the definition: <code>P(H | D) = P(D | H) · P(H) / P(D)</code>. Read it as: belief after seeing data (<strong>posterior</strong>) equals how well the hypothesis explains the data (<strong>likelihood</strong>) times belief before (<strong>prior</strong>), normalized. The normalizer <code>P(D)</code> is the sum of likelihood times prior over all hypotheses. The classic lesson is that a 99%-accurate test for a 1%-prevalent condition gives, on a positive result, only a 1-in-6 chance of actually having it, because the prior is small and false positives are many. Example 2 computes it exactly. The same structure appears as a classifier's output, as a reward model's belief, and in the "prior" language of regularization.</p>
+<p><em>Independence.</em> A and B are independent when <code>P(A and B) = P(A) P(B)</code>, equivalently when knowing B tells you nothing about A. Most of the clean formulas (variances add, likelihoods multiply) assume independence; most of the hard problems come from its failure.</p>
+<p><em>The Gaussian.</em> The normal distribution <code>N(μ, σ²)</code> is the bell curve with mean μ and variance σ²: about 68% of draws land within one σ of the mean, 95% within two. It shows up everywhere because of the <strong>central limit theorem</strong>: the sum (or mean) of many independent random contributions is approximately Gaussian, whatever the contributions' own distribution. Rounding errors, measurement noise, and a pre-activation that sums 512 weighted inputs are all sums of many small terms, so they are all approximately Gaussian. That is why initialization uses Gaussians and why "95% confidence interval = mean ± 1.96 standard errors" works for averages of enough samples.</p>
+
+<h4>Concept C: entropy, cross-entropy, KL divergence</h4>
+<p><em>The problem.</em> You have the true distribution <code>p</code> of next tokens (the data) and the model's guess <code>q</code>. You need one number for how wrong q is.</p>
+<p><em>Surprise.</em> If an event has probability <code>q</code>, define its <strong>surprise</strong> as <code>-log q</code>. Certain events (q = 1) have zero surprise; an event the model gave probability 0.01 has surprise 4.6 nats (natural log) or 6.6 bits (log base 2). Surprise adds over independent events because logs turn products into sums.</p>
+<p><em>Entropy</em> <code>H(p) = -Σ p(x) log p(x)</code> is the expected surprise when the truth is p and you predict with p itself: the inherent unpredictability of the source. A fair coin has 1 bit; a certain outcome has 0; a uniform distribution over V tokens has <code>log V</code>, the maximum possible. Shannon showed it is also the minimum average number of bits needed to encode draws from p.</p>
+<p><em>Cross-entropy</em> <code>H(p, q) = -Σ p(x) log q(x)</code> is the expected surprise when the truth is p but you predict with q. It is at least <code>H(p)</code>, with equality only when q = p. <em>This is the loss.</em> When the "truth" for one training token is a one-hot distribution on the actual next token, the sum has a single term, <code>-log q(actual token)</code>, which is exactly the negative log-likelihood that <code>F.cross_entropy</code> computes from the logits. Averaging over the dataset gives the average surprise of the model on real text.</p>
+<p><em>KL divergence</em> <code>KL(p || q) = Σ p(x) log (p(x) / q(x)) = H(p, q) - H(p)</code> is the <em>extra</em> surprise from using q instead of p. It is zero exactly when q = p, otherwise positive, and it is not symmetric: <code>KL(p || q) ≠ KL(q || p)</code> in general. Since <code>H(p)</code> is a property of the data and does not depend on the model, <strong>minimizing cross-entropy over model parameters is the same as minimizing KL from the data distribution to the model</strong>. And since the average negative log-likelihood of the data is the cross-entropy, it is also the same as <strong>maximizing the likelihood</strong> of the data. Three names, one objective. That is the derivation the curriculum asks you for; Example 4 checks it numerically.</p>
+<p><em>Perplexity</em> is <code>exp(cross-entropy)</code>: the effective number of equally likely choices the model is hesitating between. A cross-entropy of 1.5 nats is a perplexity of 4.48, "as uncertain as a fair 4.5-sided die". Your week 6 GPT's loss of about 1.5 on Shakespeare characters means exactly that.</p>
+<p><em>KL in RLHF.</em> During RL fine-tuning the policy is pushed to increase reward. Added to the objective is a penalty <code>β · KL(π || π_ref)</code> between the current policy's next-token distribution and the frozen starting model's. It measures, in nats per token, how far the model has drifted from the language it started with, and it is the brake that keeps a reward-hacking policy from producing gibberish that the reward model happens to like. When you implement PPO and DPO in Phase 2 this term will be the one you watch most closely.</p>
+
+<h4>Concept D: the sampling math behind generation</h4>
+<p>Logits <code>z</code> become probabilities through softmax, <code>q_i = exp(z_i) / Σ exp(z_j)</code>. <strong>Temperature</strong> T divides the logits before the softmax. T below 1 sharpens the distribution (the largest logit dominates; entropy falls; T → 0 is greedy argmax). T above 1 flattens it toward uniform (entropy rises toward <code>log V</code>). Temperature changes which tokens are likely only through their <em>differences</em> in logit; adding a constant to all logits changes nothing, which is why softmax is implemented with the maximum subtracted.</p>
+<p><strong>Top-k</strong> keeps the k most probable tokens and renormalizes. <strong>Top-p</strong> (nucleus) keeps the smallest set of tokens whose cumulative probability reaches p, then renormalizes, so the set is large when the model is uncertain and small when it is sure. Both are truncations of the distribution that trade diversity for a lower chance of a low-probability "derailing" token. After truncation the kept probabilities no longer sum to one, so dividing by their sum is a required step, not a detail.</p>
+
+<h4>Concept E: statistics for evaluation</h4>
+<p><em>The problem.</em> Your fine-tuned model scores 58.5% on 200 prompts; the base scores 55%. Did fine-tuning help, or did you get lucky prompts?</p>
+<p><em>Confidence intervals.</em> A 95% confidence interval is a range computed from the sample that, under repeated sampling, contains the true value 95% of the time. For an accuracy on n prompts the quick version is <code>acc ± 1.96 · sqrt(acc (1 - acc) / n)</code>. For 55% on 200 prompts that is ±6.9 points. Say that out loud: a 200-prompt eval cannot distinguish 55% from 60%.</p>
+<p><em>Bootstrap.</em> When the statistic is not a simple mean (a median, a pass@k, a judge win rate) or you do not trust the normal approximation, <strong>resample with replacement</strong>: draw n prompts from your n with replacement, compute the statistic, repeat 10,000 times, and take the 2.5th and 97.5th percentiles of the results. It costs a loop and nothing else, and it is what <code>scipy.stats.bootstrap</code> does.</p>
+<p><em>Paired comparison.</em> Two models evaluated on the <em>same</em> prompts share the prompts' difficulty. Compare per-prompt differences, not two separate intervals: bootstrap the mean of <code>score_tuned - score_base</code>. If the interval excludes zero, the improvement is unlikely to be noise. The paired test is far more sensitive than comparing two unpaired intervals, because prompt difficulty cancels.</p>
+<p><em>Two cautions.</em> Statistical significance says the difference is unlikely to be chance; it says nothing about whether 3.5 points matters. And if you compare twenty model variants, one of them will look significant at the 5% level by luck alone; report how many things you tried.</p>
+
+<h3 id="examples">2 · Examples, explained line by line</h3>
+<p>Everything runs on CPU in seconds. Use <code>np.random.default_rng(0)</code> everywhere so your numbers match.</p>
+
+<h4>Example 1: a discrete distribution, its moments, and the law of large numbers</h4>
+<pre><code>import numpy as np
+values = np.array([1, 2, 3, 4])
+p = np.array([0.1, 0.2, 0.3, 0.4])
+mean = (values * p).sum()
+var = ((values - mean) ** 2 * p).sum()
+print(mean, var)
+
+rng = np.random.default_rng(0)
+for n in [10, 1000, 100_000]:
+    s = rng.choice(values, size=n, p=p)
+    print(n, round(float(s.mean()), 3), round(float(s.var()), 3), round(float(s.std() / np.sqrt(n)), 4))</code></pre>
+<ul>
+<li>A loaded four-sided die: value 4 has probability 0.4, value 1 only 0.1. The probabilities sum to 1.</li>
+<li><code>(values * p).sum()</code> is <code>E[X] = 0.1 + 0.4 + 0.9 + 1.6 = 3.0</code>. The variance is the probability-weighted squared deviation from 3: <code>0.4 + 0.2 + 0 + 0.4 = 1.0</code>.</li>
+<li><code>rng.choice(values, size=n, p=p)</code> draws n samples from this distribution. This is exactly what happens once per generated token, with 50,000 values instead of 4.</li>
+<li>Outputs: with 10 samples the mean is <code>3.1</code> and the variance <code>1.49</code>, far off. With 1,000: <code>3.048</code>, <code>0.96</code>. With 100,000: <code>2.998</code>, <code>1.004</code>. The law of large numbers in three lines.</li>
+<li>The last column is the standard error <code>std / sqrt(n)</code>: <code>0.386</code>, <code>0.031</code>, <code>0.0032</code>. Each 100× more samples buys 10× less uncertainty. The observed errors of the mean (0.1, 0.048, 0.002) are of the size the standard error predicts.</li>
+</ul>
+
+<h4>Example 2: Bayes' rule with exact fractions</h4>
+<pre><code>from fractions import Fraction as F
+prior = F(1, 100)        # 1% of people have the condition
+sens = F(99, 100)        # P(positive | condition)
+fpr = F(5, 100)          # P(positive | no condition)
+p_pos = sens * prior + fpr * (1 - prior)
+post = sens * prior / p_pos
+print(p_pos, post, round(float(post), 3))
+post2 = sens * post / (sens * post + fpr * (1 - post))
+print(round(float(post2), 3))</code></pre>
+<ul>
+<li><code>Fraction</code> keeps arithmetic exact, so you can see the structure instead of decimals.</li>
+<li><code>p_pos</code> is <code>P(D)</code>, the total probability of a positive test: true positives plus false positives, <code>297/5000</code>, about 5.9%. Most positives come from the 99% of people without the condition.</li>
+<li><code>post</code> is the posterior <code>P(condition | positive) = 1/6</code>. A 99% accurate test, a positive result, and still only <code>0.167</code>. The prior dominates.</li>
+<li>A second independent positive test uses the first posterior as the new prior: <code>0.798</code>. Evidence accumulates by repeated application of the same rule. This is also how a classifier's confidence should be read: always against the base rate.</li>
+</ul>
+
+<h4>Example 3: the central limit theorem and why init uses 1/sqrt(fan_in)</h4>
+<pre><code>rng = np.random.default_rng(0)
+s = rng.random((100_000, 12)).sum(axis=1)
+print(round(float(s.mean()), 2), round(float(s.var()), 2))
+z = s - 6
+print(round(float((np.abs(z) &lt; 1).mean()), 3), round(float((np.abs(z) &lt; 2).mean()), 3))
+
+import torch
+torch.manual_seed(0)
+x = torch.randn(1000, 512)
+W = torch.randn(512, 512) / 512 ** 0.5
+print(round(x.std().item(), 2), round((x @ W).std().item(), 2))
+print(round((x @ torch.randn(512, 512)).std().item(), 1))</code></pre>
+<ul>
+<li>Each row sums 12 uniform numbers in [0, 1). One uniform has mean 0.5 and variance 1/12, so the sum has mean 6 and variance 1 (variances of independent terms add). Output <code>6.0 1.0</code>.</li>
+<li>The fraction of sums within 1 and 2 of the mean: <code>0.678</code> and <code>0.956</code>. The Gaussian's 68% and 95%, from a sum of flat uniforms. That is the central limit theorem.</li>
+<li>Now the ML consequence. Each output of <code>x @ W</code> sums 512 terms <code>x_i W_ij</code>, each with variance <code>1 · Var[W]</code>. With <code>W</code> drawn from <code>N(0, 1)</code> the variance would be 512 and the standard deviation <code>22.6</code>; the output prints <code>22.7</code>. Dividing W by <code>sqrt(512)</code> makes the variance <code>512 / 512 = 1</code>: output standard deviation <code>1.0</code>, matching the input's <code>1.0</code>.</li>
+<li>That division is the entire reason for <code>1/sqrt(fan_in)</code> initialization, for the <code>sqrt(head_size)</code> in attention, and for most of the scaling rules in week 19. Signal variance must be preserved layer to layer, and variances of sums add.</li>
+</ul>
+
+<h4>Example 4: entropy, cross-entropy, KL, and the identity that connects them</h4>
+<pre><code>import math
+def entropy(p):
+    p = np.asarray(p, float); p = p[p &gt; 0]
+    return float(-(p * np.log(p)).sum())
+
+def cross_entropy(p, q):
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    return float(-(p[p &gt; 0] * np.log(q[p &gt; 0])).sum())
+
+def kl(p, q):
+    return cross_entropy(p, q) - entropy(p)
+
+p = [0.5, 0.25, 0.25]
+q = [1/3, 1/3, 1/3]
+print(round(entropy(p), 4), round(entropy(q), 4), abs(round(entropy([1, 0, 0]), 4)))
+print(round(cross_entropy(p, q), 4), round(kl(p, q), 4), round(kl(q, p), 4))
+print(round(entropy(p) / math.log(2), 4), round(kl(p, p), 4))
+print(round(cross_entropy([0, 1, 0], [0.1, 0.7, 0.2]), 4), round(-math.log(0.7), 4))</code></pre>
+<ul>
+<li><code>p[p &gt; 0]</code> drops zero-probability entries, because <code>0 · log 0</code> is defined as 0 and numpy would give <code>nan</code>. In <code>cross_entropy</code> only p's zeros are dropped; a zero in q where p is positive is infinite surprise, and should be.</li>
+<li>Entropies in nats: <code>H(p) = 1.0397</code>, <code>H(uniform over 3) = 1.0986 = ln 3</code>, the maximum; a certain outcome has <code>0.0</code>. In bits, <code>H(p) = 1.5</code>: half a bit for the 50% token, one bit each for the two 25% tokens, averaged.</li>
+<li><code>cross_entropy(p, q) = 1.0986</code>: predicting a uniform q when the truth is p costs <code>ln 3</code> regardless of p (every token has surprise ln 3). The KL, the excess over the entropy, is <code>0.0589</code>. The reverse KL is <code>0.0566</code>: different. KL is not a distance.</li>
+<li><code>kl(p, p) = 0.0</code>: zero exactly when the distributions agree.</li>
+<li>Last line: when p is one-hot on token 1, cross-entropy collapses to <code>-log q(token 1) = -ln 0.7 = 0.3567</code>. That single term is the per-token training loss. Everything <code>F.cross_entropy</code> does is this, computed from logits in a numerically careful way.</li>
+</ul>
+
+<h4>Example 5: F.cross_entropy from first principles, and perplexity</h4>
+<pre><code>import torch, torch.nn.functional as Fn
+logits = torch.tensor([[2.0, 1.0, 0.0]])
+target = torch.tensor([0])
+manual = -torch.log_softmax(logits, dim=-1)[0, target[0]]
+print(round(manual.item(), 4), round(Fn.cross_entropy(logits, target).item(), 4))
+print(round(math.log(1 + math.e ** -1 + math.e ** -2), 4))
+print(torch.round(torch.softmax(logits, -1), decimals=4))
+print(round(math.exp(Fn.cross_entropy(logits, target).item()), 4))</code></pre>
+<ul>
+<li>One example with three classes; the true class is 0, which also has the largest logit, so the loss should be small but not zero.</li>
+<li><code>log_softmax</code> computes <code>z_i - log Σ exp(z_j)</code> in a stable way; indexing the target entry and negating gives the negative log-likelihood <code>0.4076</code>. <code>Fn.cross_entropy</code> prints the same <code>0.4076</code>: it is log-softmax plus negative-log-likelihood, averaged over the batch.</li>
+<li>By hand: <code>-log q₀ = log(Σ exp(z_j)) - z₀ = log(e² + e + 1) - 2 = log(1 + e⁻¹ + e⁻²) = 0.4076</code>. Same number, three ways.</li>
+<li>The probabilities are <code>[0.6652, 0.2447, 0.0900]</code>: the model gives the true class 66.5%, and <code>-ln 0.6652 = 0.4076</code>.</li>
+<li>Perplexity <code>exp(0.4076) = 1.5032</code>: the model is as uncertain as a choice between 1.5 equally likely options. Perplexity 1 is certainty; perplexity 3 would be a uniform guess here.</li>
+</ul>
+
+<h4>Example 6: temperature and top-p, in numbers</h4>
+<pre><code>logits = torch.tensor([2.0, 1.0, 0.0, -1.0])
+for T in [0.5, 1.0, 2.0, 100.0]:
+    pT = torch.softmax(logits / T, dim=-1)
+    H = -(pT * pT.log()).sum().item()
+    print(T, [round(v, 3) for v in pT.tolist()], round(H, 3))
+
+pT = torch.softmax(logits, -1)
+sp, idx = pT.sort(descending=True)
+cum = sp.cumsum(0)
+keep = cum - sp &lt; 0.9
+print(idx[keep].tolist(), [round(v, 3) for v in (sp[keep] / sp[keep].sum()).tolist()])</code></pre>
+<ul>
+<li>Dividing logits by T before softmax. At <code>T = 0.5</code> the top token has <code>0.865</code> and the entropy is <code>0.455</code> nats. At <code>T = 1</code>: <code>[0.644, 0.237, 0.087, 0.032]</code>, entropy <code>0.948</code>. At <code>T = 2</code>: top token <code>0.455</code>, entropy <code>1.245</code>. At <code>T = 100</code> all four are near <code>0.25</code> and the entropy is <code>1.386 = ln 4</code>, the maximum. Temperature is an entropy dial.</li>
+<li>Top-p: sort descending, take the cumulative sum, and keep every token whose cumulative probability <em>before</em> adding it is below 0.9 (so the token that crosses 0.9 is included). Cumulative sums are <code>0.644, 0.881, 0.968, 1.0</code>, so tokens 0, 1, 2 are kept and token 3 is cut.</li>
+<li>The kept probabilities sum to 0.968, so they are renormalized to <code>[0.665, 0.245, 0.09]</code>. Compare with your week 8 implementation; it should match.</li>
+</ul>
+
+<h4>Example 7: bootstrap confidence intervals and a paired comparison</h4>
+<pre><code>rng = np.random.default_rng(0)
+n = 200
+base = rng.random(n) &lt; 0.60                    # per-prompt correct/incorrect, base model
+tuned = base.copy()
+flip = rng.random(n) &lt; 0.12                    # 12% of prompts change outcome
+tuned[flip] = rng.random(flip.sum()) &lt; 0.8     # mostly for the better
+print(base.mean(), tuned.mean())
+
+def bootstrap_ci(x, B=10_000, seed=0):
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(x), size=(B, len(x)))
+    stats = x[idx].mean(axis=1)
+    return np.percentile(stats, [2.5, 97.5])
+
+print(bootstrap_ci(base.astype(float)), bootstrap_ci(tuned.astype(float)))
+diff = tuned.astype(float) - base.astype(float)
+print(round(diff.mean(), 3), bootstrap_ci(diff))
+
+from scipy.stats import bootstrap
+res = bootstrap((diff,), np.mean, n_resamples=10_000, random_state=0, method="percentile")
+print(np.round([res.confidence_interval.low, res.confidence_interval.high], 3))</code></pre>
+<ul>
+<li>Simulated eval results: a base model that is right on 55% of 200 prompts (<code>base.mean()</code> prints <code>0.55</code>) and a tuned model that changes the outcome on 23 prompts, mostly for the better: <code>0.585</code>. A 3.5-point gain, the size you reported in week 11.</li>
+<li><code>rng.integers(0, n, size=(B, n))</code> draws B resamples of n prompt indices with replacement in one call; <code>x[idx]</code> is a <code>(B, n)</code> array of resampled scores and <code>.mean(axis=1)</code> is B bootstrap accuracies. The 2.5th and 97.5th percentiles are the interval.</li>
+<li>Separate intervals: base <code>[0.48, 0.62]</code>, tuned <code>[0.515, 0.655]</code>. They overlap heavily. Looking at these alone you would say "no evidence of improvement".</li>
+<li>Paired: the per-prompt difference is +1, 0 or -1 (10 prompts gained, 3 lost). Its mean is <code>0.035</code> and the bootstrap interval is <code>[0.0, 0.07]</code>: the lower end touches zero. The paired test is much tighter than the two separate intervals because prompt difficulty cancels, and even so, 200 prompts leave a 3.5-point gain on the edge of detectability. Verdict for a write-up: "improvement of 3.5 points, 95% CI [0, 7], borderline; needs a larger eval set".</li>
+<li><code>scipy.stats.bootstrap</code> gives the same <code>[0.0, 0.07]</code> with less code and more options (the <code>BCa</code> method corrects for skew; use it when the statistic is not a mean).</li>
+</ul>
+
+<h3 id="practice">3 · Practice</h3>
+<p>Create a <code>stats/</code> folder with tests. Numbers below assume <code>default_rng(0)</code>.</p>
+
+<h4>Task 1 (warm-up, 30 min): moments by hand and by code</h4>
+<p>For a fair six-sided die compute E[X] and Var[X] on paper, then with numpy, then by simulating 100,000 rolls. Then compute the mean and variance of the <em>sum of two dice</em> both by formula (expectation and variance add for independent variables) and by simulation. <em>Expected:</em> 3.5 and 2.9167 for one die; 7 and 5.8333 for two. Finally compute the standard error of the mean for 100 rolls and check that about 95% of 1,000 repeated experiments of 100 rolls land within 1.96 standard errors of 3.5.</p>
+
+<h4>Task 2 (45 min): entropy of your bigram model</h4>
+<p>Load the tiny Shakespeare text from week 6, build the bigram count table (<code>(V, V)</code>), and turn each row into a distribution. Compute: the entropy of each row's distribution; the average, weighted by how often each character occurs; and the entropy of the unigram (character frequency) distribution. Then compute the cross-entropy of the <em>unigram</em> model on the text, the bigram model on the text, and their perplexities. <em>Hint:</em> the cross-entropy of a model on a text is the average <code>-log q(next | current)</code> over all positions. <em>Expected:</em> the unigram perplexity is near 20 for 65 characters; the bigram is lower; both are above your week 6 transformer's <code>exp(1.5) ≈ 4.5</code>, and the ordering tells you how much context buys.</p>
+
+<h4>Task 3 (45 min): verify the three-names-one-objective claim</h4>
+<p>Take a fixed true distribution <code>p</code> over 5 tokens and a model <code>q = softmax(z)</code> with learnable logits <code>z</code> (a torch tensor with <code>requires_grad=True</code>). Run 500 steps of gradient descent on (a) cross-entropy <code>H(p, q)</code>, (b) KL(p || q), (c) the negative log-likelihood of 10,000 samples drawn from p. Print the final q for each. <em>Expected:</em> all three converge to the same q (p itself, within sampling noise for (c)); the loss curves for (a) and (b) differ by the constant <code>H(p)</code> at every step; the gradients with respect to z are identical for (a) and (b). This is the derivation from Concept C, confirmed by autograd.</p>
+
+<h4>Task 4 (45 min): sampling knobs and entropy</h4>
+<p>Load the GPT-2 you used in week 8, feed it a prompt, and take the next-token logits. Plot the entropy of the softmax as a function of temperature from 0.1 to 3. Then, at T = 1, plot the number of tokens kept by top-p for p from 0.5 to 0.99, and the number kept by top-k for k = 1 to 100. Finally, estimate the KL divergence between the T = 1 distribution and the T = 0.7 distribution, in nats. <em>Expected:</em> entropy rises monotonically with T toward <code>ln 50257 ≈ 10.8</code>; top-p keeps a handful of tokens when the model is confident and hundreds when it is not; the KL between temperatures is a small positive number that grows as T moves away from 1.</p>
+
+<h4>Task 5 (2–3 hours): confidence intervals for your Project 1 evals</h4>
+<p>This is the week's main deliverable. Go back to your week 10 and 11 eval results, where you have per-prompt scores for the base and the fine-tuned model on the same prompts (if you did not save per-prompt results, re-run the eval; saving them is the lesson). Then:</p>
+<ol>
+<li>Compute each model's accuracy with a 95% bootstrap CI (10,000 resamples) and with the normal approximation; compare the two intervals.</li>
+<li>Compute the paired difference with its bootstrap CI and the fraction of resamples where the difference is ≤ 0 (a one-sided bootstrap p-value).</li>
+<li>Repeat with <code>scipy.stats.bootstrap</code> using <code>method="BCa"</code> and confirm the numbers agree to within a point.</li>
+<li>If you used an LLM judge in week 10, bootstrap its win rate too, and note how many judgments you would need for a ±3 point interval (use the standard error formula to extrapolate).</li>
+<li>Update your Project 1 write-up: every headline number gets an interval, and the improvement claim gets an honest verdict: clearly significant, borderline, or not distinguishable from noise. Write one paragraph on what sample size would have been needed.</li>
+</ol>
+<p><em>Expected:</em> with 100–300 prompts, intervals of ±5–10 points; a paired CI noticeably narrower than the gap between unpaired ones. If your improvement does not survive, that is a finding, not a failure, and writing it down is what a research engineer does.</p>
+
+<h3 id="check">4 · Check yourself</h3>
+<ul>
+<li>Why does the standard error shrink as <code>1/sqrt(n)</code> and not <code>1/n</code>? Derive it from the rule for the variance of a sum.</li>
+<li>State Bayes' rule and name its four parts. Why does a 99%-accurate test give only a 1-in-6 posterior in Example 2?</li>
+<li>Write the definitions of entropy, cross-entropy and KL divergence, and the identity connecting them. Why does minimizing cross-entropy over model parameters minimize KL to the data distribution?</li>
+<li>What is the per-token training loss when the target is one-hot? What does <code>F.cross_entropy</code> do to logits to compute it, and what is perplexity?</li>
+<li>Two models have overlapping 95% confidence intervals on the same prompts. Why might a paired test still show a significant difference? What does "significant" not tell you?</li>
+</ul>
+<p>Re-run the matching example for anything that feels shaky, then take the quiz.</p>
+
+<h3>Free resources (optional, for going deeper)</h3>
+<ul>
+<li><a href="https://mml-book.github.io/" target="_blank" rel="noopener">Mathematics for Machine Learning, chapter 6 (probability and distributions)</a></li>
+<li><a href="https://colah.github.io/posts/2015-09-Visual-Information/" target="_blank" rel="noopener">Chris Olah: Visual Information Theory</a> (entropy, cross-entropy and KL with pictures)</li>
+<li><a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html" target="_blank" rel="noopener">scipy.stats.bootstrap documentation</a></li>
+<li><a href="https://www.youtube.com/watch?v=HZGCoVF3YvM" target="_blank" rel="noopener">3Blue1Brown: Bayes theorem</a></li>
+<li><a href="https://arxiv.org/abs/2411.00640" target="_blank" rel="noopener">Miller 2024: Adding Error Bars to Evals</a> (the statistics of language model evaluation, free on arXiv)</li>
+</ul>

@@ -1,0 +1,109 @@
+{
+ "id": "w35-grpo-and-rl-on-verifiable-rewards",
+ "week": 35,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "GRPO and RL on verifiable rewards",
+  "ru": "GRPO и RL на проверяемых наградах"
+ },
+ "goal": {
+  "en": "Where the field is now: reasoning models.",
+  "ru": "Где сейчас область: reasoning-модели."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "DeepSeekMath (GRPO) and DeepSeek-R1",
+    "note": "Group-relative advantages, no critic, RL from verifiable rewards.",
+    "resources": [
+     [
+      "DeepSeekMath",
+      "https://arxiv.org/abs/2402.03300"
+     ],
+     [
+      "DeepSeek-R1",
+      "https://arxiv.org/abs/2501.12948"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Open-R1 and verl",
+    "note": "The open reproductions and a production RL framework.",
+    "resources": [
+     [
+      "Open-R1",
+      "https://github.com/huggingface/open-r1"
+     ],
+     [
+      "verl",
+      "https://github.com/volcengine/verl"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "GRPO on GSM8K",
+    "note": "Train a 1.5–3B model with GRPO and an exact-match reward; log reward, response length, and eval accuracy; watch for reward hacking.",
+    "resources": [
+     [
+      "TRL GRPO",
+      "https://huggingface.co/docs/trl/grpo_trainer"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "DeepSeekMath (GRPO) и DeepSeek-R1",
+    "note": "Групповые относительные преимущества, без критика, RL от проверяемых наград.",
+    "resources": [
+     [
+      "DeepSeekMath",
+      "https://arxiv.org/abs/2402.03300"
+     ],
+     [
+      "DeepSeek-R1",
+      "https://arxiv.org/abs/2501.12948"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Open-R1 и verl",
+    "note": "Открытые воспроизведения и промышленный RL-фреймворк.",
+    "resources": [
+     [
+      "Open-R1",
+      "https://github.com/huggingface/open-r1"
+     ],
+     [
+      "verl",
+      "https://github.com/volcengine/verl"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "GRPO на GSM8K",
+    "note": "Обучи модель 1.5–3B с GRPO и наградой за точное совпадение; логируй награду, длину ответа и точность; следи за reward hacking.",
+    "resources": [
+     [
+      "TRL GRPO",
+      "https://huggingface.co/docs/trl/grpo_trainer"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w34-dpo-and-offline-preference-methods"
+ ]
+}

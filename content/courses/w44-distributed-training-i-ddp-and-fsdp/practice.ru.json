@@ -1,0 +1,26 @@
+[
+ {
+  "title": "Калькулятор памяти ZeRO",
+  "task": "Напиши memory_per_gpu(n_params, world, stage), возвращающую байты на GPU для 16-байтового на параметр счёта смешанной точности (bf16-параметр 2, bf16-градиент 2, fp32 мастер + m + v Adam 12) при stage 0 (DDP, ничего не шардировано), 1 (шардированы состояния оптимизатора), 2 (шардированы также градиенты) и 3 (шардированы также параметры). Затем напиши min_world(n_params, budget_bytes, stage), возвращающую наименьший world size в диапазоне 1..1024, при котором memory_per_gpu укладывается в бюджет, или None, если ни один не подходит.",
+  "starter": "def memory_per_gpu(n_params, world, stage):\n    ...\n\ndef min_world(n_params, budget_bytes, stage):\n    ...\n",
+  "checks": "memory_per_gpu(7_000_000_000, 8, 0) == 112e9; memory_per_gpu(7e9, 8, 1) == 38.5e9; memory_per_gpu(7e9, 8, 2) == 26.25e9; memory_per_gpu(7e9, 8, 3) == 14e9; memory_per_gpu(1000, 1, 3) == memory_per_gpu(1000, 1, 0); min_world(7e9, 40e9, 3) == 3; min_world(7e9, 40e9, 0) is None; min_world(7e9, 40e9, 1) == 7 (28e9 + 84e9/W <= 40e9 впервые выполняется при W=7); для stage вне 0..3 бросай ValueError."
+ },
+ {
+  "title": "DistributedSampler руками",
+  "task": "Напиши shard_indices(n, world, rank, shuffle_perm=None), воспроизводящую DistributedSampler из torch без перемешивания: построй список индексов 0..n-1 (или вместо него используй shuffle_perm — заданный список-перестановку), дополни его, повторяя индексы с начала, пока длина не станет кратна world, и верни срез для этого ранга (каждый world-й индекс начиная с rank). Также напиши check_partition(n, world), возвращающую True, если объединение индексов всех рангов покрывает 0..n-1 и у всех рангов одинаковая длина.",
+  "starter": "def shard_indices(n, world, rank, shuffle_perm=None):\n    ...\n\ndef check_partition(n, world):\n    ...\n",
+  "checks": "shard_indices(10, 4, 0) == [0, 4, 8]; shard_indices(10, 4, 2) == [2, 6, 0]; shard_indices(10, 4, 3) == [3, 7, 1]; shard_indices(8, 4, 1) == [1, 5]; shard_indices(5, 2, 1, shuffle_perm=[4, 3, 2, 1, 0]) == [3, 1, 4]; check_partition(10, 4) is True; check_partition(7, 3) is True; len(shard_indices(0, 4, 0)) == 0."
+ },
+ {
+  "title": "Симуляция шага DDP с накоплением градиентов",
+  "task": "Напиши ddp_step(local_micro_grads, lr, params), где local_micro_grads — список по рангам, каждый элемент — список по микрошагам из списков float одинаковой длины (один градиент на параметр на микрошаг), lr — float, а params — список float, общий для всех рангов. Каждый ранг накапливает СРЕДНЕЕ своих градиентов по микрошагам (как если бы loss делился на grad_accum), ранги делают all-reduce с AVG, и каждый параметр обновляется как params - lr * avg_grad. Верни (new_params, avg_grad, n_allreduces), где n_allreduces должно равняться 1 независимо от числа микрошагов.",
+  "starter": "def ddp_step(local_micro_grads, lr, params):\n    ...\n",
+  "checks": "ddp_step([[[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]], [[10.0, 10.0], [11.0, 11.0], [12.0, 12.0]]], 0.1, [1.0, 1.0]) == ([0.4, 0.4], [6.0, 6.0], 1) (допуск 1e-9 для float); при 4 рангах с одним микрошагом каждый [2.0], [4.0], [6.0], [8.0], params [0.0], lr 1.0: avg_grad == [5.0], new_params == [-5.0]; бросается ValueError, если у рангов разное число микрошагов; чистый Python, без torch."
+ },
+ {
+  "title": "Таблица эффективности масштабирования",
+  "task": "Напиши scaling_table(tps_by_world, n_params, n_layer, seq_len, d, peak_flops), где tps_by_world отображает world size в суммарные токены/сек. Верни список словарей, отсортированный по world size, с ключами world, tokens_per_sec, mfu (tokens_per_sec * (6*n_params + 12*n_layer*seq_len*d) / (world * peak_flops)) и efficiency (tokens_per_sec / (world * tps_by_world[1])). Округли mfu и efficiency до 3 знаков. Бросай KeyError, если world size 1 отсутствует.",
+  "starter": "def scaling_table(tps_by_world, n_params, n_layer, seq_len, d, peak_flops=989e12):\n    ...\n",
+  "checks": "scaling_table({1: 71_000, 2: 139_000, 4: 268_000, 8: 490_000}, 114e6, 12, 1024, 768) даёт efficiency [1.0, 0.979, 0.944, 0.863] и mfu [0.057, 0.056, 0.054, 0.049]; результат отсортирован по world, даже если словарь передан как {8: ..., 1: ...}; scaling_table({2: 5}, 1, 1, 1, 1) бросает KeyError; mfu для единственной записи {1: 1e6} с n_params=1e9, n_layer=0 и пиком 1e15 равен 0.006."
+ }
+]

@@ -1,0 +1,131 @@
+{
+ "id": "w08-hugging-face-stack",
+ "week": 8,
+ "phase": "p0",
+ "hours": 12,
+ "title": {
+  "en": "Hugging Face stack",
+  "ru": "Стек Hugging Face"
+ },
+ "goal": {
+  "en": "Load, run, and fine-tune open models the way the applied-ML job market expects.",
+  "ru": "Загружать, запускать и дообучать открытые модели так, как ждёт рынок applied ML."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "learn",
+    "title": "transformers: models, tokenizers, generation",
+    "note": "Load Qwen/Llama-class models, `generate()` params (temperature, top-p), chat templates.",
+    "resources": [
+     [
+      "HF LLM course",
+      "https://huggingface.co/learn/llm-course/chapter1/1"
+     ],
+     [
+      "Generation docs",
+      "https://huggingface.co/docs/transformers/main/en/generation_strategies"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "datasets library",
+    "note": "Streaming, `map` with batching, saving to Parquet, pushing to the Hub.",
+    "resources": [
+     [
+      "datasets docs",
+      "https://huggingface.co/docs/datasets/index"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "PEFT and LoRA",
+    "note": "What LoRA changes, rank, alpha, which modules to target, merging adapters.",
+    "resources": [
+     [
+      "PEFT docs",
+      "https://huggingface.co/docs/peft/index"
+     ],
+     [
+      "LoRA paper",
+      "https://arxiv.org/abs/2106.09685"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "First LoRA fine-tune",
+    "note": "Fine-tune a 1–3B model on a small instruction set with TRL's SFTTrainer. Compare outputs before/after.",
+    "resources": [
+     [
+      "TRL SFT",
+      "https://huggingface.co/docs/trl/sft_trainer"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "learn",
+    "title": "transformers: модели, токенизаторы, генерация",
+    "note": "Загрузка Qwen/Llama-моделей, параметры `generate()` (temperature, top-p), чат-шаблоны.",
+    "resources": [
+     [
+      "HF LLM course",
+      "https://huggingface.co/learn/llm-course/chapter1/1"
+     ],
+     [
+      "Generation docs",
+      "https://huggingface.co/docs/transformers/main/en/generation_strategies"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Библиотека datasets",
+    "note": "Стриминг, `map` батчами, сохранение в Parquet, публикация на Hub.",
+    "resources": [
+     [
+      "datasets docs",
+      "https://huggingface.co/docs/datasets/index"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "PEFT и LoRA",
+    "note": "Что меняет LoRA, ранг, alpha, какие модули целить, слияние адаптеров.",
+    "resources": [
+     [
+      "PEFT docs",
+      "https://huggingface.co/docs/peft/index"
+     ],
+     [
+      "Статья LoRA",
+      "https://arxiv.org/abs/2106.09685"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Первый LoRA fine-tune",
+    "note": "Дообучи модель 1–3B на небольшом наборе инструкций через SFTTrainer из TRL. Сравни ответы до и после.",
+    "resources": [
+     [
+      "TRL SFT",
+      "https://huggingface.co/docs/trl/sft_trainer"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w07-nanogpt-and-tokenizers"
+ ]
+}

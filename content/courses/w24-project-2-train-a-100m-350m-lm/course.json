@@ -1,0 +1,116 @@
+{
+ "id": "w24-project-2-train-a-100m-350m-lm",
+ "week": 24,
+ "phase": "p1",
+ "hours": 12,
+ "title": {
+  "en": "Project 2: train a 100M–350M LM",
+  "ru": "Проект 2: обучи LM на 100M–350M"
+ },
+ "goal": {
+  "en": "Your first real training run. Compare to a known baseline.",
+  "ru": "Твой первый настоящий запуск обучения. Сравни с известным эталоном."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "watch",
+    "title": "Let's reproduce GPT-2 (124M)",
+    "note": "Karpathy's 4-hour walkthrough of a real run with all the engineering.",
+    "resources": [
+     [
+      "GPT-2 reproduction",
+      "https://www.youtube.com/watch?v=l8pRSuU81PU"
+     ],
+     [
+      "build-nanogpt",
+      "https://github.com/karpathy/build-nanogpt"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Launch the run",
+    "note": "Rent 1–8 GPUs. Use your Llama-style model, your data shards, bf16, cosine LR, gradient accumulation, periodic evals and checkpoints. Log MFU.",
+    "resources": [
+     [
+      "Lambda",
+      "https://lambda.ai/"
+     ],
+     [
+      "RunPod",
+      "https://www.runpod.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Hit the baseline",
+    "note": "Match or beat GPT-2 124M on HellaSwag at equal tokens. If not, debug until you know why.",
+    "resources": [
+     [
+      "HellaSwag",
+      "https://arxiv.org/abs/1905.07830"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "watch",
+    "title": "Let's reproduce GPT-2 (124M)",
+    "note": "4-часовой разбор Карпатого реального запуска со всей инженерией.",
+    "resources": [
+     [
+      "GPT-2 reproduction",
+      "https://www.youtube.com/watch?v=l8pRSuU81PU"
+     ],
+     [
+      "build-nanogpt",
+      "https://github.com/karpathy/build-nanogpt"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Запусти обучение",
+    "note": "Арендуй 1–8 GPU. Своя Llama-модель, свои шарды, bf16, cosine LR, накопление градиентов, периодические evals и чекпоинты. Логируй MFU.",
+    "resources": [
+     [
+      "Lambda",
+      "https://lambda.ai/"
+     ],
+     [
+      "RunPod",
+      "https://www.runpod.io/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Выйди на эталон",
+    "note": "Догони или обойди GPT-2 124M на HellaSwag при равном числе токенов. Если нет — отлаживай, пока не поймёшь почему.",
+    "resources": [
+     [
+      "HellaSwag",
+      "https://arxiv.org/abs/1905.07830"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": {
+   "deliverables": [
+    "Trained 100M+ model with config, loss curve and MFU numbers",
+    "HellaSwag / lm-eval comparison against GPT-2 124M",
+    "Write-up: what you would change for a 1B run",
+    "Code in your repo template, one-command reproducible"
+   ]
+  },
+  "ru": null
+ },
+ "prerequisites": [
+  "w23-pretraining-data"
+ ]
+}

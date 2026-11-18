@@ -1,0 +1,101 @@
+{
+ "id": "w42-agents-tool-use-and-environments",
+ "week": 42,
+ "phase": "p2",
+ "hours": 12,
+ "title": {
+  "en": "Agents, tool use, and environments",
+  "ru": "Агенты, инструменты и среды"
+ },
+ "goal": {
+  "en": "Modern post-training increasingly trains models in interactive environments.",
+  "ru": "Современный post-training всё чаще обучает модели в интерактивных средах."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "read",
+    "title": "ReAct and SWE-bench",
+    "note": "Agentic loops and the benchmark that drives coding-agent research.",
+    "resources": [
+     [
+      "ReAct",
+      "https://arxiv.org/abs/2210.03629"
+     ],
+     [
+      "SWE-bench",
+      "https://arxiv.org/abs/2310.06770"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Tool-calling APIs and sandboxes",
+    "note": "Function calling formats; executing code safely in containers.",
+    "resources": [
+     [
+      "HF tool-use guide",
+      "https://huggingface.co/docs/transformers/main/en/chat_extras"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Multi-turn RL environment",
+    "note": "A gym-like environment where the model solves small coding tasks with a code-execution tool; reward = tests pass. Run a short GRPO experiment on it.",
+    "resources": [
+     [
+      "verl multi-turn",
+      "https://github.com/volcengine/verl"
+     ]
+    ]
+   }
+  ],
+  "ru": [
+   {
+    "kind": "read",
+    "title": "ReAct и SWE-bench",
+    "note": "Агентные циклы и бенчмарк, который движет исследования coding-агентов.",
+    "resources": [
+     [
+      "ReAct",
+      "https://arxiv.org/abs/2210.03629"
+     ],
+     [
+      "SWE-bench",
+      "https://arxiv.org/abs/2310.06770"
+     ]
+    ]
+   },
+   {
+    "kind": "learn",
+    "title": "Tool-calling API и песочницы",
+    "note": "Форматы вызова функций; безопасное выполнение кода в контейнерах.",
+    "resources": [
+     [
+      "HF tool-use guide",
+      "https://huggingface.co/docs/transformers/main/en/chat_extras"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Многошаговая RL-среда",
+    "note": "Gym-подобная среда, где модель решает маленькие задачи на код с инструментом выполнения; награда = тесты прошли. Короткий эксперимент GRPO на ней.",
+    "resources": [
+     [
+      "verl multi-turn",
+      "https://github.com/volcengine/verl"
+     ]
+    ]
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w41-interpretability-basics"
+ ]
+}

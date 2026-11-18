@@ -1,0 +1,257 @@
+
+<div class="lesson-nav"><a href="#idea">1 · Идея</a><a href="#examples">2 · Примеры, строка за строкой</a><a href="#practice">3 · Практика</a><a href="#check">4 · Проверь себя</a></div>
+
+<h3 id="idea">1 · Идея: о чём на самом деле эта неделя</h3>
+<p>Каждый проект по пост-обучению начинается одинаково: куча файлов на диске (JSON lines, CSV, Parquet), несколько миллионов строк и вопрос. Какой длины документы? Сколько дубликатов? Какая доля на английском? У каких пустой ответ? Прежде чем что-то обучать, кто-то должен ответить на эти вопросы, быстро, на данных, которые не влезают в память. Этот кто-то — обычно человек, которому удобно работать с таблицами. Это ты.</p>
+<p>Ты уже думаешь таблицами. <code>SELECT lang, count(*) FROM docs GROUP BY lang</code> — рефлекс. На этой неделе ты выучишь три инструмента Python, которые делают ту же работу, и поймёшь, когда какой брать:</p>
+<ol>
+<li><strong>pandas</strong>: самый старый и самый распространённый. Каждый туториал, каждый ноутбук на Kaggle, каждый скрипт коллеги написан на нём. Ты должна свободно его читать и писать. Он держит всё в памяти и работает на одном ядре.</li>
+<li><strong>polars</strong>: более новая библиотека DataFrame, написанная на Rust, в 5–30 раз быстрее pandas на большинстве операций, использует все твои ядра и умеет потоково обрабатывать файлы больше памяти.</li>
+<li><strong>DuckDB</strong>: SQL-движок в одном Python-пакете. Он выполняет твой SQL прямо на файлах Parquet и CSV, без сервера базы данных, без этапа загрузки. Для человека с сильным SQL это часто самый короткий путь от вопроса к ответу.</li>
+</ol>
+<p>Общая нить — <strong>Parquet</strong>, формат файлов, который все три читают и пишут нативно. К пятнице у тебя будет инструмент профилирования, который можно навести на любой файл датасета, и он за секунды расскажет, что внутри. Этим инструментом ты будешь пользоваться каждую неделю до конца года.</p>
+
+<h4>Понятие A: DataFrame — это таблица, а индексирование — это WHERE плюс SELECT</h4>
+<p><em>Идея.</em> <code>DataFrame</code> в pandas — таблица: именованные колонки, каждая — <code>Series</code> одного типа данных, плюс метка строки, называемая <strong>индексом</strong> (по умолчанию целые 0, 1, 2, ...). У всего, что ты делаешь в SQL, есть эквивалент в pandas, и соответствие стоит запомнить:</p>
+<table>
+<tr><th>SQL</th><th>pandas</th></tr>
+<tr><td><code>SELECT id, lang FROM df</code></td><td><code>df[["id", "lang"]]</code></td></tr>
+<tr><td><code>WHERE score &gt; 0.5</code></td><td><code>df[df["score"] &gt; 0.5]</code></td></tr>
+<tr><td><code>WHERE a AND b</code></td><td><code>df[(mask_a) &amp; (mask_b)]</code> (обрати внимание: <code>&amp;</code> и скобки, а не <code>and</code>)</td></tr>
+<tr><td><code>GROUP BY lang</code> с агрегатами</td><td><code>df.groupby("lang").agg(...)</code></td></tr>
+<tr><td><code>JOIN ... ON</code></td><td><code>df.merge(other, on="lang", how="inner")</code></td></tr>
+<tr><td><code>ORDER BY score DESC</code></td><td><code>df.sort_values("score", ascending=False)</code></td></tr>
+<tr><td><code>SELECT DISTINCT lang</code></td><td><code>df["lang"].unique()</code></td></tr>
+<tr><td><code>count(*) ... GROUP BY lang</code></td><td><code>df["lang"].value_counts()</code></td></tr>
+</table>
+<p><em>Два способа выбрать строки.</em> <code>df.loc[rows, cols]</code> выбирает по <strong>метке</strong> (значение индекса и имя колонки). <code>df.iloc[rows, cols]</code> выбирает по <strong>целочисленной позиции</strong>, как список в Python. После фильтра индекс сохраняет исходные метки (строка 7 всё ещё помечена 7, даже если теперь она вторая), поэтому <code>loc[7]</code> и <code>iloc[1]</code> могут означать одну и ту же строку. Это путает каждого, но один раз. Выражение <code>df["score"] &gt; 0.5</code> даёт <strong>булеву маску</strong>, Series из True/False, и индексирование маской оставляет строки с True. Это и есть твоё WHERE.</p>
+
+<h4>Понятие B: векторизация, или почему нельзя перебирать строки в цикле</h4>
+<p><em>Проблема.</em> После Python твой инстинкт для «посчитать длину каждого текста» — цикл. В pandas это <code>df["text"].apply(len)</code> или, что хуже, <code>for i, row in df.iterrows()</code>. На 10 миллионах строк это занимает минуты.</p>
+<p><em>Идея.</em> Каждая колонка хранится как один непрерывный блок памяти (массив numpy или буфер Arrow). Операции, записанные как выражения над целой колонкой, <code>df["score"] * 100</code> или <code>df["text"].str.len()</code>, выполняются в скомпилированном C над всем блоком, без Python на каждую строку. Это <strong>векторизация</strong>, и обычно она в 10–100 раз быстрее, чем <code>apply</code> с Python-функцией. Правило: если есть метод уровня колонки, используй его. Бери <code>apply</code>, только когда векторной формы нет, и считай его заведомо медленным местом.</p>
+<p><em>Аналогия.</em> В SQL <code>UPDATE t SET len = length(text)</code> — одно выражение, которое движок выполняет над всей колонкой. Курсор, который достаёт одну строку, считает и обновляет, — это версия с <code>apply</code>. Ты уже знаешь, какую из них разрешил бы DBA.</p>
+
+<h4>Понятие C: dtype и память</h4>
+<p><em>Проблема.</em> Ты загружаешь CSV на 2 ГБ, а pandas нужно 12 ГБ. Машина уходит в своп или умирает.</p>
+<p><em>Идея.</em> У каждой колонки есть <strong>dtype</strong>, и dtype определяет байты на значение. <code>int64</code> стоит 8 байт на строку; если значения меньше 2 миллиардов, <code>int32</code> стоит 4, а меньше 32 767 — <code>int16</code> стоит 2. <code>float64</code> против <code>float32</code> — такое же уполовинивание. Настоящая проблема — строки: колонка из миллиона двухбуквенных кодов языков хранит миллион отдельных строковых объектов Python, примерно по 50 байт каждый. Тип <code>category</code> хранит немногие различные значения один раз и целочисленный код на каждую строку: в 50 раз меньше в замере, который ты сделаешь в примере 4. (В pandas 3 текстовые колонки по умолчанию получают отдельный тип <code>str</code>, а не старый <code>object</code>; если установлен PyArrow, он опирается на Arrow и компактнее. Проверяй через <code>df.dtypes</code>.) <code>df.memory_usage(deep=True)</code> говорит правду по каждой колонке; <code>deep=True</code> важен, потому что без него строковые колонки сообщают только размер указателя.</p>
+
+<h4>Понятие D: выражения polars и ленивое вычисление</h4>
+<p><em>Проблема.</em> pandas выполняет каждую строку кода по мере написания. <code>df = pd.read_parquet(...)</code> загружает все колонки. Потом ты фильтруешь. Потом выбираешь две колонки. Движок так и не узнал, что тебе нужны были только две, поэтому прочитал с диска все сорок и держал их в памяти.</p>
+<p><em>Идея.</em> У polars два режима. <strong>Eager</strong> (<code>pl.read_parquet</code>, <code>pl.DataFrame</code>) ведёт себя как pandas, но быстрее. <strong>Lazy</strong> (<code>pl.scan_parquet</code>) при вызове ничего не делает. Ты цепляешь <code>.filter(...)</code>, <code>.select(...)</code>, <code>.group_by(...)</code>, и каждый вызов строит <strong>план запроса</strong>, а не результат. Когда ты наконец вызываешь <code>.collect()</code>, оптимизатор смотрит на весь план и переписывает его: проталкивает выбор колонок вниз, чтобы читались только две (<em>projection pushdown</em>), проталкивает фильтр вниз, чтобы пропускать row group'ы Parquet, которые не могут подойти (<em>predicate pushdown</em>), а затем выполняет параллельно. Это должно быть знакомо. Ровно то же делает планировщик SQL с твоим SELECT, а <code>LazyFrame</code> — это запрос, который ты ещё не запустила. План можно напечатать через <code>.explain()</code>, так же как ты читаешь вывод <code>EXPLAIN</code>.</p>
+<p><em>Выражения.</em> В polars не индексируют масками. Колонки описывают <strong>выражениями</strong>: <code>pl.col("score") &gt; 0.5</code> — объект-выражение, <code>pl.col("text").str.len_chars()</code> — другой. Выражения комбинируются, переиспользуются в <code>filter</code>, <code>select</code>, <code>with_columns</code> и <code>agg</code>, а независимые выражения polars выполняет параллельно. Как только ты перестаёшь писать <code>df[df.x &gt; 0]</code> и начинаешь писать <code>df.filter(pl.col("x") &gt; 0)</code>, код ещё и становится проще читать.</p>
+<p><em>Потоковая обработка.</em> Ленивый запрос можно выполнить через <code>collect(engine="streaming")</code>, который обрабатывает файл кусками, так что весь датасет никогда не должен быть в памяти целиком. Влезать должен только результат. (В версиях polars примерно до 1.23 это писалось <code>collect(streaming=True)</code>; если один из вариантов выдаёт предупреждение, проверь <code>pl.__version__</code> и документацию.) <code>sink_parquet</code> потоково пишет результат прямо в новый файл, никогда не материализуя его. Так обрабатывают 50 миллионов строк на ноутбуке с 8 ГБ.</p>
+
+<h4>Понятие E: DuckDB и Parquet</h4>
+<p><em>DuckDB.</em> <code>pip install duckdb</code> даёт тебе полноценный аналитический SQL-движок внутри твоего Python-процесса. <code>duckdb.sql("SELECT ... FROM 'docs.parquet'")</code> обращается с файлом как с таблицей. Он колоночный и векторизованный, поэтому агрегации над сотнями миллионов строк занимают секунды, а когда результаты не влезают в память, он сбрасывает их на диск. Ещё он видит твои DataFrame из pandas и polars по имени переменной, так что можно смешивать: сделать join в SQL, передать результат в polars, построить график из pandas. Большинство пайплайнов курирования данных в лабораториях начинается с DuckDB-запроса по папке с Parquet-файлами; это самый быстрый способ узнать, что у тебя есть.</p>
+<p><em>Parquet.</em> CSV — текстовый формат: каждое число записано символами, каждая строка разбирается посимвольно, схемы нет, так что «001» может быть и числом, и строкой. <strong>Parquet</strong> — бинарный и <strong>колоночный</strong>: все значения колонки хранятся вместе, сжатые (колонка кодов языков сжимается почти в ничто), dtype записан в файле, и есть статистики min/max по каждой <strong>row group</strong> (кусок обычно от 100 тыс. до 1 млн строк). Колоночная раскладка — причина, по которой движок может прочитать только две колонки, которые ты попросила, а статистики — причина, по которой он может пропустить row group'ы, где <code>score &gt; 0.9</code> невозможен. Практическое правило: любой CSV или JSONL, к которому ты прикоснёшься дважды, конвертируй в Parquet при первом касании.</p>
+
+<h3 id="examples">2 · Примеры, строка за строкой</h3>
+<p>Установка: <code>pip install pandas polars duckdb pyarrow</code>. Примеры используют одну маленькую таблицу:</p>
+<pre><code>import pandas as pd
+
+df = pd.DataFrame({
+    "id": [1, 2, 3, 4, 5, 6],
+    "lang": ["en", "en", "de", "en", "de", "fr"],
+    "text": ["hello world", "hi", "hallo welt", "good morning all", "guten tag", None],
+    "score": [0.9, 0.4, 0.7, 0.95, None, 0.1],
+})</code></pre>
+
+<h4>Пример 1: select, filter, loc и iloc</h4>
+<pre><code>print(df.dtypes)
+print(df.loc[df["score"] &gt; 0.5, ["id", "lang"]])
+print(df.iloc[0:2, 1])
+print(df.isna().sum())</code></pre>
+<ul>
+<li><code>df.dtypes</code> печатает по одному dtype на колонку: <code>id int64</code>, <code>lang str</code> (или <code>object</code> в pandas 2), <code>score float64</code>. Всегда смотри на это первым делом после загрузки чего угодно; числовая колонка, которая показывается как <code>object</code>, означает, что в каких-то строках текст, и твоя арифметика потом упадёт.</li>
+<li><code>df["score"] &gt; 0.5</code> — булева маска. <code>None</code> в score стал <code>NaN</code>, а <code>NaN &gt; 0.5</code> — False, поэтому эта строка отбрасывается, так же как в SQL <code>NULL &gt; 0.5</code> не истинно.</li>
+<li><code>df.loc[mask, ["id", "lang"]]</code>: строки по маске, колонки по имени. В выводе три строки с метками 0, 2, 3; метки — исходные позиции, не перенумерованные.</li>
+<li><code>df.iloc[0:2, 1]</code>: позиции 0 и 1 (конец не включается, как в срезах Python), колонка на позиции 1, то есть <code>lang</code>. Вывод: <code>en, en</code>.</li>
+<li><code>df.isna().sum()</code>: <code>isna()</code> даёт таблицу True/False для пропущенных значений; сумма булевой колонки считает True. Вывод: <code>text 1, score 1</code>, остальные нули. Эта одна строка — отчёт о null'ах твоего профилировщика.</li>
+</ul>
+
+<h4>Пример 2: groupby и merge рядом с SQL</h4>
+<pre><code>summary = df.groupby("lang").agg(n=("id", "size"), mean_score=("score", "mean"))
+print(summary)
+
+names = pd.DataFrame({"lang": ["en", "de"], "name": ["English", "German"]})
+print(df.merge(names, on="lang", how="inner").shape)
+print(df.merge(names, on="lang", how="left").shape)</code></pre>
+<ul>
+<li><code>groupby("lang").agg(n=("id", "size"), mean_score=("score", "mean"))</code> — это <code>SELECT lang, count(*) AS n, avg(score) AS mean_score FROM df GROUP BY lang</code>. Каждый именованный аргумент задаёт выходную колонку и пару <code>(колонка, функция)</code>. <code>size</code> считает строки вместе с null'ами; <code>count</code> пропустил бы null'ы, ровно как в SQL.</li>
+<li>Вывод: у <code>de</code> n=2, среднее 0.70 (null игнорируется <code>mean</code>); у <code>en</code> n=3, среднее 0.75; у <code>fr</code> n=1, среднее 0.10. Ключ группировки становится индексом.</li>
+<li><code>merge(names, on="lang", how="inner")</code> — inner join. У <code>fr</code> нет пары, поэтому в результате 5 строк и 5 колонок: <code>(5, 5)</code>.</li>
+<li><code>how="left"</code> сохраняет все 6 строк; строка <code>fr</code> получает <code>NaN</code> в <code>name</code>: <code>(6, 5)</code>. Есть также <code>how="outer"</code> и <code>how="right"</code>. Merge, который неожиданно увеличивает число строк, означает дубликаты ключей с одной стороны — та же ловушка many-to-many, что и в SQL.</li>
+</ul>
+
+<h4>Пример 3: apply против векторизации</h4>
+<pre><code>import time
+big = pd.DataFrame({"text": ["some words here"] * 2_000_000})
+
+t0 = time.perf_counter()
+a = big["text"].apply(lambda s: len(s.split()))
+t1 = time.perf_counter()
+b = big["text"].str.count(" ") + 1
+t2 = time.perf_counter()
+
+print((a == b).all(), round(t1 - t0, 2), round(t2 - t1, 2))</code></pre>
+<ul>
+<li><code>["some words here"] * 2_000_000</code> строит два миллиона строк с одним и тем же текстом; достаточно, чтобы почувствовать разницу.</li>
+<li><code>apply(lambda s: ...)</code> вызывает твою Python-функцию по разу на строку: два миллиона вызовов Python, два миллиона результатов <code>split</code>, два миллиона маленьких списков.</li>
+<li><code>str.count(" ") + 1</code> — векторизованная версия: посчитать пробелы в каждой строке скомпилированным кодом, затем прибавить единицу ко всей колонке разом. Семантика не идентична (двойные пробелы дали бы разницу), но для оценки числа слов это правильный инструмент.</li>
+<li><code>(a == b).all()</code> подтверждает равенство на этих данных. Два замера времени рассказывают всю историю.</li>
+</ul>
+<p>Ожидаемый вывод: что-то вроде <code>True 0.6 0.15</code>; точные числа зависят от машины, но <code>apply</code> должен быть в несколько раз медленнее, и разрыв растёт с усложнением функции. В polars то же векторизованное выражение — <code>pl.col("text").str.split(" ").list.len()</code>, и оно выполняется на всех ядрах.</p>
+
+<h4>Пример 4: сколько памяти стоит dtype</h4>
+<pre><code>import numpy as np
+
+langs = pd.Series(["en"] * 1_000_000)
+print(langs.memory_usage(deep=True) // 1_000_000, "MB as strings")
+print(langs.astype("category").memory_usage(deep=True) // 1_000_000, "MB as category")
+
+ids = pd.Series(np.arange(1_000_000, dtype="int64"))
+print(ids.memory_usage() // 1_000_000, "MB int64")
+print(ids.astype("int32").memory_usage() // 1_000_000, "MB int32")</code></pre>
+<ul>
+<li><code>memory_usage(deep=True)</code> заглядывает в каждый строковый объект и считает его реальный размер. Без <code>deep</code> строковая колонка сообщает 8 байт на строку (указатель), а это ложь.</li>
+<li><code>astype("category")</code> заменяет миллион копий <code>"en"</code> на словарь из одной записи и миллион однобайтовых кодов.</li>
+<li><code>np.arange(..., dtype="int64")</code> строит 0..999 999 как 8-байтовые целые; <code>astype("int32")</code> уполовинивает. Безопасно только когда значения влезают; <code>pd.to_numeric(s, downcast="integer")</code> сам подберёт наименьший безопасный тип.</li>
+</ul>
+<p>Ожидаемый вывод (pandas 3 без строк PyArrow):</p>
+<pre><code>51 MB as strings
+1 MB as category
+8 MB int64
+4 MB int32</code></pre>
+<p>Пятьдесят один мегабайт против одного. На настоящем датасете с десятком строковых колонок низкой кардинальности это разница между «влезает в память» и «не влезает».</p>
+
+<h4>Пример 5: polars, eager и lazy</h4>
+<pre><code>import polars as pl
+
+pdf = pl.from_pandas(df)
+print(pdf.filter(pl.col("score") &gt; 0.5).select("id", "lang"))
+print(pdf.group_by("lang", maintain_order=True).agg(
+    pl.len().alias("n"), pl.col("score").mean().alias("mean_score")))
+
+pdf.write_parquet("docs.parquet")
+lf = (pl.scan_parquet("docs.parquet")
+        .filter(pl.col("lang") == "en")
+        .select("id", pl.col("text").str.len_chars().alias("n_chars")))
+print(lf.explain())
+print(lf.collect())</code></pre>
+<ul>
+<li><code>pl.from_pandas(df)</code> конвертирует; <code>pdf.to_pandas()</code> возвращает обратно. Оба достаточно дёшевы, чтобы пользоваться свободно.</li>
+<li><code>filter(pl.col("score") &gt; 0.5).select("id", "lang")</code>: те же WHERE и SELECT, что в примере 1, записанные цепочкой методов. Null'ы не проходят сравнение и отбрасываются, как и раньше. Вывод: таблица из 3 строк с id 1, 3, 4.</li>
+<li><code>group_by("lang", maintain_order=True)</code>: polars выполняет группировку параллельно и не гарантирует порядок групп, если не попросить. <code>pl.len()</code> считает строки в группе; <code>.alias</code> называет выходную колонку. Числа те же, что в версии на pandas.</li>
+<li><code>write_parquet("docs.parquet")</code> пишет Parquet-файл со встроенной схемой.</li>
+<li><code>pl.scan_parquet(...)</code> возвращает <code>LazyFrame</code>. Ничего не читается. <code>.filter</code> и <code>.select</code> добавляют шаги в план. <code>str.len_chars()</code> — векторизованная длина строки.</li>
+<li><code>lf.explain()</code> печатает оптимизированный план. Точные формулировки меняются от версии к версии polars, но ты увидишь строку вроде <code>PROJECT 3/4 COLUMNS</code> (прочитаны будут только <code>id</code>, <code>lang</code>, <code>text</code>; <code>score</code> вообще не попадёт в память) и <code>SELECTION</code> с <code>col("lang") == "en"</code>, прикреплённый к сканированию Parquet: фильтр протолкнули в чтение файла.</li>
+<li><code>lf.collect()</code> выполняет. Вывод: 3 строки, id 1, 2, 4 с n_chars 11, 2, 16.</li>
+</ul>
+
+<h4>Пример 6: потоковая обработка файла больше памяти</h4>
+<pre><code>lf = pl.scan_parquet("big/*.parquet")
+stats = (lf.with_columns(pl.col("text").str.len_chars().alias("n_chars"))
+           .group_by("lang")
+           .agg(pl.len().alias("n"), pl.col("n_chars").mean().alias("mean_chars"))
+           .sort("n", descending=True))
+print(stats.collect(engine="streaming"))
+
+(lf.filter(pl.col("text").str.len_chars() &gt; 200)
+   .sink_parquet("big_long.parquet"))</code></pre>
+<ul>
+<li><code>scan_parquet("big/*.parquet")</code> принимает glob; папка с файлами рассматривается как одна таблица. Именно так обычно поставляются датасеты.</li>
+<li><code>with_columns(...)</code> добавляет вычисляемую колонку, сохраняя остальные (<code>select</code> оставил бы только названные). Это дополнительное выражение в списке SELECT из SQL.</li>
+<li><code>group_by ... agg ... sort</code>: полный агрегирующий запрос, всё ещё только план.</li>
+<li><code>collect(engine="streaming")</code> выполняет кусок за куском. Память ограничена размером куска плюс (маленьким) результатом. Понаблюдай за системным монитором, пока это работает на файле больше твоей RAM.</li>
+<li>Второй запрос фильтрует длинные документы, и <code>sink_parquet</code> потоково пишет подходящие строки прямо в новый файл. Заметь, что фильтр идёт по выражению, вычисленному на лету; материализовать <code>n_chars</code> как колонку заранее не нужно.</li>
+</ul>
+<p>Ожидаемое поведение: оба запроса работают на папке в 10 ГБ на машине с 8 ГБ без свопа. Та же цепочка с <code>pl.read_parquet</code> была бы убита операционной системой.</p>
+
+<h4>Пример 7: DuckDB поверх Parquet и поверх DataFrame</h4>
+<pre><code>import duckdb
+
+print(duckdb.sql("SELECT lang, count(*) AS n, avg(score) AS mean_score "
+                 "FROM 'docs.parquet' GROUP BY lang ORDER BY n DESC"))
+duckdb.sql("SUMMARIZE SELECT * FROM 'docs.parquet'").show()
+
+long_en = duckdb.sql("SELECT id, length(text) AS n_chars FROM df "
+                     "WHERE lang = 'en' AND length(text) &gt; 5").pl()
+print(long_en)
+
+duckdb.sql("COPY (SELECT * FROM 'docs.parquet' WHERE score IS NOT NULL) "
+           "TO 'docs_scored.parquet' (FORMAT PARQUET)")</code></pre>
+<ul>
+<li><code>duckdb.sql(query)</code> выполняет SQL на базе в памяти и возвращает relation. При печати показывается таблица. Путь к файлу в кавычках в <code>FROM</code> — это таблица; <code>'data/*.parquet'</code> тоже работает, а <code>read_csv('x.csv')</code> сам определяет разделители и типы.</li>
+<li>Первый запрос — твой рефлекс, без изменений. Он даёт те же числа, что пример 2.</li>
+<li><code>SUMMARIZE</code> — команда DuckDB, которая возвращает по каждой колонке тип, min, max, приблизительное число различных значений, процент null'ов и квантили для числовых колонок. Это профиль датасета в одну строку и основа проекта этой недели.</li>
+<li><code>FROM df</code>: DuckDB находит pandas DataFrame с именем <code>df</code> в твоей области видимости Python и запрашивает его напрямую, без копирования. <code>.pl()</code> возвращает результат как polars DataFrame; <code>.df()</code> даёт pandas; <code>.fetchall()</code> даёт кортежи Python. Вывод: id 1 и 4 с 11 и 16 символами.</li>
+<li><code>COPY (query) TO 'file' (FORMAT PARQUET)</code> пишет результат запроса прямо в Parquet. Так же конвертируют CSV в Parquet: <code>COPY (SELECT * FROM read_csv('big.csv')) TO 'big.parquet' (FORMAT PARQUET)</code>, потоково, не загружая файл в Python.</li>
+</ul>
+
+<h4>Пример 8: делаем 50 миллионов строк для теста скорости</h4>
+<pre><code>duckdb.sql("""
+COPY (
+  SELECT i AS id,
+         ['en', 'de', 'fr', 'es'][1 + i % 4] AS lang,
+         repeat('word ', 1 + i % 60) AS text,
+         (i * 2654435761 % 1000) / 1000.0 AS score
+  FROM range(50_000_000) t(i)
+) TO 'big.parquet' (FORMAT PARQUET, ROW_GROUP_SIZE 1_000_000)
+""")</code></pre>
+<ul>
+<li><code>range(50_000_000) t(i)</code> — виртуальная таблица целых от 0 до 49 999 999 с именем <code>t</code> и колонкой <code>i</code>. Данные не хранятся; строки генерируются по мере потребления.</li>
+<li><code>['en','de','fr','es'][1 + i % 4]</code>: списки в DuckDB индексируются с 1, отсюда смещение. Четыре языка, распределённые равномерно.</li>
+<li><code>repeat('word ', 1 + i % 60)</code> даёт тексты от 1 до 60 слов, известное распределение длин, по которому можно сверить профилировщик.</li>
+<li><code>(i * 2654435761 % 1000) / 1000.0</code> — дешёвый детерминированный псевдослучайный score в [0, 1). Детерминированный, чтобы прогоны на pandas и polars видели одни и те же данные.</li>
+<li><code>ROW_GROUP_SIZE 1_000_000</code>: 50 row group'ов со статистиками min/max, чтобы predicate pushdown было что пропускать.</li>
+</ul>
+<p>Ожидаемый результат: файл примерно на 1–2 ГБ, который пишется минуту-две. Теперь задай всем трём инструментам вопрос с группировкой из примера 7 и замерь время. Типично: DuckDB и ленивый polars за 1–3 секунды; pandas за 30–90 секунд, если вообще загрузится (одна колонка <code>text</code> требует несколько ГБ в памяти). Этот разрыв — урок недели в одном числе.</p>
+
+<h3 id="practice">3 · Практика</h3>
+<p>Новая папка <code>week3/</code>. Коммить после каждого задания.</p>
+
+<h4>Задание 1 (разминка, 30 мин): переведи пять запросов</h4>
+<p>Напиши их на SQL (DuckDB), pandas и polars на <code>docs.parquet</code> из примера 5 и убедись, что все три согласны: (a) число строк по lang; (b) строки, где score равен null; (c) топ-2 по score; (d) средняя длина текста по lang без null'ов; (e) id, чей текст содержит букву «o». <em>Подсказка:</em> проверка вхождения строки в polars — <code>pl.col("text").str.contains("o")</code>; в pandas — <code>df["text"].str.contains("o", na=False)</code>; в SQL — <code>text LIKE '%o%'</code>. Ожидаемо для (e): id 1, 3, 4.</p>
+
+<h4>Задание 2 (45 мин): диета для памяти</h4>
+<p>Загрузи первые 5 миллионов строк <code>big.parquet</code> в pandas (<code>duckdb.sql("SELECT * FROM 'big.parquet' LIMIT 5000000").df()</code>). Напечатай <code>memory_usage(deep=True).sum()</code>. Затем переведи <code>lang</code> в category, <code>id</code> в наименьший безопасный целочисленный тип, <code>score</code> в float32 и напечатай снова. <em>Ожидаемо:</em> общий объём падает не меньше чем на 40%, и <code>text</code> остаётся единственной большой колонкой. Запиши «до» и «после» в МБ.</p>
+
+<h4>Задание 3 (1 час): 50 миллионов строк, три движка</h4>
+<p>Создай <code>big.parquet</code> по примеру 8. Напиши <code>bench.py</code>, который замеряет для каждого из DuckDB, ленивого polars с <code>collect(engine="streaming")</code> и pandas: группировку из примера 7 и фильтр, считающий строки с <code>score &gt; 0.99 AND lang = 'en'</code>. Для pandas читай только нужные колонки через <code>pd.read_parquet("big.parquet", columns=[...])</code>; если памяти всё равно не хватает, запиши это как результат. Напечатай таблицу из шести времён. Затем выполни <code>lf.explain()</code> для фильтра polars и найди в выводе протолкнутый предикат. <em>Ожидаемо:</em> DuckDB и polars в пределах 2 раз друг от друга, pandas отстаёт в 10 раз и больше, а число строк после фильтра совпадает у всех трёх движков (сначала запусти версию на DuckDB и считай её число истиной; оно будет чуть меньше 1% от 12,5 миллионов строк en).</p>
+
+<h4>Задание 4 (2–3 часа): профилировщик датасетов</h4>
+<p>Это главный результат недели, и ты будешь пользоваться им каждую следующую неделю. Собери <code>profile.py</code>:</p>
+<ol>
+<li><code>python profile.py path</code>, где path — файл <code>.parquet</code>, <code>.csv</code> или <code>.jsonl</code> либо glob. Читай любой из них через DuckDB (<code>read_parquet</code>, <code>read_csv</code>, <code>read_json_auto</code>). Добавь <code>--text-col</code>, чтобы назвать главную текстовую колонку; по умолчанию — первая строковая колонка.</li>
+<li>Напечатай <strong>схему</strong>: имя колонки, тип, из <code>DESCRIBE</code>.</li>
+<li>Напечатай <strong>число строк</strong> и по каждой колонке <strong>число и процент null'ов</strong>, а также приблизительное <strong>число различных значений</strong> (<code>approx_count_distinct</code>). Отмечай любую колонку, которая на 100% null или имеет одно различное значение.</li>
+<li>Напечатай <strong>точные дубликаты</strong>: число строк минус число различных строк, и число дубликатов только по текстовой колонке.</li>
+<li>Напечатай <strong>распределение длин</strong> текстовой колонки: min, 5-й, 25-й, 50-й, 75-й, 95-й процентили, max, в символах и в словах по разбиению по пробелам (<code>quantile_cont</code> в DuckDB или <code>.quantile</code> в polars). Также число пустых строк.</li>
+<li>Напечатай <strong>случайную выборку из 20 строк</strong> (<code>USING SAMPLE 20</code>) с текстовой колонкой, обрезанной до 80 символов.</li>
+<li>Добавь <code>--out report.json</code>, который записывает все числа в JSON, чтобы отчёт можно было сравнивать между версиями датасета.</li>
+</ol>
+<p>Проверь на <code>docs.parquet</code> (6 строк: 1 null в text, 1 null в score, точных дубликатов нет), на <code>big.parquet</code> (должен укладываться меньше чем в минуту, никогда не загружая файл в pandas) и на любом публичном Parquet-датасете, который скачаешь с Hugging Face Hub. Снабди чистые функции аннотациями типов и тестами (форматирование процентилей, обрезка). Этот инструмент войдёт в твой шаблон репозитория на неделе 12.</p>
+
+<h4>Задание 5 (по желанию, 30 мин): прочитай собственные метаданные Parquet-файла</h4>
+<p>Через <code>pyarrow.parquet.ParquetFile("big.parquet").metadata</code> напечатай число row group'ов и для row group 0 статистики min и max колонки <code>score</code>. Теперь ты своими глазами увидела статистики, которыми пользуется predicate pushdown.</p>
+
+<h3 id="check">4 · Проверь себя</h3>
+<ul>
+<li>После <code>sub = df[df["score"] &gt; 0.5]</code> в чём разница между <code>sub.loc[3]</code> и <code>sub.iloc[3]</code>? Какой из них здесь может бросить ошибку и почему?</li>
+<li>Почему <code>df["text"].str.len()</code> намного быстрее <code>df["text"].apply(len)</code>, если оба считают одно и то же?</li>
+<li>Почему колонка из миллиона двухбуквенных кодов занимает 50 МБ как строки и 1 МБ как category? Что стало бы с экономией, если бы каждое значение было уникальным?</li>
+<li>Что делает <code>pl.scan_parquet(...).filter(...).select(...)</code> в момент, когда ты это пишешь? Что меняет оптимизатор перед выполнением <code>collect()</code>?</li>
+<li>Назови две вещи, которые Parquet хранит, а CSV нет, и скажи, какая из них делает возможным «прочитать только две колонки», а какая — «пропустить этот кусок».</li>
+</ul>
+<p>Запиши ответы. Затем отметь пункты ниже и пройди квиз.</p>
+
+<h3>Бесплатные материалы (по желанию, для углубления)</h3>
+<ul>
+<li><a href="https://pandas.pydata.org/docs/user_guide/10min.html" target="_blank" rel="noopener">pandas: 10 minutes to pandas</a></li>
+<li><a href="https://pandas.pydata.org/docs/user_guide/scale.html" target="_blank" rel="noopener">pandas: scaling to large datasets</a></li>
+<li><a href="https://docs.pola.rs/" target="_blank" rel="noopener">polars user guide</a></li>
+<li><a href="https://docs.pola.rs/user-guide/lazy/" target="_blank" rel="noopener">polars: lazy API и оптимизация запросов</a></li>
+<li><a href="https://duckdb.org/docs/" target="_blank" rel="noopener">Документация DuckDB</a></li>
+<li><a href="https://duckdb.org/docs/stable/guides/python/sql_on_pandas" target="_blank" rel="noopener">DuckDB: SQL on pandas DataFrames</a></li>
+<li><a href="https://parquet.apache.org/docs/" target="_blank" rel="noopener">Документация формата Apache Parquet</a></li>
+</ul>

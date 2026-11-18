@@ -1,0 +1,73 @@
+{
+ "id": "w61-interview-loops",
+ "week": 61,
+ "phase": "p4",
+ "hours": 12,
+ "title": {
+  "en": "Interview loops",
+  "ru": "Циклы собеседований"
+ },
+ "goal": {
+  "en": "Run the process; keep learning from every round.",
+  "ru": "Проходи процесс; учись на каждом раунде."
+ },
+ "deliverables": {
+  "en": [
+   {
+    "kind": "build",
+    "title": "After every interview, write it up",
+    "note": "Questions asked, what went well, what to fix. Adjust prep the same day.",
+    "resources": []
+   },
+   {
+    "kind": "learn",
+    "title": "Negotiation basics",
+    "note": "Total comp structure (base, equity, vesting), competing offers, what is negotiable.",
+    "resources": [
+     [
+      "Levels.fyi negotiation",
+      "https://www.levels.fyi/blog/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Keep shipping",
+    "note": "Do not stop public work during the search; momentum is visible.",
+    "resources": []
+   }
+  ],
+  "ru": [
+   {
+    "kind": "build",
+    "title": "После каждого собеседования — разбор",
+    "note": "Заданные вопросы, что пошло хорошо, что исправить. Корректируй подготовку в тот же день.",
+    "resources": []
+   },
+   {
+    "kind": "learn",
+    "title": "Основы переговоров",
+    "note": "Структура total comp (база, акции, вестинг), конкурирующие офферы, что обсуждаемо.",
+    "resources": [
+     [
+      "Levels.fyi negotiation",
+      "https://www.levels.fyi/blog/"
+     ]
+    ]
+   },
+   {
+    "kind": "build",
+    "title": "Продолжай выпускать",
+    "note": "Не останавливай публичную работу во время поиска; импульс виден.",
+    "resources": []
+   }
+  ]
+ },
+ "project": {
+  "en": null,
+  "ru": null
+ },
+ "prerequisites": [
+  "w60-referrals-and-applications"
+ ]
+}
