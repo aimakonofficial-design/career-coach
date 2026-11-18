@@ -1,6 +1,8 @@
 # 0003: Owner decisions after the Phase 0 report
 
-Date: 2026-11-18 · Status: accepted (decided by the owner)
+Date: 2026-11-18 · Status: accepted (decided by the owner). **Update, same day:** the updated
+`docs/SPEC.md` is now in the repository and carries decisions 1 to 3 and 7; where the wording
+differs, the spec wins.
 
 ## Context
 

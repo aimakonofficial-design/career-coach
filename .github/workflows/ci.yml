@@ -104,6 +104,7 @@ jobs:
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks detect --source . --redact --verbose
       - uses: pnpm/action-setup@v4
+      # No pnpm cache here: this job never installs, so there is no store to save.
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: 22 }
       - run: pnpm audit --audit-level high
