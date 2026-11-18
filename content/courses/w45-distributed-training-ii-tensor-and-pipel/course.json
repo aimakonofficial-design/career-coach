@@ -1,7 +1,6 @@
 {
  "id": "w45-distributed-training-ii-tensor-and-pipel",
  "week": 45,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Distributed training II: tensor and pipeline parallel",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w44-distributed-training-i-ddp-and-fsdp"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

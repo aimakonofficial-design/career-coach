@@ -1,7 +1,6 @@
 {
  "id": "w54-project-5-continued",
  "week": 54,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Project 5 continued",
@@ -69,5 +68,7 @@
  },
  "prerequisites": [
   "w53-project-5-open-source-contribution"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

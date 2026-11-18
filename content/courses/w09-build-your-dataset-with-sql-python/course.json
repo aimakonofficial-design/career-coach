@@ -1,7 +1,6 @@
 {
  "id": "w09-build-your-dataset-with-sql-python",
  "week": 9,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Build your dataset with SQL + Python",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w08-hugging-face-stack"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w23-pretraining-data",
  "week": 23,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Pretraining data",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w22-scaling-laws-and-compute-budgets"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w36-project-3-full-post-training-pipeline",
  "week": 36,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Project 3: full post-training pipeline",
@@ -86,5 +85,7 @@
  },
  "prerequisites": [
   "w35-grpo-and-rl-on-verifiable-rewards"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

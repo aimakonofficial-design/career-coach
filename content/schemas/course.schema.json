@@ -4,17 +4,7 @@
   "title": "course.json",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "id",
-    "week",
-    "phase",
-    "hours",
-    "title",
-    "goal",
-    "deliverables",
-    "project",
-    "prerequisites"
-  ],
+  "required": ["id", "week", "hours", "title", "goal", "deliverables", "project", "prerequisites"],
   "properties": {
     "id": {
       "description": "Equals the folder name. Never renamed once content references it.",
@@ -24,10 +14,6 @@
     "week": {
       "type": "integer",
       "minimum": 0
-    },
-    "phase": {
-      "type": "string",
-      "pattern": "\\S"
     },
     "hours": {
       "type": "number",
@@ -78,6 +64,16 @@
         "type": "string",
         "pattern": "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
       }
+    },
+    "home_track": {
+      "description": "Information for authors only: the track this course was written for. The validator checks phases against the track files alone.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "home_track_phase": {
+      "description": "Information for authors only: the phase of home_track the course was written for.",
+      "type": "string",
+      "pattern": "\\S"
     }
   },
   "$defs": {

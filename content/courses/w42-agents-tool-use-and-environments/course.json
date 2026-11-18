@@ -1,7 +1,6 @@
 {
  "id": "w42-agents-tool-use-and-environments",
  "week": 42,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Agents, tool use, and environments",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w41-interpretability-basics"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

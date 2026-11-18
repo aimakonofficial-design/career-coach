@@ -1,7 +1,6 @@
 {
  "id": "w01-python-that-runs-unattended",
  "week": 1,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Python that runs unattended",
@@ -133,5 +132,7 @@
   "en": null,
   "ru": null
  },
- "prerequisites": []
+ "prerequisites": [],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

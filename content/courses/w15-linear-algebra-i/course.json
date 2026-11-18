@@ -1,7 +1,6 @@
 {
  "id": "w15-linear-algebra-i",
  "week": 15,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Linear algebra I",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w14-buffer-interviews-and-phase-1-setup"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

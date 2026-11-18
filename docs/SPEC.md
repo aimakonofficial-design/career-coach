@@ -120,16 +120,18 @@ The folder layout, one folder per course, one file per piece:
 
 ```markdown
 content/
-  tracks/frontier.yaml            # ordered list of course ids, phases, test-out rules
-  tracks/ai-engineer.yaml
-  courses/w01-python-unattended/
-    course.json                   # id, title, goal, hours, phase, prerequisites, deliverables
+  tracks/frontier.json            # phases, each with its ordered course ids; test-out rules
+  tracks/ai-engineer.json         # a course may appear in several tracks, in different phases
+  courses/w01-python-that-runs-unattended/
+    course.json                   # id, title, goal, hours, prerequisites, deliverables, home_track (informational)
     screens.en.json               # the lessons: concept, example, exercise, tests, solution
     screens.ru.json
     quiz.en.json / quiz.ru.json   # 10 items: 6 multiple choice + 4 output prediction
     practice.en.json / .ru.json   # extra coding tasks
     lesson.en.html / lesson.ru.html  # the long reference text
 ```
+
+Phases belong to tracks, not to courses: a track file lists its phases and each phase lists its course ids in order. The same course can sit in Phase 1 of one track and in a Foundations phase of another. `course.json` carries `home_track` and `home_track_phase` only as information for authors; the validator checks phases against the track files alone. The validator treats duplicate JSON keys as an error.
 
 The screen format is what we already use, with one addition, the hidden tests that Pyodide runs:
 

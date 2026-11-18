@@ -1,7 +1,6 @@
 {
  "id": "w21-modern-decoder-architecture",
  "week": 21,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Modern decoder architecture",
@@ -113,5 +112,7 @@
  },
  "prerequisites": [
   "w20-sequence-models-and-attention-properly"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

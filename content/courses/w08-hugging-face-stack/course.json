@@ -1,7 +1,6 @@
 {
  "id": "w08-hugging-face-stack",
  "week": 8,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Hugging Face stack",
@@ -127,5 +126,7 @@
  },
  "prerequisites": [
   "w07-nanogpt-and-tokenizers"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

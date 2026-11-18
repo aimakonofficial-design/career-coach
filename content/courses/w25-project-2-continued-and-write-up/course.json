@@ -1,7 +1,6 @@
 {
  "id": "w25-project-2-continued-and-write-up",
  "week": 25,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Project 2 continued and write-up",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w24-project-2-train-a-100m-350m-lm"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

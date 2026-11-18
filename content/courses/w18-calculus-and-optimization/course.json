@@ -1,7 +1,6 @@
 {
  "id": "w18-calculus-and-optimization",
  "week": 18,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Calculus and optimization",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w17-probability-and-statistics"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

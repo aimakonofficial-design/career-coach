@@ -1,7 +1,6 @@
 {
  "id": "w19-deep-learning-fundamentals",
  "week": 19,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Deep learning fundamentals",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w18-calculus-and-optimization"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

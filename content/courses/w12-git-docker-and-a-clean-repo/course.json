@@ -1,7 +1,6 @@
 {
  "id": "w12-git-docker-and-a-clean-repo",
  "week": 12,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Git, Docker, and a clean repo",
@@ -105,5 +104,7 @@
  },
  "prerequisites": [
   "w11-project-1-fine-tune-evaluate-publish"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

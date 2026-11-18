@@ -1,7 +1,6 @@
 {
  "id": "w10-evaluation-harness",
  "week": 10,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "Evaluation harness",
@@ -127,5 +126,7 @@
  },
  "prerequisites": [
   "w09-build-your-dataset-with-sql-python"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

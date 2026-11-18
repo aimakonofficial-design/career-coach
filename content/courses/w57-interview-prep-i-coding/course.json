@@ -1,7 +1,6 @@
 {
  "id": "w57-interview-prep-i-coding",
  "week": 57,
- "phase": "p4",
  "hours": 12,
  "title": {
   "en": "Interview prep I: coding",
@@ -87,5 +86,7 @@
  },
  "prerequisites": [
   "w56-buffer-and-phase-3-review"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p4"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w52-jax-basics",
  "week": 52,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "JAX basics",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w51-quantization-and-efficient-inference"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

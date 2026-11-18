@@ -1,7 +1,6 @@
 {
  "id": "w61-interview-loops",
  "week": 61,
- "phase": "p4",
  "hours": 12,
  "title": {
   "en": "Interview loops",
@@ -69,5 +68,7 @@
  },
  "prerequisites": [
   "w60-referrals-and-applications"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p4"
 }

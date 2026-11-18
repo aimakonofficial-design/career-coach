@@ -27,6 +27,10 @@ export type CourseEntry = {
 
 export type TrackEntry = { file: string; track: TrackSource };
 
+/** A track's course ids in study order: its phases, one after another. */
+export const trackCourseIds = (track: TrackSource): string[] =>
+  track.phases.flatMap((phase) => phase.courses);
+
 export type ContentTree = {
   tracks: TrackEntry[];
   /** Track files that exist but failed to load (already reported as F1/F2/F5). */

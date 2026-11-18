@@ -1,7 +1,6 @@
 {
  "id": "w32-sft-done-right",
  "week": 32,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "SFT done right",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w31-ppo-and-the-rlhf-pipeline"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

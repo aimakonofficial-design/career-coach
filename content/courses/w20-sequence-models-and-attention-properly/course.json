@@ -1,7 +1,6 @@
 {
  "id": "w20-sequence-models-and-attention-properly",
  "week": 20,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Sequence models and attention, properly",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w19-deep-learning-fundamentals"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w31-ppo-and-the-rlhf-pipeline",
  "week": 31,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "PPO and the RLHF pipeline",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w30-rl-fundamentals-ii-policy-gradients"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

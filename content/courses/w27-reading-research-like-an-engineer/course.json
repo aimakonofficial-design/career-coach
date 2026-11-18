@@ -1,7 +1,6 @@
 {
  "id": "w27-reading-research-like-an-engineer",
  "week": 27,
- "phase": "p1",
  "hours": 12,
  "title": {
   "en": "Reading research like an engineer",
@@ -95,5 +94,7 @@
  },
  "prerequisites": [
   "w26-evaluation-deep-dive"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p1"
 }

@@ -1,7 +1,6 @@
 {
  "id": "w55-reliability-at-scale",
  "week": 55,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Reliability at scale",
@@ -79,5 +78,7 @@
  },
  "prerequisites": [
   "w54-project-5-continued"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

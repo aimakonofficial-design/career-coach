@@ -1,7 +1,6 @@
 {
  "id": "w04-pytorch-from-zero",
  "week": 4,
- "phase": "p0",
  "hours": 12,
  "title": {
   "en": "PyTorch from zero",
@@ -105,5 +104,7 @@
  },
  "prerequisites": [
   "w03-data-tooling-pandas-polars-duckdb"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p0"
 }

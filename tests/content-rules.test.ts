@@ -63,9 +63,65 @@ describe("course rules", () => {
     ]);
   });
 
-  it("C1: phase must exist in the track", () => {
-    expect(errors((e) => void (e.course!.phase = "p9"))).toEqual([
-      `error C1 ${courseFile} /phase: phase "p9" is not a phase of tracks/fixture.json`,
+  it("C1: home_track fields are information only and are never checked", () => {
+    expect(
+      errors((e) => {
+        e.course!.home_track = "no-such-track";
+        e.course!.home_track_phase = "p9";
+      }),
+    ).toEqual([]);
+  });
+
+  it("C1: order runs across phases, so a prerequisite in an earlier phase is fine", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-intro");
+        t.tracks[0]!.track.phases.unshift({
+          id: "pre",
+          name: "Before",
+          blurb: "",
+          courses: ["w00-intro"],
+        });
+        e.course!.prerequisites = ["w00-intro"];
+      }),
+    ).toEqual([]);
+  });
+
+  it("C2: a course may be in a track only once, even across phases", () => {
+    expect(
+      errors((_e, t) => {
+        t.tracks[0]!.track.phases.push({ id: "p1", name: "Phase 1", blurb: "", courses: [id] });
+      }),
+    ).toEqual([
+      `error C2 tracks/fixture.json /phases/1/courses/0: "${id}" is already in phase "p0" (/phases/0) of this track`,
+    ]);
+  });
+
+  it("C2: phase ids must be unique, and a copied phase does not hide a repeated course", () => {
+    expect(
+      errors((_e, t) => {
+        t.tracks[0]!.track.phases.push({
+          id: "p0",
+          name: "Copy",
+          blurb: "",
+          courses: [id, "w09-ghost"],
+        });
+      }),
+    ).toEqual([
+      'error C2 tracks/fixture.json /phases/1/id: phase id "p0" is used by an earlier phase of this track',
+      `error C2 tracks/fixture.json /phases/1/courses/0: "${id}" is already in phase "p0" (/phases/0) of this track`,
+      'error C2 tracks/fixture.json /phases/1/courses/1: lists "w09-ghost", but there is no such course folder',
+    ]);
+  });
+
+  it("C1: a missing prerequisite is reported once, however many tracks list the course", () => {
+    expect(
+      errors((e, t) => {
+        t.tracks.push({ file: "tracks/second.json", track: structuredClone(t.tracks[0]!.track) });
+        e.course!.prerequisites = ["w77-nothing"];
+      }),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w77-nothing" does not exist`,
     ]);
   });
 
@@ -73,7 +129,7 @@ describe("course rules", () => {
     expect(
       errors((e, t) => {
         t.courseIds.push("w02-later");
-        t.tracks[0]!.track.courses.push("w02-later");
+        t.tracks[0]!.track.phases[0]!.courses.push("w02-later");
         e.course!.prerequisites = ["w00-missing", "w02-later", id];
       }),
     ).toEqual([
@@ -98,10 +154,16 @@ describe("course rules", () => {
     expect(
       errors((e, t) => {
         t.courseIds.unshift("w00-intro");
-        t.tracks[0]!.track.courses.unshift("w00-intro");
+        t.tracks[0]!.track.phases[0]!.courses.unshift("w00-intro");
         t.tracks.push({
           file: "tracks/second.json",
-          track: { ...t.tracks[0]!.track, id: "second", courses: [id, "w00-intro"] },
+          track: {
+            ...t.tracks[0]!.track,
+            id: "second",
+            phases: [
+              { id: "foundations", name: "Foundations", blurb: "", courses: [id, "w00-intro"] },
+            ],
+          },
         });
         e.course!.prerequisites = ["w00-intro"];
       }),
@@ -114,23 +176,25 @@ describe("course rules", () => {
     expect(
       errors((e, t) => {
         t.courseIds.unshift("w00-intro");
-        t.tracks[0]!.track.courses.unshift("w00-intro");
+        t.tracks[0]!.track.phases[0]!.courses.unshift("w00-intro");
         e.course!.prerequisites = ["w00-intro"];
       }),
     ).toEqual([]);
   });
 
   it("C2: a track must list only existing courses, and every course must be in a track", () => {
-    expect(errors((_e, t) => void (t.tracks[0]!.track.courses = ["w09-ghost"]))).toEqual([
-      'error C2 tracks/fixture.json /courses/0: lists "w09-ghost", but there is no such course folder',
-      `error C2 ${courseFile}: is not listed in any track`,
-    ]);
+    expect(errors((_e, t) => void (t.tracks[0]!.track.phases[0]!.courses = ["w09-ghost"]))).toEqual(
+      [
+        'error C2 tracks/fixture.json /phases/0/courses/0: lists "w09-ghost", but there is no such course folder',
+        `error C2 ${courseFile}: is not listed in any track`,
+      ],
+    );
   });
 
   it("C2: does not call a course unlisted while another track file is broken", () => {
     expect(
       errors((_e, t) => {
-        t.tracks[0]!.track.courses = [];
+        t.tracks[0]!.track.phases[0]!.courses = [];
         t.brokenTracks = 1;
       }),
     ).toEqual([]);

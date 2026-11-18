@@ -1,7 +1,6 @@
 {
  "id": "w46-collectives-and-networking",
  "week": 46,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Collectives and networking",
@@ -89,5 +88,7 @@
  },
  "prerequisites": [
   "w45-distributed-training-ii-tensor-and-pipel"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

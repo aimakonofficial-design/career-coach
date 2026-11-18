@@ -1,7 +1,6 @@
 {
  "id": "w50-inference-engines",
  "week": 50,
- "phase": "p3",
  "hours": 12,
  "title": {
   "en": "Inference engines",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w49-torch-compile-and-training-performance"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p3"
 }

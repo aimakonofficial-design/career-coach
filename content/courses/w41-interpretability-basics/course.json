@@ -1,7 +1,6 @@
 {
  "id": "w41-interpretability-basics",
  "week": 41,
- "phase": "p2",
  "hours": 12,
  "title": {
   "en": "Interpretability basics",
@@ -97,5 +96,7 @@
  },
  "prerequisites": [
   "w40-project-4-continued"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p2"
 }

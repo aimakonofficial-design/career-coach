@@ -1,7 +1,6 @@
 {
  "id": "w58-interview-prep-ii-ml-and-research-discus",
  "week": 58,
- "phase": "p4",
  "hours": 12,
  "title": {
   "en": "Interview prep II: ML and research discussion",
@@ -69,5 +68,7 @@
  },
  "prerequisites": [
   "w57-interview-prep-i-coding"
- ]
+ ],
+ "home_track": "frontier",
+ "home_track_phase": "p4"
 }

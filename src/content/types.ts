@@ -26,13 +26,15 @@ export type CourseSource = {
   /** Equals the folder name. Never renamed once content references it. */
   id: string;
   week: number;
-  phase: string;
   hours: number;
   title: Localized<string>;
   goal: Localized<string>;
   deliverables: Localized<Deliverable[]>;
   project: Localized<CourseProject>;
   prerequisites: string[];
+  /** Information for authors only; phases are defined by the track files. */
+  home_track?: string;
+  home_track_phase?: string;
 };
 
 export type ExampleSource = {
@@ -89,12 +91,14 @@ export type QuizSource = QuizItemSource[];
 export type PracticeTaskSource = { title: string; task: string; starter: string; checks: string };
 export type PracticeSource = PracticeTaskSource[];
 
+/** Phases belong to tracks: each phase lists its course ids in study order. */
+export type TrackPhaseSource = { id: string; name: string; blurb: string; courses: string[] };
+
 export type TrackSource = {
   id: string;
   name: string;
   visibility: "public" | "internal";
-  phases: { id: string; name: string; blurb: string }[];
-  courses: string[];
+  phases: TrackPhaseSource[];
 };
 
 export type ContentSourceByKind = {
