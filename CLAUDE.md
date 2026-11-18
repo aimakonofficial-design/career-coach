@@ -1,0 +1,123 @@
+# Career Coach platform
+
+A coaching platform that takes a learner from a questionnaire to a personal path, two-pane
+lessons with instant checking, and career coaching. The full specification is `docs/SPEC.md`:
+read it before any work. When the spec and the code disagree, stop and ask; spec changes are
+made in `docs/SPEC.md` first, then built.
+
+## Stack
+
+Next.js 15 (App Router) · TypeScript strict · Tailwind 4 · shadcn/ui (Base UI) · Prisma 7 +
+Postgres · Auth.js v5 (magic link, Google) · next-intl (en, ru, uz) · Vitest · Playwright ·
+Sentry · pnpm.
+
+## Commands
+
+| Command                                        | What it does                                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------------------------- |
+| `pnpm dev`                                     | Dev server on :3000. Magic links print to this console when no Resend key is set |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format` | tsc, ESLint (zero warnings), Prettier                                            |
+| `pnpm test` / `pnpm test:coverage`             | Vitest; coverage gate is 85% on `src/server`                                     |
+| `pnpm test:e2e`                                | Playwright, desktop and mobile projects; starts its own server                   |
+| `pnpm db:migrate`                              | Create and apply a migration in development (then write its `down.sql`)          |
+| `pnpm db:deploy`                               | Apply migrations (CI, staging, production)                                       |
+| `scripts/check-migrations.sh`                  | Up, down, up on a scratch database (name must contain `_test`)                   |
+| `pnpm db:backup` / `pnpm db:restore`           | See `docs/runbook.md`                                                            |
+| `docker compose up -d`                         | Local Postgres on :5433                                                          |
+
+`pnpm content:build` and `pnpm content:validate` arrive in Phase 1.
+
+## Folder layout
+
+```
+content/              course files (arrives with Phase 1); never learner state
+docs/SPEC.md          the specification
+docs/plans/           phase-N.md, written by the architect, approved before building
+docs/decisions/       one short file per architectural decision
+docs/runbook.md       deploy, rollback, restore, rotate keys
+docs/business/        business-project-manager, designer, accountant, lawyer outputs
+messages/             en.json, ru.json, uz.json (UI strings)
+prisma/               schema.prisma, migrations/<name>/{migration,down}.sql
+src/app/[locale]/     pages; locale is always in the URL
+src/app/api/          route handlers
+src/components/ui/    shadcn components
+src/i18n/             next-intl routing and request config
+src/server/           everything server-only: env, db, auth, repositories, (later) ai.ts
+src/generated/        Prisma client (generated, git-ignored)
+e2e/                  Playwright journeys
+.claude/agents/       all agents, flat: engineering, plus content-*, growth-*, business-*
+```
+
+## Rules
+
+1. **Content is files, state is tables.** Course content lives in `content/` and is never
+   written to the database. The database stores only learner state.
+2. **Every database query goes through a repository** in `src/server/repositories/`, created
+   with the current user's id (`usersRepo(db, userId)`). A learner can never read another
+   learner's rows. Code outside `src/server` may not import the Prisma client (ESLint
+   enforces this). Do not add "find by any id" helpers to learner-facing repositories.
+3. **Every model call goes through `src/server/ai.ts`** (Phase 3+), which meters, caps and
+   caches. No Anthropic SDK imports anywhere else.
+4. **No feature without a test.** Logic gets unit tests first; every user-visible flow gets a
+   Playwright journey that runs on desktop and mobile. Never skip, delete or weaken a failing
+   test to get green, and never mark a journey passing that was not executed.
+5. **Every UI string goes through next-intl** and exists in en, ru and uz
+   (`tests/messages.test.ts` enforces key and placeholder parity). Uzbek strings are drafts
+   until a native speaker reviews them.
+6. **Every table has `created_at` and `updated_at`.** Every migration has a hand-written
+   `down.sql` next to it, and CI proves it.
+7. **TypeScript strict, no `any`** outside a declared boundary (with a comment saying why).
+8. **Environment variables are read only through `src/server/env.ts`.** Add new ones to the
+   schema there and to `.env.example`. No secrets in the repo.
+9. **Errors are handled with a message a learner can act on**, in their language, and are
+   reported to Sentry.
+10. **Mobile first.** Every page works on a phone in portrait with no horizontal scroll and
+    44px touch targets. Follow the friction audit and the "what not to build" list in SPEC
+    section 13.
+11. **Risky features go behind a feature flag** and reach staging before production.
+
+## Process (SPEC section 14)
+
+- One phase per session. Start with: read this file and `docs/SPEC.md`, run the tests, then
+  continue Phase N.
+- Each phase starts with the **architect** writing `docs/plans/phase-N.md`. Nothing is built
+  until the owner approves the plan.
+- Loop per plan item: implementer builds on a branch → **qa** and **reviewer** review in
+  parallel → implementer fixes → reviewer approves → the owner merges. **security** audits
+  before phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
+- PRs under 400 changed lines. Conventional commits (`feat:`, `fix:`, `docs:`, `test:`,
+  `chore:`, `refactor:`). Do not touch unrelated files.
+- Never commit, push or open a PR unless the owner asked for it in this session.
+- An architectural decision gets a file in `docs/decisions/` (`NNNN-title.md`: context,
+  decision, consequences). Update `docs/` when behaviour changes.
+- Content, growth and business agents write files that are reviewed like code. No agent
+  publishes anything to customers directly.
+
+## Definition of done
+
+Plan item implemented · unit and e2e tests exist and pass · reviewer approved · works in en,
+ru and uz · works on a phone · errors actionable · logged and measurable (PostHog event or
+admin metric, from Phase 6) · docs updated.
+
+## CI gates (a PR cannot merge if any fails)
+
+Typecheck · ESLint and Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and
+mobile · Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit` with no
+high-severity findings · migrations up/down/up on a fresh database and no schema drift ·
+`pnpm content:validate` (from Phase 1). Do not propose relaxing a gate to move faster.
+
+## Things that are easy to get wrong here
+
+- **Prisma 7**: the datasource URL lives in `prisma.config.ts`, not the schema; the client is
+  generated into `src/generated/prisma` and needs the `@prisma/adapter-pg` driver adapter.
+  `prisma migrate dev` no longer runs `generate`; `pnpm install` does (postinstall).
+- **Auth.js server actions**: call `signIn(..., { redirect: false })` and redirect yourself;
+  letting it redirect through `/api/auth/*` strands the client router.
+- **`APP_ENV`** (development | test | staging | production) is the deployment stage and
+  defaults to production when unset. Console and file magic links work only on
+  development/test. `NODE_ENV` is not a safe signal: `next start` is always production.
+- **Sentry v11**: `withSentryConfig` is imported from `@sentry/nextjs/config`.
+- **Local Postgres**: `.env` decides which one you use. `pg_dump` must be at least the
+  server's major version.
+- These libraries move quickly; check the installed package's types or docs before assuming
+  an API from memory.

@@ -39,3 +39,19 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated prisma client
+/src/generated/
+
+# tests
+/playwright-report/
+/test-results/
+/.tmp/
+/.lighthouseci/
+
+# backups
+/backups/
+
+# local env is ignored above (.env*); the example is committed
+!.env.example
+!.env.staging.example

@@ -1,0 +1,52 @@
+{
+  "app": {
+    "name": "Career Coach",
+    "description": "Sun’iy intellekt muhandisligi va ma’lumotlar faniga shaxsiy yo‘l."
+  },
+  "home": {
+    "welcome": "Xush kelibsiz, {name}",
+    "signedInAs": "Siz {email} sifatida kirdingiz",
+    "plan": "Tarif: {plan}",
+    "placeholder": "Bu yerda sizning rejangiz va darslaringiz paydo bo‘ladi.",
+    "signOut": "Chiqish"
+  },
+  "plans": {
+    "free": "Bepul",
+    "learner": "O‘quvchi",
+    "coached": "Murabbiy bilan"
+  },
+  "signIn": {
+    "title": "Kirish",
+    "subtitle": "Sizga elektron pochta orqali havola yuboramiz. Parol kerak emas.",
+    "emailLabel": "Elektron pochta",
+    "emailPlaceholder": "you@example.com",
+    "submit": "Kirish havolasini yuborish",
+    "google": "Google orqali davom etish",
+    "or": "yoki",
+    "error": "Kirib bo‘lmadi. Manzilni tekshirib, qayta urinib ko‘ring."
+  },
+  "checkEmail": {
+    "title": "Pochtangizni tekshiring",
+    "body": "Sizga kirish havolasini yubordik. U bir marta ishlaydi va 24 soat amal qiladi.",
+    "back": "Boshqa manzilni kiritish"
+  },
+  "locale": {
+    "label": "Til",
+    "en": "English",
+    "ru": "Русский",
+    "uz": "O‘zbekcha"
+  },
+  "error": {
+    "title": "Xatolik yuz berdi",
+    "body": "Xatolik haqida xabar yuborildi. Qayta urinib ko‘ring; takrorlansa, sahifani yangilang.",
+    "retry": "Qayta urinish"
+  },
+  "email": {
+    "magicLink": {
+      "subject": "Kirish havolangiz",
+      "intro": "Kirish uchun ushbu havoladan foydalaning. U bir marta ishlaydi va 24 soat amal qiladi.",
+      "button": "Kirish",
+      "ignore": "Agar buni siz so‘ramagan bo‘lsangiz, bu xatga e’tibor bermang."
+    }
+  }
+}

@@ -1,0 +1,240 @@
+# Content spec
+
+How course content is written and translated. Built from four sources, cited per rule:
+
+- **[LS]** `content/reference/LESSON_SPEC.md`, the writing spec that produced the 62 courses.
+- **[TS]** `content/reference/TRANSLATE_SPEC.md`, the English → Russian translation spec.
+- **[SPEC n]** `docs/SPEC.md`, section n.
+- **[OD]** owner decisions of 2026-11-18, in `docs/decisions/0003-owner-decisions-after-phase-0.md`.
+
+The two reference files stay the originals; this file reorganises them for the platform and
+does not add rules of its own. Where the sources leave something open, it is listed under
+"Gaps" at the end instead of being filled in.
+
+## 1. What a course consists of
+
+One folder per course under `content/courses/<id>/` [SPEC 6]:
+
+| File                     | What it is                                                                | Written by                           | State in the package today                                     |
+| ------------------------ | ------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------- |
+| `course.json`            | id, week, phase, hours, title, goal, deliverables, project, prerequisites | content-curriculum-designer          | 62 of 62                                                       |
+| `lesson.<locale>.html`   | The long reference lesson                                                 | content-lesson-writer, per section 2 | en and ru for all 62                                           |
+| `quiz.<locale>.json`     | 10 items                                                                  | content-quiz-writer, per section 3   | en and ru for all 62                                           |
+| `practice.<locale>.json` | Extra coding tasks                                                        | content-lesson-writer, per section 4 | en and ru for all 62                                           |
+| `screens.<locale>.json`  | The short two-pane lessons                                                | content-lesson-writer, per section 5 | English only, course 1 only (11 screens); no `tests` field yet |
+
+Locales are en, ru and uz [OD]. No Uzbek content file exists yet.
+
+## 2. The long lesson (`lesson.<locale>.html`) [LS]
+
+**Reader.** An adult, smart and motivated, not yet fluent in ML. The lesson is the textbook;
+external links are optional extras. Never assume knowledge that earlier courses have not
+given. Do not oversimplify: keep the real terms and the real mechanism.
+
+**Format.** An HTML fragment (no `<html>` or `<body>`), 2,500–4,000 words, in this order:
+
+1. `<div class="lesson-nav">` with four anchor links to the ids `idea`, `examples`,
+   `practice`, `check`.
+2. `<h3 id="idea">1 · The idea: ...</h3>`. Plain-language explanation first. For each concept
+   (`<h4>Concept A: ...</h4>`): the problem it solves, the idea in simple words, an everyday
+   analogy, then the precise statement. No code here except tiny inline mentions.
+3. `<h3 id="examples">2 · Examples, explained line by line</h3>`. 5–8 short runnable examples
+   under `<h4>Example N: ...</h4>`. After every code block, a `<ul>` with one bullet per line
+   or logical line saying what it does and why it is there. State the expected output or
+   behaviour. Code must be correct, modern (Python 3.11+, current PyTorch and Hugging Face
+   APIs) and small enough to type.
+4. `<h3 id="practice">3 · Practice</h3>`. 4–5 tasks under `<h4>Task N (time estimate): ...</h4>`,
+   increasing in difficulty, each with a hint and the expected result. The last big task is
+   the course's main deliverable.
+5. `<h3 id="check">4 · Check yourself</h3>`. 5 questions to answer in the learner's own words.
+6. `<h3>Free resources (optional, for going deeper)</h3>`. Only free resources (official docs,
+   arXiv, free books, YouTube, free courses). Never a paid book, course or site.
+
+**Markup.** Use `<code>`, `<pre><code>` and `<table>`. Escape `<` and `>` inside code as
+`&lt;` and `&gt;`. Never use the backtick character or the sequence `${` anywhere in the file
+(they broke the JavaScript embedding of the original app; write "backtick" if it must be
+mentioned).
+
+**Scope.** The lesson teaches exactly what the course's checklist items cover, so the learner
+can then do them.
+
+## 3. The quiz (`quiz.<locale>.json`) [LS]
+
+A JSON array of exactly 10 items [LS, SPEC 3]:
+
+- **6 multiple choice**, each an array: `[question, [4 options], correctIndex, explanation]`.
+  Put the correct option in varying positions.
+- **4 output prediction**, each an object:
+  `{"t": "out", "code": "...python...", "answers": ["exact expected stdout"], "expl": "why"}`.
+
+Output-prediction code: at most 12 lines, deterministic, standard library only. numpy or
+torch are allowed only if the course is about them, and the output must still be
+deterministic (shapes, dtypes, integer results; never floats that depend on random
+initialisation).
+
+Questions test understanding of this course's lesson, including what the examples cover.
+Explanations are one or two sentences. Pass mark is 7 of 10; a quiz alone can pass a course
+(test-out) [SPEC 3].
+
+Gate: every output snippet is executed and its stdout equals the stored answer [SPEC 15].
+
+The owner has specified a formal quiz schema in the updated SPEC section 6, to become
+`content/schemas/quiz.schema.json` in Phase 1 [OD]. That text is not in the repository yet;
+see Gaps.
+
+## 4. Practice tasks (`practice.<locale>.json`) [LS]
+
+A JSON array of 3–4 objects:
+`{"title": "...", "task": "precise instructions, 2–4 sentences", "starter": "python skeleton with ... placeholders", "checks": "the concrete inputs and expected outputs a grader uses, plus constraints like 'must use yield'"}`.
+
+Tasks are small functions (10–40 lines) that exercise the course's skills and can be checked
+by reading the code. For GPU and ML courses, design tasks that are checkable without a GPU:
+shapes, pure-Python logic, small tensors on CPU, implementing a formula.
+
+## 5. Screens (`screens.<locale>.json`) [SPEC 3, SPEC 6, SPEC 13]
+
+A JSON array of screens. One screen is one idea and one exercise:
+
+```json
+{
+  "title": "Generators: one item at a time",
+  "concept": "<p>...two or three short paragraphs...</p>",
+  "example": { "code": "...", "explain": ["...per line..."], "output": "0\n1\n[2]" },
+  "exercise": {
+    "instructions": ["Write countdown(n) that yields n..1", "It must use yield"],
+    "starter": "def countdown(n):\n    ...",
+    "solution": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1",
+    "tests": "assert list(countdown(5)) == [5,4,3,2,1]\nassert list(countdown(0)) == []",
+    "checks": "plain-language description for the AI tutor"
+  }
+}
+```
+
+`tests` are plain Python asserts run by Pyodide; passing them marks the lesson done. `checks`
+is the plain-language version for the AI tutor [SPEC 3, SPEC 6].
+
+Lesson-level rules, which the content tooling must enforce [SPEC 3]:
+
+1. **Under 250 words of explanation.** Counted as the visible words of the screen's `concept`
+   HTML with tags stripped. Example code, the example's bullets and exercise instructions are
+   not counted. The validator uses only this definition [OD]. If a concept needs more, it
+   becomes two lessons [SPEC 13].
+2. Exactly one new concept.
+3. The example must run.
+4. Every exercise reuses something built on the previous screen.
+5. Instructions are numbered, each a single action.
+6. The expected output is shown.
+7. The whole course ends in something public (a repo, a model card, a write-up).
+
+Layout the screen is written for [SPEC 3]: explanation in two or three short paragraphs, one
+worked example with a bullet per line, then numbered instructions; editor, Run and console on
+the right.
+
+## 6. Tone and style [LS]
+
+- Address the reader as "you". Direct, warm, concrete. Short sentences. No filler, no "in this
+  section we will".
+- Every claim about how something works must be correct. If a detail depends on a version, say
+  so.
+- Explain why before how. Then show. Then make them do it.
+- Avoid: em-dash asides, "it's worth noting", "simply", "just", marketing language.
+
+## 7. Translation
+
+### 7.1 Rules for every target language [TS, SPEC 15]
+
+1. Translate all prose: headings, paragraphs, list items, table cells, quiz questions, options
+   and explanations, practice titles, tasks and checks.
+2. Do not translate: code inside `<pre><code>` and `<code>` (identifiers, strings in code,
+   commands), URLs, library and product names (PyTorch, Hugging Face, polars, DuckDB, W&B),
+   paper titles, and resource link titles that are proper names of pages. Comments inside code
+   blocks may be translated; the code itself stays byte-identical.
+3. Output-prediction quiz items: translate `expl` only. `code` and `answers` stay
+   byte-identical to the English, because answers are matched exactly against what Python
+   prints.
+4. Practice tasks: translate `title`, `task` and `checks`; keep `starter` identical except
+   comments. Function and variable names inside `task` and `checks` stay in English.
+5. Keep every HTML tag, attribute, id and class exactly as in the source.
+6. Never use the backtick character or `${` in any file. Never use the literal replacement
+   character U+FFFD; write `&#xFFFD;` if the text needs it.
+7. Keep numbers, units, file names and expected outputs exactly as in the source.
+8. Terminology comes from `docs/glossary.md` [SPEC 15].
+
+Quality bar [TS]: a native-speaking ML engineer should read it as if it had been written in
+that language, not translated.
+
+### 7.2 Russian [TS]
+
+- Use the forms Russian practitioners use. Keep the English in parentheses the first time a
+  key term appears when the English term is what people say in practice: "обратное
+  распространение (backprop)", "переобучение (overfitting)", "скорость обучения (learning
+  rate)", "дообучение (fine-tuning)". "loss" can stay "loss".
+- Do not over-Russify tool jargon: "чекпоинт", "батч", "токен", "эмбеддинг", "датасет",
+  "пайплайн", "коммит" are fine.
+- Standard headings: "1 · Идея: о чём на самом деле эта неделя", "2 · Примеры, строка за
+  строкой", "3 · Практика", "4 · Проверь себя", "Бесплатные материалы (по желанию, для
+  углубления)", "Понятие A:", "Пример N:", "Задание N (время):", "Типичные ошибки".
+  `lesson-nav` labels: "1 · Идея", "2 · Примеры, строка за строкой", "3 · Практика",
+  "4 · Проверь себя".
+- **Register of the existing Russian files:** they were written for one adult female learner:
+  informal "ты" with feminine verb forms where the learner is the subject ("ты написала",
+  "убедись", "запусти"). See Gaps: this is not yet a decision for the public platform.
+
+### 7.3 Uzbek [SPEC 7, SPEC 15, OD]
+
+- Produced from the English, in Latin script (Cyrillic as a display option later).
+- No Uzbek ML terminology standard exists. Terms come from `docs/glossary.md`, where every
+  Uzbek entry is "draft, unreviewed" and 19 terms are TBD. TBD terms are not guessed.
+- Before scaling: a native speaker reviews the glossary and reads the first five courses in
+  full. After that, a native-speaker spot check on 10%.
+- Until a course's Uzbek file is validated, the site falls back to English for it [SPEC 11,
+  Prompt 6].
+
+## 8. Verification before content is accepted
+
+From the reference specs [LS, TS]:
+
+- Every JSON file parses.
+- A quiz has exactly 10 items.
+- Every output-prediction snippet prints exactly its stored answer.
+- No backtick, `${` or U+FFFD in any HTML file.
+- Translation: for every output-prediction item, `code` and `answers` are identical to the
+  English file, compared programmatically. Each translated HTML has the same number of
+  `<pre>`, `<h3>` and `<h4>` tags as its English source.
+
+From the platform spec [SPEC 6, SPEC 15]:
+
+- Every example and every exercise's `tests` runs green against its `solution`.
+- No `concept` over 250 words (section 5, rule 1).
+- Every URL responds and is free.
+- The pedagogy reviewer finds nothing left to fix; the review log is saved with the course.
+- Content cannot be published unless `pnpm content:validate` passes (the command arrives in
+  Phase 1).
+
+## 9. Gaps: what the sources do not settle
+
+Recorded here rather than resolved. Each needs the owner or the Phase 1 plan.
+
+1. **No writing spec for screens.** [LS] covers the long lesson, the quiz and practice tasks.
+   Screens are defined only by SPEC sections 3, 6 and 13. About 600 screens remain to be
+   written (courses 2–62), plus `tests` for course 1's existing 9 exercises.
+2. **The exemplar files are not in the package.** [LS] and [TS] point to
+   `EXEMPLAR_week1_en.html`, `EXEMPLAR_week1_quiz.js`, `EXEMPLAR_week1_coding.js`,
+   `curriculum.json` and `lessons-ru.js` under `/home/claude/`, which do not exist here.
+   Course 1's files in `content/courses/` are the nearest stand-in.
+3. **File names differ.** [LS] and [TS] name outputs `wNN.html`, `wNN.quiz.json`,
+   `wNN.coding.json`; the package uses `lesson.<locale>.html`, `quiz.<locale>.json`,
+   `practice.<locale>.json`.
+4. **Russian register for the public platform.** The existing Russian addresses one female
+   learner. SPEC section 15 says "register as configured per learner", but content is static
+   files and no profile field exists for it. Whether the public Russian is rewritten in a
+   neutral register, or kept, is undecided.
+5. **Quiz schema.** The owner's schema (updated SPEC section 6) is not in the repository.
+   Section 3 above describes the format the files actually use.
+6. **Screens have no Russian file.** Course 1 has `screens.en.json` only.
+7. **Rules 2 and 4 of section 5** ("exactly one new concept", "reuses the previous screen")
+   cannot be checked by a program; they fall to the pedagogy reviewer. Rule 4 has no stated
+   exception for a course's first screen.
+8. **The backtick and `${` ban** exists because of the old single-file app. Whether it still
+   applies once the platform reads JSON and HTML files directly is undecided; until then it
+   stays.

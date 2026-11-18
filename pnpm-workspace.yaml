@@ -1,0 +1,11 @@
+allowBuilds:
+  "@parcel/watcher": true
+  "@prisma/engines": true
+  "@swc/core": true
+  esbuild: true
+  prisma: true
+
+# Next 15 pins postcss 8.4.31, which has two high-severity advisories
+# (GHSA-r28c-9q8g-f849 and a related path traversal). Remove when Next updates it.
+overrides:
+  postcss: ^8.5.18

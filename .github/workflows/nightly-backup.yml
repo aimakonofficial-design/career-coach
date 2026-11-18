@@ -1,0 +1,61 @@
+name: Nightly backup and restore test
+
+# Dumps the production database, proves the dump restores into a scratch
+# Postgres, and keeps an encrypted copy for 14 days. Does nothing until the
+# BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets exist.
+# The managed provider's point-in-time recovery stays the primary backup.
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: restore_scratch }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Skip when not configured
+        id: configured
+        run: |
+          if [ -n "$DATABASE_URL" ] && [ -n "$BACKUP_PASSPHRASE" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.configured.outputs.ok == 'true'
+      - name: Install a pg_dump that matches the server
+        if: steps.configured.outputs.ok == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-16
+      - name: Backup
+        if: steps.configured.outputs.ok == 'true'
+        run: scripts/backup.sh backups
+      - name: Tested restore
+        if: steps.configured.outputs.ok == 'true'
+        env:
+          TARGET_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/restore_scratch
+          CONFIRM_RESTORE: restore_scratch
+        run: scripts/restore.sh backups/*.dump
+      - name: Encrypt
+        if: steps.configured.outputs.ok == 'true'
+        run: |
+          for f in backups/*.dump; do
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 "$f"
+            rm "$f"
+          done
+      - uses: actions/upload-artifact@v4
+        if: steps.configured.outputs.ok == 'true'
+        with: { name: db-backup, path: backups/*.gpg, retention-days: 14 }

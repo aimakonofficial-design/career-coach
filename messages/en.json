@@ -1,0 +1,52 @@
+{
+  "app": {
+    "name": "Career Coach",
+    "description": "A personal path into AI engineering and data science."
+  },
+  "home": {
+    "welcome": "Welcome, {name}",
+    "signedInAs": "Signed in as {email}",
+    "plan": "Plan: {plan}",
+    "placeholder": "Your path and lessons will appear here.",
+    "signOut": "Sign out"
+  },
+  "plans": {
+    "free": "Free",
+    "learner": "Learner",
+    "coached": "Coached"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "subtitle": "We will email you a link. No password needed.",
+    "emailLabel": "Email",
+    "emailPlaceholder": "you@example.com",
+    "submit": "Email me a sign-in link",
+    "google": "Continue with Google",
+    "or": "or",
+    "error": "We could not sign you in. Check the address and try again."
+  },
+  "checkEmail": {
+    "title": "Check your email",
+    "body": "We sent you a sign-in link. It works once and expires in 24 hours.",
+    "back": "Use a different email"
+  },
+  "locale": {
+    "label": "Language",
+    "en": "English",
+    "ru": "Русский",
+    "uz": "O‘zbekcha"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "body": "The error has been reported. Try again; if it keeps happening, reload the page.",
+    "retry": "Try again"
+  },
+  "email": {
+    "magicLink": {
+      "subject": "Your sign-in link",
+      "intro": "Use this link to sign in. It works once and expires in 24 hours.",
+      "button": "Sign in",
+      "ignore": "If you did not ask for this, you can ignore this email."
+    }
+  }
+}

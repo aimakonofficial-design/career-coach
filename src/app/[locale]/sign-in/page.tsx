@@ -1,0 +1,94 @@
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { LocaleSwitcher } from "@/components/locale-switcher";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { redirect } from "@/i18n/navigation";
+import { auth, isGoogleEnabled, signIn } from "@/server/auth";
+
+type Props = {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ error?: string }>;
+};
+
+export default async function SignInPage({ params, searchParams }: Props) {
+  const { locale } = await params;
+  const { error } = await searchParams;
+  setRequestLocale(locale);
+
+  const session = await auth();
+  if (session?.user) return redirect({ href: "/", locale });
+
+  const t = await getTranslations("signIn");
+  const tApp = await getTranslations("app");
+
+  async function emailAction(formData: FormData) {
+    "use server";
+    const email = String(formData.get("email") ?? "")
+      .trim()
+      .toLowerCase();
+    // Redirect ourselves: Auth.js would send the browser through an /api URL,
+    // which the client router cannot follow from a server action.
+    await signIn("resend", { email, redirectTo: `/${locale}`, redirect: false });
+    redirect({ href: "/check-email", locale });
+  }
+
+  async function googleAction() {
+    "use server";
+    await signIn("google", { redirectTo: `/${locale}` });
+  }
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-sm flex-col gap-6 px-4 py-6">
+      <header className="flex items-center justify-between gap-4">
+        <span className="font-semibold">{tApp("name")}</span>
+        <LocaleSwitcher href="/sign-in" />
+      </header>
+      <main>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h1 className="text-xl font-semibold">{t("title")}</h1>
+            </CardTitle>
+            <CardDescription>{t("subtitle")}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {error ? (
+              <p role="alert" className="text-destructive text-sm">
+                {t("error")}
+              </p>
+            ) : null}
+            <form action={emailAction} className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="email">{t("emailLabel")}</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder={t("emailPlaceholder")}
+                  className="h-11 text-base"
+                />
+              </div>
+              <Button type="submit" size="lg" className="min-h-11">
+                {t("submit")}
+              </Button>
+            </form>
+            {isGoogleEnabled() ? (
+              <>
+                <p className="text-muted-foreground text-center text-sm">{t("or")}</p>
+                <form action={googleAction}>
+                  <Button type="submit" variant="outline" size="lg" className="min-h-11 w-full">
+                    {t("google")}
+                  </Button>
+                </form>
+              </>
+            ) : null}
+          </CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+}

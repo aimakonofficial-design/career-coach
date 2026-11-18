@@ -1,0 +1,19 @@
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      include: ["src/server/**/*.ts"],
+      // db.ts and auth.ts are wiring with no branches of our own; they are
+      // exercised by the Playwright sign-in journey instead.
+      exclude: ["src/server/**/*.test.ts", "src/server/db.ts", "src/server/auth.ts"],
+      // SPEC section 14 gate.
+      thresholds: { lines: 85, functions: 85, branches: 85, statements: 85 },
+    },
+  },
+});

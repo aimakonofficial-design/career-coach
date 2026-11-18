@@ -1,0 +1,58 @@
+import NextAuth from "next-auth";
+import type { Provider } from "next-auth/providers";
+import Google from "next-auth/providers/google";
+import Resend from "next-auth/providers/resend";
+import { PrismaAdapter } from "@auth/prisma-adapter";
+import { db } from "./db";
+import { getEnv, isLocalStage } from "./env";
+import { sendMagicLink } from "./magic-link";
+import { subscriptionsRepo } from "./repositories/subscriptions";
+
+export function isGoogleEnabled(): boolean {
+  const env = getEnv();
+  return Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET);
+}
+
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  const env = getEnv();
+
+  const providers: Provider[] = [
+    Resend({
+      // The provider insists on a key; real delivery is decided in sendMagicLink.
+      apiKey: env.AUTH_RESEND_KEY ?? "unset",
+      from: env.EMAIL_FROM,
+      sendVerificationRequest: ({ identifier, url }) =>
+        sendMagicLink(
+          { identifier, url },
+          {
+            allowLocalDelivery: isLocalStage(env),
+            apiKey: env.AUTH_RESEND_KEY,
+            from: env.EMAIL_FROM,
+            magicLinkDir: env.MAGIC_LINK_DIR,
+          },
+        ),
+    }),
+  ];
+  if (isGoogleEnabled()) {
+    providers.push(Google({ clientId: env.AUTH_GOOGLE_ID, clientSecret: env.AUTH_GOOGLE_SECRET }));
+  }
+
+  return {
+    adapter: PrismaAdapter(db),
+    session: { strategy: "database" },
+    trustHost: true,
+    providers,
+    pages: { signIn: "/sign-in", verifyRequest: "/check-email", error: "/sign-in" },
+    callbacks: {
+      session({ session, user }) {
+        session.user.id = user.id;
+        return session;
+      },
+    },
+    events: {
+      async createUser({ user }) {
+        if (user.id) await subscriptionsRepo(db, user.id).ensureFree();
+      },
+    },
+  };
+});

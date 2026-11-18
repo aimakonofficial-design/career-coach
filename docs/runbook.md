@@ -1,0 +1,130 @@
+# Runbook
+
+Operational procedures. Keep this current: if you do something by hand that is not written
+here, add it.
+
+> **Status (Phase 0):** nothing is deployed yet. There is no GitHub remote, no Vercel project,
+> no staging or production database and no Sentry project. The sections below describe the
+> intended procedure; the steps marked **(not yet set up)** need the accounts in
+> "First-time setup" before they can be run. Only "Local development", "Backup" and "Restore"
+> have been executed, against a local database.
+
+## Local development
+
+```bash
+cp .env.example .env            # then set AUTH_SECRET: openssl rand -base64 33
+docker compose up -d            # Postgres on localhost:5433
+pnpm install
+pnpm db:deploy
+pnpm dev                        # http://localhost:3000
+```
+
+**Without Docker (Postgres.app or any local Postgres):** skip `docker compose up`, create a
+database and point `.env` at it. This is the setup on the owner's machine:
+
+```bash
+createdb career_coach_dev
+# .env: DATABASE_URL="postgresql://<your-user>@localhost:5432/career_coach_dev"
+```
+
+Both routes work with the same commands afterwards. `docker-compose.yml` uses host port 5433
+so the two can run side by side. The compose file has been validated with
+`docker compose config` but not started on this machine (the Docker daemon was not running).
+
+Sign in with any email address: with no `AUTH_RESEND_KEY`, the sign-in link is printed in the
+`pnpm dev` console. Google sign-in appears once `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are
+set (redirect URI: `<AUTH_URL>/api/auth/callback/google`).
+
+## Environments
+
+| Stage      | `APP_ENV`     | Receives                             | Database                         |
+| ---------- | ------------- | ------------------------------------ | -------------------------------- |
+| Local      | `development` | your working tree                    | docker compose or local Postgres |
+| CI         | `test`        | every PR                             | throwaway Postgres service       |
+| Staging    | `staging`     | every merge to `main`, automatically | separate staging database        |
+| Production | `production`  | a promoted staging build             | production database              |
+
+Staging mirrors production: same build, same migrations, real email, its own secrets
+(`.env.staging.example` lists the variables). `APP_ENV` unset is treated as production.
+
+## First-time setup (not yet set up)
+
+`docs/setup-checklist.md` lists every account and credential with its exact variable name.
+
+1. Create the GitHub repository, push, and protect `main`: require the CI jobs and one review.
+2. Vercel: create the project. Production branch `main` is deployed to the **staging** domain;
+   production is updated only by promoting a staging deployment (see Deploy).
+3. Databases: two managed Postgres databases (staging, production) with point-in-time recovery
+   switched on.
+4. Set the variables from `.env.staging.example` in each Vercel environment.
+5. Sentry: create a project, set `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
+   and `SENTRY_AUTH_TOKEN` (build-time, for source maps).
+6. GitHub secrets `BACKUP_DATABASE_URL` (a read-only production role) and `BACKUP_PASSPHRASE`
+   to switch on the nightly backup workflow.
+7. Uptime check on `/api/health` now, and on the lesson page from Phase 2.
+
+## Deploy (not yet set up)
+
+1. Merge the PR to `main` after CI is green and the reviews are done. Vercel builds and
+   deploys to staging.
+2. Migrations: `DATABASE_URL=<staging> pnpm db:deploy`. Migrations must be backward compatible
+   with the build currently running (add first, remove in a later release).
+3. Check staging: sign in, run the journey you changed.
+4. Production: `DATABASE_URL=<production> pnpm db:deploy`, then `vercel promote <staging-deployment-url>`.
+
+## Rollback (not yet set up)
+
+One command: `vercel rollback` (returns production to the previous deployment).
+
+If the release included a migration that the previous build cannot run against, also apply
+that migration's `down.sql` and mark it rolled back:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/<name>/down.sql
+pnpm exec prisma migrate resolve --rolled-back <name>
+```
+
+A `down.sql` that drops a column or table destroys the data in it. Take a backup first.
+
+## Backup
+
+- Primary: the managed database's point-in-time recovery **(not yet set up)**.
+- Secondary: `.github/workflows/nightly-backup.yml` dumps production nightly, restores the dump
+  into a scratch Postgres to prove it is usable, and stores an encrypted copy for 14 days
+  **(inactive until the two secrets exist)**.
+- By hand: `DATABASE_URL=<url> pnpm db:backup` writes `backups/<db>-<timestamp>.dump`.
+  `pg_dump` must be at least the server's major version.
+
+## Restore from backup
+
+```bash
+# Decrypt a nightly artifact first, if that is the source:
+gpg --decrypt --output restore.dump <file>.dump.gpg
+
+# Always restore into a scratch database first and look at it.
+TARGET_DATABASE_URL=<scratch-url> CONFIRM_RESTORE=<scratch-db-name> pnpm db:restore restore.dump
+```
+
+`restore.sh` replaces the target's `public` schema, never defaults to `DATABASE_URL`, and
+requires `CONFIRM_RESTORE` to equal the target database name. To restore production: put the
+site in maintenance, back up the current state, restore, run `pnpm db:deploy`, check sign-in,
+then reopen. Tested on 2026-11-18 against a local database (dump of the dev database restored
+into a second database; row and migration counts verified).
+
+## Rotate keys
+
+| Secret               | How                                                                               | Effect                                                      |
+| -------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `AUTH_SECRET`        | Generate a new value, set it in the environment, redeploy                         | Pending magic links stop working; database sessions survive |
+| `AUTH_GOOGLE_SECRET` | New client secret in Google Cloud console, update, redeploy, delete the old one   | None for signed-in users                                    |
+| `AUTH_RESEND_KEY`    | New API key in Resend, update, redeploy, revoke the old one                       | None                                                        |
+| Database password    | Rotate in the provider, update `DATABASE_URL` and `BACKUP_DATABASE_URL`, redeploy | Brief reconnect                                             |
+| `SENTRY_AUTH_TOKEN`  | New token in Sentry, update, revoke the old one                                   | None                                                        |
+| `BACKUP_PASSPHRASE`  | Update the secret; keep the old one until old artifacts expire (14 days)          | Old backups need the old passphrase                         |
+
+If a secret was committed: rotate it first, then remove it from history. gitleaks runs in CI.
+
+## Incidents
+
+Sentry shows the error and the release. If learners are affected: roll back first, diagnose
+second. Write what happened in `docs/decisions/` if it changes how we work.
