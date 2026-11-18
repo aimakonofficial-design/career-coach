@@ -6,7 +6,6 @@ import {
   contentKinds,
   type ContentKind,
   type CourseSource,
-  type QuizSource,
   type ScreensSource,
 } from "@/content/types";
 
@@ -25,6 +24,8 @@ const fixtureDir = path.join(root, "tests/fixtures/content");
 const fixtureCourse = path.join(fixtureDir, "courses/w01-fixture-course");
 const fixture = <T>(file: string) => structuredClone(readJson(path.join(fixtureCourse, file)) as T);
 const text = (issues: SchemaIssue[]) => issues.map((i) => `${i.path} ${i.message}`).join("\n");
+/** The complete list, so an extra or misleading line fails the test. */
+const lines = (issues: SchemaIssue[]) => issues.map((i) => `${i.path} ${i.message}`);
 
 describe("fixture content is valid", () => {
   it.each([
@@ -48,47 +49,74 @@ describe("fixture content is valid", () => {
   });
 });
 
-describe("quiz schema rejects", () => {
-  const broken = (change: (quiz: QuizSource) => void) => {
-    const quiz = fixture<QuizSource>("quiz.en.json");
+describe("quiz schema rejects, with exactly one actionable line", () => {
+  type Loose = Record<string, unknown> & unknown[];
+  const broken = (change: (quiz: Loose[]) => void) => {
+    const quiz = fixture<Loose[]>("quiz.en.json");
     change(quiz);
-    return text(validators.check("quiz", quiz));
+    return lines(validators.check("quiz", quiz));
   };
 
-  it("nine items", () => {
-    expect(broken((q) => void q.pop())).toMatch(/fewer than 10 items \(has 9\)/);
+  it.each([
+    ["nine items", (q: Loose[]) => void q.pop(), " must NOT have fewer than 10 items (has 9)"],
+    [
+      "eleven items",
+      (q: Loose[]) => void q.push(q[0]!),
+      " must NOT have more than 10 items (has 11)",
+    ],
+    [
+      "three options",
+      (q: Loose[]) => void (q[0]![1] as string[]).pop(),
+      "/0/1 must NOT have fewer than 4 items (has 3)",
+    ],
+    [
+      "five options",
+      (q: Loose[]) => void (q[0]![1] as string[]).push("e"),
+      "/0/1 must NOT have more than 4 items (has 5)",
+    ],
+    ["correctIndex 4", (q: Loose[]) => void (q[0]![2] = 4), "/0/2 must be <= 3"],
+    ["correctIndex as text", (q: Loose[]) => void (q[0]![2] = "1"), "/0/2 must be integer"],
+    [
+      "a multiple-choice item with a fifth element",
+      (q: Loose[]) => void q[0]!.push("extra"),
+      "/0 must NOT have more than 4 items (has 5)",
+    ],
+    [
+      "an unknown key on an output item",
+      (q: Loose[]) => void (q[6]!.hint = "x"),
+      '/6 unknown key "hint"',
+    ],
+    ["a misspelled key", (q: Loose[]) => void delete q[6]!.expl, '/6 missing "expl"'],
+    ["a type marker that is not out", (q: Loose[]) => void (q[6]!.t = "mc"), '/6/t must be "out"'],
+    [
+      "an output item with no answers",
+      (q: Loose[]) => void (q[6]!.answers = []),
+      "/6/answers must NOT have fewer than 1 items (has 0)",
+    ],
+    [
+      "an empty question",
+      (q: Loose[]) => void (q[0]![0] = ""),
+      "/0/0 must NOT have fewer than 1 characters",
+    ],
+    [
+      "an item that is neither form",
+      (q: Loose[]) => void (q[3] = 7 as unknown as Loose),
+      "/3 must be object",
+    ],
+  ])("%s", (_name, change, expected) => {
+    expect(broken(change)).toEqual([expected]);
   });
-  it("eleven items", () => {
-    expect(broken((q) => void q.push(q[0]!))).toMatch(/more than 10 items \(has 11\)/);
-  });
-  it("three options", () => {
-    expect(broken((q) => void (q[0] as unknown[][])[1]!.pop())).toMatch(/^\/0\/1 .*fewer than 4/m);
-  });
+
   it("duplicate options", () => {
-    expect(
-      broken((q) => void ((q[0] as unknown[][])[1]![1] = (q[0] as unknown[][])[1]![0])),
-    ).toMatch(/\/0\/1 .*duplicate/);
-  });
-  it("correctIndex 4", () => {
-    expect(broken((q) => void ((q[0] as unknown[])[2] = 4))).toMatch(/^\/0\/2 must be <= 3/m);
-  });
-  it("an unknown key on an output item, naming the key", () => {
-    expect(broken((q) => void ((q[6] as unknown as Record<string, string>).hint = "x"))).toMatch(
-      /^\/6 unknown key "hint"/m,
+    const [line, ...rest] = broken(
+      (q) => void ((q[0]![1] as string[])[1] = (q[0]![1] as string[])[0]!),
     );
+    expect(line).toMatch(/^\/0\/1 must NOT have duplicate items/);
+    expect(rest).toEqual([]);
   });
-  it("an output item with no answers", () => {
-    expect(broken((q) => void ((q[6] as { answers: string[] }).answers = []))).toMatch(
-      /^\/6\/answers /m,
-    );
-  });
-  it('an item whose type marker is not "out"', () => {
-    expect(broken((q) => void ((q[6] as { t: string }).t = "mc"))).toMatch(
-      /^\/6\/t must be "out"/m,
-    );
-  });
-  it("an empty question", () => {
-    expect(broken((q) => void ((q[0] as unknown[])[0] = ""))).toMatch(/^\/0\/0 /m);
+
+  it("a root that is not a list", () => {
+    expect(lines(validators.check("quiz", { items: [] }))).toEqual([" must be array"]);
   });
 });
 
@@ -96,31 +124,52 @@ describe("course schema rejects", () => {
   const broken = (change: (course: CourseSource) => void) => {
     const course = fixture<CourseSource>("course.json");
     change(course);
-    return text(validators.check("course", course));
+    return lines(validators.check("course", course));
   };
 
   it.each(["W01-Upper", "w1-short-week", "w01_underscore", "w01-", "intro"])("the id %s", (id) => {
-    expect(broken((c) => void (c.id = id))).toMatch(/^\/id must match pattern/m);
+    const result = broken((c) => void (c.id = id));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatch(/^\/id must match pattern/);
   });
   it("a missing English title", () => {
-    expect(broken((c) => void delete (c.title as Partial<CourseSource["title"]>).en)).toMatch(
-      /^\/title missing "en"/m,
-    );
+    expect(broken((c) => void delete (c.title as Partial<CourseSource["title"]>).en)).toEqual([
+      '/title missing "en"',
+    ]);
   });
   it("an unknown locale", () => {
-    expect(broken((c) => void ((c.title as Record<string, string>).de = "Kurs"))).toMatch(
-      /^\/title unknown key "de"/m,
-    );
+    expect(broken((c) => void ((c.title as Record<string, string>).de = "Kurs"))).toEqual([
+      '/title unknown key "de"',
+    ]);
   });
   it("an unknown deliverable kind, listing the allowed ones", () => {
-    expect(broken((c) => void ((c.deliverables.en[0]!.kind as string) = "play"))).toMatch(
-      /\/deliverables\/en\/0\/kind must be one of: learn, build, read, ship, watch/,
-    );
+    expect(broken((c) => void ((c.deliverables.en[0]!.kind as string) = "play"))).toEqual([
+      "/deliverables/en/0/kind must be one of: learn, build, read, ship, watch",
+    ]);
   });
   it("a resource that is not a web address", () => {
-    expect(broken((c) => void (c.deliverables.en[0]!.resources[0]![1] = "ftp://x"))).toMatch(
-      /\/deliverables\/en\/0\/resources\/0\/1 /,
-    );
+    const result = broken((c) => void (c.deliverables.en[0]!.resources[0]![1] = "ftp://x"));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatch(/^\/deliverables\/en\/0\/resources\/0\/1 must match pattern/);
+  });
+  it("a project with no deliverables key, without suggesting null", () => {
+    expect(broken((c) => void (c.project.en = {} as CourseSource["project"]["en"]))).toEqual([
+      '/project/en missing "deliverables"',
+    ]);
+  });
+  it("zero hours and a fractional week", () => {
+    expect(broken((c) => void ((c.hours = 0), (c.week = 1.5)))).toEqual([
+      "/week must be integer",
+      "/hours must be > 0",
+    ]);
+  });
+  it("a prerequisite that is not a course id", () => {
+    const result = broken((c) => void (c.prerequisites = ["python basics"]));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatch(/^\/prerequisites\/0 must match pattern/);
+  });
+  it("accepts fractional hours and Uzbek text", () => {
+    expect(broken((c) => void ((c.hours = 1.5), (c.title.uz = "Kurs")))).toEqual([]);
   });
 });
 
@@ -128,53 +177,107 @@ describe("screens schema", () => {
   const check = (change: (screens: ScreensSource) => void) => {
     const screens = fixture<ScreensSource>("screens.en.json");
     change(screens);
-    return text(validators.check("screens", screens));
+    return lines(validators.check("screens", screens));
   };
+  const loose = (value: unknown) => value as Record<string, unknown>;
 
   it("accepts an exercise without tests (rule S3 reports it, not the schema)", () => {
-    expect(check((s) => void delete s[1]!.exercise!.tests)).toBe("");
+    expect(check((s) => void delete s[1]!.exercise!.tests)).toEqual([]);
   });
   it("accepts an example that does not say whether it is runnable yet", () => {
-    expect(check((s) => void delete s[1]!.example!.runnable)).toBe("");
+    expect(check((s) => void delete s[1]!.example!.runnable)).toEqual([]);
+  });
+  it("accepts a runnable example that prints nothing", () => {
+    expect(check((s) => void (s[1]!.example!.output = ""))).toEqual([]);
   });
   it("rejects runnable: true without an output", () => {
-    expect(check((s) => void (s[1]!.example!.output = null))).toMatch(/^\/1\/example\/output /m);
+    expect(check((s) => void (s[1]!.example!.output = null))).toEqual([
+      "/1/example/output must be string",
+    ]);
   });
   it("rejects runnable: false without a reason", () => {
-    expect(check((s) => void delete s[3]!.example!.why_not_runnable)).toMatch(
-      /^\/3\/example missing "why_not_runnable"/m,
-    );
+    expect(check((s) => void delete s[3]!.example!.why_not_runnable)).toEqual([
+      '/3/example missing "why_not_runnable"',
+    ]);
   });
-  it("rejects a reason on a runnable example", () => {
-    expect(check((s) => void (s[1]!.example!.why_not_runnable = "x"))).not.toBe("");
+  it("rejects a reason on a runnable example, naming the key", () => {
+    expect(check((s) => void (s[1]!.example!.why_not_runnable = "x"))).toEqual([
+      '/1/example/why_not_runnable "why_not_runnable" is not allowed here',
+    ]);
   });
-  it("rejects an unknown output_match", () => {
-    expect(check((s) => void ((s[2]!.example!.output_match as string) = "contains"))).toMatch(
-      /output_match must be one of: exact, endswith/,
-    );
+  it("rejects runnable given as text", () => {
+    expect(check((s) => void (loose(s[1]!.example).runnable = "true"))).toEqual([
+      "/1/example/runnable must be boolean",
+    ]);
   });
-  it("rejects an unknown key on an exercise", () => {
+  it("rejects an unknown output_match and output_stream", () => {
     expect(
-      check((s) => void ((s[1]!.exercise as unknown as Record<string, string>).test = "x")),
-    ).toMatch(/^\/1\/exercise unknown key "test"/m);
+      check((s) => {
+        loose(s[2]!.example).output_match = "contains";
+        loose(s[2]!.example).output_stream = "STDERR";
+      }),
+    ).toEqual([
+      "/2/example/output_stream must be one of: stdout, stderr",
+      "/2/example/output_match must be one of: exact, endswith",
+    ]);
+  });
+  it("rejects an example without code, without suggesting null", () => {
+    expect(check((s) => void delete loose(s[1]!.example).code)).toEqual([
+      '/1/example missing "code"',
+    ]);
+  });
+  it("rejects a misspelled key on an exercise", () => {
+    expect(check((s) => void (loose(s[1]!.exercise).test = "x"))).toEqual([
+      '/1/exercise unknown key "test"',
+    ]);
   });
   it("rejects a screen without the example key", () => {
-    expect(check((s) => void delete (s[0] as Partial<ScreensSource[number]>).example)).toMatch(
-      /^\/0 missing "example"/m,
-    );
+    expect(check((s) => void delete loose(s[0]).example)).toEqual(['/0 missing "example"']);
+  });
+  it("rejects an empty file", () => {
+    expect(lines(validators.check("screens", []))).toEqual([
+      " must NOT have fewer than 1 items (has 0)",
+    ]);
   });
 });
 
 describe("practice and track schemas reject", () => {
-  it("two practice tasks", () => {
-    const practice = fixture<unknown[]>("practice.en.json").slice(0, 2);
-    expect(text(validators.check("practice", practice))).toMatch(/fewer than 3 items/);
+  const track = () =>
+    structuredClone(
+      readJson(path.join(fixtureDir, "tracks/fixture.json")) as Record<string, unknown>,
+    );
+
+  it("two practice tasks, and five", () => {
+    const practice = fixture<unknown[]>("practice.en.json");
+    expect(lines(validators.check("practice", practice.slice(0, 2)))).toEqual([
+      " must NOT have fewer than 3 items (has 2)",
+    ]);
+    expect(lines(validators.check("practice", [...practice, practice[0], practice[1]]))).toEqual([
+      " must NOT have more than 4 items (has 5)",
+    ]);
   });
   it("an unknown track visibility", () => {
-    const track = readJson(path.join(fixtureDir, "tracks/fixture.json")) as Record<string, unknown>;
-    expect(text(validators.check("track", { ...track, visibility: "private" }))).toMatch(
-      /^\/visibility must be one of: public, internal/m,
+    expect(lines(validators.check("track", { ...track(), visibility: "private" }))).toEqual([
+      "/visibility must be one of: public, internal",
+    ]);
+  });
+  it("a track that lists a course twice", () => {
+    const result = lines(
+      validators.check("track", {
+        ...track(),
+        courses: ["w01-fixture-course", "w01-fixture-course"],
+      }),
     );
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatch(/^\/courses must NOT have duplicate items/);
+  });
+});
+
+describe("issues carry the failing keyword", () => {
+  it("for grouping in the validator report", () => {
+    expect(validators.check("quiz", [])).toEqual([
+      { path: "", message: "must NOT have fewer than 10 items (has 0)", keyword: "minItems" },
+    ]);
   });
 });
 

@@ -10,10 +10,23 @@
     "additionalProperties": false,
     "required": ["title", "task", "starter", "checks"],
     "properties": {
-      "title": { "type": "string", "minLength": 1 },
-      "task": { "type": "string", "minLength": 1 },
-      "starter": { "type": "string", "minLength": 1 },
-      "checks": { "type": "string", "minLength": 1 }
+      "title": {
+        "type": "string",
+        "minLength": 1
+      },
+      "task": {
+        "type": "string",
+        "minLength": 1
+      },
+      "starter": {
+        "type": "string",
+        "minLength": 1
+      },
+      "checks": {
+        "type": "string",
+        "minLength": 1
+      }
     }
-  }
+  },
+  "description": "3 to 4 tasks per course (content/reference/LESSON_SPEC.md). Every file in the package has 4."
 }

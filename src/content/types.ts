@@ -1,7 +1,8 @@
 /**
  * Shapes of the content files on disk (SPEC section 6). The JSON Schemas in
  * content/schemas/ are the source of truth; these types are written by hand to
- * match and tests/content-schemas.test.ts keeps the two honest.
+ * match them field for field. Nothing checks the match automatically: when a
+ * schema changes, change the type in the same commit.
  */
 import type { AppLocale } from "@/i18n/locales";
 
@@ -106,4 +107,10 @@ export type ContentSourceByKind = {
 
 export type ContentKind = keyof ContentSourceByKind;
 
-export const contentKinds = ["course", "screens", "quiz", "practice", "track"] as const;
+export const contentKinds = [
+  "course",
+  "screens",
+  "quiz",
+  "practice",
+  "track",
+] as const satisfies readonly ContentKind[];
