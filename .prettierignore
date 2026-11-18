@@ -13,3 +13,4 @@ docs/SPEC.md
 # Schemas are ordinary JSON and are formatted.
 content/*
 !content/schemas
+!content/validation

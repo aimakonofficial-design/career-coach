@@ -1,13 +1,28 @@
 import type { Finding } from "../findings";
 import type { ContentTree } from "../tree";
 import { courseRules } from "./course";
+import { linkRules } from "./links";
 import { practiceRules } from "./practice";
 import { quizRules } from "./quiz";
+import { screenRules } from "./screens";
 
-/** Cross-file rules that need no file access and run no code (plan section 5.1: C, Q, P). */
-export function structureRules(tree: ContentTree): Finding[] {
+export type StructureOptions = {
+  /** Hosts a link may point to (content/validation/hosts.json). */
+  freeHosts: ReadonlySet<string>;
+};
+
+/**
+ * Rules that need no file access and run no code (plan section 5.1: C, Q, P, S1, S2, U).
+ * The live "is this link alive" check is a separate command; nothing here uses the network.
+ */
+export function structureRules(tree: ContentTree, options: StructureOptions): Finding[] {
   return [
     ...courseRules(tree),
-    ...tree.courses.flatMap((entry) => [...quizRules(entry), ...practiceRules(entry)]),
+    ...tree.courses.flatMap((entry) => [
+      ...quizRules(entry),
+      ...practiceRules(entry),
+      ...screenRules(entry),
+      ...linkRules(entry, options.freeHosts),
+    ]),
   ];
 }

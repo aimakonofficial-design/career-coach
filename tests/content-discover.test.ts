@@ -468,6 +468,31 @@ describe("validateContent and the command line", () => {
     expect(result.output.split("\n")).toHaveLength(1);
   });
 
+  it("explains a missing or malformed list of free hosts in one line", () => {
+    const root = tree();
+    writeFileSync(path.join(root, "validation", "hosts.json"), '{"hosts":"docs.python.org"}');
+    expect(run(["--root", root])).toMatchObject({ exitCode: 2 });
+    expect(run(["--root", root]).output).toMatch(/hosts\.json must contain a "hosts" list/);
+    rmSync(path.join(root, "validation"), { recursive: true });
+    expect(run(["--root", root]).output).toMatch(
+      /could not run: cannot load the list of free hosts /,
+    );
+  });
+
+  it("a link to a host that is not on the list fails the run", () => {
+    const root = tree((dir) =>
+      writeFileSync(
+        path.join(dir, "lesson.en.html"),
+        '<p><a href="https://example.org/x">x</a></p>',
+      ),
+    );
+    const result = run(["--root", root, "--no-exec"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain(
+      'ERROR   · U3 · courses/w01-fixture-course/lesson.en.html · new host "example.org"',
+    );
+  });
+
   it("--help prints usage and exits 0", () => {
     expect(run(["--help"])).toMatchObject({ exitCode: 0 });
     expect(run(["-h"]).output).toContain("Usage: pnpm content:validate");

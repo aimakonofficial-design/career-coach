@@ -3,7 +3,7 @@
  * Exit codes: 0 no errors (warnings allowed) · 1 content has errors ·
  * 2 the validator could not run (bad arguments, unreadable tree).
  */
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -17,9 +17,9 @@ export function validateContent(options: ValidateOptions): Report {
   const { tree, findings } = discover(options.root, loadSchemas(options.root), {
     course: options.course,
   });
-  // TODO(plan item 3): text rules. TODO(plan items 4, 5): execution rules; until
+  // TODO(plan item 3b): HTML rules. TODO(plan items 4, 5): execution rules; until
   // then a run with exec on reports that nothing was executed.
-  const all = [...findings, ...structureRules(tree)];
+  const all = [...findings, ...structureRules(tree, { freeHosts: loadFreeHosts(options.root) })];
   return buildReport(tree.courses.length, all, options.exec ? "not implemented" : "skipped");
 }
 
@@ -30,6 +30,22 @@ const usage = `Usage: pnpm content:validate [options]
   --root <dir>    content folder to check (default: content)
   --help          show this text
 Exit codes: 0 no errors · 1 content has errors · 2 the validator could not run`;
+
+/** content/validation/hosts.json: `{ "hosts": ["arxiv.org", ...] }`. */
+export function loadFreeHosts(root: string): Set<string> {
+  const file = path.join(root, "validation", "hosts.json");
+  let data: unknown;
+  try {
+    data = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`cannot load the list of free hosts ${file}: ${(error as Error).message}`);
+  }
+  const hosts = (data as { hosts?: unknown }).hosts;
+  if (!Array.isArray(hosts) || !hosts.every((host) => typeof host === "string")) {
+    throw new Error(`${file} must contain a "hosts" list of host names`);
+  }
+  return new Set(hosts as string[]);
+}
 
 export type RunResult = { output: string; exitCode: 0 | 1 | 2 };
 
