@@ -48,6 +48,15 @@
           }
         }
       }
+    },
+    "assumes": {
+      "description": "Course ids this track's learners are expected to have already (verified by the onboarding checks or by test-out). A prerequisite of a course in this track must come earlier in the track or be listed here (rule C1). Default: empty.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+      }
     }
   },
   "description": "Phases belong to tracks, not to courses: each phase lists its course ids in order (SPEC section 6)."

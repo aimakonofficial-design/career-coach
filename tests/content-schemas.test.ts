@@ -250,6 +250,17 @@ describe("screens schema", () => {
       "/1/exercise/tests must not be blank",
     ]);
   });
+  it("test_messages maps messages to non-blank text", () => {
+    expect(
+      check((s) => void (s[1]!.exercise!.test_messages = { "must be 6": "должно быть 6" })),
+    ).toEqual([]);
+    expect(check((s) => void (s[1]!.exercise!.test_messages = {}))).toEqual([
+      "/1/exercise/test_messages must NOT have fewer than 1 properties",
+    ]);
+    expect(check((s) => void (s[1]!.exercise!.test_messages = { a: " " }))).toEqual([
+      "/1/exercise/test_messages/a must not be blank",
+    ]);
+  });
   it("rejects an empty file", () => {
     expect(lines(validators.check("screens", []))).toEqual([
       " must NOT have fewer than 1 items (has 0)",
@@ -287,6 +298,16 @@ describe("practice and track schemas reject", () => {
     const missing = track() as { phases: Record<string, unknown>[] };
     delete missing.phases[0]!.courses;
     expect(lines(validators.check("track", missing))).toEqual(['/phases/0 missing "courses"']);
+  });
+  it("assumes is an optional list of course ids", () => {
+    expect(lines(validators.check("track", { ...track(), assumes: [] }))).toEqual([]);
+    expect(lines(validators.check("track", { ...track(), assumes: ["w00-intro"] }))).toEqual([]);
+    expect(
+      lines(validators.check("track", { ...track(), assumes: ["Intro", "w00-a", "w00-a"] })),
+    ).toEqual([
+      "/assumes/0 must be a course id: w, two digits, then lowercase words joined by hyphens (w01-like-this)",
+      '/assumes lists "w00-a" more than once',
+    ]);
   });
   it("the old model: a top-level course list on a track, a phase on a course", () => {
     expect(

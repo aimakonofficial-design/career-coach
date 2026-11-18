@@ -9,22 +9,35 @@ const translations = locales.filter((locale) => locale !== "en");
  * Phases belong to tracks (SPEC section 6); course.json's home_track fields are
  * information for authors and are not checked here.
  * C1 course.json id equals its folder (so ids are unique, as folder names are);
- *    every prerequisite exists and comes earlier in each track that lists the course.
+ *    every prerequisite exists and, in each track that lists the course, comes
+ *    earlier or is in that track's `assumes` list.
  * C2 a track lists only existing courses, each at most once; its phase ids are
- *    unique; every course is in at least one track.
+ *    unique; it assumes only existing courses that it does not also teach; every
+ *    course is in at least one track.
  * C3 deliverables match English in number, kind and resource URLs (error);
  *    a project in English with none in a translation (warning).
  */
 export function courseRules(tree: ContentTree): Finding[] {
   const findings: Finding[] = [];
   const known = new Set(tree.courseIds);
-  const order = tree.tracks.map(({ file, track }) => ({ file, courses: trackCourseIds(track) }));
+  const order = tree.tracks.map(({ file, track }) => ({
+    file,
+    courses: trackCourseIds(track),
+    assumes: new Set(track.assumes ?? []),
+  }));
 
   for (const { file, track } of tree.tracks) {
     const trackError = (message: string, at: string) =>
       findings.push({ level: "error", rule: "C2", course: null, file, at, message });
     const phaseOf = new Map<string, number>(); // course id -> index of the phase that lists it
     const phaseIds = new Set<string>();
+    (track.assumes ?? []).forEach((id, index) => {
+      const at = `/assumes/${index}`;
+      if (!known.has(id)) trackError(`assumes "${id}", but there is no such course folder`, at);
+      else if (trackCourseIds(track).includes(id)) {
+        trackError(`"${id}" is both assumed and taught in this track; keep one`, at);
+      }
+    });
     track.phases.forEach((phase, p) => {
       if (phaseIds.has(phase.id)) {
         trackError(
@@ -73,10 +86,13 @@ export function courseRules(tree: ContentTree): Finding[] {
         add("error", "C1", `prerequisite "${id}" does not exist`, at);
         return;
       }
-      for (const { file: trackFile, courses } of tracks) {
+      for (const { file: trackFile, courses, assumes } of tracks) {
+        if (assumes.has(id)) continue; // learners of this track are expected to have it already
         const before = courses.indexOf(id);
         if (before === -1) {
-          const message = `prerequisite "${id}" is not in ${trackFile}, which lists this course`;
+          const message =
+            `prerequisite "${id}" is not in ${trackFile}, which lists this course. ` +
+            `Add it earlier in that track, or to the track's "assumes" list`;
           add("error", "C1", message, at);
         } else if (before >= courses.indexOf(entry.id)) {
           add("error", "C1", `prerequisite "${id}" must come earlier in ${trackFile}`, at);

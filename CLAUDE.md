@@ -78,20 +78,34 @@ e2e/                  Playwright journeys
 
 ## Process (SPEC section 14)
 
-- One phase per session. Start with: read this file and `docs/SPEC.md`, run the tests, then
-  continue Phase N.
-- Each phase starts with the **architect** writing `docs/plans/phase-N.md`. Nothing is built
-  until the owner approves the plan.
+- Each phase starts with the **architect** writing `docs/plans/phase-N.md`.
 - Loop per plan item: implementer builds on a branch → **qa** and **reviewer** review in
-  parallel → implementer fixes → reviewer approves → the owner merges. **security** audits
-  before phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
-- PRs under 400 changed lines. Conventional commits (`feat:`, `fix:`, `docs:`, `test:`,
-  `chore:`, `refactor:`). Do not touch unrelated files.
-- Never commit, push or open a PR unless the owner asked for it in this session.
+  parallel → implementer fixes → both sign off on the final commit → squash-merge.
+  **security** audits before phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
+- PRs under 400 changed lines of code (tests, fixtures and data files are reviewed as such).
+  Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Do not
+  touch unrelated files. Never force-push a pushed branch: merge `main` into it.
 - An architectural decision gets a file in `docs/decisions/` (`NNNN-title.md`: context,
-  decision, consequences). Update `docs/` when behaviour changes.
+  decision, consequences). Keep `docs/plans/` and `docs/decisions/` current: they are how the
+  owner reads what happened.
 - Content, growth and business agents write files that are reviewed like code. No agent
   publishes anything to customers directly.
+
+## Autonomy and hard stops (owner, 2026-11-19; full text in `docs/decisions/0007`)
+
+**Do without asking**, inside the quality gates: open, review (reviewer and qa agents), fix
+and merge PRs; create branches; run migrations locally and in CI; install dependencies;
+refactor; create issues and plans; move to the next plan item, and to the next phase when
+the current one meets its stop condition. Squash-merge once CI is green and both agents have
+signed off on the final commit.
+
+**Stop and ask the owner** before: changing `docs/SPEC.md` or a decision the owner made;
+anything that spends money or needs an account the owner holds (Stripe, Vercel, domains, API
+keys, GPU runners); deleting or rewriting production data; sending anything to a real
+customer or publishing the site; force-pushing a shared branch; skipping, weakening or
+removing a quality gate; changing prices, plans, legal texts or terms.
+
+**Report** with a short status note at the end of each phase and at every hard stop.
 
 ## Definition of done
 

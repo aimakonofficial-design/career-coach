@@ -135,6 +135,15 @@
         "runtime": {
           "description": "Where tests run. Default pyodide; torch needs the Phase 4 runner.",
           "enum": ["pyodide", "torch"]
+        },
+        "test_messages": {
+          "description": "Translations only: assertion messages from `tests`, keyed by the exact English message, shown instead of the English one when a test fails. `tests` itself stays identical to English. English is the fallback for a message that is not listed.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "\\S"
+          }
         }
       }
     }

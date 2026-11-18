@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Finding } from "@/content/findings";
 import { sameCodeIgnoringComments, stripPythonComments } from "@/content/python";
 import { structureRules } from "@/content/rules";
+import { isAssertionMessage, localizeTestMessage } from "@/content/test-messages";
 import { parseHostList } from "@/content/host-list";
 import { extractHrefs } from "@/content/links";
 import { countWords } from "@/content/words";
@@ -155,7 +156,34 @@ describe("course rules", () => {
         e.course!.prerequisites = ["w00-elsewhere"];
       }).filter((line) => line.includes(" C1 ")),
     ).toEqual([
-      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-elsewhere" is not in tracks/fixture.json, which lists this course`,
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-elsewhere" is not in tracks/fixture.json, which lists this course. Add it earlier in that track, or to the track's "assumes" list`,
+    ]);
+  });
+
+  it("C1: a prerequisite in the track's assumes list is accepted, in that track only", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-elsewhere");
+        t.tracks[0]!.track.assumes = ["w00-elsewhere"];
+        t.tracks.push({
+          file: "tracks/second.json",
+          track: { ...structuredClone(t.tracks[0]!.track), id: "second", assumes: [] },
+        });
+        e.course!.prerequisites = ["w00-elsewhere"];
+      }),
+    ).toEqual([
+      `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-elsewhere" is not in tracks/second.json, which lists this course. Add it earlier in that track, or to the track's "assumes" list`,
+    ]);
+  });
+
+  it("C2: a track may assume only existing courses that it does not also teach", () => {
+    expect(
+      errors((_e, t) => {
+        t.tracks[0]!.track.assumes = ["w09-ghost", id];
+      }),
+    ).toEqual([
+      'error C2 tracks/fixture.json /assumes/0: assumes "w09-ghost", but there is no such course folder',
+      `error C2 tracks/fixture.json /assumes/1: "${id}" is both assumed and taught in this track; keep one`,
     ]);
   });
 
@@ -449,6 +477,26 @@ describe("screen rules", () => {
     ]);
   });
 
+  it("S5: test_messages are for translations, keyed by an exact English assertion message", () => {
+    const tests =
+      "assert triple(2) == 6, 'triple(2) must be 6'\nassert triple(0) == 0, \"it's zero\"";
+    expect(
+      withScreens((ruScreens, enScreens) => {
+        enScreens[1]!.exercise!.tests = tests;
+        ruScreens[1]!.exercise!.tests = tests;
+        ruScreens[1]!.exercise!.test_messages = {
+          "triple(2) must be 6": "triple(2) должно быть 6",
+          "it's zero": "это ноль",
+          "triple(2) must be six": "опечатка в ключе",
+        };
+        enScreens[2]!.exercise!.test_messages = { x: "y" };
+      }),
+    ).toEqual([
+      `error S5 ${en} /2/exercise/test_messages: belongs in translated files only; English messages are in tests`,
+      `error S5 ${ru} /1/exercise/test_messages: "triple(2) must be six" is not an assertion message in tests; the key must be the exact English text`,
+    ]);
+  });
+
   it("S2: a translation must have the same number of screens", () => {
     expect(withScreens((ruScreens) => void ruScreens.pop())).toEqual([
       `error S2 ${ru}: has 3 screens, English has 4`,
@@ -657,6 +705,23 @@ describe("extractHrefs", () => {
     ['<a href="https://a.org/unterminated', ["https://a.org/unterminated"]],
   ])("%s", (html, expected) => {
     expect(extractHrefs(html)).toEqual(expected);
+  });
+});
+
+describe("test messages", () => {
+  const tests = 'assert f(1) == 2, \'f(1) must be 2\'\nassert g(), "say \\"hi\\""';
+  it("recognises a message written with either quote style, and nothing else", () => {
+    expect(isAssertionMessage(tests, "f(1) must be 2")).toBe(true);
+    expect(isAssertionMessage(tests, 'say "hi"')).toBe(true);
+    expect(isAssertionMessage(tests, "f(1) must be")).toBe(false);
+    expect(isAssertionMessage(tests, "assert f(1) == 2")).toBe(false);
+  });
+  it("shows the translation when there is one, otherwise the English message", () => {
+    const map = { "f(1) must be 2": "f(1) должно быть 2" };
+    expect(localizeTestMessage("f(1) must be 2", map)).toBe("f(1) должно быть 2");
+    expect(localizeTestMessage("something else", map)).toBe("something else");
+    expect(localizeTestMessage("f(1) must be 2", undefined)).toBe("f(1) must be 2");
+    expect(localizeTestMessage("constructor", map)).toBe("constructor");
   });
 });
 
