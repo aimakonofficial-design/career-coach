@@ -1,6 +1,6 @@
 # Design tokens
 
-Status: draft by the designer agent, 2026-11-19. Awaiting the owner's approval. Nothing is built from this yet.
+Status: draft by the designer agent, 2026-11-19, revised 2026-11-20 after review. Awaiting the owner's approval. Nothing is built from this yet.
 
 Section 1 records what exists in `src/app/globals.css` and `src/components/ui/button.tsx` today. Section 2 lists additions, each marked **PROPOSED**; none of them is in the code.
 
@@ -66,17 +66,17 @@ Every row here is a proposal. Contrast ratios are computed (oklch to linear sRGB
 
 ### 2.2 Type scale (PROPOSED, as used in the prototypes)
 
-| Role                                     | Size / line height                                                     | Weight         |
-| ---------------------------------------- | ---------------------------------------------------------------------- | -------------- |
-| Page title (`h1`)                        | 28px / 1.2 on course and path; 24px / 1.25 on the lesson and on phones | 700            |
-| Section title (`h2`)                     | 18px on course and path; 16px inside the lesson panes                  | 700            |
-| Card title (`h3`)                        | 16px                                                                   | 600            |
-| Body                                     | 16px / 1.55, line length capped at 62 to 66 characters                 | 400            |
-| Secondary text                           | 14px                                                                   | 400            |
-| Small (eyebrow, status, hints)           | 13px                                                                   | 400 to 500     |
-| Button                                   | 15px                                                                   | 500 (Run: 600) |
-| **Code, editor and console (monospace)** | 14px / 1.55, tab size 4                                                | 400            |
-| Key hint (`kbd`)                         | 12px                                                                   | 400            |
+All sizes are set in `rem`, so they scale together with the reader's browser setting. The pixel values below assume the default of 16px. Nothing is smaller than 14px.
+
+| Role                                                                                                 | Size / line height                                                                        | Weight         |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------- |
+| Page title (`h1`)                                                                                    | 1.75rem (28px) / 1.2 on course and path; 1.5rem (24px) / 1.25 on the lesson and on phones | 700            |
+| Section title (`h2`)                                                                                 | 1.125rem (18px) on course and path; 1rem (16px) inside the lesson panes                   | 700            |
+| Card title (`h3`)                                                                                    | 1rem (16px)                                                                               | 600            |
+| Body                                                                                                 | 1rem (16px) / 1.55, line length capped at 62 to 66 characters                             | 400            |
+| Secondary text (eyebrows, dates, statuses, hints, chips, tags, numbers in marks and dots, key hints) | 0.875rem (14px)                                                                           | 400 to 700     |
+| Button                                                                                               | 0.9375rem (15px)                                                                          | 500 (Run: 600) |
+| **Code, editor and console (monospace)**                                                             | 0.875rem (14px) / 1.55, tab size 4                                                        | 400            |
 
 ### 2.3 Spacing scale (PROPOSED: the Tailwind unit, restricted to these steps)
 
@@ -84,7 +84,7 @@ Every row here is a proposal. Contrast ratios are computed (oklch to linear sRGB
 
 ### 2.4 Touch target (PROPOSED)
 
-Every interactive element is at least **44px** tall on a phone (project rule 10). The existing button sizes stop at 36px, so a 44px size is needed. The prototypes use 44px at every width for buttons, nav links and inputs. The one exception is the lesson dots, which are 28px and appear only at 900px and wider; on phones they are replaced by the text "Lesson 2 of 11" and a segmented strip that is not interactive.
+Every interactive element is at least **44px** tall on a phone (project rule 10). The existing button sizes stop at 36px, so a 44px size is needed. The prototypes use 44px at every width for buttons, nav links and inputs, and every target is at least 44px wide where it is an icon alone (the brand mark, Previous on a phone). The one exception is the lesson dots, which are 28px and appear only at 900px and wider; on phones they are replaced by the text "Lesson 2 of 11" and a segmented strip that is not interactive.
 
 ### 2.5 Focus ring (PROPOSED)
 
@@ -95,7 +95,8 @@ Every interactive element is at least **44px** tall on a phone (project rule 10)
 - Lesson page: two panes from **900px** up, one column below (the value used by the reference UI). This is not a Tailwind default; the alternative is `lg` (1024px). See the open questions in `README.md`.
 - Course page: the status moves under the title below 600px.
 - Path page: one column below 720px.
-- Verified by reading the CSS only, at the two target sizes 1440×900 and 412×915. Not rendered by me.
+- Lesson page: the "Ctrl + → next lesson" hint in the bottom bar appears from 1100px up, so that the bar never needs more room than it has between 900 and 1100px.
+- The designer agent cannot render pages. The implementer renders and measures them; see the "Screenshots" section of `README.md`.
 
 ### 2.7 Motion (PROPOSED)
 

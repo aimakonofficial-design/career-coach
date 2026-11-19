@@ -34,8 +34,9 @@
         background: var(--background);
         color: var(--foreground);
         font-family: var(--font-sans);
-        font-size: 16px;
+        font-size: 1rem;
         line-height: 1.55;
+        overflow-wrap: break-word;
       }
       h1,
       h2,
@@ -64,14 +65,17 @@
         justify-content: center;
         gap: 6px;
         min-height: 44px;
-        padding: 0 16px;
+        padding: 8px 16px;
         border: 1px solid var(--border-strong);
         border-radius: var(--radius);
         background: var(--background);
         color: var(--foreground);
+        font-family: inherit;
         font-size: 0.9375rem;
+        line-height: 1.3;
         font-weight: 500;
         text-decoration: none;
+        cursor: pointer;
       }
       .btn:hover {
         background: var(--muted);
@@ -98,8 +102,8 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 0 12px;
-        padding: 0 16px;
-        font-size: 0.8125rem;
+        padding: 4px 16px;
+        font-size: 0.875rem;
         border-bottom: 1px dashed var(--border-strong);
         background: var(--muted);
         color: var(--subtle-foreground);
@@ -113,8 +117,9 @@
       }
       .topbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 8px 16px;
+        gap: 0 16px;
         padding: 0 16px;
         min-height: 56px;
         border-bottom: 1px solid var(--border);
@@ -122,7 +127,9 @@
       .brand {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
+        min-width: 44px;
         min-height: 44px;
         font-weight: 600;
         text-decoration: none;
@@ -136,7 +143,8 @@
       .topbar nav {
         margin-left: auto;
         display: flex;
-        gap: 4px 16px;
+        flex-wrap: wrap;
+        gap: 0 16px;
         font-size: 0.9375rem;
       }
       .topbar nav a {
@@ -156,7 +164,7 @@
         padding: 24px 16px 64px;
       }
       .eyebrow {
-        font-size: 0.8125rem;
+        font-size: 0.875rem;
         color: var(--muted-foreground);
       }
       h1 {
@@ -182,6 +190,7 @@
         margin-top: 20px;
       }
       .box {
+        min-width: 0;
         border: 1px solid var(--border);
         border-radius: var(--radius);
         padding: 16px;
@@ -204,7 +213,7 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 10px 12px;
-        margin-top: 14px;
+        margin: 14px 0 10px;
       }
       .miles {
         list-style: none;
@@ -212,8 +221,9 @@
       }
       .miles li {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
-        gap: 12px;
+        gap: 0 12px;
         padding: 8px 0;
         border-top: 1px solid var(--border);
       }
@@ -222,7 +232,6 @@
         padding-top: 0;
       }
       .miles span + span {
-        white-space: nowrap;
         color: var(--subtle-foreground);
       }
       .reality {
@@ -279,7 +288,7 @@
         border: 2px solid var(--border-strong);
       }
       .dates {
-        font-size: 0.8125rem;
+        font-size: 0.875rem;
         color: var(--muted-foreground);
         font-variant-numeric: tabular-nums;
       }
@@ -297,18 +306,18 @@
         align-items: center;
         justify-content: flex-end;
         gap: 8px;
+        min-width: 0;
       }
       .chip {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        font-size: 0.8125rem;
+        font-size: 0.875rem;
         font-weight: 500;
         padding: 2px 10px;
         border-radius: 999px;
         border: 1px solid var(--border-strong);
         color: var(--subtle-foreground);
-        white-space: nowrap;
       }
       .chip.done {
         background: var(--success-soft);
@@ -328,6 +337,7 @@
         border-color: transparent;
       }
       .chip svg {
+        flex: none;
         width: 12px;
         height: 12px;
       }
@@ -349,14 +359,18 @@
       }
       .gate {
         margin: 12px 0 4px;
-        padding: 12px 14px;
+        padding: 8px 14px;
         border: 1px dashed var(--border-strong);
         border-radius: var(--radius);
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px 16px;
+        gap: 0 16px;
+      }
+      .gate span {
+        flex: 1 1 240px;
+        min-width: 0;
       }
       .gate a {
         display: inline-flex;
@@ -372,7 +386,7 @@
           font-size: 1.5rem;
         }
         .top {
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(0, 1fr);
         }
         .row,
         .ms {
@@ -399,10 +413,13 @@
 
     <div class="app">
       <nav class="proto" aria-label="Prototype states (not part of the design)">
-        <span>Prototype, not built. All dates and the learner are placeholders. States:</span>
-        <a href="#free">Free plan, week 1, behind</a
-        ><a href="#rescheduled">After one-click reschedule</a
-        ><a href="#later">Paid plan, week 4, ahead</a>
+        <span
+          >Prototype, not built. Every date, status, number and the learner on this page is a
+          placeholder. States:</span
+        >
+        <a href="#free">Free plan, week 1, behind</a>
+        <a href="#rescheduled">After one-click reschedule</a>
+        <a href="#later">Paid plan, week 4, ahead</a>
       </nav>
 
       <header class="topbar">
@@ -448,11 +465,15 @@
                 <a class="btn btn-primary" href="prototype-lesson.html"
                   >Continue: Lesson 4 · Reading a huge file lazily</a
                 >
-                <a class="btn nr" href="#rescheduled">Reschedule from today</a>
-                <a class="btn r" href="#free">Undo reschedule</a>
+                <button class="btn nr" type="button" data-go="rescheduled">
+                  Reschedule from today
+                </button>
+                <button class="btn r" type="button" data-go="free">Undo reschedule</button>
               </div>
-              <p class="muted nr">
-                Rescheduling is one click, with no confirmation, and can be undone.
+              <p class="muted">
+                Not decided: this prototype recomputes the plan when the learner presses the button.
+                Whether it should recompute by itself, and the pace estimate and Undo shown here,
+                are open questions in the README.
               </p>
             </div>
             <div class="l">
@@ -464,8 +485,14 @@
                 <a class="btn btn-primary" href="prototype-lesson.html"
                   >Continue: Course 4, Lesson 6 (placeholder)</a
                 >
-                <a class="btn" href="#rescheduled">Reschedule from today</a>
+                <button class="btn" type="button" data-go="rescheduled">
+                  Reschedule from today
+                </button>
               </div>
+              <p class="muted">
+                Not decided: whether Reschedule is offered at all to a learner who is ahead (open
+                question in the README).
+              </p>
             </div>
           </section>
 
@@ -502,7 +529,7 @@
               <div>
                 <h3>1 · Python that runs unattended</h3>
                 <p class="g f">3 of 11 lessons done</p>
-                <p class="g l">Finished Sat 21 Nov, 1 day early</p>
+                <p class="g l">Finished Sat 21 Nov, 1 day early (placeholder)</p>
               </div>
               <div class="end">
                 <span class="chip active f">Active</span
@@ -515,7 +542,7 @@
               <div>
                 <h3>2 · Async, concurrency, profiling</h3>
                 <p class="g f">Free on every plan</p>
-                <p class="g l">Finished Sat 28 Nov, 1 day early</p>
+                <p class="g l">Finished Sat 28 Nov, 1 day early (placeholder)</p>
               </div>
               <div class="end">
                 <span class="chip f">Planned</span><span class="chip done l">✓ Done</span>
@@ -526,16 +553,23 @@
             <span
               >Courses 1 and 2 are free. The rest of the path opens with a paid plan; your dates and
               progress stay as they are.</span
-            ><a href="#">See plans</a>
+            ><a href="#" data-stub>See plans</a>
           </p>
           <ol class="tl" start="3">
             <li class="row">
               <p class="dates">30 Nov to 6 Dec 2026</p>
               <div>
                 <h3>3 · Data tooling: pandas, polars, DuckDB</h3>
-                <p class="g">Cleared by your skill check. You can still take it.</p>
+                <p class="g f">
+                  Your skill check cleared this course (placeholder). Pass it by quiz alone, or take
+                  it in full.
+                </p>
+                <p class="g l">Passed by quiz alone on Wed 2 Dec (placeholder)</p>
               </div>
-              <div class="end"><span class="chip tested">Tested out</span></div>
+              <div class="end">
+                <span class="chip tested f">Test out available</span
+                ><span class="chip done l">✓ Done by quiz</span>
+              </div>
             </li>
             <li class="row">
               <p class="dates">7 Dec to 13 Dec 2026</p>
@@ -737,5 +771,20 @@
         </section>
       </main>
     </div>
+
+    <script>
+      /* Prototype only. Buttons with data-go change the URL fragment (the state).
+   Links marked data-stub lead to pages that are not prototyped and do nothing. */
+      document.addEventListener("click", function (e) {
+        var el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+        if (!el) return;
+        if (el.closest("[data-stub]")) {
+          e.preventDefault();
+          return;
+        }
+        var go = el.closest("[data-go]");
+        if (go) location.hash = "#" + go.getAttribute("data-go");
+      });
+    </script>
   </body>
 </html>
