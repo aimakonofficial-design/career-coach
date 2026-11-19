@@ -48,5 +48,44 @@
       "button": "Sign in",
       "ignore": "If you did not ask for this, you can ignore this email."
     }
+  },
+  "content": {
+    "lessonNotTranslated": "This lesson is not translated yet; it is shown in English.",
+    "courseNotTranslated": "This course is not translated yet; it is shown in English."
+  },
+  "course": {
+    "home": "Career Coach",
+    "courseNumber": "Course {week}",
+    "hours": "{hours} hours",
+    "progress": "Course progress",
+    "lessons": "Lessons",
+    "lessonsPending": "The lessons for this course are being prepared.",
+    "project": "Project",
+    "quiz": "Quiz",
+    "quizStep": "10 questions, pass mark 7",
+    "kind": {
+      "learn": "Learn",
+      "build": "Build",
+      "read": "Read",
+      "ship": "Ship",
+      "watch": "Watch"
+    }
+  },
+  "lesson": {
+    "navigation": "Lesson navigation",
+    "previous": "Previous",
+    "next": "Next",
+    "backToCourse": "Back to course",
+    "position": "{current} / {total}",
+    "dotLabel": "Lesson {n}: {title}",
+    "example": "Example",
+    "expectedOutput": "Expected output",
+    "yourTask": "Your task",
+    "starterCode": "Starter code"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This page does not exist, or the lesson number is out of range.",
+    "back": "Back to the start"
   }
 }

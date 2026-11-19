@@ -46,6 +46,21 @@ const eslintConfig = [
       ],
     },
   },
+  {
+    // Content HTML reaches the page through ContentHtml only (plan section 8.3). This
+    // catches the attribute on components as well as on plain elements.
+    files: ["src/**/*.tsx"],
+    ignores: ["src/components/content/content-html.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "Render content HTML with <ContentHtml>, which accepts only sanitised HTML.",
+        },
+      ],
+    },
+  },
   prettier,
 ];
 

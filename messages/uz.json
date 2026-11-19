@@ -48,5 +48,44 @@
       "button": "Kirish",
       "ignore": "Agar buni siz so‘ramagan bo‘lsangiz, bu xatga e’tibor bermang."
     }
+  },
+  "content": {
+    "lessonNotTranslated": "Bu dars hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda.",
+    "courseNotTranslated": "Bu kurs hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda."
+  },
+  "course": {
+    "home": "Career Coach",
+    "courseNumber": "{week}-kurs",
+    "hours": "{hours} soat",
+    "progress": "Kurs bo‘yicha natija",
+    "lessons": "Darslar",
+    "lessonsPending": "Bu kursning darslari tayyorlanmoqda.",
+    "project": "Loyiha",
+    "quiz": "Test",
+    "quizStep": "10 ta savol, o‘tish bali 7",
+    "kind": {
+      "learn": "O‘rganish",
+      "build": "Yaratish",
+      "read": "O‘qish",
+      "ship": "E’lon qilish",
+      "watch": "Ko‘rish"
+    }
+  },
+  "lesson": {
+    "navigation": "Darslar bo‘yicha harakatlanish",
+    "previous": "Oldingi",
+    "next": "Keyingi",
+    "backToCourse": "Kursga qaytish",
+    "position": "{current} / {total}",
+    "dotLabel": "{n}-dars: {title}",
+    "example": "Misol",
+    "expectedOutput": "Kutilgan natija",
+    "yourTask": "Topshiriq",
+    "starterCode": "Boshlang‘ich kod"
+  },
+  "notFound": {
+    "title": "Sahifa topilmadi",
+    "body": "Bunday sahifa yo‘q yoki dars raqami noto‘g‘ri.",
+    "back": "Boshiga qaytish"
   }
 }
