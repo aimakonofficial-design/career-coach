@@ -748,6 +748,10 @@ describe("extractHrefs", () => {
     ['<area href="https://a.org/area"><link href="https://a.org/link">', []],
     ['see https://a.org/plain and <a name="x">anchor</a>', []],
     ['<a href="">empty</a><a href>none</a>', ["", ""]],
+    // A stray "=" must not hide the attribute after it (a browser keeps the href).
+    ['<a = href="javascript:hit()">x</a>', ["javascript:hit()"]],
+    ['<a =href="https://a.org/glued">x</a>', []],
+    ['<a:b href="https://a.org/other-element">x</a:b>', []],
     ['a < b <a href="https://a.org/after-stray">t</a>', ["https://a.org/after-stray"]],
     ['<a href="https://a.org/unterminated', ["https://a.org/unterminated"]],
   ])("%s", (html, expected) => {

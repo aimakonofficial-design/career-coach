@@ -415,6 +415,7 @@ Access: I propose that both routes require sign-in, like the existing home page 
 
 Content HTML is first-party and reviewed in PRs, but it is produced by writer and translator agents, so it is treated as untrusted input.
 
+- (Amended 2026-11-19, as built in `src/content/html-rules.ts`: screen text may also contain `a`, since owner decision 0008 applies the link rule to screen text; `a` may carry `target="_blank"` and `rel` with `noopener`/`noreferrer` besides `href`, because the 850 real lesson links do. The build-time sanitiser still forces both.)
 - One allowlist, defined once in `src/content/html.ts`: tags `p, code, em, strong, ol, ul, li, pre, h3, h4, a, div, blockquote, table, tr, th, td, sub, sup`; attributes `href` on `a`; `id` on `h3`, `h4`; `class` on `div` and `td/th` limited to the values `lesson-nav` and `num`. `concept`, `explain` and `instructions` use the narrower set `p, code, em, strong, ol, ul, li`.
 - The validator (H1) **fails** on anything outside the allowlist instead of silently stripping it, so content is never altered without the author knowing.
 - The build then runs `sanitize-html` with the same allowlist as a second layer, forces `target="_blank" rel="noopener noreferrer"` on external links and drops any other `target`/`rel`.

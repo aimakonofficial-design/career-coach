@@ -9,7 +9,7 @@ import { decodeEntities } from "./words";
 export type HtmlProfile = {
   /** tag -> the attributes it may carry */
   tags: Readonly<Record<string, readonly string[]>>;
-  /** "tag.attribute" -> the only values allowed (space-separated tokens for class and rel) */
+  /** "tag.attribute" -> the only values allowed. `class` and `rel` are lists of tokens; any other attribute must equal one value exactly. */
   values: Readonly<Record<string, readonly string[]>>;
 };
 
@@ -46,6 +46,8 @@ export const lessonProfile: HtmlProfile = {
   },
 };
 
+const tokenLists = new Set(["class", "rel"]);
+
 /** H1: every problem in the fragment, as author-readable text. An empty list means allowed. */
 export function checkHtml(html: string, profile: HtmlProfile): string[] {
   const problems = new Set<string>();
@@ -53,11 +55,18 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
 
   for (const token of scanHtml(html)) {
     if (token.type === "comment") {
-      problems.add("HTML comments are not allowed");
+      problems.add(
+        token.closed
+          ? "HTML comments are not allowed"
+          : "an HTML comment is opened and never closed",
+      );
     } else if (token.type === "tag") {
       const allowed = profile.tags[token.name];
       if (!allowed || !Object.hasOwn(profile.tags, token.name)) {
-        problems.add(`<${token.name}> is not an allowed tag`);
+        // The usual cause in lessons about code: "a<b" or "<class 'int'>" written as text.
+        problems.add(
+          `<${token.name}> is not an allowed tag (if this "<" is meant as text, write &lt;)`,
+        );
         continue;
       }
       if (token.closing) {
@@ -75,7 +84,8 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
           continue;
         }
         const values = profile.values[`${token.name}.${attribute}`];
-        if (values && value.split(/\s+/).some((part) => !values.includes(part))) {
+        const parts = tokenLists.has(attribute) ? value.split(/\s+/) : [value];
+        if (values && parts.some((part) => !values.includes(part))) {
           problems.add(
             `<${token.name} ${attribute}="${value}">: only ${values.join(", ")} allowed`,
           );
@@ -120,7 +130,7 @@ export function bannedCharacters(html: string): string[] {
   const found: string[] = [];
   if (html.includes("`")) found.push("a backtick");
   if (html.includes("${")) found.push("the sequence ${");
-  if (html.includes("�"))
+  if (html.includes("\uFFFD"))
     found.push("the replacement character U+FFFD (write &#xFFFD; if the text needs it)");
   return found;
 }

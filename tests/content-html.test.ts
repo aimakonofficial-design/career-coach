@@ -24,13 +24,19 @@ describe("checkHtml (H1)", () => {
   });
 
   it.each([
-    ["<script>alert(1)</script>", ["<script> is not an allowed tag"]],
+    [
+      "<script>alert(1)</script>",
+      ['<script> is not an allowed tag (if this "<" is meant as text, write &lt;)'],
+    ],
     ['<p onclick="x()">a</p>', ['<p> may not have the attribute "onclick"']],
     ['<p style="color:red">a</p>', ['<p> may not have the attribute "style"']],
-    ['<img src="x.png">', ["<img> is not an allowed tag"]],
-    ["<p>a<br>b</p>", ["<br> is not an allowed tag"]],
-    ["<pre>code</pre>", ["<pre> is not an allowed tag"]],
-    ["<h3>Title</h3>", ["<h3> is not an allowed tag"]],
+    [
+      '<img src="x.png">',
+      ['<img> is not an allowed tag (if this "<" is meant as text, write &lt;)'],
+    ],
+    ["<p>a<br>b</p>", ['<br> is not an allowed tag (if this "<" is meant as text, write &lt;)']],
+    ["<pre>code</pre>", ['<pre> is not an allowed tag (if this "<" is meant as text, write &lt;)']],
+    ["<h3>Title</h3>", ['<h3> is not an allowed tag (if this "<" is meant as text, write &lt;)']],
     ["<p>a <!-- note --> b</p>", ["HTML comments are not allowed"]],
     ["<p>one<p>two</p>", ["<p> is never closed"]],
     [
@@ -40,10 +46,19 @@ describe("checkHtml (H1)", () => {
     ["</p>", ["</p> does not close the tag that is open (none)"]],
     ['<a href="#x" target="_top">a</a>', ['<a target="_top">: only _blank allowed']],
     ['<a href="#x" rel="opener">a</a>', ['<a rel="opener">: only noopener, noreferrer allowed']],
-    ["<constructor>x</constructor>", ["<constructor> is not an allowed tag"]],
+    [
+      "<constructor>x</constructor>",
+      ['<constructor> is not an allowed tag (if this "<" is meant as text, write &lt;)'],
+    ],
     // A "<" followed by a letter is read as a tag, as a browser would; the text after it is lost.
-    ["Stop when a<b holds.", ["<b> is not an allowed tag"]],
-    ["The type is <class 'int'> here.", ["<class> is not an allowed tag"]],
+    [
+      "Stop when a<b holds.",
+      ['<b> is not an allowed tag (if this "<" is meant as text, write &lt;)'],
+    ],
+    [
+      "The type is <class 'int'> here.",
+      ['<class> is not an allowed tag (if this "<" is meant as text, write &lt;)'],
+    ],
     [
       "loop while i<p and stop",
       [
@@ -53,14 +68,47 @@ describe("checkHtml (H1)", () => {
       ],
     ],
     ["x<em>y", ["<em> is never closed"]],
-    ["a <!-- never closed", ["HTML comments are not allowed"]],
+    ["a <!-- never closed", ["an HTML comment is opened and never closed"]],
+    // Reviewer's cases: nothing inside a tag may be skipped (each ran its handler in a browser).
+    [
+      '<p = onclick="hit()">x</p>',
+      ['<p> may not have the attribute "="', '<p> may not have the attribute "onclick"'],
+    ],
+    [
+      '<p= onclick="hit()">x</p>',
+      [
+        '<p=> is not an allowed tag (if this "<" is meant as text, write &lt;)',
+        "</p> does not close the tag that is open (none)",
+      ],
+    ],
+    ['<a = href="javascript:hit()">x</a>', ['<a> may not have the attribute "="']],
+    [
+      '<a href="#x" = target="_top" = style="position:fixed">x</a>',
+      [
+        '<a> may not have the attribute "="',
+        '<a target="_top">: only _blank allowed',
+        '<a> may not have the attribute "style"',
+      ],
+    ],
+    ['<a href="#x" onclick="hit()">x</a>', ['<a> may not have the attribute "onclick"']],
+    [
+      '<a href="#x" style="x" id="y">x</a>',
+      ['<a> may not have the attribute "style"', '<a> may not have the attribute "id"'],
+    ],
+    [
+      '<a href="#x" target="_blank _blank">x</a>',
+      ['<a target="_blank _blank">: only _blank allowed'],
+    ],
+    ["<a:b>x</a:b>", ['<a:b> is not an allowed tag (if this "<" is meant as text, write &lt;)']],
     ["<P CLASS='x'>a</P>", ['<p> may not have the attribute "class"']],
   ])("screen text rejects %j", (html, expected) => {
     expect(checkHtml(html, screenProfile)).toEqual(expected);
   });
 
   it("each kind of problem is reported once per fragment", () => {
-    expect(checkHtml("<br><br><br>", screenProfile)).toEqual(["<br> is not an allowed tag"]);
+    expect(checkHtml("<br><br><br>", screenProfile)).toEqual([
+      '<br> is not an allowed tag (if this "<" is meant as text, write &lt;)',
+    ]);
   });
 
   it("lesson HTML allows headings with ids, code blocks, tables and the nav block", () => {
@@ -69,6 +117,15 @@ describe("checkHtml (H1)", () => {
       "<pre><code>x = 1</code></pre><blockquote><p>q</p></blockquote>" +
       '<table><tr><th class="num">n</th><td class="num">1</td></tr></table><p>x<sub>i</sub><sup>2</sup></p>';
     expect(checkHtml(html, lessonProfile)).toEqual([]);
+  });
+
+  it("ids are allowed on h3 and h4 only", () => {
+    expect(checkHtml('<h4 id="x">a</h4><p id="y">b</p>', lessonProfile)).toEqual([
+      '<p> may not have the attribute "id"',
+    ]);
+    expect(checkHtml('<h4 id="x">a</h4>', screenProfile)).toEqual([
+      '<h4> is not an allowed tag (if this "<" is meant as text, write &lt;)',
+    ]);
   });
 
   it("lesson HTML limits class values and still rejects scripts and styles", () => {
@@ -80,7 +137,7 @@ describe("checkHtml (H1)", () => {
     ).toEqual([
       '<div class="lesson-nav extra">: only lesson-nav allowed',
       '<td class="wide">: only num allowed',
-      "<style> is not an allowed tag",
+      '<style> is not an allowed tag (if this "<" is meant as text, write &lt;)',
     ]);
   });
 });
@@ -99,6 +156,8 @@ describe("helpers for H2", () => {
         "<pre><code>if a &lt; b:\n    x = 1  # note</code></pre><p>no</p><pre>plain &amp; simple</pre>",
       ),
     ).toEqual(["if a < b:\n    x = 1  # note", "plain & simple"]);
+    // An unescaped "<" inside a block is kept, so a translation that drops it differs.
+    expect(preBlocks("<pre>if a < b: pass</pre>")).toEqual(["if a < b: pass"]);
   });
 
   it("finds the banned characters", () => {
@@ -153,13 +212,17 @@ describe("htmlRules", () => {
           solution: "x",
           checks: "c",
         };
-        e.screens = { en: [screen("<p>fine</p>"), bad], uz: [screen("<p>a<br>b</p>")] };
+        e.screens = {
+          en: [screen("<p>fine</p>"), bad, screen("<pre>only lessons may use pre</pre>")],
+          uz: [screen("<p>a<br>b</p>")],
+        };
       }),
     ).toEqual([
       `error H1 courses/${id}/screens.en.json /1/concept: <p> may not have the attribute "class"`,
-      `error H1 courses/${id}/screens.en.json /1/example/explain/1: <b> is not an allowed tag`,
-      `error H1 courses/${id}/screens.en.json /1/exercise/instructions/0: <span> is not an allowed tag`,
-      `error H1 courses/${id}/screens.uz.json /0/concept: <br> is not an allowed tag`,
+      `error H1 courses/${id}/screens.en.json /1/example/explain/1: <b> is not an allowed tag (if this "<" is meant as text, write &lt;)`,
+      `error H1 courses/${id}/screens.en.json /1/exercise/instructions/0: <span> is not an allowed tag (if this "<" is meant as text, write &lt;)`,
+      `error H1 courses/${id}/screens.en.json /2/concept: <pre> is not an allowed tag (if this "<" is meant as text, write &lt;)`,
+      `error H1 courses/${id}/screens.uz.json /0/concept: <br> is not an allowed tag (if this "<" is meant as text, write &lt;)`,
     ]);
   });
 
@@ -169,7 +232,7 @@ describe("htmlRules", () => {
         e.lessonHtml.en = "<p>γ < 1 and a `tick` and ${x}</p><iframe></iframe>";
       }),
     ).toEqual([
-      `error H1 courses/${id}/lesson.en.html: <iframe> is not an allowed tag`,
+      `error H1 courses/${id}/lesson.en.html: <iframe> is not an allowed tag (if this "<" is meant as text, write &lt;)`,
       `error H2 courses/${id}/lesson.en.html: contains a backtick`,
       `error H2 courses/${id}/lesson.en.html: contains the sequence \${`,
       `warning H3 courses/${id}/lesson.en.html: has 1 "<" that start no tag; write them as &lt;`,

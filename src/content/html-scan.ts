@@ -46,12 +46,18 @@ export function scanHtml(html: string): HtmlToken[] {
   return tokens;
 }
 
+/**
+ * Reads one tag the way the HTML standard does, so that nothing a browser
+ * would act on is skipped here: the tag name runs to the next space, "/" or
+ * ">" (so "<p=" is an element named "p="), and an "=" where an attribute name
+ * should start begins an attribute whose name starts with "=".
+ */
 function readTag(html: string, start: number): { token: HtmlToken; end: number } {
   let i = start + 1;
   const closing = html[i] === "/";
   if (closing) i += 1;
   const nameStart = i;
-  while (i < html.length && /[a-zA-Z0-9-]/.test(html[i]!)) i += 1;
+  while (i < html.length && !/[\s/>]/.test(html[i]!)) i += 1;
   const name = html.slice(nameStart, i).toLowerCase();
   const attributes = new Map<string, string>();
 
@@ -61,6 +67,7 @@ function readTag(html: string, start: number): { token: HtmlToken; end: number }
       continue;
     }
     const attrStart = i;
+    if (html[i] === "=") i += 1; // a leading "=" is part of the name
     while (i < html.length && !/[\s=>/]/.test(html[i]!)) i += 1;
     const attr = html.slice(attrStart, i).toLowerCase();
     while (i < html.length && /\s/.test(html[i]!)) i += 1;
@@ -79,9 +86,9 @@ function readTag(html: string, start: number): { token: HtmlToken; end: number }
         value = html.slice(valueStart, i);
       }
     }
-    // As in browsers, the first occurrence of an attribute wins.
-    if (attr !== "" && !attributes.has(attr)) attributes.set(attr, value);
-    if (attr === "" && i === attrStart) i += 1; // never stall on an unexpected character
+    // As in browsers, the first occurrence of an attribute wins. The name is never
+    // empty here: every pass consumes at least one character into it.
+    if (!attributes.has(attr)) attributes.set(attr, value);
   }
   return { token: { type: "tag", name, closing, attributes }, end: Math.min(i + 1, html.length) };
 }
