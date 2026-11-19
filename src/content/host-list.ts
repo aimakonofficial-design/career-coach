@@ -11,6 +11,7 @@ export type HostList = {
   httpExceptions: ReadonlyMap<string, string>;
 };
 
+const topLevelKeys = ["description", "review", "hosts", "http_exceptions"];
 const hostName = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28,6 +29,10 @@ function requireHostName(host: string): void {
 export function parseHostList(data: unknown): HostList {
   if (!isRecord(data) || !isRecord(data.hosts)) {
     throw new Error('must contain "hosts": an object with one entry per host name');
+  }
+  const unknown = Object.keys(data).find((key) => !topLevelKeys.includes(key));
+  if (unknown !== undefined) {
+    throw new Error(`unknown key "${unknown}"; the keys are ${topLevelKeys.join(", ")}`);
   }
   const hosts = new Map<string, { kind: HostKind; note: string }>();
   for (const [host, entry] of Object.entries(data.hosts)) {

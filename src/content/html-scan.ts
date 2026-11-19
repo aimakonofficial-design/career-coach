@@ -8,7 +8,7 @@ export type HtmlToken =
   | { type: "text"; text: string }
   /** A "<" that starts no tag: a browser shows it as text. In screens it must be written &lt;. */
   | { type: "stray" }
-  | { type: "comment" }
+  | { type: "comment"; closed: boolean }
   | { type: "tag"; name: string; closing: boolean; attributes: Map<string, string> };
 
 const tagStart = /^<\/?[a-zA-Z]/;
@@ -30,7 +30,7 @@ export function scanHtml(html: string): HtmlToken[] {
       flush();
       const end = html.indexOf("-->", i + 4);
       i = end === -1 ? html.length : end + 3;
-      tokens.push({ type: "comment" });
+      tokens.push({ type: "comment", closed: end !== -1 });
     } else if (tagStart.test(html.slice(i, i + 3))) {
       flush();
       const tag = readTag(html, i);

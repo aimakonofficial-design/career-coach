@@ -704,6 +704,21 @@ describe("link rules", () => {
     ]);
   });
 
+  it("hosts are matched exactly: a subdomain or a look-alike is a different host", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.en =
+          '<a href="https://evildocs.python.org/">a</a><a href="https://docs.python.org.evil.example/">b</a>' +
+          '<a href="http://www.old.example.edu/">c</a><a href="https://DOCS.python.org/x">ok</a></a href="https://ignored.example/">';
+      }).map((line) => (line.split('": host')[0] ?? "").split(" uses http")[0]),
+    ).toEqual([
+      `error U3 courses/${id}/lesson.en.html: "https://evildocs.python.org/`,
+      `error U3 courses/${id}/lesson.en.html: "https://docs.python.org.evil.example/`,
+      `error U3 courses/${id}/lesson.en.html: "http://www.old.example.edu/`,
+      `error U2 courses/${id}/lesson.en.html: "http://www.old.example.edu/"`,
+    ]);
+  });
+
   it("a bare # is not a link target", () => {
     expect(links((e) => void (e.lessonHtml.en = '<a href="#">top</a>'))).toEqual([
       `error U1 courses/${id}/lesson.en.html: "#" is not an absolute web address; it must start with https:// (or http://)`,
@@ -790,6 +805,10 @@ describe("parseHostList", () => {
     [{ ...good, http_exceptions: { "a.org": " " } }, /http exception "a\.org" needs a reason/],
     [{ ...good, http_exceptions: { "b.org": "x" } }, /http exception "b\.org" is not in "hosts"/],
     [{ ...good, http_exceptions: { "B.org": "x" } }, /"B\.org" is not a host name/],
+    [
+      { ...good, http_exeptions: {} },
+      /unknown key "http_exeptions"; the keys are description, review, hosts, http_exceptions/,
+    ],
   ])("rejects %j", (data, message) => {
     expect(() => parseHostList(data)).toThrow(message);
   });

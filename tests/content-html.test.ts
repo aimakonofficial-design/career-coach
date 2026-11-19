@@ -41,6 +41,19 @@ describe("checkHtml (H1)", () => {
     ['<a href="#x" target="_top">a</a>', ['<a target="_top">: only _blank allowed']],
     ['<a href="#x" rel="opener">a</a>', ['<a rel="opener">: only noopener, noreferrer allowed']],
     ["<constructor>x</constructor>", ["<constructor> is not an allowed tag"]],
+    // A "<" followed by a letter is read as a tag, as a browser would; the text after it is lost.
+    ["Stop when a<b holds.", ["<b> is not an allowed tag"]],
+    ["The type is <class 'int'> here.", ["<class> is not an allowed tag"]],
+    [
+      "loop while i<p and stop",
+      [
+        '<p> may not have the attribute "and"',
+        '<p> may not have the attribute "stop"',
+        "<p> is never closed",
+      ],
+    ],
+    ["x<em>y", ["<em> is never closed"]],
+    ["a <!-- never closed", ["HTML comments are not allowed"]],
     ["<P CLASS='x'>a</P>", ['<p> may not have the attribute "class"']],
   ])("screen text rejects %j", (html, expected) => {
     expect(checkHtml(html, screenProfile)).toEqual(expected);
