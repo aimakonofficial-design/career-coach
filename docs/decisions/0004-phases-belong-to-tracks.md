@@ -27,7 +27,6 @@ QA found that a key repeated in a JSON object was accepted silently, the last va
 
 - Rule C1 no longer checks phases. It still requires each prerequisite to come earlier in
   every track that lists the course.
-- Still open: a course reused in a track that does not contain its prerequisites is an error
-  today. Whether that should be allowed (for example a Foundations phase that reuses one
-  later course) is undecided; nothing in the current single track triggers it.
+- Closed by 0008, decision 6: a prerequisite must come earlier in the track or be in the
+  track's `assumes` list.
 - Phase names and blurbs exist only in English in the track file.

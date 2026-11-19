@@ -10,6 +10,10 @@ The SPEC file on disk is still the original text. Three owner decisions given ve
 - **OD-2** The quiz schema is now specified in SPEC section 6; create `content/schemas/quiz.schema.json` from it in Phase 1. **I have not seen that text.** The schema in section 4.2 is derived from the real files and must be reconciled with the updated SPEC before item 1 is implemented.
 - **OD-3** Three locales (en, ru, uz) everywhere. Uzbek falls back to English until a validated `.uz` file exists.
 
+## Amendments after approval
+
+The owner approved this plan on 2026-11-18 with refinements, and decided further points on 2026-11-19. Where this plan and a decision record differ, the decision record wins: `docs/decisions/0004` (phases belong to tracks; duplicate keys), `0007` (autonomy and hard stops), `0008` (word limit, stray `<` as rule H3, host list with kinds and http exceptions, plain http as an error, `assumes`, unique phase ids, `test_messages` as rule S5). Items 2 and 3 were delivered as 2a, 2b, 2c, 3a and 3c; 3b is the HTML allowlist (H1, H2).
+
 ## 1. Goal and scope
 
 **Goal.** `pnpm content:validate` checks every course and runs in CI; `pnpm content:build` compiles `content/` into per-locale JSON; Course 1 renders read-only (course page and each lesson in the two-pane layout) in en, ru and uz, on desktop and on a phone in portrait.

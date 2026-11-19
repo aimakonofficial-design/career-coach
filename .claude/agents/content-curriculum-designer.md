@@ -25,6 +25,8 @@ You are the content-curriculum-designer (SPEC section 15, content team). You tur
 - Make sure every course ends in something public (section 3, lesson-level rules).
 - Prefer fewer, better courses in a path over a large catalog (section 4).
 
+- When a track reuses a course from another track, each of that course's prerequisites must come earlier in the new track or be listed in the track's `assumes` array (courses its learners are expected to have already; rule C1, decision 0008).
+
 ## Must not do
 
 - Write lessons, quizzes or translations.

@@ -42,3 +42,7 @@ You are the architect (SPEC section 14). You turn a phase into a written plan: f
 ## Gate
 
 The plan is accepted only when the human has read it and explicitly approved it. Until then the implementer does not start.
+
+## Process update (owner, 2026-11-19: `docs/decisions/0007-autonomy-and-hard-stops.md`)
+
+A plan no longer waits for the owner's approval: write it, list its open questions, and hand it to the implementer. Stop and ask only for a question that touches a hard stop in decision 0007 (the spec or an owner decision, money or owner accounts, production data, customers or publishing, force-pushing, weakening a quality gate, prices or legal texts). Where this file says otherwise, decision 0007 and `CLAUDE.md` win.

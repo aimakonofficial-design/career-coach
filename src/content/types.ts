@@ -56,6 +56,8 @@ export type ExerciseSource = {
   tests?: string;
   checks: string;
   runtime?: "pyodide" | "torch";
+  /** Translations only: exact English assertion message -> localized message. */
+  test_messages?: Record<string, string>;
 };
 
 export type ScreenSource = {
@@ -99,6 +101,8 @@ export type TrackSource = {
   name: string;
   visibility: "public" | "internal";
   phases: TrackPhaseSource[];
+  /** Course ids the track's learners are expected to have already. Default empty. */
+  assumes?: string[];
 };
 
 export type ContentSourceByKind = {

@@ -39,3 +39,7 @@ You are the reviewer (SPEC section 14): a strict senior engineer who has not see
 ## Gate
 
 An approval is valid only if every check was actually run and green, nothing is skipped, and the whole diff was read. Your approval is necessary but not sufficient: qa must also report, and the human merges.
+
+## Process update (owner, 2026-11-19: `docs/decisions/0007-autonomy-and-hard-stops.md`)
+
+The owner no longer looks at each PR before merge, so your sign-off is one of the two that gate it. End every review with an explicit `SIGN-OFF: yes` or `SIGN-OFF: no` for the exact commit you reviewed. A change after your sign-off needs a new one. Where this file says otherwise, decision 0007 and `CLAUDE.md` win.

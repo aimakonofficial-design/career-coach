@@ -1,11 +1,14 @@
 import type { Finding } from "../findings";
 import { sameCodeIgnoringComments } from "../python";
+import { isAssertionMessage } from "../test-messages";
 import type { CourseEntry } from "../tree";
 import type { ContentLocale, ScreenSource } from "../types";
 import { CONCEPT_WORD_LIMIT, countStrayLessThan, countWords } from "../words";
 
 /**
  * S1 a screen's `concept` has at most 250 visible words
+ * S5 `test_messages` appears only in translations, and each key is an
+ *    assertion message of that exercise's tests
  * H3 a "<" in a screen's HTML text that starts no tag must be written &lt;
  * S2 a translation has the same screens: the same parts on each screen, the
  *    same code (comments may differ) and byte-identical outputs and settings;
@@ -42,6 +45,21 @@ export function screenRules(entry: CourseEntry): Finding[] {
       for (const [at, html] of htmlFields) {
         if (countStrayLessThan(html) > 0) {
           add("H3", 'has a "<" that is not part of a tag; write it as &lt;', `/${index}/${at}`);
+        }
+      }
+      const messages = screen.exercise?.test_messages;
+      if (messages) {
+        const at = `/${index}/exercise/test_messages`;
+        const tests = english?.[index]?.exercise?.tests ?? screen.exercise?.tests ?? "";
+        if (locale === "en") {
+          add("S5", "belongs in translated files only; English messages are in tests", at);
+        } else {
+          for (const key of Object.keys(messages)) {
+            if (!isAssertionMessage(tests, key)) {
+              const message = `${JSON.stringify(key)} is not an assertion message in tests; the key must be the exact English text`;
+              add("S5", message, at);
+            }
+          }
         }
       }
       const words = countWords(screen.concept);
