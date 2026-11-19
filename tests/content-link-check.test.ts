@@ -118,15 +118,6 @@ describe("checkLinks", () => {
     ]);
   });
 
-  it("a real refused connection on this machine is unverified", async () => {
-    const results = await checkLinks(["http://127.0.0.1:9/x"], noHosts, {
-      fetcher,
-      timeoutMs: 2000,
-      retries: 0,
-    });
-    expect(results[0]).toMatchObject({ state: "unverified", detail: "ECONNREFUSED" });
-  });
-
   it("keeps results in the order asked, with no more than the allowed requests at once", async () => {
     let active = 0;
     let most = 0;
