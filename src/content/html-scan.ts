@@ -50,31 +50,34 @@ export function scanHtml(html: string): HtmlToken[] {
  * Reads one tag the way the HTML standard does, so that nothing a browser
  * would act on is skipped here: the tag name runs to the next space, "/" or
  * ">" (so "<p=" is an element named "p="), and an "=" where an attribute name
- * should start begins an attribute whose name starts with "=".
+ * should start begins an attribute whose name starts with "=". Whitespace
+ * inside a tag is HTML's (tab, line feed, form feed, carriage return, space)
+ * and nothing else: a no-break space or another Unicode space is an ordinary
+ * character there, as it is to a browser.
  */
 function readTag(html: string, start: number): { token: HtmlToken; end: number } {
   let i = start + 1;
   const closing = html[i] === "/";
   if (closing) i += 1;
   const nameStart = i;
-  while (i < html.length && !/[\s/>]/.test(html[i]!)) i += 1;
+  while (i < html.length && !/[\t\n\f\r />]/.test(html[i]!)) i += 1;
   const name = html.slice(nameStart, i).toLowerCase();
   const attributes = new Map<string, string>();
 
   while (i < html.length && html[i] !== ">") {
-    if (/[\s/]/.test(html[i]!)) {
+    if (/[\t\n\f\r /]/.test(html[i]!)) {
       i += 1;
       continue;
     }
     const attrStart = i;
     if (html[i] === "=") i += 1; // a leading "=" is part of the name
-    while (i < html.length && !/[\s=>/]/.test(html[i]!)) i += 1;
+    while (i < html.length && !/[\t\n\f\r =>/]/.test(html[i]!)) i += 1;
     const attr = html.slice(attrStart, i).toLowerCase();
-    while (i < html.length && /\s/.test(html[i]!)) i += 1;
+    while (i < html.length && /[\t\n\f\r ]/.test(html[i]!)) i += 1;
     let value = "";
     if (html[i] === "=") {
       i += 1;
-      while (i < html.length && /\s/.test(html[i]!)) i += 1;
+      while (i < html.length && /[\t\n\f\r ]/.test(html[i]!)) i += 1;
       const quote = html[i];
       if (quote === '"' || quote === "'") {
         const end = html.indexOf(quote, i + 1);
@@ -82,7 +85,7 @@ function readTag(html: string, start: number): { token: HtmlToken; end: number }
         i = end === -1 ? html.length : end + 1;
       } else {
         const valueStart = i;
-        while (i < html.length && !/[\s>]/.test(html[i]!)) i += 1;
+        while (i < html.length && !/[\t\n\f\r >]/.test(html[i]!)) i += 1;
         value = html.slice(valueStart, i);
       }
     }

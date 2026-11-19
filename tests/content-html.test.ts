@@ -119,6 +119,36 @@ describe("checkHtml (H1)", () => {
     expect(checkHtml(html, lessonProfile)).toEqual([]);
   });
 
+  // Reviewer's cases: a no-break space (or another Unicode space) is not whitespace in HTML, so a
+  // browser reads the word after it as a real attribute. Each ran its handler in Chromium.
+  it.each(["\u00a0", "\u000b", "\u2028", "\ufeff", "\u3000"])(
+    "a non-HTML space (%j) after '=' does not hide the next attribute",
+    (space) => {
+      const html = `<h3 id=${space} onclick="hit()">x</h3>`;
+      expect(checkHtml(html, lessonProfile)).toEqual([
+        `<h3 id="${space}">: an id is lowercase letters, digits and hyphens, starting with a letter`,
+        '<h3> may not have the attribute "onclick"',
+      ]);
+    },
+  );
+
+  it("a non-HTML space is part of a tag name or value, not a separator", () => {
+    expect(checkHtml("<h3\u00a0id=x>t</h3>", lessonProfile)).toEqual([
+      '<h3\u00a0id=x> is not an allowed tag (if this "<" is meant as text, write &lt;)',
+      "</h3> does not close the tag that is open (none)",
+    ]);
+    expect(
+      checkHtml('<a href="https://docs.python.org/" target=\u00a0 _blank>t</a>', lessonProfile),
+    ).toEqual([
+      '<a target="\u00a0">: only _blank allowed',
+      '<a> may not have the attribute "_blank"',
+    ]);
+  });
+
+  it.each(["", "Idea", "1st", "a b", "__next", "main_content"])("the id %j is rejected", (id) => {
+    expect(checkHtml(`<h3 id="${id}">t</h3>`, lessonProfile)).toHaveLength(1);
+  });
+
   it("ids are allowed on h3 and h4 only", () => {
     expect(checkHtml('<h4 id="x">a</h4><p id="y">b</p>', lessonProfile)).toEqual([
       '<p> may not have the attribute "id"',

@@ -752,6 +752,10 @@ describe("extractHrefs", () => {
     ['<a = href="javascript:hit()">x</a>', ["javascript:hit()"]],
     ['<a =href="https://a.org/glued">x</a>', []],
     ['<a:b href="https://a.org/other-element">x</a:b>', []],
+    // A no-break space is not a separator in HTML: the browser's href is the space itself
+    // (trimmed here to an empty link, which rule U1 rejects), not the address after it.
+    ["<a href=\u00a0 https://a.org/after-nbsp>x</a>", [""]],
+    ["<a\u00a0href=https://a.org/not-an-a-element>x</a>", []],
     ['a < b <a href="https://a.org/after-stray">t</a>', ["https://a.org/after-stray"]],
     ['<a href="https://a.org/unterminated', ["https://a.org/unterminated"]],
   ])("%s", (html, expected) => {

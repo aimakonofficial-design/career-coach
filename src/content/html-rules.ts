@@ -83,6 +83,12 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
           problems.add(`<${token.name}> may not have the attribute "${attribute}"`);
           continue;
         }
+        if (attribute === "id" && !/^[a-z][a-z0-9-]*$/.test(value)) {
+          problems.add(
+            `<${token.name} id="${value}">: an id is lowercase letters, digits and hyphens, starting with a letter`,
+          );
+          continue;
+        }
         const values = profile.values[`${token.name}.${attribute}`];
         const parts = tokenLists.has(attribute) ? value.split(/\s+/) : [value];
         if (values && parts.some((part) => !values.includes(part))) {
