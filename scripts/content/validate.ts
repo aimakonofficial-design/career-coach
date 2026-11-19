@@ -11,18 +11,31 @@ import { findDuplicateKeys } from "../../src/content/json";
 import { parseHostList, type HostList } from "../../src/content/host-list";
 import { structureRules } from "../../src/content/rules";
 import { discover, loadSchemas } from "./discover";
+import { executionRules, loadNotExecuted } from "./execute";
+import { PyodidePool } from "./pyodide-pool";
 import { buildReport, formatReport, type Report } from "./report";
 
 export type ValidateOptions = { root: string; course?: string; exec: boolean };
 
-export function validateContent(options: ValidateOptions): Report {
+export async function validateContent(options: ValidateOptions): Promise<Report> {
   const { tree, findings } = discover(options.root, loadSchemas(options.root), {
     course: options.course,
   });
-  // TODO(plan items 4, 5): execution rules; until
-  // then a run with exec on reports that nothing was executed.
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
-  return buildReport(tree.courses.length, all, options.exec ? "not implemented" : "skipped");
+  if (!options.exec) return buildReport(tree.courses.length, all, { status: "skipped" });
+
+  // TODO(plan item 5): run screen examples, solutions and tests as well.
+  const notExecuted = loadNotExecuted(options.root);
+  const pool = new PyodidePool();
+  try {
+    const executed = await executionRules(tree, notExecuted, pool, {
+      complete: options.course === undefined,
+    });
+    all.push(...executed.findings);
+    return buildReport(tree.courses.length, all, { status: "ran", ...executed.summary });
+  } finally {
+    await pool.close();
+  }
 }
 
 const usage = `Usage: pnpm content:validate [options]
@@ -55,7 +68,7 @@ export function loadHostList(root: string): HostList {
 
 export type RunResult = { output: string; exitCode: 0 | 1 | 2 };
 
-export function run(argv: string[]): RunResult {
+export async function run(argv: string[]): Promise<RunResult> {
   try {
     const { values } = parseArgs({
       args: argv,
@@ -74,7 +87,7 @@ export function run(argv: string[]): RunResult {
       throw new Error(`no content tree at ${root} (expected a "schemas" folder there)`);
     }
     if (values.course === "") throw new Error("--course needs a course id");
-    const report = validateContent({ root, course: values.course, exec: !values["no-exec"] });
+    const report = await validateContent({ root, course: values.course, exec: !values["no-exec"] });
     return {
       output: values.json ? JSON.stringify(report, null, 2) : formatReport(report),
       exitCode: report.ok ? 0 : 1,
@@ -90,8 +103,10 @@ export function run(argv: string[]): RunResult {
 // Compare real paths: argv[1] may be a symlink, import.meta.url never is.
 const entry = process.argv[1];
 if (entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.meta.url)) {
-  const result = run(process.argv.slice(2));
-  if (result.exitCode === 2) console.error(result.output);
-  else console.log(result.output);
-  process.exitCode = result.exitCode;
+  // No top-level await: tsx runs this file as CommonJS.
+  void run(process.argv.slice(2)).then((result) => {
+    if (result.exitCode === 2) console.error(result.output);
+    else console.log(result.output);
+    process.exitCode = result.exitCode;
+  });
 }
