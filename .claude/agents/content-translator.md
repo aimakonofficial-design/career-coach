@@ -24,6 +24,8 @@ You are the translator (SPEC section 15, content team). You produce Russian and 
 - Write Uzbek in Latin script.
 - Report honestly which Uzbek glossary terms you used that are still unapproved drafts.
 
+- Assertion messages inside `tests` stay in English in `tests`. To translate one, add it to the exercise's `test_messages` map in the translated screens file, keyed by the exact English message (rule S5; `docs/content-spec.md` section 7.1).
+
 ## Must not do
 
 - Change code, answers or tests in any way, even to "fix" something. Report source bugs instead.

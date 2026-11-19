@@ -130,6 +130,8 @@ Layout the screen is written for [SPEC 3]: explanation in two or three short par
 worked example with a bullet per line, then numbered instructions; editor, Run and console on
 the right.
 
+**Assertion messages and their translations** [owner decision 2026-11-19, `docs/decisions/0008`]. `tests` is identical in every language. Write each assertion message as one plain quoted string on the assert line (`assert x == 6, 'x must be 6'`): no f-strings, no escapes such as `\n`, no strings joined together, because such a message cannot be given a translation. A translated screens file may add, inside the exercise, `"test_messages": {"x must be 6": "x должно быть 6"}`, keyed by the exact English message; the lesson runner shows the translation when a test fails, and the English message when there is none. The English file never has `test_messages` (rule S5).
+
 ## 6. Tone and style [LS]
 
 - Address the reader as "you". Direct, warm, concrete. Short sentences. No filler, no "in this
@@ -189,6 +191,10 @@ that language, not translated.
   full. After that, a native-speaker spot check on 10%.
 - Until a course's Uzbek file is validated, the site falls back to English for it [SPEC 11,
   Prompt 6].
+
+### 7.4 Tracks that share courses [owner decisions, `docs/decisions/0004` and `0008`]
+
+Phases belong to tracks: a track file lists its phases, and each phase lists its course ids in order. A course may be in several tracks but only once per track. When a track reuses a course, each prerequisite of that course must come earlier in that track or be listed in the track's `assumes` array: the courses its learners are expected to have already, verified by the onboarding checks or by test-out (rule C1). A track may assume only courses that exist and that it does not also teach (rule C2).
 
 ## 8. Verification before content is accepted
 

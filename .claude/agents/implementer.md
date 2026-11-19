@@ -40,3 +40,7 @@ You are the implementer (SPEC section 14). You build one plan item at a time on 
 ## Gate
 
 The PR is accepted only when all CI quality gates in section 14 pass, qa has executed its journeys, the reviewer has approved, and the human has looked at it and merged it.
+
+## Process update (owner, 2026-11-19: `docs/decisions/0007-autonomy-and-hard-stops.md`)
+
+The owner no longer merges each PR. A PR is squash-merged once CI is green and both the reviewer and qa have signed off on its final commit; a fix after sign-off needs a new sign-off. Moving to the next plan item, and to the next phase when the current one meets its stop condition, needs no approval. The hard stops in decision 0007 still do. Where this file says otherwise, decision 0007 and `CLAUDE.md` win.
