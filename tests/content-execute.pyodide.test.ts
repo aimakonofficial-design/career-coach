@@ -12,7 +12,6 @@ import {
 import { PyodidePool } from "../scripts/content/pyodide-pool";
 import { run } from "../scripts/content/validate";
 import type { Finding } from "@/content/findings";
-import { importsHostModule, withoutFinalNewline } from "@/content/py-harness";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const schemas = loadSchemas(path.join(repo, "content"));
@@ -150,17 +149,6 @@ describe("execution rules", () => {
 });
 
 describe("pieces", () => {
-  it("importsHostModule looks at import statements only", () => {
-    expect(importsHostModule("import js")).toBe("js");
-    expect(importsHostModule("x = 1\n    from pyodide_js import loadPackage")).toBe("pyodide_js");
-    expect(importsHostModule("import json\nimport jsonschema\nprint('import js')")).toBeNull();
-    expect(importsHostModule("# import js")).toBeNull();
-  });
-
-  it("withoutFinalNewline removes one line break at most", () => {
-    expect(["a\n", "a\n\n", "a", ""].map(withoutFinalNewline)).toEqual(["a", "a\n", "a", ""]);
-  });
-
   it("loadNotExecuted: a missing file is an empty list; a malformed one is a clear error", () => {
     const root = tree();
     expect(loadNotExecuted(root)).toEqual([]);

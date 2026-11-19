@@ -5,7 +5,8 @@
  *   X7 a snippet that runs longer than the time limit
  *   X8 a snippet needs a module Pyodide does not have and is not on the reviewed
  *      not-executed list; or a list entry no longer matches any code
- *   X9 a snippet imports js, pyodide or pyodide_js (the host environment)
+ *   X9 a snippet imports js, pyodide, pyodide_js or _pyodide (the host environment);
+ *      the harness refuses it before anything runs
  * Code on the not-executed list is syntax-checked only and counted as
  * "not executed (needs runner)", never as passed.
  */
@@ -13,11 +14,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Finding } from "../../src/content/findings";
-import {
-  importsHostModule,
-  withoutFinalNewline,
-  type SnippetJob,
-} from "../../src/content/py-harness";
+import { HOST_IMPORT, withoutFinalNewline, type SnippetJob } from "../../src/content/py-harness";
 import type { ContentTree } from "../../src/content/tree";
 import type { PoolOutcome } from "./pyodide-pool";
 
@@ -106,11 +103,6 @@ export async function executionRules(
           message,
         });
       };
-      const host = importsHostModule(snippet.code);
-      if (host) {
-        fail("X9", `imports "${host}", which reaches the host environment; content code must not`);
-        return;
-      }
       const key = `${snippet.course}\u0000${sha256(snippet.code)}`;
       const entry = listed.get(key);
       if (entry) used.add(key);
@@ -124,7 +116,12 @@ export async function executionRules(
         fail("X1", `could not be run: ${outcome.message}`);
       } else if (outcome.result.error) {
         const { type, message, line, module } = outcome.result.error;
-        if (module && type === "ModuleNotFoundError") {
+        if (type === HOST_IMPORT) {
+          fail(
+            "X9",
+            `imports "${module}", which reaches the host environment; content code must not`,
+          );
+        } else if (module && type === "ModuleNotFoundError") {
           fail(
             "X8",
             `needs the module "${module}", which Pyodide does not have. If this code cannot run in ` +
