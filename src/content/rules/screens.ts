@@ -7,6 +7,9 @@ import { CONCEPT_WORD_LIMIT, countStrayLessThan, countWords } from "../words";
 
 /**
  * S1 a screen's `concept` has at most 250 visible words
+ * S3 every exercise has tests, and every example says whether it is runnable
+ *    (checked in the English file; a translation must match it, rule S2)
+ * S4 a screen has an example and an exercise, or neither (warning)
  * S5 `test_messages` appears only in translations, and each key is an
  *    assertion message of that exercise's tests
  * H3 a "<" in a screen's HTML text that starts no tag must be written &lt;
@@ -45,6 +48,22 @@ export function screenRules(entry: CourseEntry): Finding[] {
       for (const [at, html] of htmlFields) {
         if (countStrayLessThan(html) > 0) {
           add("H3", 'has a "<" that is not part of a tag; write it as &lt;', `/${index}/${at}`);
+        }
+      }
+      if (locale === "en") {
+        if (screen.exercise && screen.exercise.tests === undefined) {
+          const message = "has no tests; every exercise needs tests that pass against its solution";
+          add("S3", message, `/${index}/exercise`);
+        }
+        if (screen.example && screen.example.runnable === undefined) {
+          const message =
+            "does not say whether it is runnable; add runnable: true with its output, " +
+            "or runnable: false with why_not_runnable";
+          add("S3", message, `/${index}/example`);
+        }
+        if ((screen.example === null) !== (screen.exercise === null)) {
+          const what = screen.example ? "an example but no exercise" : "an exercise but no example";
+          add("S4", `has ${what}`, `/${index}`, "warning");
         }
       }
       const messages = screen.exercise?.test_messages;

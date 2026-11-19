@@ -81,7 +81,7 @@ export function formatReport(report: Report): string {
     report.execution.status === "skipped"
       ? "Code execution: skipped (--no-exec). No code was verified."
       : `Code execution: ${report.execution.executed} executed · ` +
-          `${report.execution.notExecuted} not executed (needs runner) · ` +
+          `${report.execution.notExecuted} not executed (needs runner, or marked not runnable) · ` +
           `${report.execution.failed} failed`,
     `${plural(report.courses, "course")} checked · ${plural(counts.error, "error")} · ` +
       `${plural(counts.warning, "warning")} · ${counts.info} info`,

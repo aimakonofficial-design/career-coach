@@ -2,10 +2,15 @@
  * Execution rules: run content code in Pyodide and compare it with what the
  * content claims.
  *   X1 a quiz output snippet prints exactly answers[0] (one final line break aside) and raises nothing
+ *   X2 a runnable screen example prints its stored output (on the stated stream, exact or "endswith")
+ *   X3 an example marked not runnable still compiles
+ *   X4 an exercise's solution runs, and its tests then pass in the same namespace
+ *   X5 an exercise's starter compiles
+ *   X6 the tests also pass against the starter, so they check nothing (warning)
  *   X7 a snippet that runs longer than the time limit
  *   X8 a snippet needs a module Pyodide does not have and is not on the reviewed
  *      not-executed list; or a list entry no longer matches any code
- *   X9 a snippet imports js, pyodide, pyodide_js or _pyodide (the host environment);
+ *   X9 code imports js, pyodide, pyodide_js or _pyodide (the host environment);
  *      the harness refuses it before anything runs
  * Code on the not-executed list is syntax-checked only and counted as
  * "not executed (needs runner)", never as passed.
@@ -14,8 +19,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Finding } from "../../src/content/findings";
-import { HOST_IMPORT, withoutFinalNewline, type SnippetJob } from "../../src/content/py-harness";
+import {
+  HOST_IMPORT,
+  withoutFinalNewline,
+  type SnippetJob,
+  type SnippetResult,
+} from "../../src/content/py-harness";
 import type { ContentTree } from "../../src/content/tree";
+import type { ExampleSource, ExerciseSource } from "../../src/content/types";
 import type { PoolOutcome } from "./pyodide-pool";
 
 export type NotExecutedEntry = { course: string; sha256: string; reason: string };
@@ -89,57 +100,45 @@ export async function executionRules(
     notExecuted.map((entry) => [`${entry.course}\u0000${entry.sha256}`, entry]),
   );
   const used = new Set<string>();
+  const context: Context = { findings, summary, runner };
 
-  await Promise.all(
-    quizSnippets(tree).map(async (snippet) => {
-      const fail = (rule: string, message: string) => {
-        summary.failed += 1;
-        findings.push({
-          level: "error",
-          rule,
-          course: snippet.course,
-          file: snippet.file,
-          at: snippet.at,
-          message,
-        });
-      };
-      const key = `${snippet.course}\u0000${sha256(snippet.code)}`;
-      const entry = listed.get(key);
-      if (entry) used.add(key);
+  const quiz = quizSnippets(tree).map(async (snippet) => {
+    const fail = failer(context, snippet.course, snippet.file, snippet.at);
+    const key = `${snippet.course}\u0000${sha256(snippet.code)}`;
+    const entry = listed.get(key);
+    if (entry) used.add(key);
 
-      const outcome = await runner.run({
-        parts: [{ name: "snippet", code: snippet.code, mode: entry ? "compile" : "run" }],
-      });
-      if (outcome.kind === "timeout") {
-        fail("X7", `ran longer than ${outcome.seconds} seconds and was stopped`);
-      } else if (outcome.kind === "crash") {
-        fail("X1", `could not be run: ${outcome.message}`);
-      } else if (outcome.result.error) {
-        const { type, message, line, module } = outcome.result.error;
-        if (type === HOST_IMPORT) {
-          fail(
-            "X9",
-            `imports "${module}", which reaches the host environment; content code must not`,
-          );
-        } else if (module && type === "ModuleNotFoundError") {
-          fail(
-            "X8",
-            `needs the module "${module}", which Pyodide does not have. If this code cannot run in ` +
-              `the browser, add it to content/${listFile} with the reason (a reviewed list)`,
-          );
-        } else {
-          fail("X1", `raised ${type}: ${message}${line === null ? "" : ` (line ${line})`}`);
-        }
-      } else if (entry) {
-        summary.notExecuted += 1;
-      } else if (withoutFinalNewline(outcome.result.stdout) !== snippet.expected) {
-        const printed = shorten(withoutFinalNewline(outcome.result.stdout));
-        fail("X1", `printed ${printed}, but answers[0] is ${shorten(snippet.expected)}`);
-      } else {
-        summary.executed += 1;
+    const result = await attempt(context, fail, "X1", [
+      { name: "snippet", code: snippet.code, mode: entry ? "compile" : "run" },
+    ]);
+    if (!result) return;
+    if (entry) {
+      summary.notExecuted += 1;
+    } else if (withoutFinalNewline(result.stdout) !== snippet.expected) {
+      const printed = shorten(withoutFinalNewline(result.stdout));
+      fail("X1", `printed ${printed}, but answers[0] is ${shorten(snippet.expected)}`);
+    } else {
+      summary.executed += 1;
+    }
+  });
+
+  const screens = tree.courses.flatMap((entry) =>
+    // Translations carry the same code (rule S2), so English is enough.
+    (entry.screens.en ?? []).flatMap((screen, index) => {
+      const file = `courses/${entry.id}/screens.en.json`;
+      const jobs: Promise<void>[] = [];
+      if (screen.example) {
+        const fail = failer(context, entry.id, file, `/${index}/example/code`);
+        jobs.push(checkExample(context, fail, screen.example));
       }
+      if (screen.exercise) {
+        jobs.push(checkExercise(context, entry.id, file, index, screen.exercise));
+      }
+      return jobs;
     }),
   );
+
+  await Promise.all([...quiz, ...screens]);
 
   if (options.complete) {
     for (const [key, entry] of listed) {
@@ -157,4 +156,134 @@ export async function executionRules(
     }
   }
   return { findings, summary };
+}
+
+type Context = { findings: Finding[]; summary: ExecutionSummary; runner: Runner };
+type Fail = (rule: string, message: string) => void;
+
+const hostMessage = (host: string) =>
+  `imports "${host}", which reaches the host environment; content code must not`;
+
+function failer(context: Context, course: string, file: string, at: string): Fail {
+  return (rule, message) => {
+    context.summary.failed += 1;
+    context.findings.push({ level: "error", rule, course, file, at, message });
+  };
+}
+
+/**
+ * Runs the parts and returns the result when nothing went wrong. Timeouts,
+ * crashes, missing modules and exceptions are reported through `fail` (the
+ * exception under `rule`) and yield null.
+ */
+async function attempt(
+  context: Context,
+  fail: Fail,
+  rule: string,
+  parts: SnippetJob["parts"],
+): Promise<SnippetResult | null> {
+  const outcome = await context.runner.run({ parts });
+  if (outcome.kind === "timeout") {
+    fail("X7", `ran longer than ${outcome.seconds} seconds and was stopped`);
+  } else if (outcome.kind === "crash") {
+    fail(rule, `could not be run: ${outcome.message}`);
+  } else if (outcome.result.error) {
+    const { part, type, message, line, module } = outcome.result.error;
+    if (type === HOST_IMPORT) {
+      const where = parts.length > 1 ? ` (in ${part})` : "";
+      fail("X9", `${hostMessage(module ?? "a host module")}${where}`);
+    } else if (module && type === "ModuleNotFoundError") {
+      fail(
+        "X8",
+        `needs the module "${module}", which Pyodide does not have. If this code cannot run in ` +
+          `the browser, add it to content/${listFile} with the reason (a reviewed list)`,
+      );
+    } else {
+      const where = parts.length > 1 ? `${part} ` : "";
+      const text = message === "" ? type : `${type}: ${message}`;
+      fail(rule, `${where}raised ${text}${line === null ? "" : ` (line ${line})`}`);
+    }
+  } else {
+    return outcome.result;
+  }
+  return null;
+}
+
+async function checkExample(context: Context, fail: Fail, example: ExampleSource): Promise<void> {
+  if (example.runnable !== true) {
+    // Not runnable, or not yet marked (rule S3 reports the missing mark): syntax only.
+    const compiled = await attempt(context, fail, "X3", [
+      { name: "example", code: example.code, mode: "compile" },
+    ]);
+    if (compiled) context.summary.notExecuted += 1;
+    return;
+  }
+  const result = await attempt(context, fail, "X2", [
+    { name: "example", code: example.code, mode: "run" },
+  ]);
+  if (!result) return;
+  const stream = example.output_stream ?? "stdout";
+  const printed = withoutFinalNewline(result[stream]);
+  const expected = example.output ?? "";
+  const matches =
+    example.output_match === "endswith" ? printed.endsWith(expected) : printed === expected;
+  if (matches) {
+    context.summary.executed += 1;
+  } else {
+    const how = example.output_match === "endswith" ? "does not end with" : "is not";
+    fail(
+      "X2",
+      `${stream} is ${shorten(printed)}, which ${how} the stored output ${shorten(expected)}`,
+    );
+  }
+}
+
+async function checkExercise(
+  context: Context,
+  course: string,
+  file: string,
+  index: number,
+  exercise: ExerciseSource,
+): Promise<void> {
+  const at = (field: string) => `/${index}/exercise/${field}`;
+  const failSolution = failer(context, course, file, at("solution"));
+  const failStarter = failer(context, course, file, at("starter"));
+  const tests = exercise.tests;
+
+  // The Phase 4 runner executes torch exercises; until then they are syntax-checked.
+  const run = exercise.runtime === "torch" ? "compile" : "run";
+  const solved = await attempt(context, failSolution, "X4", [
+    { name: "solution", code: exercise.solution, mode: run },
+    ...(tests === undefined ? [] : [{ name: "tests", code: tests, mode: run } as const]),
+  ]);
+  if (solved) {
+    if (run === "compile" || tests === undefined) context.summary.notExecuted += 1;
+    else context.summary.executed += 1;
+  }
+
+  const starter = await context.runner.run({
+    parts: [
+      { name: "starter", code: exercise.starter, mode: "compile" },
+      ...(tests === undefined || run === "compile"
+        ? []
+        : ([
+            { name: "starter", code: exercise.starter, mode: "run" },
+            { name: "tests", code: tests, mode: "run" },
+          ] as const)),
+    ],
+  });
+  if (starter.kind !== "result") return; // a starter that hangs or crashes fails its tests: fine
+  const error = starter.result.error;
+  if (error?.type === "SyntaxError" && error.part === "starter") {
+    failStarter("X5", `does not compile: ${error.message} (line ${error.line ?? "?"})`);
+  } else if (!error && tests !== undefined && run === "run") {
+    context.findings.push({
+      level: "warning",
+      rule: "X6",
+      course,
+      file,
+      at: at("tests"),
+      message: "the tests pass against the starter code, so they do not check the exercise",
+    });
+  }
 }

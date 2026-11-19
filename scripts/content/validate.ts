@@ -24,7 +24,6 @@ export async function validateContent(options: ValidateOptions): Promise<Report>
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
   if (!options.exec) return buildReport(tree.courses.length, all, { status: "skipped" });
 
-  // TODO(plan item 5): run screen examples, solutions and tests as well.
   const notExecuted = loadNotExecuted(options.root);
   const pool = new PyodidePool();
   try {
