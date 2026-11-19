@@ -45,6 +45,20 @@ jobs:
       # Fails below 85% on src/server (thresholds in vitest.config.mts).
       - run: pnpm test:coverage
 
+  content-runtime:
+    name: Pyodide tests (runs Python in a worker)
+    runs-on: ubuntu-latest
+    # Code run in Pyodide is not sandboxed. This job never gets secrets or write access.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:content
+
   migrations:
     name: Migrations on a fresh database
     runs-on: ubuntu-latest

@@ -4,42 +4,46 @@ import { PY_HARNESS, type SnippetJob, type SnippetResult } from "../../src/conte
 
 export type PoolOutcome =
   | { kind: "result"; result: SnippetResult }
-  /** The snippet ran longer than the limit; its worker was terminated. */
+  /** The code ran longer than the limit and was stopped. Start-up time is not counted. */
   | { kind: "timeout"; seconds: number }
-  /** Pyodide itself failed (could not start, ran out of memory, ...). */
+  /** Pyodide itself failed, or the code took the interpreter down with it. */
   | { kind: "crash"; message: string };
 
 export type PoolOptions = {
+  /** How many jobs run at once. Default: up to 4, leaving one core free. */
   size?: number;
+  /** Limit for the content code itself, in milliseconds. Default 10 seconds. */
   timeoutMs?: number;
-  /** A worker is replaced after this many jobs, which bounds its memory use. */
-  recycleAfter?: number;
+  /** Limit for starting Pyodide and loading packages. Default 60 seconds. */
+  startupMs?: number;
 };
 
-type Slot = { worker: Worker; jobs: number };
 type Pending = { job: SnippetJob; resolve: (outcome: PoolOutcome) => void };
 
 const workerFile = new URL("./pyodide-worker.mjs", import.meta.url);
 
 /**
- * Runs jobs on a few worker threads. Python runs synchronously inside Pyodide,
- * so the only way to stop a snippet that never ends is to terminate its worker
- * from here; the worker is then replaced.
+ * Runs each job on its own worker thread with its own Pyodide interpreter, a
+ * few at a time. Python runs synchronously inside Pyodide, so the only way to
+ * stop code that never ends is to terminate its thread from here. A thread is
+ * never reused: whatever a job leaves behind dies with it.
  */
 export class PyodidePool {
   private readonly size: number;
   private readonly timeoutMs: number;
-  private readonly recycleAfter: number;
-  private readonly idle: Slot[] = [];
+  private readonly startupMs: number;
   private readonly queue: Pending[] = [];
+  private readonly idle: (() => void)[] = [];
   private active = 0;
-  private nextId = 0;
   private closed = false;
 
   constructor(options: PoolOptions = {}) {
-    this.size = options.size ?? Math.max(1, Math.min(4, os.availableParallelism() - 1));
+    const size = options.size ?? Math.max(1, Math.min(4, os.availableParallelism() - 1));
+    if (!Number.isInteger(size) || size < 1)
+      throw new Error("pool size must be a whole number, 1 or more");
+    this.size = size;
     this.timeoutMs = options.timeoutMs ?? 10_000;
-    this.recycleAfter = options.recycleAfter ?? 25;
+    this.startupMs = options.startupMs ?? 60_000;
   }
 
   run(job: SnippetJob): Promise<PoolOutcome> {
@@ -50,55 +54,64 @@ export class PyodidePool {
     });
   }
 
+  /**
+   * Stops accepting work. Jobs already running finish normally; jobs still waiting
+   * are answered with a crash outcome saying the pool was closed. Resolves when
+   * nothing is running.
+   */
   async close(): Promise<void> {
     this.closed = true;
-    await Promise.all(this.idle.splice(0).map((slot) => slot.worker.terminate()));
+    for (const { resolve } of this.queue.splice(0)) {
+      resolve({ kind: "crash", message: "the pool was closed before this job started" });
+    }
+    if (this.active > 0) await new Promise<void>((done) => this.idle.push(done));
   }
 
   private pump(): void {
     while (this.queue.length > 0 && this.active < this.size) {
-      const pending = this.queue.shift()!;
-      const slot = this.idle.pop() ?? {
-        worker: new Worker(workerFile, { workerData: { harness: PY_HARNESS } }),
-        jobs: 0,
-      };
       this.active += 1;
-      this.start(slot, pending);
+      this.start(this.queue.shift()!);
     }
+    if (this.active === 0) for (const done of this.idle.splice(0)) done();
   }
 
-  private start(slot: Slot, { job, resolve }: Pending): void {
-    const id = (this.nextId += 1);
-    const { worker } = slot;
+  private start({ job, resolve }: Pending): void {
     let settled = false;
+    let timer: NodeJS.Timeout | undefined;
+    let worker: Worker | undefined;
 
-    const onMessage = (message: { id: number; result?: SnippetResult; crash?: string }) => {
-      if (message.id !== id) return;
-      if (message.result) finish({ kind: "result", result: message.result }, true);
-      else finish({ kind: "crash", message: message.crash ?? "unknown failure" }, false);
-    };
-    const onError = (error: Error) => finish({ kind: "crash", message: error.message }, false);
-    const onExit = () => finish({ kind: "crash", message: "the worker exited" }, false);
-
-    const finish = (outcome: PoolOutcome, reuse: boolean) => {
+    const finish = (outcome: PoolOutcome) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      // Detach only our own listeners: the Worker keeps internal ones it needs.
-      worker.off("message", onMessage).off("error", onError).off("exit", onExit);
-      slot.jobs += 1;
-      if (reuse && slot.jobs < this.recycleAfter && !this.closed) this.idle.push(slot);
-      else void worker.terminate();
+      // The listeners stay attached until the thread is gone, so nothing it does on
+      // its way out can reach the process as an unhandled error.
+      void worker?.terminate();
       this.active -= 1;
       resolve(outcome);
       this.pump();
     };
+    const crash = (message: string) => finish({ kind: "crash", message });
 
-    const timer = setTimeout(
-      () => finish({ kind: "timeout", seconds: this.timeoutMs / 1000 }, false),
-      this.timeoutMs,
-    );
-    worker.on("message", onMessage).on("error", onError).on("exit", onExit);
-    worker.postMessage({ id, job });
+    try {
+      // An empty environment: content code does not see the parent's variables.
+      worker = new Worker(workerFile, { workerData: { harness: PY_HARNESS, job }, env: {} });
+    } catch (error) {
+      return crash(`the job could not be sent to a worker: ${(error as Error).message}`);
+    }
+    timer = setTimeout(() => crash("Pyodide did not start in time"), this.startupMs);
+    worker.on("message", (message: { ready?: true; result?: SnippetResult; crash?: string }) => {
+      if (message.ready) {
+        clearTimeout(timer);
+        const seconds = this.timeoutMs / 1000;
+        timer = setTimeout(() => finish({ kind: "timeout", seconds }), this.timeoutMs);
+      } else if (message.result) {
+        finish({ kind: "result", result: message.result });
+      } else {
+        crash(message.crash ?? "unknown failure");
+      }
+    });
+    worker.on("error", (error) => crash(error.message));
+    worker.on("exit", () => crash("the worker exited before it reported a result"));
   }
 }

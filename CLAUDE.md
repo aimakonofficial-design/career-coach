@@ -133,5 +133,9 @@ high-severity findings · migrations up/down/up on a fresh database and no schem
 - **Sentry v11**: `withSentryConfig` is imported from `@sentry/nextjs/config`.
 - **Local Postgres**: `.env` decides which one you use. `pg_dump` must be at least the
   server's major version.
+- **Running content code is not sandboxed.** Python in Pyodide can reach the host (it could
+  start a shell or read files before the worker switched those routes off, and a determined
+  author can still get around the switches). Validate only content you have read; the CI
+  job that runs content code must never hold secrets or write access.
 - These libraries move quickly; check the installed package's types or docs before assuming
   an API from memory.
