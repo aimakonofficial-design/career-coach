@@ -9,3 +9,6 @@ allowBuilds:
 # (GHSA-r28c-9q8g-f849 and a related path traversal). Remove when Next updates it.
 overrides:
   postcss: ^8.5.18
+  # Prisma 7.10.1 (@prisma/config) pins effect 3.20.0, which has a high-severity advisory
+  # (GHSA-7589-6fvf-x4pw, fixed in 3.22.1). Remove when Prisma updates it.
+  effect: ">=3.22.1 <4"
