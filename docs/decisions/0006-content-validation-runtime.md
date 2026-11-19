@@ -85,7 +85,7 @@ So the rules are:
   for torch exercises, which needs one anyway.
 
 Also known: wheels fetched by Pyodide are not checked against the hashes in `pyodide-lock.json`
-when running in Node; the CI content job (plan item 7, not built yet) will verify them itself. Output written below Python's
+when running in Node; `pnpm content:verify-wheels` does that check, and the CI content job runs it on the restored cache before any content code and again on what the run downloaded before the job can pass. A package downloaded and tampered with during a run is therefore detected after it was used, not prevented; the job holds no secrets or write access. Output written below Python's
 `sys.stdout` (`os.write(1, ...)`) is not captured. `SystemExit` always counts as a failure,
 also with code 0. `inspect.getsource` on a class defined in an earlier part fails.
 
