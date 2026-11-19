@@ -128,3 +128,36 @@
     @apply font-sans;
   }
 }
+
+/* Lesson text written by the content team (sanitised HTML; see ContentHtml). */
+.content-html {
+  overflow-wrap: anywhere;
+}
+.content-html p + p,
+.content-html p + ul,
+.content-html p + ol,
+.content-html ul + p,
+.content-html ol + p {
+  margin-top: 0.75rem;
+}
+.content-html ul,
+.content-html ol {
+  padding-left: 1.25rem;
+}
+.content-html ul {
+  list-style: disc;
+}
+.content-html ol {
+  list-style: decimal;
+}
+.content-html code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.1rem 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.content-html a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
