@@ -704,6 +704,21 @@ describe("link rules", () => {
     ]);
   });
 
+  it("hosts are matched exactly: a subdomain or a look-alike is a different host", () => {
+    expect(
+      links((e) => {
+        e.lessonHtml.en =
+          '<a href="https://evildocs.python.org/">a</a><a href="https://docs.python.org.evil.example/">b</a>' +
+          '<a href="http://www.old.example.edu/">c</a><a href="https://DOCS.python.org/x">ok</a></a href="https://ignored.example/">';
+      }).map((line) => (line.split('": host')[0] ?? "").split(" uses http")[0]),
+    ).toEqual([
+      `error U3 courses/${id}/lesson.en.html: "https://evildocs.python.org/`,
+      `error U3 courses/${id}/lesson.en.html: "https://docs.python.org.evil.example/`,
+      `error U3 courses/${id}/lesson.en.html: "http://www.old.example.edu/`,
+      `error U2 courses/${id}/lesson.en.html: "http://www.old.example.edu/"`,
+    ]);
+  });
+
   it("a bare # is not a link target", () => {
     expect(links((e) => void (e.lessonHtml.en = '<a href="#">top</a>'))).toEqual([
       `error U1 courses/${id}/lesson.en.html: "#" is not an absolute web address; it must start with https:// (or http://)`,
@@ -733,6 +748,14 @@ describe("extractHrefs", () => {
     ['<area href="https://a.org/area"><link href="https://a.org/link">', []],
     ['see https://a.org/plain and <a name="x">anchor</a>', []],
     ['<a href="">empty</a><a href>none</a>', ["", ""]],
+    // A stray "=" must not hide the attribute after it (a browser keeps the href).
+    ['<a = href="javascript:hit()">x</a>', ["javascript:hit()"]],
+    ['<a =href="https://a.org/glued">x</a>', []],
+    ['<a:b href="https://a.org/other-element">x</a:b>', []],
+    // A no-break space is not a separator in HTML: the browser's href is the space itself
+    // (trimmed here to an empty link, which rule U1 rejects), not the address after it.
+    ["<a href=\u00a0 https://a.org/after-nbsp>x</a>", [""]],
+    ["<a\u00a0href=https://a.org/not-an-a-element>x</a>", []],
     ['a < b <a href="https://a.org/after-stray">t</a>', ["https://a.org/after-stray"]],
     ['<a href="https://a.org/unterminated', ["https://a.org/unterminated"]],
   ])("%s", (html, expected) => {
@@ -790,6 +813,10 @@ describe("parseHostList", () => {
     [{ ...good, http_exceptions: { "a.org": " " } }, /http exception "a\.org" needs a reason/],
     [{ ...good, http_exceptions: { "b.org": "x" } }, /http exception "b\.org" is not in "hosts"/],
     [{ ...good, http_exceptions: { "B.org": "x" } }, /"B\.org" is not a host name/],
+    [
+      { ...good, http_exeptions: {} },
+      /unknown key "http_exeptions"; the keys are description, review, hosts, http_exceptions/,
+    ],
   ])("rejects %j", (data, message) => {
     expect(() => parseHostList(data)).toThrow(message);
   });

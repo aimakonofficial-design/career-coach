@@ -19,7 +19,7 @@ export function validateContent(options: ValidateOptions): Report {
   const { tree, findings } = discover(options.root, loadSchemas(options.root), {
     course: options.course,
   });
-  // TODO(plan item 3b): HTML rules. TODO(plan items 4, 5): execution rules; until
+  // TODO(plan items 4, 5): execution rules; until
   // then a run with exec on reports that nothing was executed.
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
   return buildReport(tree.courses.length, all, options.exec ? "not implemented" : "skipped");

@@ -2,6 +2,7 @@ import type { Finding } from "../findings";
 import type { HostList } from "../host-list";
 import type { ContentTree } from "../tree";
 import { courseRules } from "./course";
+import { htmlRules } from "./html";
 import { linkRules } from "./links";
 import { practiceRules } from "./practice";
 import { quizRules } from "./quiz";
@@ -13,7 +14,7 @@ export type StructureOptions = {
 };
 
 /**
- * Rules that need no file access and run no code (plan section 5.1: C, Q, P, S1, S2, U).
+ * Rules that need no file access and run no code (plan section 5.1: C, Q, P, S, H, U).
  * The live "is this link alive" check is a separate command; nothing here uses the network.
  */
 export function structureRules(tree: ContentTree, options: StructureOptions): Finding[] {
@@ -23,6 +24,7 @@ export function structureRules(tree: ContentTree, options: StructureOptions): Fi
       ...quizRules(entry),
       ...practiceRules(entry),
       ...screenRules(entry),
+      ...htmlRules(entry),
       ...linkRules(entry, options.hostList),
     ]),
   ];
