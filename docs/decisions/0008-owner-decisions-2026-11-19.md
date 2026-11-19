@@ -32,6 +32,10 @@ spec carries them, this file is the reference.
    the runner consults before showing an AssertionError; English is the fallback. (Implemented
    as `exercise.test_messages`; rule S5 checks the keys; the runner arrives in Phase 2.)
 
+Two checks were added in implementing decision 6 that the owner did not state: an id in
+`assumes` must be an existing course folder, and a track may not both assume and teach the same
+course. Both are errors; say so if either should be a warning.
+
 One thing the owner's message assumed that was not so: the reviewed `hosts.json` never reached
 the repository. The file in the repository was rebuilt from the automatic seed by applying
 decision 3, and says so in its `review` field.

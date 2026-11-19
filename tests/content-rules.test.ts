@@ -176,6 +176,19 @@ describe("course rules", () => {
     ]);
   });
 
+  it("C2: a prerequisite that is both earlier in the track and assumed is reported as 'both'", () => {
+    expect(
+      errors((e, t) => {
+        t.courseIds.unshift("w00-intro");
+        t.tracks[0]!.track.phases[0]!.courses.unshift("w00-intro");
+        t.tracks[0]!.track.assumes = ["w00-intro"];
+        e.course!.prerequisites = ["w00-intro"];
+      }),
+    ).toEqual([
+      'error C2 tracks/fixture.json /assumes/0: "w00-intro" is both assumed and taught in this track; keep one',
+    ]);
+  });
+
   it("C2: a track may assume only existing courses that it does not also teach", () => {
     expect(
       errors((_e, t) => {
@@ -494,6 +507,25 @@ describe("screen rules", () => {
     ).toEqual([
       `error S5 ${en} /2/exercise/test_messages: belongs in translated files only; English messages are in tests`,
       `error S5 ${ru} /1/exercise/test_messages: "triple(2) must be six" is not an assertion message in tests; the key must be the exact English text`,
+    ]);
+  });
+
+  it("S5: keys are checked against the English tests of the same exercise only", () => {
+    expect(
+      withScreens((ruScreens, enScreens) => {
+        enScreens[1]!.exercise!.tests = "assert triple(2) == 6, 'path C:\\\\tmp is wrong'";
+        ruScreens[1]!.exercise!.tests = enScreens[1]!.exercise!.tests;
+        enScreens[2]!.exercise!.tests = "assert result == 'ok', 'result must be ok'";
+        ruScreens[2]!.exercise!.tests = "assert result == 'ok', 'только в переводе'";
+        ruScreens[1]!.exercise!.test_messages = {
+          "path C:\\tmp is wrong": "путь C:\\tmp неверный",
+          "result must be ok": "сообщение другого упражнения",
+        };
+        ruScreens[2]!.exercise!.test_messages = { "только в переводе": "нет в английском" };
+      }).filter((line) => line.includes(" S5 ")),
+    ).toEqual([
+      `error S5 ${ru} /1/exercise/test_messages: "result must be ok" is not an assertion message in tests; the key must be the exact English text`,
+      `error S5 ${ru} /2/exercise/test_messages: "только в переводе" is not an assertion message in tests; the key must be the exact English text`,
     ]);
   });
 
