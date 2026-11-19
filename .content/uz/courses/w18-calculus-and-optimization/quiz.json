@@ -28,12 +28,7 @@
       "correctIndex": 1,
       "explanation": "Each step multiplies x by (1 - lr a); the magnitude is below 1 iff 0 < lr < 2/a. Above that the iterates oscillate with growing amplitude.",
       "kind": "choice",
-      "options": [
-        "lr < 1/a",
-        "lr < 2/a",
-        "lr < a",
-        "lr is any positive number"
-      ],
+      "options": ["lr < 1/a", "lr < 2/a", "lr < a", "lr is any positive number"],
       "question": "Gradient descent on L = 0.5 a x^2 with learning rate lr converges exactly when"
     },
     {
@@ -73,33 +68,25 @@
       "question": "How does AdamW differ from Adam with L2 weight decay?"
     },
     {
-      "answers": [
-        "12.0\n12.001\nTrue"
-      ],
+      "answers": ["12.0\n12.001\nTrue"],
       "code": "def f(x):\n    return x ** 3\n\nx0, h = 2.0, 1e-4\nctr = (f(x0 + h) - f(x0 - h)) / (2 * h)\nfwd = (f(x0 + h) - f(x0)) / h\nprint(round(ctr, 6))\nprint(round(fwd, 3))\nprint(round(fwd, 6) > round(ctr, 6))",
       "explanation": "The derivative of x^3 at 2 is 12. The central difference is accurate to about h^2 = 1e-8, so it rounds to 12.0. The forward difference overshoots by about 3*x0*h = 0.0006, rounding to 12.001, which is larger.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.1 0.512\n1.0 -1.0\n1.1 -1.728"
-      ],
+      "answers": ["0.1 0.512\n1.0 -1.0\n1.1 -1.728"],
       "code": "x = 1.0\nfor lr in [0.1, 1.0, 1.1]:\n    y = x\n    for _ in range(3):\n        y = y - lr * 2 * y\n    print(lr, round(y, 4))",
       "explanation": "For L = y^2 the gradient is 2y, so each step multiplies y by (1 - 2 lr): 0.8^3 = 0.512 converges; (-1)^3 = -1 oscillates forever at the stability limit lr = 2/a = 1; (-1.2)^3 = -1.728 grows, divergence.",
       "kind": "output"
     },
     {
-      "answers": [
-        "1.0\n1.0"
-      ],
+      "answers": ["1.0\n1.0"],
       "code": "import math\nb1, b2, eps = 0.9, 0.999, 0.0\nfor g in [0.01, 100.0]:\n    m = (1 - b1) * g\n    v = (1 - b2) * g * g\n    m_hat = m / (1 - b1)\n    v_hat = v / (1 - b2)\n    print(round(m_hat / (math.sqrt(v_hat) + eps), 6))",
       "explanation": "After one step the bias corrections recover m_hat = g and v_hat = g^2, so the normalized update is g / |g| = 1 for any positive gradient. Adam's first step has size lr for every parameter.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.5, 1.0, 2.0, 1.0, 0.0]"
-      ],
+      "answers": ["[0.5, 1.0, 2.0, 1.0, 0.0]"],
       "code": "import math\ndef lr_at(step, peak, warmup, total):\n    if step < warmup:\n        return peak * (step + 1) / warmup\n    progress = (step - warmup) / (total - warmup)\n    return 0.5 * peak * (1 + math.cos(math.pi * progress))\n\nprint([round(lr_at(s, 2.0, 4, 20), 2) for s in [0, 1, 3, 12, 20]])",
       "explanation": "Warmup over 4 steps gives 0.5, 1.0, 1.5, 2.0 at steps 0-3. Step 12 is halfway through the 16-step decay, where cos(pi/2) = 0 gives half the peak, 1.0. Step 20 is the end, cos(pi) = -1, so 0.0.",
       "kind": "output"

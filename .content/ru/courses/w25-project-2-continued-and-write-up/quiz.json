@@ -73,25 +73,19 @@
       "question": "Какое утверждение о рецепте SmolLM верно?"
     },
     {
-      "answers": [
-        "2.0\n10.0\n10.0\n10.0\n5.0"
-      ],
+      "answers": ["2.0\n10.0\n10.0\n10.0\n5.0"],
       "code": "def wsd(step, peak, warmup, decay_start, total):\n    if step < warmup:\n        return peak * (step + 1) / warmup\n    if step < decay_start:\n        return peak\n    return peak * (total - step) / (total - decay_start)\n\nfor s in (0, 4, 50, 80, 90):\n    print(wsd(s, 10.0, 5, 80, 100))",
       "explanation": "Шаг 0 — первый шаг разогрева: 10 * 1/5 = 2.0. Шаг 4 — последний шаг разогрева: 10 * 5/5 = 10.0. Шаги 50 и 80 на пике (80 — первый шаг спада, множитель 20/20). Шаг 90 — середина 20-шагового спада: 5.0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "524288\n1"
-      ],
+      "answers": ["524288\n1"],
       "code": "micro, seq, accum, gpus = 16, 1024, 8, 4\nper_step = micro * seq * accum * gpus\nprint(per_step)\nprint(per_step * 2000 // 10**9)",
       "explanation": "16 * 1024 * 8 * 4 = 524 288 токенов на шаг оптимизатора. 2 000 шагов — это 1 048 576 000 токенов; целочисленное деление на 10^9 даёт 1.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3.1"
-      ],
+      "answers": ["3.1"],
       "code": "import math\n\ndef se(p, n):\n    return math.sqrt(p * (1 - p) / n)\n\na, b, n = 0.30, 0.32, 10000\nd = math.sqrt(se(a, n) ** 2 + se(b, n) ** 2)\nprint(round((b - a) / d, 1))",
       "explanation": "se(0.30) около 0.00458, а se(0.32) около 0.00466; сложенные в квадратуре — около 0.00654. Разница 0.02, делённая на это, — около 3.06, печатается как 3.1: реальная разница.",
       "kind": "output"

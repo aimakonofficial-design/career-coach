@@ -4,34 +4,17 @@
       "kind": "ship",
       "note": "Напиши 15 людям из целевых лабораторий, с чьей работой ты взаимодействовала (PR, статьи, issue). Конкретные технические зацепки, не просьбы о работе.",
       "resources": [
-        [
-          "Anthropic careers",
-          "https://www.anthropic.com/careers"
-        ],
-        [
-          "OpenAI careers",
-          "https://openai.com/careers"
-        ],
-        [
-          "xAI careers",
-          "https://x.ai/careers"
-        ],
-        [
-          "Microsoft AI",
-          "https://microsoft.ai/careers/"
-        ]
+        ["Anthropic careers", "https://www.anthropic.com/careers"],
+        ["OpenAI careers", "https://openai.com/careers"],
+        ["xAI careers", "https://x.ai/careers"],
+        ["Microsoft AI", "https://microsoft.ai/careers/"]
       ],
       "title": "Выйди на связь"
     },
     {
       "kind": "ship",
       "note": "Research Engineer (post-training/RL/data/evals) в Anthropic и OpenAI; MTS Post-Training and RL в xAI; MTS ML в Microsoft AI; MSL в Meta. Плюс смежные лаборатории и inference-компании.",
-      "resources": [
-        [
-          "Meta careers",
-          "https://www.metacareers.com/"
-        ]
-      ],
+      "resources": [["Meta careers", "https://www.metacareers.com/"]],
       "title": "Откликайся"
     },
     {
@@ -57,9 +40,7 @@
   "id": "w60-referrals-and-applications",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w59-interview-prep-iii-systems-and-debugging"
-  ],
+  "prerequisites": ["w59-interview-prep-iii-systems-and-debugging"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Рекомендации и отклики",

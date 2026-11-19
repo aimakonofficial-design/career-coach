@@ -10,26 +10,15 @@
       "kind": "learn",
       "note": "Одна статья в неделю с этого момента, с письменными заметками в репозитории.",
       "resources": [
-        [
-          "arXiv cs.CL recent",
-          "https://arxiv.org/list/cs.CL/recent"
-        ],
-        [
-          "Papers with Code",
-          "https://paperswithcode.com/"
-        ]
+        ["arXiv cs.CL recent", "https://arxiv.org/list/cs.CL/recent"],
+        ["Papers with Code", "https://paperswithcode.com/"]
       ],
       "title": "Привычка читать статьи"
     },
     {
       "kind": "read",
       "note": "Прочитай с заметками. Пойми, что степенной закон говорит о размере модели, данных и вычислениях.",
-      "resources": [
-        [
-          "Kaplan et al. 2020",
-          "https://arxiv.org/abs/2001.08361"
-        ]
-      ],
+      "resources": [["Kaplan et al. 2020", "https://arxiv.org/abs/2001.08361"]],
       "title": "Первая статья: Scaling Laws"
     }
   ],
@@ -44,9 +33,7 @@
   "id": "w14-buffer-interviews-and-phase-1-setup",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w13-apply-and-interview-round-1"
-  ],
+  "prerequisites": ["w13-apply-and-interview-round-1"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Буфер, собеседования, подготовка к этапу 1",

@@ -73,33 +73,25 @@
       "question": "В примере с проверяемым вознаграждением какое раннее предупреждение о том, что политика подгоняет код под тесты, а не решает задачи?"
     },
     {
-      "answers": [
-        "(10.0, 200)"
-      ],
+      "answers": ["(10.0, 200)"],
       "code": "def plan(C, tpp=20):\n    n = (C / (6 * tpp)) ** 0.5\n    return round(n / 1e9, 1), round(tpp * n / 1e9)\n\nprint(plan(1.2e22))",
       "explanation": "6ND при D = 20N даёт N = sqrt(C / 120) = sqrt(1e20) = 1e10 параметров, то есть 10.0B, и 200B токенов.",
       "kind": "output"
     },
     {
-      "answers": [
-        "392 4"
-      ],
+      "answers": ["392 4"],
       "code": "import math\n\ndef n_for(delta, z=1.96, pz=0.84, p=0.5):\n    return math.ceil(2 * p * (1 - p) * (z + pz) ** 2 / delta ** 2)\n\nprint(n_for(0.1), n_for(0.05) // n_for(0.1))",
       "explanation": "Размер выборки для двух долей — 0.5 * 2.8^2 / delta^2: 392 промпта для разницы в 10 пунктов. Уменьшение обнаружимой разницы вдвое учетверяет выборку (1568 // 392 = 4).",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.75 -1.0 0.55"
-      ],
+      "answers": ["0.75 -1.0 0.55"],
       "code": "def reward(hidden, modified, length, max_len=2000):\n    if modified: return -1.0\n    return hidden - 0.2 * max(0.0, (length - max_len) / max_len)\n\nprint(reward(0.75, False, 900), reward(1.0, True, 300), reward(0.75, False, 4000))",
       "explanation": "В пределах бюджета длины вознаграждение — доля прохождения скрытых тестов. Изменение тестов — жёсткое вето независимо от доли прохождения. Двойной бюджет стоит 0.2 * (4000 - 2000) / 2000 = 0.2.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['failed'] 15"
-      ],
+      "answers": ["['failed'] 15"],
       "code": "import re\nbeats = {\"approach\": \"Fixed compute at 40 GPU-hours.\", \"result\": \"DPO 58% vs PPO 54%.\", \"failed\": \"Longer outputs fooled the judge.\"}\nissues = [k for k, v in beats.items() if not re.search(r\"\\d\", v)]\nwords = sum(len(v.split()) for v in beats.values())\nprint(issues, words)",
       "explanation": "Только в такте 'failed' нет цифры, так что помечен именно он. В каждом такте по пять слов, всего 15.",
       "kind": "output"

@@ -9,12 +9,7 @@
     {
       "kind": "learn",
       "note": "Total comp structure (base, equity, vesting), competing offers, what is negotiable.",
-      "resources": [
-        [
-          "Levels.fyi negotiation",
-          "https://www.levels.fyi/blog/"
-        ]
-      ],
+      "resources": [["Levels.fyi negotiation", "https://www.levels.fyi/blog/"]],
       "title": "Negotiation basics"
     },
     {
@@ -35,9 +30,7 @@
   "id": "w61-interview-loops",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w60-referrals-and-applications"
-  ],
+  "prerequisites": ["w60-referrals-and-applications"],
   "project": null,
   "sourceLocale": "en",
   "title": "Interview loops",

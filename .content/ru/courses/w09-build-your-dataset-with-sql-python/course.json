@@ -4,26 +4,15 @@
       "kind": "learn",
       "note": "Разнообразие, сложность, качество ответов; как Alpaca и Self-Instruct генерировали данные.",
       "resources": [
-        [
-          "Self-Instruct",
-          "https://arxiv.org/abs/2212.10560"
-        ],
-        [
-          "Alpaca",
-          "https://crfm.stanford.edu/2023/03/13/alpaca.html"
-        ]
+        ["Self-Instruct", "https://arxiv.org/abs/2212.10560"],
+        ["Alpaca", "https://crfm.stanford.edu/2023/03/13/alpaca.html"]
       ],
       "title": "Дизайн instruction-данных"
     },
     {
       "kind": "learn",
       "note": "Точная дедупликация, MinHash для почти-дубликатов, эвристики по длине и качеству.",
-      "resources": [
-        [
-          "datatrove",
-          "https://github.com/huggingface/datatrove"
-        ]
-      ],
+      "resources": [["datatrove", "https://github.com/huggingface/datatrove"]],
       "title": "Дедупликация и фильтрация"
     },
     {
@@ -49,9 +38,7 @@
   "id": "w09-build-your-dataset-with-sql-python",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w08-hugging-face-stack"
-  ],
+  "prerequisites": ["w08-hugging-face-stack"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Собери свой датасет на SQL + Python",

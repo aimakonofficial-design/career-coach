@@ -73,33 +73,25 @@
       "question": "In FSDP2, what does MixedPrecisionPolicy(param_dtype=torch.bfloat16, reduce_dtype=torch.float32) do?"
     },
     {
-      "answers": [
-        "1120\n385\n262\n140"
-      ],
+      "answers": ["1120\n385\n262\n140"],
       "code": "def bpp(stage, W):\n    p, g, o = 2, 2, 12\n    if stage == 0: return p + g + o\n    if stage == 1: return p + g + o / W\n    if stage == 2: return p + (g + o) / W\n    return (p + g + o) / W\n\nfor s in range(4):\n    print(int(70e9 * bpp(s, 8) / 1e9))",
       "explanation": "70B parameters at 16, 5.5, 3.75 and 2 bytes each: 1120, 385, 262.5 and 140 GB per GPU; int() truncates 262.5 to 262.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2 400000000\n4 600000000\n8 700000000\n64 787500000"
-      ],
+      "answers": ["2 400000000\n4 600000000\n8 700000000\n64 787500000"],
       "code": "def ring_bytes(n_bytes, W):\n    return 2 * (W - 1) * n_bytes // W\n\ng = 400_000_000   # 100M fp32 gradients\nfor W in (2, 4, 8, 64):\n    print(W, ring_bytes(g, W))",
       "explanation": "Each GPU sends 2(W-1)/W times the gradient size: 1x at W=2, 1.5x at 4, 1.75x at 8, and 1.96875x at 64. The cost approaches 2x and never grows past it.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0 [0, 4, 8]\n1 [1, 5, 9]\n2 [2, 6, 0]\n3 [3, 7, 1]"
-      ],
+      "answers": ["0 [0, 4, 8]\n1 [1, 5, 9]\n2 [2, 6, 0]\n3 [3, 7, 1]"],
       "code": "def shard_indices(n, world, rank):\n    idx = list(range(n))\n    total = -(-n // world) * world\n    idx += idx[: total - n]\n    return idx[rank:total:world]\n\nfor r in range(4):\n    print(r, shard_indices(10, 4, r))",
       "explanation": "This is DistributedSampler without shuffling: pad 10 indices to 12 by repeating the first two, then rank r takes every 4th starting at r. Ranks 2 and 3 receive one padded index each.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[5.0, 5.0]\n2 [5.0]\n0.9"
-      ],
+      "answers": ["[5.0, 5.0]\n2 [5.0]\n0.9"],
       "code": "import torch\nW = 4\nlocal = [torch.full((2,), 2.0 * (r + 1)) for r in range(W)]\navg = torch.stack(local).mean(0)\nshards = avg.chunk(2)\nprint(avg.tolist())\nprint(len(shards), shards[1].tolist())\ntps = {1: 1000, 4: 3600}\nprint(tps[4] / (4 * tps[1]))",
       "explanation": "The four local gradients 2, 4, 6, 8 average to 5 (Example 3). chunk(2) splits the 2-element tensor into two 1-element shards. 3600 tokens/s on 4 GPUs against 1000 on one is 0.9 scaling efficiency.",
       "kind": "output"

@@ -3,45 +3,25 @@
     {
       "kind": "learn",
       "note": "Indexing, groupby, merge, apply vs vectorization, memory usage of dtypes.",
-      "resources": [
-        [
-          "pandas 10 minutes",
-          "https://pandas.pydata.org/docs/user_guide/10min.html"
-        ]
-      ],
+      "resources": [["pandas 10 minutes", "https://pandas.pydata.org/docs/user_guide/10min.html"]],
       "title": "pandas essentials"
     },
     {
       "kind": "learn",
       "note": "Expressions, lazy evaluation, streaming over Parquet. Compare speed to pandas on 50M rows.",
-      "resources": [
-        [
-          "polars user guide",
-          "https://docs.pola.rs/"
-        ]
-      ],
+      "resources": [["polars user guide", "https://docs.pola.rs/"]],
       "title": "polars and lazy frames"
     },
     {
       "kind": "learn",
       "note": "Run SQL directly on files; this is how most data curation pipelines start.",
-      "resources": [
-        [
-          "DuckDB docs",
-          "https://duckdb.org/docs/"
-        ]
-      ],
+      "resources": [["DuckDB docs", "https://duckdb.org/docs/"]],
       "title": "DuckDB over Parquet"
     },
     {
       "kind": "build",
       "note": "A tool that takes any Parquet/CSV and reports schema, nulls, duplicates, length distribution, and a 20-row sample. You will reuse it all year.",
-      "resources": [
-        [
-          "Apache Parquet",
-          "https://parquet.apache.org/docs/"
-        ]
-      ],
+      "resources": [["Apache Parquet", "https://parquet.apache.org/docs/"]],
       "title": "Dataset profiler"
     }
   ],
@@ -56,9 +36,7 @@
   "id": "w03-data-tooling-pandas-polars-duckdb",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w02-async-concurrency-profiling"
-  ],
+  "prerequisites": ["w02-async-concurrency-profiling"],
   "project": null,
   "sourceLocale": "en",
   "title": "Data tooling: pandas, polars, DuckDB",

@@ -73,33 +73,25 @@
       "question": "Where does the KL term live in PPO-style RLHF versus in GRPO, according to the lesson?"
     },
     {
-      "answers": [
-        "2.4 1.0\n-3.0 -1.6"
-      ],
+      "answers": ["2.4 1.0\n-3.0 -1.6"],
       "code": "def ppo_term(ratio, adv, eps=0.2):\n    clipped = min(max(ratio, 1 - eps), 1 + eps)\n    return min(ratio * adv, clipped * adv)\n\nprint(ppo_term(1.5, 2.0), ppo_term(0.5, 2.0))\nprint(ppo_term(1.5, -2.0), ppo_term(0.5, -2.0))",
       "explanation": "Positive advantage: the ratio is clipped to 1.2 above (1.2 * 2 = 2.4) but not below (0.5 * 2 = 1.0 is the smaller term). Negative advantage: above 1 the unclipped -3.0 is smaller; below 0.8 the clipped 0.8 * -2 = -1.6 is the minimum.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[1.73, -0.58, -0.58, -0.58]\n[0.0, 0.0, 0.0, 0.0]\n0.0"
-      ],
+      "answers": ["[1.73, -0.58, -0.58, -0.58]\n[0.0, 0.0, 0.0, 0.0]\n0.0"],
       "code": "def grpo_adv(rewards, eps=1e-6):\n    n = len(rewards)\n    m = sum(rewards) / n\n    s = (sum((r - m) ** 2 for r in rewards) / n) ** 0.5\n    return [round((r - m) / (s + eps), 2) for r in rewards]\n\nprint(grpo_adv([1.0, 0.0, 0.0, 0.0]))\nprint(grpo_adv([1.0, 1.0, 1.0, 1.0]))\nprint(sum(grpo_adv([1.0, 0.0, 1.0, 0.0])))",
       "explanation": "One success in four: mean 0.25, std 0.433, so +1.73 and -0.58. All equal: zero advantages. Standardized advantages always sum to zero.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0 0.6931\n0.2 0.5981\n-0.2 0.7981"
-      ],
+      "answers": ["0.0 0.6931\n0.2 0.5981\n-0.2 0.7981"],
       "code": "import math\nsig = lambda z: 1 / (1 + math.exp(-z))\nbeta = 0.1\nfor lp_w, lp_l in [(-10.0, -12.0), (-9.0, -13.0), (-12.0, -12.0)]:\n    margin = beta * ((lp_w - (-10.0)) - (lp_l - (-12.0)))\n    print(round(margin, 1), round(-math.log(sig(margin)), 4))",
       "explanation": "With the reference log-probs fixed at -10 and -12, DPO's margin is beta times the change in the chosen log-ratio minus the change in the rejected one: 0 at initialization (loss log 2), +0.2 when the policy moves the right way, -0.2 when it moves the wrong way.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.5, -1.0, 0.0, 2.0]\n[0.107, 0.718, 0.0, 1.135]\nTrue -1.0"
-      ],
+      "answers": ["[0.5, -1.0, 0.0, 2.0]\n[0.107, 0.718, 0.0, 1.135]\nTrue -1.0"],
       "code": "import math\nk1 = lambda d: d\nk3 = lambda d: math.exp(-d) - 1 + d\nds = [0.5, -1.0, 0.0, 2.0]\nprint([round(k1(d), 1) for d in ds])\nprint([round(k3(d), 3) for d in ds])\nprint(all(k3(d) >= 0 for d in ds), min(k1(d) for d in ds))",
       "explanation": "k1 is the raw log-ratio and can be negative; k3 = e^(-d) - 1 + d is zero at d = 0 and positive elsewhere (e^-0.5 - 0.5 = 0.107, e^1 - 2 = 0.718, e^-2 + 1 = 1.135).",
       "kind": "output"

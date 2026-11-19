@@ -15,12 +15,7 @@
     {
       "kind": "read",
       "note": "Подход Anthropic к обратной связи от ИИ; обязательно для собеседования в Anthropic.",
-      "resources": [
-        [
-          "Constitutional AI",
-          "https://arxiv.org/abs/2212.08073"
-        ]
-      ],
+      "resources": [["Constitutional AI", "https://arxiv.org/abs/2212.08073"]],
       "title": "Constitutional AI"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w40-project-4-continued",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w39-project-4-reproduce-a-post-training-pape"
-  ],
+  "prerequisites": ["w39-project-4-reproduce-a-post-training-pape"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Проект 4: продолжение",

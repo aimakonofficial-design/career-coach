@@ -4,10 +4,7 @@
       "kind": "build",
       "note": "LoRA (or full) fine-tune of a 3–8B model on your dataset. Sweep LR and epochs; pick by eval, not loss.",
       "resources": [
-        [
-          "Alignment handbook recipes",
-          "https://github.com/huggingface/alignment-handbook"
-        ]
+        ["Alignment handbook recipes", "https://github.com/huggingface/alignment-handbook"]
       ],
       "title": "Train the final model"
     },
@@ -21,14 +18,8 @@
       "kind": "ship",
       "note": "Model card, eval table, what didn't work, cost in GPU-hours. Push model + dataset + repo + a blog post.",
       "resources": [
-        [
-          "Model cards",
-          "https://huggingface.co/docs/hub/model-cards"
-        ],
-        [
-          "GitHub Pages",
-          "https://pages.github.com/"
-        ]
+        ["Model cards", "https://huggingface.co/docs/hub/model-cards"],
+        ["GitHub Pages", "https://pages.github.com/"]
       ],
       "title": "Write-up with real numbers"
     }
@@ -44,9 +35,7 @@
   "id": "w11-project-1-fine-tune-evaluate-publish",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w10-evaluation-harness"
-  ],
+  "prerequisites": ["w10-evaluation-harness"],
   "project": {
     "deliverables": [
       "Dataset on the Hub with datasheet",

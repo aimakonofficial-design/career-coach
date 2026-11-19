@@ -4,10 +4,7 @@
       "kind": "learn",
       "note": "Vector add, fused softmax, matmul, layer norm.",
       "resources": [
-        [
-          "Triton tutorials",
-          "https://triton-lang.org/main/getting-started/tutorials/index.html"
-        ]
+        ["Triton tutorials", "https://triton-lang.org/main/getting-started/tutorials/index.html"]
       ],
       "title": "Triton tutorials"
     },
@@ -15,26 +12,15 @@
       "kind": "read",
       "note": "Tiling, online softmax, IO-awareness. Understand why it is exact yet faster.",
       "resources": [
-        [
-          "FlashAttention",
-          "https://arxiv.org/abs/2205.14135"
-        ],
-        [
-          "FlashAttention-2",
-          "https://arxiv.org/abs/2307.08691"
-        ]
+        ["FlashAttention", "https://arxiv.org/abs/2205.14135"],
+        ["FlashAttention-2", "https://arxiv.org/abs/2307.08691"]
       ],
       "title": "FlashAttention"
     },
     {
       "kind": "build",
       "note": "In Triton; benchmark vs PyTorch; verify numerics.",
-      "resources": [
-        [
-          "Liger kernels (reference)",
-          "https://github.com/linkedin/Liger-Kernel"
-        ]
-      ],
+      "resources": [["Liger kernels (reference)", "https://github.com/linkedin/Liger-Kernel"]],
       "title": "Fused RMSNorm + a minimal flash-attention forward"
     }
   ],
@@ -49,9 +35,7 @@
   "id": "w48-triton-kernels",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w47-gpu-architecture-and-the-memory-hierarch"
-  ],
+  "prerequisites": ["w47-gpu-architecture-and-the-memory-hierarch"],
   "project": null,
   "sourceLocale": "en",
   "title": "Triton kernels",

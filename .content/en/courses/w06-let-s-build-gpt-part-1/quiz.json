@@ -28,12 +28,7 @@
       "correctIndex": 2,
       "explanation": "Affinities come from queries against keys: entry [i, j] is the dot product of query i with key j. Values are only mixed afterwards with wei @ v.",
       "kind": "choice",
-      "options": [
-        "q @ v.T",
-        "k @ v.T",
-        "q @ k.T",
-        "v @ v.T"
-      ],
+      "options": ["q @ v.T", "k @ v.T", "q @ k.T", "v @ v.T"],
       "question": "In single-head self-attention, which product produces the (T, T) matrix of attention weights before softmax?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "In the transformer block, what is the purpose of writing x = x + self.sa(self.ln1(x)) instead of x = self.sa(self.ln1(x))?"
     },
     {
-      "answers": [
-        "['e', 'h', 'l', 'o']\n[1, 0, 2, 2, 3]"
-      ],
+      "answers": ["['e', 'h', 'l', 'o']\n[1, 0, 2, 2, 3]"],
       "code": "text = \"hello\"\nchars = sorted(set(text))\nstoi = {c: i for i, c in enumerate(chars)}\nprint(chars)\nprint([stoi[c] for c in text])",
       "explanation": "set removes the duplicate 'l'; sorted orders the four characters alphabetically, so e=0, h=1, l=2, o=3. Encoding 'hello' then gives [1, 0, 2, 2, 3].",
       "kind": "output"
     },
     {
-      "answers": [
-        "[13, 14, 15, 16]\n[14, 15, 16, 17]\nTrue"
-      ],
+      "answers": ["[13, 14, 15, 16]\n[14, 15, 16, 17]\nTrue"],
       "code": "data = list(range(10, 20))\nblock_size = 4\ni = 3\nx = data[i:i + block_size]\ny = data[i + 1:i + block_size + 1]\nprint(x)\nprint(y)\nprint(x[1:] == y[:-1])",
       "explanation": "x is four tokens starting at index 3; y is the same window shifted one step right. The target is the input shifted by one, so x[1:] equals y[:-1].",
       "kind": "output"
     },
     {
-      "answers": [
-        "torch.Size([2, 5, 5])\ntorch.Size([2, 5, 4])"
-      ],
+      "answers": ["torch.Size([2, 5, 5])\ntorch.Size([2, 5, 4])"],
       "code": "import torch\nB, T, C, hs = 2, 5, 8, 4\nx = torch.randn(B, T, C)\nWq, Wk, Wv = (torch.randn(C, hs) for _ in range(3))\nq, k, v = x @ Wq, x @ Wk, x @ Wv\nwei = q @ k.transpose(-2, -1)\nprint(wei.shape)\nprint((wei @ v).shape)",
       "explanation": "q and k are (B, T, hs); q @ k^T contracts the head dimension and gives (B, T, T). Multiplying by v, which is (B, T, hs), gives (B, T, hs) = (2, 5, 4).",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.5, 0.5, 0.0]\n3"
-      ],
+      "answers": ["[0.5, 0.5, 0.0]\n3"],
       "code": "import torch\nimport torch.nn.functional as F\nwei = torch.zeros(3, 3)\ntril = torch.tril(torch.ones(3, 3))\nwei = wei.masked_fill(tril == 0, float(\"-inf\"))\np = F.softmax(wei, dim=-1)\nprint(p[1].tolist())\nprint(int((p == 0).sum()))",
       "explanation": "Row 1 may see positions 0 and 1, both with score 0, so softmax splits the weight equally: 0.5 each, and position 2 gets exactly 0. Three entries above the diagonal are masked to minus infinity and become exactly zero.",
       "kind": "output"

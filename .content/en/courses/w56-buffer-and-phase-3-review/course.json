@@ -15,12 +15,7 @@
     {
       "kind": "ship",
       "note": "One page: five projects, reproduction, PRs, paper notes, each with numbers and links.",
-      "resources": [
-        [
-          "GitHub Pages",
-          "https://pages.github.com/"
-        ]
-      ],
+      "resources": [["GitHub Pages", "https://pages.github.com/"]],
       "title": "Portfolio site"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w56-buffer-and-phase-3-review",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w55-reliability-at-scale"
-  ],
+  "prerequisites": ["w55-reliability-at-scale"],
   "project": null,
   "sourceLocale": "en",
   "title": "Buffer and Phase 3 review",

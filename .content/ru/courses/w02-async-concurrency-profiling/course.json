@@ -4,14 +4,8 @@
       "kind": "learn",
       "note": "Цикл событий, `async`/`await`, `asyncio.gather`, семафоры для ограничения параллелизма.",
       "resources": [
-        [
-          "Real Python: async IO",
-          "https://realpython.com/async-io-python/"
-        ],
-        [
-          "httpx async",
-          "https://www.python-httpx.org/async/"
-        ]
+        ["Real Python: async IO", "https://realpython.com/async-io-python/"],
+        ["httpx async", "https://www.python-httpx.org/async/"]
       ],
       "title": "asyncio и httpx"
     },
@@ -19,10 +13,7 @@
       "kind": "learn",
       "note": "GIL, когда `multiprocessing` лучше потоков, `concurrent.futures`.",
       "resources": [
-        [
-          "concurrent.futures",
-          "https://docs.python.org/3/library/concurrent.futures.html"
-        ]
+        ["concurrent.futures", "https://docs.python.org/3/library/concurrent.futures.html"]
       ],
       "title": "Потоки, процессы, async"
     },
@@ -30,26 +21,15 @@
       "kind": "learn",
       "note": "`cProfile`, `py-spy top` на работающем процессе, чтение flame graph.",
       "resources": [
-        [
-          "profile docs",
-          "https://docs.python.org/3/library/profile.html"
-        ],
-        [
-          "py-spy",
-          "https://github.com/benfred/py-spy"
-        ]
+        ["profile docs", "https://docs.python.org/3/library/profile.html"],
+        ["py-spy", "https://github.com/benfred/py-spy"]
       ],
       "title": "Профилирование"
     },
     {
       "kind": "build",
       "note": "Перепиши прошлый скрипт на asyncio: 50 параллельных вызовов API, семафор, прогресс-бар, ускорение в 10×. Профилируй до и после.",
-      "resources": [
-        [
-          "tqdm",
-          "https://tqdm.github.io/"
-        ]
-      ],
+      "resources": [["tqdm", "https://tqdm.github.io/"]],
       "title": "Асинхронная разметка данных"
     }
   ],
@@ -64,9 +44,7 @@
   "id": "w02-async-concurrency-profiling",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w01-python-that-runs-unattended"
-  ],
+  "prerequisites": ["w01-python-that-runs-unattended"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Async, конкурентность, профилирование",

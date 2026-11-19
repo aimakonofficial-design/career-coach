@@ -73,33 +73,25 @@
       "question": "Keys in the KV cache are usually quantized per channel while values are quantized per token. Why?"
     },
     {
-      "answers": [
-        "[32, -64, 127, 16]\n1"
-      ],
+      "answers": ["[32, -64, 127, 16]\n1"],
       "code": "import numpy as np\n\nw = np.array([0.5, -1.0, 2.0, 0.25], dtype=np.float32)\nscale = np.abs(w).max() / 127\nq = np.round(w / scale).astype(np.int8)\nprint(q.tolist())\nprint(int(np.argmax(np.abs(q * scale - w))))",
       "explanation": "Scale is 2/127. 0.5/scale = 31.75 rounds to 32; -1.0 gives -63.5, which rounds half-to-even to -64; 2.0 gives 127; 0.25 gives 15.875, so 16. The largest reconstruction error is at index 1: -64 * 2/127 = -1.0079.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[48, 117, 250, 77] 4\n[0, 5, 10, 13] [3, 7, 15, 4]"
-      ],
+      "answers": ["[48, 117, 250, 77] 4\n[0, 5, 10, 13] [3, 7, 15, 4]"],
       "code": "import numpy as np\n\nq = np.array([0, 3, 5, 7, 10, 15, 13, 4], dtype=np.uint8)\npacked = (q[0::2] | (q[1::2] << 4)).astype(np.uint8)\nprint(packed.tolist(), packed.nbytes)\nlow, high = packed & 0xF, packed >> 4\nprint(low.tolist(), high.tolist())",
       "explanation": "Pairs (0,3) -> 0 | 3<<4 = 48; (5,7) -> 5 | 112 = 117; (10,15) -> 10 | 240 = 250; (13,4) -> 13 | 64 = 77. Eight 4-bit values fit in 4 bytes; masking and shifting recovers the low and high nibbles.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.1 6\n9\n0.9"
-      ],
+      "answers": ["0.1 6\n9\n0.9"],
       "code": "lo, hi = -0.6, 0.9\nscale = (hi - lo) / 15\nzero = round(-lo / scale)\nprint(scale, zero)\nprint(round(0.3 / scale) + zero)\nprint((15 - zero) * scale)",
       "explanation": "Range 1.5 over 15 steps gives scale 0.1. The zero point is round(0.6/0.1) = 6. The value 0.3 is 3 steps above zero, level 9. Level 15 decodes to (15 - 6) * 0.1 = 0.9, the maximum.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[1.0, 1.125, 3.25, 448.0]\n[1.0, 1.0, 3.5, 512.0]\n448"
-      ],
+      "answers": ["[1.0, 1.125, 3.25, 448.0]\n[1.0, 1.0, 3.5, 512.0]\n448"],
       "code": "import torch\n\nx = torch.tensor([1.03, 1.09, 3.3, 500.0])\nprint(x.to(torch.float8_e4m3fn).float().tolist())\nprint(x.to(torch.float8_e5m2).float().tolist())\nprint(int(torch.finfo(torch.float8_e4m3fn).max))",
       "explanation": "E4M3 has steps of 0.125 between 1 and 2 and 0.25 between 2 and 4, and saturates at its maximum 448 in torch's CPU conversion. E5M2 has steps of 0.25 between 1 and 2 and 0.5 between 2 and 4, and its range reaches 512 and beyond.",
       "kind": "output"

@@ -73,33 +73,25 @@
       "question": "В калькуляторе микса целевое число строк домена превышает учетверённое число его уникальных строк. Что должно произойти?"
     },
     {
-      "answers": [
-        "2 2 0"
-      ],
+      "answers": ["2 2 0"],
       "code": "import re\nfrom collections import defaultdict\ndef norm(t):\n    return re.sub(r\"\\s+\", \"\", re.sub(r\"\\d\", \"0\", t.lower()))\nsamples = [(1, \"16-3-4=9, 9*2=18\", True), (1, \"16 - 3 - 4 = 9, 9 * 2 = 18\", True), (1, \"9 left, so 18\", True), (1, \"16\", False), (2, \"4\", False)]\nseen, kept = defaultdict(set), 0\nfor pid, resp, ok in samples:\n    key = norm(resp)\n    if ok and key not in seen[pid]:\n        seen[pid].add(key)\n        kept += 1\nprint(kept, len(seen[1]), len(seen[2]))",
       "explanation": "Первые два ответа нормализуются в один ключ (цифры в 0, пробелы убраны), поэтому оставлен только один; третий — другое решение; неверные отбрасываются. У промпта 2 выживших нет; его множество создаётся пустым при обращении к defaultdict.",
       "kind": "output"
     },
     {
-      "answers": [
-        "5 7\n0.7143\n0.707"
-      ],
+      "answers": ["5 7\n0.7143\n0.707"],
       "code": "a = set(\"the quick brown fox jumps over\".split())\nb = set(\"the quick brown dog jumps over\".split())\nprint(len(a & b), len(a | b))\nprint(round(len(a & b) / len(a | b), 4))\nprint(round((1 / 16) ** (1 / 8), 3))",
       "explanation": "Пять общих слов из семи различных дают Жаккара 0.7143, чуть выше порога LSH 0.707 для 16 полос по 8 строк, так что эта пара скорее всего была бы помечена.",
       "kind": "output"
     },
     {
-      "answers": [
-        "100000 80000 4.0\n420000"
-      ],
+      "answers": ["100000 80000 4.0\n420000"],
       "code": "sizes = {\"ifeval\": 20_000, \"chat\": 600_000}\nweights = {\"ifeval\": 0.2, \"chat\": 0.8}\ntarget, max_epochs = 500_000, 4\nwant = int(target * weights[\"ifeval\"])\ntake = min(want, sizes[\"ifeval\"] * max_epochs)\nprint(want, take, round(take / sizes[\"ifeval\"], 2))\nprint(target - take)",
       "explanation": "От малого домена просят 100k строк, но он может дать не больше 4 эпох × 20k = 80k. Недостача в 20k перетекает в оставшийся домен, который получает 420k вместо 400k.",
       "kind": "output"
     },
     {
-      "answers": [
-        "{'a': 0.5, 'b': 0.67, 'c': 0.0}\n3"
-      ],
+      "answers": ["{'a': 0.5, 'b': 0.67, 'c': 0.0}\n3"],
       "code": "rows = [(\"a\", 0.91), (\"a\", 0.42), (\"b\", 0.85), (\"b\", 0.80), (\"b\", 0.10), (\"c\", 0.79)]\nthreshold = 0.8\nby_src = {}\nfor src, q in rows:\n    n, hq = by_src.get(src, (0, 0))\n    by_src[src] = (n + 1, hq + (q >= threshold))\nprint({s: round(hq / n, 2) for s, (n, hq) in sorted(by_src.items())})\nprint(sum(q >= threshold for _, q in rows))",
       "explanation": "Доля строк с оценкой не ниже 0.8 по источникам: у a 1 из 2, у b 2 из 3 (0.80 считается, потому что проверка через >=), у c 0 из 1. Всего выживают три строки.",
       "kind": "output"

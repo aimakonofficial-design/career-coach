@@ -3,34 +3,19 @@
     {
       "kind": "read",
       "note": "Feedforward nets, regularization, optimization.",
-      "resources": [
-        [
-          "Deep Learning book",
-          "https://www.deeplearningbook.org/"
-        ]
-      ],
+      "resources": [["Deep Learning book", "https://www.deeplearningbook.org/"]],
       "title": "Deep Learning book ch. 6–8"
     },
     {
       "kind": "watch",
       "note": "Init, batchnorm, dropout, hyperparameter search.",
-      "resources": [
-        [
-          "CS231n",
-          "https://cs231n.stanford.edu/"
-        ]
-      ],
+      "resources": [["CS231n", "https://cs231n.stanford.edu/"]],
       "title": "CS231n: training neural networks"
     },
     {
       "kind": "build",
       "note": "On your CIFAR net: remove residuals, remove norm, change init. Plot training curves for each.",
-      "resources": [
-        [
-          "Kaiming init paper",
-          "https://arxiv.org/abs/1502.01852"
-        ]
-      ],
+      "resources": [["Kaiming init paper", "https://arxiv.org/abs/1502.01852"]],
       "title": "Ablations"
     }
   ],
@@ -45,9 +30,7 @@
   "id": "w19-deep-learning-fundamentals",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w18-calculus-and-optimization"
-  ],
+  "prerequisites": ["w18-calculus-and-optimization"],
   "project": null,
   "sourceLocale": "en",
   "title": "Deep learning fundamentals",

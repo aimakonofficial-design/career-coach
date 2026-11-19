@@ -4,33 +4,20 @@
       "kind": "read",
       "note": "The full pipeline: extraction, filtering, dedup, quality classifiers.",
       "resources": [
-        [
-          "FineWeb blog",
-          "https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1"
-        ]
+        ["FineWeb blog", "https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1"]
       ],
       "title": "FineWeb report"
     },
     {
       "kind": "learn",
       "note": "Run a small pipeline over Common Crawl samples.",
-      "resources": [
-        [
-          "datatrove",
-          "https://github.com/huggingface/datatrove"
-        ]
-      ],
+      "resources": [["datatrove", "https://github.com/huggingface/datatrove"]],
       "title": "datatrove pipelines"
     },
     {
       "kind": "build",
       "note": "Download a FineWeb-Edu subset, tokenize with your tokenizer, shard into binary files with a document index. Measure throughput.",
-      "resources": [
-        [
-          "FineWeb-Edu",
-          "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu"
-        ]
-      ],
+      "resources": [["FineWeb-Edu", "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu"]],
       "title": "Prepare 6B tokens"
     }
   ],
@@ -45,9 +32,7 @@
   "id": "w23-pretraining-data",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w22-scaling-laws-and-compute-budgets"
-  ],
+  "prerequisites": ["w22-scaling-laws-and-compute-budgets"],
   "project": null,
   "sourceLocale": "en",
   "title": "Pretraining data",

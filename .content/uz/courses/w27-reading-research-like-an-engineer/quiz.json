@@ -73,33 +73,25 @@
       "question": "Which of these is NOT one of the five parts of the lesson's critique template?"
     },
     {
-      "answers": [
-        "3480\n1200"
-      ],
+      "answers": ["3480\n1200"],
       "code": "def params(n_layer, d, vocab, ctx):\n    return 12 * n_layer * d * d + vocab * d + ctx * d\n\nprint(params(2, 10, 100, 8))\nprint(params(1, 10, 0, 0))",
       "explanation": "Per layer 12 d^2 = 1200; two layers give 2400, plus embeddings 100 x 10 = 1000 and positions 8 x 10 = 80, total 3480. With no embeddings, one layer is exactly 1200.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.5 0.001\n0.7 0.028\n0.9 0.349\n0.99 0.904"
-      ],
+      "answers": ["0.5 0.001\n0.7 0.028\n0.9 0.349\n0.99 0.904"],
       "code": "for p in (0.5, 0.7, 0.9, 0.99):\n    print(p, round(p ** 10, 3))",
       "explanation": "Exact match on a 10-token answer is the per-token accuracy to the tenth power: 0.5^10 is about 0.001 and 0.99^10 about 0.904. A linear rise in p becomes a hockey stick.",
       "kind": "output"
     },
     {
-      "answers": [
-        "10.2\nfew\nFalse"
-      ],
+      "answers": ["10.2\nfew\nFalse"],
       "code": "scores = {\"zero\": 76.2, \"one\": 72.5, \"few\": 86.4}\ngap = scores[\"few\"] - scores[\"zero\"]\nprint(f\"{gap:.1f}\")\nprint(max(scores, key=scores.get))\nprint(scores[\"one\"] > scores[\"zero\"])",
       "explanation": "86.4 - 76.2 = 10.2 is the few-shot gap; few-shot is the best setting; one-shot (72.5) is below zero-shot (76.2), so the comparison prints False.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3.15e+23\n51\n1.0"
-      ],
+      "answers": ["3.15e+23\n51\n1.0"],
       "code": "C = 6 * 175e9 * 300e9\nprint(f\"{C:.2e}\")\nn_opt = (C / 120) ** 0.5\nprint(round(n_opt / 1e9))\nprint(round(20 * n_opt / 1e12, 1))",
       "explanation": "6ND gives 3.15e23 FLOPs. Chinchilla's D = 20N makes C = 120 N^2, so N is about 51B parameters and D about 1.0T tokens.",
       "kind": "output"

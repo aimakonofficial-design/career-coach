@@ -73,33 +73,25 @@
       "question": "Две модели оценены на одних и тех же 200 промптах. Их отдельные 95%-е доверительные интервалы перекрываются. Какой следующий шаг правильный?"
     },
     {
-      "answers": [
-        "1/6\nFalse"
-      ],
+      "answers": ["1/6\nFalse"],
       "code": "from fractions import Fraction as F\nprior = F(1, 100)\nsens = F(99, 100)\nfpr = F(5, 100)\np_pos = sens * prior + fpr * (1 - prior)\npost = sens * prior / p_pos\nprint(post)\nprint(post > F(1, 2))",
       "explanation": "P(положительный) = 0.0099 + 0.0495 = 0.0594 = 297/5000; апостериорная = 0.0099 / 0.0594 = 1/6, что меньше половины.",
       "kind": "output"
     },
     {
-      "answers": [
-        "1.5\n2.0\n0.0"
-      ],
+      "answers": ["1.5\n2.0\n0.0"],
       "code": "import math\np = [0.5, 0.25, 0.25]\nH_bits = -sum(x * math.log2(x) for x in p)\nH_uniform = -sum(0.25 * math.log2(0.25) for _ in range(4))\nprint(H_bits)\nprint(H_uniform)\nprint(round(-math.log2(0.25) - 2.0, 6))",
       "explanation": "В битах: 0.5*1 + 0.25*2 + 0.25*2 = 1.5. Равномерное распределение над 4 исходами имеет log2(4) = 2.0 бита. Удивление события с вероятностью 1/4 — ровно 2 бита, так что последняя разность равна 0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.25, 0.25, 0.25, 0.25]\n1.3863\n4.0"
-      ],
+      "answers": ["[0.25, 0.25, 0.25, 0.25]\n1.3863\n4.0"],
       "code": "import math\nz = [0.0, 0.0, 0.0, 0.0]\nq = [math.exp(v) / sum(math.exp(u) for u in z) for v in z]\nprint(q)\nprint(round(-math.log(q[2]), 4))\nprint(round(math.exp(-math.log(q[2])), 1))",
       "explanation": "Равные логиты дают равномерный softmax по 0.25. Loss на любой цели — -ln 0.25 = ln 4 = 1.3863 ната, а перплексия exp(loss) равна 4.0: неопределённость как при честном выборе из 4 вариантов.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0, 1, 2]\n[0.53, 0.32, 0.16]"
-      ],
+      "answers": ["[0, 1, 2]\n[0.53, 0.32, 0.16]"],
       "code": "probs = [0.5, 0.3, 0.15, 0.05]\ncum, kept = 0.0, []\nfor i, p in enumerate(probs):\n    if cum >= 0.9:\n        break\n    kept.append(i)\n    cum += p\ntotal = sum(probs[i] for i in kept)\nprint(kept)\nprint([round(probs[i] / total, 2) for i in kept])",
       "explanation": "Top-p при p = 0.9: накопленная масса перед каждым токеном — 0, 0.5, 0.8, 0.95; первые три остаются (третий пересекает 0.9), четвёртый отрезается. Перенормировка на 0.95 даёт 0.53, 0.32, 0.16.",
       "kind": "output"

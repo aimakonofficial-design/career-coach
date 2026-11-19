@@ -73,33 +73,25 @@
       "question": "Что из перечисленного НЕ входит в пять частей шаблона критики из урока?"
     },
     {
-      "answers": [
-        "3480\n1200"
-      ],
+      "answers": ["3480\n1200"],
       "code": "def params(n_layer, d, vocab, ctx):\n    return 12 * n_layer * d * d + vocab * d + ctx * d\n\nprint(params(2, 10, 100, 8))\nprint(params(1, 10, 0, 0))",
       "explanation": "На слой 12 d^2 = 1200; два слоя дают 2400, плюс эмбеддинги 100 x 10 = 1000 и позиции 8 x 10 = 80, всего 3480. Без эмбеддингов один слой — ровно 1200.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.5 0.001\n0.7 0.028\n0.9 0.349\n0.99 0.904"
-      ],
+      "answers": ["0.5 0.001\n0.7 0.028\n0.9 0.349\n0.99 0.904"],
       "code": "for p in (0.5, 0.7, 0.9, 0.99):\n    print(p, round(p ** 10, 3))",
       "explanation": "Точное совпадение на ответе из 10 токенов — это потокенная точность в десятой степени: 0.5^10 около 0.001, а 0.99^10 около 0.904. Линейный рост p становится хоккейной клюшкой.",
       "kind": "output"
     },
     {
-      "answers": [
-        "10.2\nfew\nFalse"
-      ],
+      "answers": ["10.2\nfew\nFalse"],
       "code": "scores = {\"zero\": 76.2, \"one\": 72.5, \"few\": 86.4}\ngap = scores[\"few\"] - scores[\"zero\"]\nprint(f\"{gap:.1f}\")\nprint(max(scores, key=scores.get))\nprint(scores[\"one\"] > scores[\"zero\"])",
       "explanation": "86.4 - 76.2 = 10.2 — разрыв few-shot; few-shot — лучшая настройка; one-shot (72.5) ниже zero-shot (76.2), поэтому сравнение печатает False.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3.15e+23\n51\n1.0"
-      ],
+      "answers": ["3.15e+23\n51\n1.0"],
       "code": "C = 6 * 175e9 * 300e9\nprint(f\"{C:.2e}\")\nn_opt = (C / 120) ** 0.5\nprint(round(n_opt / 1e9))\nprint(round(20 * n_opt / 1e12, 1))",
       "explanation": "6ND даёт 3.15e23 FLOPs. D = 20N у Chinchilla превращает C в 120 N^2, так что N — около 51B параметров, а D — около 1.0T токенов.",
       "kind": "output"

@@ -3,12 +3,7 @@
     {
       "kind": "read",
       "note": "Свежая статья по post-training или reasoning-RL с открытыми данными и результатом, воспроизводимым на ≤8B.",
-      "resources": [
-        [
-          "arXiv cs.LG recent",
-          "https://arxiv.org/list/cs.LG/recent"
-        ]
-      ],
+      "resources": [["arXiv cs.LG recent", "https://arxiv.org/list/cs.LG/recent"]],
       "title": "Выбери статью"
     },
     {
@@ -20,12 +15,7 @@
     {
       "kind": "ship",
       "note": "Что воспроизвелось, что нет, гипотезы почему, стоимость. Напиши авторам.",
-      "resources": [
-        [
-          "ReScience (пример формата)",
-          "https://rescience.github.io/"
-        ]
-      ],
+      "resources": [["ReScience (пример формата)", "https://rescience.github.io/"]],
       "title": "Отчёт о воспроизведении"
     }
   ],
@@ -40,9 +30,7 @@
   "id": "w39-project-4-reproduce-a-post-training-pape",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w38-synthetic-data-and-data-curation-at-scal"
-  ],
+  "prerequisites": ["w38-synthetic-data-and-data-curation-at-scal"],
   "project": {
     "deliverables": [
       "Reproduction code and report",

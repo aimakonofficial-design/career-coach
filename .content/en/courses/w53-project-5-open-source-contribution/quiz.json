@@ -73,33 +73,25 @@
       "question": "What does 'Fixes #1234' in a PR body or commit message do?"
     },
     {
-      "answers": [
-        "[]\n['length/period', 'imperative'] 2"
-      ],
+      "answers": ["[]\n['length/period', 'imperative'] 2"],
       "code": "import re\n\ndef lint_title(title):\n    problems = []\n    if len(title) > 72 or title.endswith(\".\"):\n        problems.append(\"length/period\")\n    if title.split()[0].lower() in {\"fixed\", \"fixes\", \"added\", \"adding\"}:\n        problems.append(\"imperative\")\n    return problems\n\nprint(lint_title(\"Fix rotary cache indexing for odd sequence lengths\"))\nprint(lint_title(\"Fixed a bug.\"), len(lint_title(\"Added \" + \"x\" * 70)))",
       "explanation": "The good title passes both rules. 'Fixed a bug.' ends with a period and uses the past tense. The third title is 76 characters and starts with 'Added', so it also fails both.",
       "kind": "output"
     },
     {
-      "answers": [
-        "| 256 | 3.00x |\n| 16384 | 1.05x |\n7.80e-03"
-      ],
+      "answers": ["| 256 | 3.00x |\n| 16384 | 1.05x |\n7.80e-03"],
       "code": "rows = [{\"n\": 256, \"old\": 42.0, \"new\": 14.0}, {\"n\": 16384, \"old\": 910.0, \"new\": 870.0}]\nfor r in rows:\n    print(f\"| {r['n']} | {r['old'] / r['new']:.2f}x |\")\nprint(f\"{0.0078:.2e}\")",
       "explanation": "42/14 = 3.00 and 910/870 = 1.046, printed with two decimals. :.2e prints 0.0078 as 7.80e-03.",
       "kind": "output"
     },
     {
-      "answers": [
-        "212.3\n15.0\n15.0"
-      ],
+      "answers": ["212.3\n15.0\n15.0"],
       "code": "import statistics\n\nruns_us = [1200.0, 15.0, 14.0, 16.0, 15.0, 14.0]   # first run includes compilation\nprint(round(statistics.mean(runs_us), 1))\nprint(statistics.median(runs_us))\nprint(statistics.median(runs_us[1:]))",
       "explanation": "The compile-heavy first run drags the mean to 212.3 us, fourteen times the typical step. The median ignores it (15.0) whether or not you drop the warmup run, which is why benchmarks report medians after warmup.",
       "kind": "output"
     },
     {
-      "answers": [
-        "9\n1\n2"
-      ],
+      "answers": ["9\n1\n2"],
       "code": "def score(assignees, comments, age_days, labels):\n    s = 3 if not assignees else -5\n    s += 2 if 1 <= comments <= 6 else 0\n    s += 2 if age_days < 90 else -1\n    s += 2 if any(l.lower().startswith(\"good first\") for l in labels) else 0\n    return s\n\nprint(score([], 3, 10, [\"bug\", \"good first issue\"]))\nprint(score([\"alice\"], 3, 10, [\"good first issue\"]))\nprint(score([], 0, 200, []))",
       "explanation": "Unclaimed, discussed, fresh, labeled: 3+2+2+2 = 9. Claimed costs -5: -5+2+2+2 = 1. Unclaimed but undiscussed, old and unlabeled: 3+0-1+0 = 2.",
       "kind": "output"

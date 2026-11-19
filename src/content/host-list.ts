@@ -11,18 +11,28 @@ export type HostList = {
   httpExceptions: ReadonlyMap<string, string>;
 };
 
-const topLevelKeys = ["description", "review", "hosts", "http_exceptions"];
+const topLevelKeys = [
+  "description",
+  "review",
+  "reviewed_by",
+  "reviewed_on",
+  "policy",
+  "hosts",
+  "http_exceptions",
+];
+/** A host as it appears in example code may be a single label or carry a port (localhost:8000). */
+const codeExampleHost =
+  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
 const hostName = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function requireHostName(host: string): void {
-  if (!hostName.test(host)) {
-    throw new Error(
-      `${JSON.stringify(host)} is not a host name. Write it bare and in lower case, ` +
-        'like "docs.python.org" (no https://, no path, no spaces)',
-    );
-  }
+function requireHostName(host: string, allowCodeExampleForm = false): void {
+  if (hostName.test(host) || (allowCodeExampleForm && codeExampleHost.test(host))) return;
+  throw new Error(
+    `${JSON.stringify(host)} is not a host name. Write it bare and in lower case, ` +
+      'like "docs.python.org" (no https://, no path, no spaces)',
+  );
 }
 
 /** Throws an Error with a one-line, author-readable message when the file is malformed. */
@@ -36,8 +46,10 @@ export function parseHostList(data: unknown): HostList {
   }
   const hosts = new Map<string, { kind: HostKind; note: string }>();
   for (const [host, entry] of Object.entries(data.hosts)) {
-    requireHostName(host);
     const kind = isRecord(entry) ? entry.kind : undefined;
+    // Only a host that appears in example code may be "localhost" or carry a port:
+    // links are matched by host name alone, so such an entry could never match a link.
+    requireHostName(host, kind === "code-example");
     if (!hostKinds.includes(kind as HostKind)) {
       throw new Error(`host "${host}" needs "kind": one of ${hostKinds.join(", ")}`);
     }

@@ -4,33 +4,20 @@
       "kind": "read",
       "note": "Бандиты, MDP, динамическое программирование.",
       "resources": [
-        [
-          "Sutton & Barto (бесплатно)",
-          "http://incompleteideas.net/book/the-book-2nd.html"
-        ]
+        ["Sutton & Barto (бесплатно)", "http://incompleteideas.net/book/the-book-2nd.html"]
       ],
       "title": "Sutton & Barto, гл. 1–4"
     },
     {
       "kind": "watch",
       "note": "Введение, MDP, планирование через DP.",
-      "resources": [
-        [
-          "Курс Silver",
-          "https://www.davidsilver.uk/teaching/"
-        ]
-      ],
+      "resources": [["Курс Silver", "https://www.davidsilver.uk/teaching/"]],
       "title": "Лекции David Silver 1–3"
     },
     {
       "kind": "build",
       "note": "Value iteration и policy iteration на своём gridworld.",
-      "resources": [
-        [
-          "Gymnasium",
-          "https://gymnasium.farama.org/"
-        ]
-      ],
+      "resources": [["Gymnasium", "https://gymnasium.farama.org/"]],
       "title": "Решатель gridworld"
     }
   ],
@@ -45,9 +32,7 @@
   "id": "w29-rl-fundamentals-i",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w28-buffer-and-phase-1-review"
-  ],
+  "prerequisites": ["w28-buffer-and-phase-1-review"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Основы RL I",

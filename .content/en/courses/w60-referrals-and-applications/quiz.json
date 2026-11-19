@@ -73,33 +73,25 @@
       "question": "Your weekly review shows 15 outreach messages sent in 4 weeks and 1 reply. What does the lesson say to do?"
     },
     {
-      "answers": [
-        "[] ['no reference', 'job word']"
-      ],
+      "answers": ["[] ['no reference', 'job word']"],
       "code": "import re\n\ndef check(text):\n    issues = []\n    if not re.search(r\"#\\d+|https?://\", text): issues.append(\"no reference\")\n    if \"?\" not in text: issues.append(\"no question\")\n    if \"opening\" in text.lower(): issues.append(\"job word\")\n    return issues\n\nprint(check(\"Saw your PR #42; did the fix land?\"), check(\"Any opening on your team?\"))",
       "explanation": "The first message has a PR number and a question and no job words. The second has a question but no concrete reference and uses 'opening'.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2027-10-01 2028-10-01 566"
-      ],
+      "answers": ["2027-10-01 2028-10-01 566"],
       "code": "from datetime import date\n\ndef h1b(offer):\n    year = offer.year if offer < date(offer.year, 3, 1) else offer.year + 1\n    return date(year, 10, 1)\n\nprint(h1b(date(2027, 2, 10)), h1b(date(2027, 3, 15)), (h1b(date(2027, 3, 15)) - date(2027, 3, 15)).days)",
       "explanation": "An offer before March registers that year and can start October 1; an offer after the window waits a full cycle, 566 days from a mid-March offer, and only if selected.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[('applied', 3), ('rejected', 1), ('screen', 1)]"
-      ],
+      "answers": ["[('applied', 3), ('rejected', 1), ('screen', 1)]"],
       "code": "import sqlite3\ncon = sqlite3.connect(\":memory:\")\ncon.execute(\"CREATE TABLE events(app_id INTEGER, stage TEXT)\")\ncon.executemany(\"INSERT INTO events VALUES (?, ?)\", [(1, \"applied\"), (2, \"applied\"), (1, \"screen\"), (1, \"screen\"), (3, \"applied\"), (2, \"rejected\")])\nrows = con.execute(\"SELECT stage, COUNT(DISTINCT app_id) FROM events GROUP BY stage ORDER BY stage\").fetchall()\nprint(rows)",
       "explanation": "COUNT(DISTINCT app_id) counts applications, not events: application 1 has two screen rows but counts once. ORDER BY stage sorts the names alphabetically.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3 1 0.7"
-      ],
+      "answers": ["3 1 0.7"],
       "code": "have = {\"pytorch\", \"rlhf\", \"distributed\"}\npartial = {\"phd\"}\nreqs = [\"Strong PyTorch\", \"RLHF experience\", \"PhD or equivalent\", \"Rust\", \"Distributed training\"]\nh = sum(any(k in r.lower() for k in have) for r in reqs)\np = sum(any(k in r.lower() for k in partial) for r in reqs)\nprint(h, p, round((h + 0.5 * p) / len(reqs), 2))",
       "explanation": "Three requirements match evidence keywords, one matches a partial (PhD), Rust matches nothing. Coverage is (3 + 0.5) / 5 = 0.7, above the 60 percent rule.",
       "kind": "output"

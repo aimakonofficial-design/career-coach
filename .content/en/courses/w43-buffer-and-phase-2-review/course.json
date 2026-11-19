@@ -30,9 +30,7 @@
   "id": "w43-buffer-and-phase-2-review",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w42-agents-tool-use-and-environments"
-  ],
+  "prerequisites": ["w42-agents-tool-use-and-environments"],
   "project": null,
   "sourceLocale": "en",
   "title": "Buffer and Phase 2 review",

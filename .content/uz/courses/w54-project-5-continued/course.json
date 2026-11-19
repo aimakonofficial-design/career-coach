@@ -15,12 +15,7 @@
     {
       "kind": "read",
       "note": "Pick from MLSys or recent arXiv cs.DC.",
-      "resources": [
-        [
-          "MLSys proceedings",
-          "https://proceedings.mlsys.org/"
-        ]
-      ],
+      "resources": [["MLSys proceedings", "https://proceedings.mlsys.org/"]],
       "title": "Paper of the week: a systems paper"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w54-project-5-continued",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w53-project-5-open-source-contribution"
-  ],
+  "prerequisites": ["w53-project-5-open-source-contribution"],
   "project": null,
   "sourceLocale": "en",
   "title": "Project 5 continued",

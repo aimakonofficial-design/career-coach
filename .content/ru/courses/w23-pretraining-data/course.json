@@ -4,33 +4,20 @@
       "kind": "read",
       "note": "Полный пайплайн: извлечение, фильтрация, дедупликация, классификаторы качества.",
       "resources": [
-        [
-          "FineWeb blog",
-          "https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1"
-        ]
+        ["FineWeb blog", "https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1"]
       ],
       "title": "Отчёт FineWeb"
     },
     {
       "kind": "learn",
       "note": "Прогони небольшой пайплайн по сэмплам Common Crawl.",
-      "resources": [
-        [
-          "datatrove",
-          "https://github.com/huggingface/datatrove"
-        ]
-      ],
+      "resources": [["datatrove", "https://github.com/huggingface/datatrove"]],
       "title": "Пайплайны datatrove"
     },
     {
       "kind": "build",
       "note": "Скачай подмножество FineWeb-Edu, токенизируй своим токенизатором, разложи на бинарные шарды с индексом документов. Измерь throughput.",
-      "resources": [
-        [
-          "FineWeb-Edu",
-          "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu"
-        ]
-      ],
+      "resources": [["FineWeb-Edu", "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu"]],
       "title": "Подготовь 6B токенов"
     }
   ],
@@ -45,9 +32,7 @@
   "id": "w23-pretraining-data",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w22-scaling-laws-and-compute-budgets"
-  ],
+  "prerequisites": ["w22-scaling-laws-and-compute-budgets"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Данные для предобучения",

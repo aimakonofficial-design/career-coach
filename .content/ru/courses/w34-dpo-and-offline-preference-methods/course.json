@@ -3,38 +3,22 @@
     {
       "kind": "read",
       "note": "Выведи loss DPO из цели RLHF; пойми неявную награду.",
-      "resources": [
-        [
-          "DPO",
-          "https://arxiv.org/abs/2305.18290"
-        ]
-      ],
+      "resources": [["DPO", "https://arxiv.org/abs/2305.18290"]],
       "title": "DPO"
     },
     {
       "kind": "read",
       "note": "KTO, SimPO, ORPO: что меняет каждый и почему.",
       "resources": [
-        [
-          "SimPO",
-          "https://arxiv.org/abs/2405.14734"
-        ],
-        [
-          "KTO",
-          "https://arxiv.org/abs/2402.01306"
-        ]
+        ["SimPO", "https://arxiv.org/abs/2405.14734"],
+        ["KTO", "https://arxiv.org/abs/2402.01306"]
       ],
       "title": "Варианты"
     },
     {
       "kind": "build",
       "note": "Обучи DPOTrainer из TRL на UltraFeedback; перебери β; оцени win rate против SFT своим судьёй и на промптах в стиле AlpacaEval.",
-      "resources": [
-        [
-          "TRL DPO",
-          "https://huggingface.co/docs/trl/dpo_trainer"
-        ]
-      ],
+      "resources": [["TRL DPO", "https://huggingface.co/docs/trl/dpo_trainer"]],
       "title": "DPO на своей SFT-модели"
     }
   ],
@@ -49,9 +33,7 @@
   "id": "w34-dpo-and-offline-preference-methods",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w33-reward-models-and-preference-data"
-  ],
+  "prerequisites": ["w33-reward-models-and-preference-data"],
   "project": null,
   "sourceLocale": "ru",
   "title": "DPO и офлайн-методы предпочтений",

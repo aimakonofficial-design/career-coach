@@ -3,49 +3,28 @@
     {
       "kind": "read",
       "note": "The debugging checklist every lab engineer uses implicitly.",
-      "resources": [
-        [
-          "Karpathy's recipe",
-          "https://karpathy.github.io/2019/04/25/recipe/"
-        ]
-      ],
+      "resources": [["Karpathy's recipe", "https://karpathy.github.io/2019/04/25/recipe/"]],
       "title": "A Recipe for Training Neural Networks"
     },
     {
       "kind": "learn",
       "note": "Log loss, LR, grad norm, throughput. Compare runs.",
-      "resources": [
-        [
-          "W&B quickstart",
-          "https://docs.wandb.ai/quickstart"
-        ]
-      ],
+      "resources": [["W&B quickstart", "https://docs.wandb.ai/quickstart"]],
       "title": "Experiment tracking with W&B"
     },
     {
       "kind": "learn",
       "note": "`torch.autocast`, saving/restoring optimizer state, `nvidia-smi`, moving to CUDA.",
       "resources": [
-        [
-          "AMP examples",
-          "https://pytorch.org/docs/stable/notes/amp_examples.html"
-        ],
-        [
-          "Saving models",
-          "https://pytorch.org/tutorials/beginner/saving_loading_models.html"
-        ]
+        ["AMP examples", "https://pytorch.org/docs/stable/notes/amp_examples.html"],
+        ["Saving models", "https://pytorch.org/tutorials/beginner/saving_loading_models.html"]
       ],
       "title": "Mixed precision, checkpointing, GPU basics"
     },
     {
       "kind": "build",
       "note": "Overfit one batch, then full training, LR sweep, checkpoints, W&B dashboard. Target >90% test accuracy.",
-      "resources": [
-        [
-          "CIFAR-10",
-          "https://www.cs.toronto.edu/~kriz/cifar.html"
-        ]
-      ],
+      "resources": [["CIFAR-10", "https://www.cs.toronto.edu/~kriz/cifar.html"]],
       "title": "CIFAR-10 CNN with proper tooling"
     }
   ],
@@ -60,9 +39,7 @@
   "id": "w05-train-debug-measure",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w04-pytorch-from-zero"
-  ],
+  "prerequisites": ["w04-pytorch-from-zero"],
   "project": null,
   "sourceLocale": "en",
   "title": "Train, debug, measure",

@@ -28,12 +28,7 @@
       "correctIndex": 1,
       "explanation": "Each of W_Q, W_K, W_V and W_O is d_model by d_model, giving 4 * d_model^2. Splitting into heads does not change the parameter count.",
       "kind": "choice",
-      "options": [
-        "512 * 512 * 3",
-        "512 * 512 * 4",
-        "8 * 64 * 64 * 4",
-        "512 * 64 * 8"
-      ],
+      "options": ["512 * 512 * 3", "512 * 512 * 4", "8 * 64 * 64 * 4", "512 * 64 * 8"],
       "question": "A model has d_model = 512 and 8 heads with no biases. How many parameters are in one multi-head attention module (Q, K, V, and output projections)?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "Why do most models since GPT-2 use pre-norm (x + f(LayerNorm(x))) instead of the paper's post-norm (LayerNorm(x + f(x)))?"
     },
     {
-      "answers": [
-        "torch.Size([2, 2, 3, 2])\n[2, 3]"
-      ],
+      "answers": ["torch.Size([2, 2, 3, 2])\n[2, 3]"],
       "code": "import torch\nx = torch.arange(24).view(2, 3, 4)\nq = x.view(2, 3, 2, 2).transpose(1, 2)\nprint(q.shape)\nprint(q[0, 1, 0].tolist())",
       "explanation": "view splits the 4 channels into 2 heads of 2; transpose moves heads before time, giving (B, H, T, d_head). Head 1 at time 0 of batch 0 holds channels 2 and 3 of the first token, which are 2 and 3.",
       "kind": "output"
     },
     {
-      "answers": [
-        "tensor([0.5000, 0.5000, 0.0000, 0.0000])\n[1, 2, 3, 4]"
-      ],
+      "answers": ["tensor([0.5000, 0.5000, 0.0000, 0.0000])\n[1, 2, 3, 4]"],
       "code": "import torch\nimport torch.nn.functional as F\ns = torch.tensor([1.0, 1.0, float(\"-inf\"), float(\"-inf\")])\nprint(F.softmax(s, dim=0))\nmask = torch.tril(torch.ones(4, 4, dtype=torch.bool))\nprint(mask.sum(dim=1).tolist())",
       "explanation": "Minus-infinity scores become exactly 0 after softmax and the two equal finite scores share the mass. Row i of a causal mask allows i+1 positions.",
       "kind": "output"
     },
     {
-      "answers": [
-        "16384\nTrue"
-      ],
+      "answers": ["16384\nTrue"],
       "code": "import torch\nimport torch.nn as nn\nmha = nn.Linear(64, 3 * 64, bias=False)\nproj = nn.Linear(64, 64, bias=False)\nn = sum(p.numel() for p in mha.parameters()) + sum(p.numel() for p in proj.parameters())\nprint(n)\nprint(n == 4 * 64 * 64)",
       "explanation": "The fused qkv layer holds 3 * 64 * 64 weights and the output projection 64 * 64, so 4 * 64 * 64 = 16384 in total, the same as four separate d_model by d_model matrices.",
       "kind": "output"
     },
     {
-      "answers": [
-        "True\n2.0\nTrue"
-      ],
+      "answers": ["True\n2.0\nTrue"],
       "code": "def noam(step, d_model=64, warmup=100):\n    step = max(step, 1)\n    return d_model ** -0.5 * min(step ** -0.5, step * warmup ** -1.5)\n\nprint(noam(100) > noam(99))\nprint(round(noam(100) / noam(400), 1))\nprint(noam(400) > noam(900))",
       "explanation": "The two terms meet at step = warmup = 100, so that is the peak and step 99 is lower. After warmup the rate decays like 1/sqrt(step): step 400 is half the peak (sqrt(4) = 2) and step 900 is lower still.",
       "kind": "output"

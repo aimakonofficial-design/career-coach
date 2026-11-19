@@ -73,33 +73,25 @@
       "question": "Какая стоимость вычислений должна попасть в разбор?"
     },
     {
-      "answers": [
-        "9\nlr0.0002_ep2"
-      ],
+      "answers": ["9\nlr0.0002_ep2"],
       "code": "import itertools\nlrs = [1e-4, 2e-4, 3e-4]\nepochs = [1, 2, 3]\ngrid = list(itertools.product(lrs, epochs))\nprint(len(grid))\nlr, ep = grid[4]\nprint(f\"lr{lr:g}_ep{ep}\")",
       "explanation": "product даёт 3 x 3 = 9 пар в порядке (1e-4,1), (1e-4,2), (1e-4,3), (2e-4,1), (2e-4,2), ...; индекс 4 — это (2e-4, 2), а формат g печатает 0.0002.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[('missing', 3), ('format', 2)]\n0.5"
-      ],
+      "answers": ["[('missing', 3), ('format', 2)]\n0.5"],
       "code": "from collections import Counter\nlabels = [\"missing\", \"format\", \"missing\", \"long\", \"missing\", \"format\"]\nc = Counter(labels)\nprint(c.most_common(2))\nprint(c[\"missing\"] / len(labels))",
       "explanation": "Counter считает вхождения; most_common(2) возвращает два самых больших как кортежи (метка, количество). 3 из 6 меток — 'missing', поэтому 0.5.",
       "kind": "output"
     },
     {
-      "answers": [
-        "False\n0.0002"
-      ],
+      "answers": ["False\n0.0002"],
       "code": "rows = [(1e-4, 0.790, 0.64), (2e-4, 0.812, 0.66), (3e-4, 0.771, 0.58)]\nby_loss = min(rows, key=lambda r: r[1])\nby_win = max(rows, key=lambda r: r[2])\nprint(by_loss[0] == by_win[0])\nprint(f\"{by_win[0]:g}\")",
       "explanation": "Самый низкий loss (0.771) у lr 3e-4, но самая высокая доля побед (0.66) у lr 2e-4, поэтому два выбора различаются. Именно поэтому выбирают по eval.",
       "kind": "output"
     },
     {
-      "answers": [
-        "11.5 23.0"
-      ],
+      "answers": ["11.5 23.0"],
       "code": "runs = [(1, 6.5, 2.0), (2, 1.5, 2.0), (1, 2.0, 2.0)]\ngpu_hours = sum(g * h for g, h, _ in runs)\nusd = sum(g * h * rate for g, h, rate in runs)\nprint(gpu_hours, usd)",
       "explanation": "GPU-часы: 6.5 + 2 x 1.5 + 2.0 = 11.5. По 2.0 за GPU-час это 23.0. Оба значения — float, поэтому печатаются с десятичной точкой.",
       "kind": "output"

@@ -4,12 +4,7 @@
       "correctIndex": 2,
       "explanation": "Reduce-scatter and all-gather each take W-1 steps of S/W bytes per rank. The total approaches 2S and never exceeds it; the naive all-to-all scheme would be (W-1) S.",
       "kind": "choice",
-      "options": [
-        "S",
-        "(W - 1) S",
-        "2 (W - 1) S / W",
-        "S / W"
-      ],
+      "options": ["S", "(W - 1) S", "2 (W - 1) S / W", "S / W"],
       "question": "In a ring all-reduce over W ranks of a vector of S bytes, how many bytes does each rank send in total?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "In a Perfetto trace of a training step, which pattern indicates exposed communication?"
     },
     {
-      "answers": [
-        "2 1024 1024\n4 1536 3072\n8 1792 7168"
-      ],
+      "answers": ["2 1024 1024\n4 1536 3072\n8 1792 7168"],
       "code": "def ring_sent(S, W):\n    return 2 * (W - 1) * S // W\n\ndef naive_sent(S, W):\n    return (W - 1) * S\n\nfor W in (2, 4, 8):\n    print(W, ring_sent(1024, W), naive_sent(1024, W))",
       "explanation": "Ring sends 2(W-1)/W of the vector: 1x at W=2, 1.5x at W=4, 1.75x at W=8. Naive sends (W-1) copies: 1, 3 and 7 times the vector.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[2, 1, 0] 3\n[3, 2, 1]\n12"
-      ],
+      "answers": ["[2, 1, 0] 3\n[3, 2, 1]\n12"],
       "code": "W, n = 4, 8\nc = n // W\nr = 2\nsteps = []\nfor step in range(W - 1):\n    steps.append((r - step) % W)          # chunk rank 2 sends in reduce-scatter\nfinished = (r + 1) % W\nprint(steps, finished)\nprint([(r + 1 - step) % W for step in range(W - 1)])\nprint(2 * (W - 1) * c)",
       "explanation": "In reduce-scatter rank 2 sends chunks 2, 1, 0 and ends up owning the complete chunk 3; in all-gather it forwards 3, 2, 1. Each of the 6 steps moves one chunk of 2 elements: 12 elements sent.",
       "kind": "output"
     },
     {
-      "answers": [
-        "469.8\n234.9\n268.4"
-      ],
+      "answers": ["469.8\n234.9\n268.4"],
       "code": "def busbw(n_bytes, seconds, W, kind):\n    algbw = n_bytes / seconds\n    factor = 2 * (W - 1) / W if kind == \"all_reduce\" else (W - 1) / W\n    return algbw * factor\n\nprint(round(busbw(2**30, 0.004, 8, \"all_reduce\") / 1e9, 1))\nprint(round(busbw(2**30, 0.004, 8, \"all_gather\") / 1e9, 1))\nprint(round(busbw(2**30, 0.004, 2, \"all_reduce\") / 1e9, 1))",
       "explanation": "1 GiB in 4 ms is algbw 268.4 GB/s. All-reduce on 8 ranks multiplies by 1.75 (469.8); all-gather and reduce-scatter use (W-1)/W = 0.875 (234.9); at W=2 the all-reduce factor is 1.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0\n4\n3"
-      ],
+      "answers": ["0\n4\n3"],
       "code": "def exposed(compute, comm):\n    busy = set()\n    for a, b in compute:\n        busy.update(range(a, b))\n    return sum(1 for a, b in comm for t in range(a, b) if t not in busy)\n\nprint(exposed([(0, 10)], [(2, 6)]))\nprint(exposed([(0, 10)], [(8, 14)]))\nprint(exposed([(0, 4), (6, 10)], [(2, 8), (12, 13)]))",
       "explanation": "Integer time slots make it countable: (2,6) is fully under compute; (8,14) sticks out for 10..13, four slots; (2,8) is exposed only at 4 and 5, plus the lone slot 12.",
       "kind": "output"

@@ -30,9 +30,7 @@
   "id": "w62-offer-or-iterate",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w61-interview-loops"
-  ],
+  "prerequisites": ["w61-interview-loops"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Оффер или новая итерация",

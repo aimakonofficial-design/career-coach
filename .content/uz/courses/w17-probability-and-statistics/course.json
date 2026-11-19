@@ -3,22 +3,14 @@
     {
       "kind": "read",
       "note": "Random variables, Bayes, Gaussian, expectation and variance.",
-      "resources": [
-        [
-          "MML book",
-          "https://mml-book.github.io/"
-        ]
-      ],
+      "resources": [["MML book", "https://mml-book.github.io/"]],
       "title": "MML ch. 6"
     },
     {
       "kind": "learn",
       "note": "Derive why next-token prediction minimizes cross-entropy; what KL penalty in RLHF measures.",
       "resources": [
-        [
-          "Visual information theory",
-          "https://colah.github.io/posts/2015-09-Visual-Information/"
-        ]
+        ["Visual information theory", "https://colah.github.io/posts/2015-09-Visual-Information/"]
       ],
       "title": "Entropy, cross-entropy, KL divergence"
     },
@@ -45,9 +37,7 @@
   "id": "w17-probability-and-statistics",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w16-linear-algebra-ii"
-  ],
+  "prerequisites": ["w16-linear-algebra-ii"],
   "project": null,
   "sourceLocale": "en",
   "title": "Probability and statistics",

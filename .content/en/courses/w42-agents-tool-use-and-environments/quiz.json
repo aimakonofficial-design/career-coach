@@ -73,33 +73,25 @@
       "question": "In multi-turn GRPO on the coding environment, every episode in a group of 8 for one task fails (reward 0). What happens?"
     },
     {
-      "answers": [
-        "['a', 'b'] 1"
-      ],
+      "answers": ["['a', 'b'] 1"],
       "code": "import json, re\nTAG = re.compile(r\"<tool_call>\\s*(.*?)\\s*</tool_call>\", re.S)\nmsg = 'x <tool_call>{\"name\": \"a\", \"arguments\": {\"k\": 1}}</tool_call> y <tool_call>{\"name\": \"b\"}</tool_call> <tool_call>oops</tool_call>'\ncalls, errors = [], 0\nfor raw in TAG.findall(msg):\n    try:\n        calls.append(json.loads(raw)[\"name\"])\n    except json.JSONDecodeError:\n        errors += 1\nprint(calls, errors)",
       "explanation": "Non-greedy matching finds three tagged blocks; two parse as JSON and contribute their names, the third ('oops') fails to parse and is counted as an error.",
       "kind": "output"
     },
     {
-      "answers": [
-        "11 3 0.27"
-      ],
+      "answers": ["11 3 0.27"],
       "code": "segments = [(\"user\", [1, 2, 3]), (\"assistant\", [4, 5]), (\"tool\", [6, 6, 6, 6, 6]), (\"assistant\", [7])]\nmask = []\nfor role, ids in segments:\n    mask += [int(role == \"assistant\")] * len(ids)\nprint(len(mask), sum(mask), round(sum(mask) / len(mask), 2))",
       "explanation": "Eleven tokens in total; only the two assistant segments (2 + 1 = 3 tokens) are trained on, about 27 percent of the trajectory.",
       "kind": "output"
     },
     {
-      "answers": [
-        "True\nFalse\nFalse\nTrue"
-      ],
+      "answers": ["True\nFalse\nFalse\nTrue"],
       "code": "def resolved(results, f2p, p2p):\n    return all(results.get(t, False) for t in f2p) and all(results.get(t, False) for t in p2p)\n\nf2p, p2p = [\"t_bug\"], [\"t_a\", \"t_b\"]\nprint(resolved({\"t_bug\": True, \"t_a\": True, \"t_b\": True}, f2p, p2p))\nprint(resolved({\"t_bug\": True, \"t_a\": True}, f2p, p2p))\nprint(resolved({\"t_bug\": False, \"t_a\": True, \"t_b\": True}, f2p, p2p))\nprint(resolved({\"t_a\": True, \"t_b\": True}, [], p2p))",
       "explanation": "A missing PASS_TO_PASS result counts as failed; a failing FAIL_TO_PASS test is not a fix; with an empty FAIL_TO_PASS list all() is True and only the regression tests matter.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[(0.0, False), (0.0, False), (0.0, True)]\n[(0.0, False), (1.0, True)]"
-      ],
+      "answers": ["[(0.0, False), (0.0, False), (0.0, True)]\n[(0.0, False), (1.0, True)]"],
       "code": "class Env:\n    def reset(self):\n        self.turn, self.done = 0, False\n    def step(self, action, max_turns=3):\n        self.turn += 1\n        reward = 1.0 if action == \"ok\" else 0.0\n        self.done = reward == 1.0 or self.turn >= max_turns\n        return reward, self.done\n\nenv = Env(); env.reset()\nprint([env.step(a) for a in [\"bad\", \"bad\", \"bad\"]])\nenv.reset(); print([env.step(a) for a in [\"bad\", \"ok\"]])",
       "explanation": "The episode ends either when the turn budget of 3 is spent (third failure sets done) or on the first success; reset starts the turn counter again.",
       "kind": "output"

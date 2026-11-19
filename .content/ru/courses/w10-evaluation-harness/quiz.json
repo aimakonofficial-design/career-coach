@@ -73,33 +73,25 @@
       "question": "Почему урок настаивает на ручной проверке 30 оценённых пар?"
     },
     {
-      "answers": [
-        "0.0\n0.5\n1.0"
-      ],
+      "answers": ["0.0\n0.5\n1.0"],
       "code": "from math import comb\n\ndef pass_at_k(n, c, k):\n    if n - c < k:\n        return 1.0\n    return 1.0 - comb(n - c, k) / comb(n, k)\n\nprint(pass_at_k(10, 0, 1))\nprint(pass_at_k(4, 2, 1))\nprint(pass_at_k(4, 2, 3))",
       "explanation": "Ноль прошедших из 10 даёт 1 - 10/10 = 0.0. Два из четырёх прошли: 1 - C(2,1)/C(4,1) = 1 - 2/4 = 0.5. Всего два провала, но k = 3 срабатывает ранний возврат 1.0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "7\n1250\nNone"
-      ],
+      "answers": ["7\n1250\nNone"],
       "code": "import re\n\ndef final_number(text):\n    m = re.search(r\"####\\s*(-?[\\d,]+)\", text)\n    return m.group(1).replace(\",\", \"\") if m else None\n\nprint(final_number(\"so 3 + 4 = 7\\n#### 7\"))\nprint(final_number(\"#### 1,250\"))\nprint(final_number(\"I think it is 7\"))",
       "explanation": "Регулярка находит число после ####; запятые убираются, поэтому 1,250 становится 1250; без маркера функция возвращает None, который print показывает как None.",
       "kind": "output"
     },
     {
-      "answers": [
-        "{'model': 2, 'base': 1, 'tie': 2}"
-      ],
+      "answers": ["{'model': 2, 'base': 1, 'tie': 2}"],
       "code": "verdicts = [(\"A\", \"B\"), (\"A\", \"A\"), (\"B\", \"A\"), (\"B\", \"B\"), (\"A\", \"B\")]\nwins = {\"model\": 0, \"base\": 0, \"tie\": 0}\nfor first, swapped in verdicts:\n    if first == \"A\" and swapped == \"B\":\n        wins[\"model\"] += 1\n    elif first == \"B\" and swapped == \"A\":\n        wins[\"base\"] += 1\n    else:\n        wins[\"tie\"] += 1\nprint(wins)",
       "explanation": "Модель (сначала показанная как A) выигрывает, только когда вердикт — A, а после перестановки B: две пары. B, затем A — победа базовой: одна пара. Два вердикта с одинаковой буквой — позиционная предвзятость, они становятся ничьими.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.046\n0.09"
-      ],
+      "answers": ["0.046\n0.09"],
       "code": "import math\np, n = 0.7, 100\nse = math.sqrt(p * (1 - p) / n)\nprint(round(se, 3))\nprint(round(1.96 * se, 2))",
       "explanation": "sqrt(0.21 / 100) = 0.0458..., что округляется до 0.046; 1.96 от этого — 0.0898..., что округляется до 0.09.",
       "kind": "output"

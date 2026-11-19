@@ -4,37 +4,21 @@
       "kind": "read",
       "note": "KV-cache paging, continuous batching.",
       "resources": [
-        [
-          "PagedAttention",
-          "https://arxiv.org/abs/2309.06180"
-        ],
-        [
-          "vLLM docs",
-          "https://docs.vllm.ai/"
-        ]
+        ["PagedAttention", "https://arxiv.org/abs/2309.06180"],
+        ["vLLM docs", "https://docs.vllm.ai/"]
       ],
       "title": "PagedAttention / vLLM"
     },
     {
       "kind": "read",
       "note": "Draft models, acceptance rates, exactness guarantee.",
-      "resources": [
-        [
-          "Speculative decoding",
-          "https://arxiv.org/abs/2211.17192"
-        ]
-      ],
+      "resources": [["Speculative decoding", "https://arxiv.org/abs/2211.17192"]],
       "title": "Speculative decoding"
     },
     {
       "kind": "build",
       "note": "Deploy your Project 3 model with vLLM and SGLang; load-test with a realistic prompt mix; measure TTFT, throughput, and cost per million tokens.",
-      "resources": [
-        [
-          "SGLang",
-          "https://docs.sglang.ai/"
-        ]
-      ],
+      "resources": [["SGLang", "https://docs.sglang.ai/"]],
       "title": "Serve your model"
     }
   ],
@@ -49,9 +33,7 @@
   "id": "w50-inference-engines",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w49-torch-compile-and-training-performance"
-  ],
+  "prerequisites": ["w49-torch-compile-and-training-performance"],
   "project": null,
   "sourceLocale": "en",
   "title": "Inference engines",

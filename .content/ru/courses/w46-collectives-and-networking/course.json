@@ -4,10 +4,7 @@
       "kind": "read",
       "note": "Ring и tree all-reduce, all-gather, reduce-scatter; важные переменные окружения.",
       "resources": [
-        [
-          "NCCL docs",
-          "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html"
-        ]
+        ["NCCL docs", "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html"]
       ],
       "title": "NCCL user guide"
     },
@@ -15,22 +12,14 @@
       "kind": "learn",
       "note": "Bucketing в DDP, prefetch в FSDP, профилирование трассой PyTorch profiler.",
       "resources": [
-        [
-          "PyTorch profiler",
-          "https://pytorch.org/tutorials/recipes/recipes/profiler_recipe.html"
-        ]
+        ["PyTorch profiler", "https://pytorch.org/tutorials/recipes/recipes/profiler_recipe.html"]
       ],
       "title": "Перекрытие коммуникации и вычислений"
     },
     {
       "kind": "build",
       "note": "Напиши бенчмарк пропускной способности all-reduce; сравни с теорией NVLink/IB; найди разрыв перекрытия в своей трассе обучения.",
-      "resources": [
-        [
-          "nccl-tests",
-          "https://github.com/NVIDIA/nccl-tests"
-        ]
-      ],
+      "resources": [["nccl-tests", "https://github.com/NVIDIA/nccl-tests"]],
       "title": "Измерь свой кластер"
     }
   ],
@@ -45,9 +34,7 @@
   "id": "w46-collectives-and-networking",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w45-distributed-training-ii-tensor-and-pipel"
-  ],
+  "prerequisites": ["w45-distributed-training-ii-tensor-and-pipel"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Коллективные операции и сеть",

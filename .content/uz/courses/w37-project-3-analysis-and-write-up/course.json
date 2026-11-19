@@ -15,12 +15,7 @@
     {
       "kind": "ship",
       "note": "Post to the HF community and relevant forums; ask three people in the field for critique.",
-      "resources": [
-        [
-          "HF community posts",
-          "https://huggingface.co/posts"
-        ]
-      ],
+      "resources": [["HF community posts", "https://huggingface.co/posts"]],
       "title": "Publish and share"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w37-project-3-analysis-and-write-up",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w36-project-3-full-post-training-pipeline"
-  ],
+  "prerequisites": ["w36-project-3-full-post-training-pipeline"],
   "project": null,
   "sourceLocale": "en",
   "title": "Project 3: analysis and write-up",

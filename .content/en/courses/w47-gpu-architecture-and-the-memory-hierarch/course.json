@@ -3,33 +3,20 @@
     {
       "kind": "watch",
       "note": "Profiling, CUDA basics, PMPP chapters.",
-      "resources": [
-        [
-          "GPU MODE lectures",
-          "https://github.com/gpu-mode/lectures"
-        ]
-      ],
+      "resources": [["GPU MODE lectures", "https://github.com/gpu-mode/lectures"]],
       "title": "GPU MODE lectures 1–4"
     },
     {
       "kind": "learn",
       "note": "Arithmetic intensity, memory-bound vs compute-bound, why attention and layernorm are memory-bound.",
-      "resources": [
-        [
-          "Making deep learning go brrrr",
-          "https://horace.io/brrr_intro.html"
-        ]
-      ],
+      "resources": [["Making deep learning go brrrr", "https://horace.io/brrr_intro.html"]],
       "title": "Roofline model"
     },
     {
       "kind": "build",
       "note": "Measure achieved bandwidth and FLOPs for matmul at many sizes; place them on a roofline chart.",
       "resources": [
-        [
-          "torch.utils.benchmark",
-          "https://pytorch.org/docs/stable/benchmark_utils.html"
-        ]
+        ["torch.utils.benchmark", "https://pytorch.org/docs/stable/benchmark_utils.html"]
       ],
       "title": "Microbenchmarks"
     }
@@ -45,9 +32,7 @@
   "id": "w47-gpu-architecture-and-the-memory-hierarch",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w46-collectives-and-networking"
-  ],
+  "prerequisites": ["w46-collectives-and-networking"],
   "project": null,
   "sourceLocale": "en",
   "title": "GPU architecture and the memory hierarchy",

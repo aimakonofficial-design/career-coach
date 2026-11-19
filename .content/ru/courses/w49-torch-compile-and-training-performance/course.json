@@ -14,22 +14,14 @@
     {
       "kind": "learn",
       "note": "Профилирование таймлайна; найди накладные расходы запуска с CPU, точки синхронизации, простои загрузчика.",
-      "resources": [
-        [
-          "Nsight Systems",
-          "https://developer.nvidia.com/nsight-systems"
-        ]
-      ],
+      "resources": [["Nsight Systems", "https://developer.nvidia.com/nsight-systems"]],
       "title": "Nsight Systems"
     },
     {
       "kind": "build",
       "note": "Профилируй шаг обучения Проекта 2; применяй compile, fused-ядра, лучшую загрузку данных, выбор activation checkpointing. Документируй влияние каждого изменения на MFU.",
       "resources": [
-        [
-          "Activation checkpointing",
-          "https://pytorch.org/docs/stable/checkpoint.html"
-        ]
+        ["Activation checkpointing", "https://pytorch.org/docs/stable/checkpoint.html"]
       ],
       "title": "Ускорь шаг обучения в 2×"
     }
@@ -45,9 +37,7 @@
   "id": "w49-torch-compile-and-training-performance",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w48-triton-kernels"
-  ],
+  "prerequisites": ["w48-triton-kernels"],
   "project": null,
   "sourceLocale": "ru",
   "title": "torch.compile и производительность обучения",

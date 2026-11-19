@@ -73,33 +73,25 @@
       "question": "Какой исход сортировки урок рекомендует для необязательного чтения, которое ты так и не сделала и которое больше не нужно?"
     },
     {
-      "answers": [
-        "0.839 0.705\n5.4 1.9"
-      ],
+      "answers": ["0.839 0.705\n5.4 1.9"],
       "code": "ALPHA_N = 0.076\nratio_10x = round(10 ** -ALPHA_N, 3)\nratio_100x = round(10 ** (-2 * ALPHA_N), 3)\nprint(ratio_10x, ratio_100x)\nprint(round(10 ** 0.73, 1), round(10 ** 0.27, 1))",
       "explanation": "10^-0.076 равно 0.839, а 10^-0.152 равно 0.705: две декады параметров дают отношение в квадрате. 10^0.73 равно 5.4, а 10^0.27 равно 1.9: так Kaplan et al. делят 10-кратные вычисления между параметрами и токенами.",
       "kind": "output"
     },
     {
-      "answers": [
-        "scaling-laws-for-neural-language-models\ngpt-4-technical-report\n''"
-      ],
+      "answers": ["scaling-laws-for-neural-language-models\ngpt-4-technical-report\n''"],
       "code": "import re\n\ndef slugify(title):\n    s = re.sub(r\"[^a-z0-9]+\", \"-\", title.lower()).strip(\"-\")\n    return s[:50].rstrip(\"-\")\n\nprint(slugify(\"Scaling Laws for Neural Language Models\"))\nprint(slugify(\"  GPT-4: Technical Report!  \"))\nprint(repr(slugify(\"???\")))",
       "explanation": "Последовательности небуквенно-цифровых символов становятся одиночными дефисами, а дефисы в начале и конце убираются; заголовок целиком из пунктуации схлопывается в пустую строку, которую repr показывает как ''.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['w01-1']"
-      ],
+      "answers": ["['w01-1']"],
       "code": "weeks = [{\"week\": 1, \"items\": [\"a\", \"b\"]}, {\"week\": 2, \"items\": [\"c\"]}, {\"week\": 13, \"items\": [\"d\"]}]\ndone = {\"w01-0\", \"w02-0\"}\nunfinished = []\nfor w in weeks:\n    if w[\"week\"] > 12:\n        break\n    for i, _ in enumerate(w[\"items\"]):\n        key = f\"w{w['week']:02d}-{i}\"\n        if key not in done:\n            unfinished.append(key)\nprint(unfinished)",
       "explanation": "У недели 1 пункты w01-0 (сделан) и w01-1 (не сделан); единственный пункт недели 2 сделан; неделя 13 за пределами ревизии, и цикл прерывается. Остаётся только w01-1.",
       "kind": "output"
     },
     {
-      "answers": [
-        "-0.5\n0.1"
-      ],
+      "answers": ["-0.5\n0.1"],
       "code": "import math\npoints = [(1e2, 10.0), (1e4, 1.0)]\nxs = [math.log10(n) for n, _ in points]\nys = [math.log10(l) for _, l in points]\nslope = (ys[1] - ys[0]) / (xs[1] - xs[0])\nprint(slope)\nprint(round(10 ** (ys[0] + slope * (6 - xs[0])), 3))",
       "explanation": "log10 от точек даёт (2, 1) и (4, 0): наклон -0.5, так что alpha = 0.5. Экстраполяция до log N = 6 даёт log L = 1 - 0.5 * 4 = -1, то есть L = 0.1.",
       "kind": "output"

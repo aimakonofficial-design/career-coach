@@ -73,33 +73,25 @@
       "question": "Your Triton kernel passes all tests for T = 1024 but produces wrong values at T = 1000. What is the most likely cause?"
     },
     {
-      "answers": [
-        "3.0 1.1353\n5.0 1.2034\n5.0 1.5781\n1.0"
-      ],
+      "answers": ["3.0 1.1353\n5.0 1.2034\n5.0 1.5781\n1.0"],
       "code": "import math\nx = [1.0, 3.0, 2.0, 5.0, 4.0, 0.0]\nm, l = -math.inf, 0.0\nfor i in range(0, len(x), 2):\n    blk = x[i:i + 2]\n    m_new = max(m, max(blk))\n    l = l * math.exp(m - m_new) + sum(math.exp(v - m_new) for v in blk)\n    m = m_new\n    print(round(m, 1), round(l, 4))\nprint(round(sum(math.exp(v - m) / l for v in x), 6))",
       "explanation": "Blocks [1,3], [2,5], [4,0]: the max rises to 3 then 5, the old denominator is rescaled by exp(3-5) when it rises, and the final probabilities sum to 1 exactly.",
       "kind": "output"
     },
     {
-      "answers": [
-        "5 1024 1024\n9\n16 10"
-      ],
+      "answers": ["5 1024 1024\n9\n16 10"],
       "code": "def cdiv(a, b):\n    return -(-a // b)\n\ndef next_pow2(n):\n    return 1 << (n - 1).bit_length()\n\nprint(cdiv(5000, 1024), next_pow2(1000), next_pow2(1024))\nprint(cdiv(70, 32) * cdiv(90, 32))\nT, BQ, BK = 64, 16, 16\nfull = cdiv(T, BQ) * cdiv(T, BK)\ncausal = sum(cdiv((i + 1) * BQ, BK) for i in range(cdiv(T, BQ)))\nprint(full, causal)",
       "explanation": "5000 elements need 5 blocks of 1024; the next power of two at or above 1000 is 1024 (and 1024 stays 1024). A 70x90 output in 32x32 tiles is 3x3 = 9 programs. For causal attention query block i needs i+1 key blocks: 1+2+3+4 = 10 of the 16 tiles.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0 0.0 1.553\n-inf -1.0 1.5032"
-      ],
+      "answers": ["0.0 0.0 1.553\n-inf -1.0 1.5032"],
       "code": "import math\nrow = [-2.0, -1.0, -3.0]\nBLOCK = 4\nfor other in (0.0, -math.inf):\n    padded = row + [other] * (BLOCK - len(row))\n    m = max(padded)\n    s = sum(math.exp(v - m) for v in padded)\n    print(other, m, round(s, 4))",
       "explanation": "With other=0 the padding element becomes the row max (0 > -1) and also adds exp(0) = 1 to the sum, so both statistics are wrong. With -inf the max is the true -1.0 and the padding contributes exp(-inf) = 0: sum e^-1 + 1 + e^-2 = 1.5032.",
       "kind": "output"
     },
     {
-      "answers": [
-        "1024 9\n8192 65"
-      ],
+      "answers": ["1024 9\n8192 65"],
       "code": "def attn_bytes(T, d, b=2):\n    standard = b * (3 * T * d + T * T + 2 * T * T + T * T + T * d)   # QKV in, S out, S in + P out, P in, O out\n    flash = b * (3 * T * d + T * d)                                   # QKV in, O out\n    return standard, flash\n\nfor T in (1024, 8192):\n    s, f = attn_bytes(T, 128)\n    print(T, s // f)",
       "explanation": "Standard attention moves 4Td + 4T^2 elements (QKV and O, plus S written, read, P written, read); flash moves only 4Td. The ratio is 1 + T/d: 9 at T=1024 and 65 at T=8192 for d=128.",
       "kind": "output"

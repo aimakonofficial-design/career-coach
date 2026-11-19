@@ -28,24 +28,14 @@
       "correctIndex": 2,
       "explanation": "numpy returns the singular values as a 1-d array of length min(n, m) = 40; you build diag(S) yourself if you need the matrix.",
       "kind": "choice",
-      "options": [
-        "(50, 40)",
-        "(40, 40)",
-        "(40,)",
-        "(50,)"
-      ],
+      "options": ["(50, 40)", "(40, 40)", "(40,)", "(50,)"],
       "question": "In M = U @ diag(S) @ Vt from np.linalg.svd, what is the shape of S for a (50, 40) matrix with full_matrices=False?"
     },
     {
       "correctIndex": 0,
       "explanation": "Eckart-Young: the error is sqrt of the sum of the squared discarded singular values, sqrt(1 + 1) = sqrt(2).",
       "kind": "choice",
-      "options": [
-        "sqrt(2)",
-        "2",
-        "1",
-        "sqrt(125)"
-      ],
+      "options": ["sqrt(2)", "2", "1", "sqrt(125)"],
       "question": "A matrix has singular values [10, 5, 1, 1]. What is the Frobenius error of its best rank-2 approximation?"
     },
     {
@@ -73,33 +63,25 @@
       "question": "Before running PCA with the SVD on a data matrix X of shape (samples, features), what must you do first?"
     },
     {
-      "answers": [
-        "[1. 3.]\n3 4\nTrue"
-      ],
+      "answers": ["[1. 3.]\n3 4\nTrue"],
       "code": "import numpy as np\nA = np.array([[2., 1.], [1., 2.]])\nvals, vecs = np.linalg.eigh(A)\nprint(vals)\nprint(round(float(np.linalg.det(A))), round(float(np.trace(A))))\nprint(np.allclose(vecs @ np.diag(vals) @ vecs.T, A))",
       "explanation": "eigh returns eigenvalues ascending: 1 and 3. Determinant is their product 3, trace their sum 4. Q diag(lambda) Q.T rebuilds a symmetric matrix exactly.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[4. 3.]\n(2, 2) (2,) (2, 2)\n5.0"
-      ],
+      "answers": ["[4. 3.]\n(2, 2) (2,) (2, 2)\n5.0"],
       "code": "import numpy as np\nM = np.array([[3., 0.], [0., 4.]])\nU, S, Vt = np.linalg.svd(M)\nprint(S)\nprint(U.shape, S.shape, Vt.shape)\nprint(float(np.linalg.norm(M)))",
       "explanation": "A diagonal matrix with non-negative entries has those entries as singular values, sorted descending: [4, 3]. S is 1-d. The Frobenius norm is sqrt(9 + 16) = 5.0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "(20, 20) (20, 30)\n2\nTrue"
-      ],
+      "answers": ["(20, 20) (20, 30)\n2\nTrue"],
       "code": "import numpy as np\nrng = np.random.default_rng(0)\nW = rng.standard_normal((20, 2)) @ rng.standard_normal((2, 30))\nU, S, Vt = np.linalg.svd(W, full_matrices=False)\nprint(U.shape, Vt.shape)\nprint(int((S > 1e-8).sum()))\nW2 = (U[:, :2] * S[:2]) @ Vt[:2]\nprint(np.allclose(W, W2))",
       "explanation": "Thin SVD of a (20, 30) matrix gives U (20, 20) and Vt (20, 30). A product through an inner size of 2 has rank 2, so exactly 2 singular values are nonzero, and the rank-2 reconstruction is exact.",
       "kind": "output"
     },
     {
-      "answers": [
-        "torch.Size([4])\n1\n4.899"
-      ],
+      "answers": ["torch.Size([4])\n1\n4.899"],
       "code": "import torch\nA = torch.ones(4, 1) @ torch.ones(1, 6)\nS = torch.linalg.svdvals(A)\nprint(S.shape)\nprint(int((S > 1e-5).sum()))\nprint(round(S[0].item(), 4))",
       "explanation": "An outer product of two vectors has rank 1. svdvals returns min(4, 6) = 4 values; one is nonzero. It equals the Frobenius norm of the all-ones 4x6 matrix, sqrt(24) = 4.899.",
       "kind": "output"

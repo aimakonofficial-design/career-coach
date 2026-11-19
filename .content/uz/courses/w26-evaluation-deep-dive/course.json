@@ -4,10 +4,7 @@
       "kind": "learn",
       "note": "Log-likelihood vs generative tasks, few-shot formatting, why MMLU scores vary by prompt format.",
       "resources": [
-        [
-          "lm-eval docs",
-          "https://github.com/EleutherAI/lm-evaluation-harness/tree/main/docs"
-        ]
+        ["lm-eval docs", "https://github.com/EleutherAI/lm-evaluation-harness/tree/main/docs"]
       ],
       "title": "lm-eval internals"
     },
@@ -15,22 +12,14 @@
       "kind": "read",
       "note": "How evals get gamed; decontamination methods.",
       "resources": [
-        [
-          "Open LLM Leaderboard notes",
-          "https://huggingface.co/spaces/open-llm-leaderboard/blog"
-        ]
+        ["Open LLM Leaderboard notes", "https://huggingface.co/spaces/open-llm-leaderboard/blog"]
       ],
       "title": "Contamination and leaderboard problems"
     },
     {
       "kind": "build",
       "note": "A versioned eval package: 5 tasks, fixed prompts, seeds, CIs, a one-command runner producing a JSON report and a chart. Run it on 4 open models.",
-      "resources": [
-        [
-          "Inspect AI framework",
-          "https://inspect.aisi.org.uk/"
-        ]
-      ],
+      "resources": [["Inspect AI framework", "https://inspect.aisi.org.uk/"]],
       "title": "Your eval suite"
     }
   ],
@@ -45,9 +34,7 @@
   "id": "w26-evaluation-deep-dive",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w25-project-2-continued-and-write-up"
-  ],
+  "prerequisites": ["w25-project-2-continued-and-write-up"],
   "project": null,
   "sourceLocale": "en",
   "title": "Evaluation deep dive",

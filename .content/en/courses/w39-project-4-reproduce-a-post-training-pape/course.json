@@ -3,12 +3,7 @@
     {
       "kind": "read",
       "note": "A recent post-training or reasoning-RL paper with open data and a result reproducible at ≤8B scale.",
-      "resources": [
-        [
-          "arXiv cs.LG recent",
-          "https://arxiv.org/list/cs.LG/recent"
-        ]
-      ],
+      "resources": [["arXiv cs.LG recent", "https://arxiv.org/list/cs.LG/recent"]],
       "title": "Choose a paper"
     },
     {
@@ -20,12 +15,7 @@
     {
       "kind": "ship",
       "note": "What replicated, what did not, hypotheses why, cost. Email the authors.",
-      "resources": [
-        [
-          "ReScience (format inspiration)",
-          "https://rescience.github.io/"
-        ]
-      ],
+      "resources": [["ReScience (format inspiration)", "https://rescience.github.io/"]],
       "title": "Reproduction report"
     }
   ],
@@ -40,9 +30,7 @@
   "id": "w39-project-4-reproduce-a-post-training-pape",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w38-synthetic-data-and-data-curation-at-scal"
-  ],
+  "prerequisites": ["w38-synthetic-data-and-data-curation-at-scal"],
   "project": {
     "deliverables": [
       "Reproduction code and report",

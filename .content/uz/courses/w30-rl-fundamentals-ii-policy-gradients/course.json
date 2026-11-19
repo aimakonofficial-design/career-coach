@@ -3,34 +3,21 @@
     {
       "kind": "read",
       "note": "Policy gradient theorem, REINFORCE, baselines, actor-critic.",
-      "resources": [
-        [
-          "Sutton & Barto",
-          "http://incompleteideas.net/book/the-book-2nd.html"
-        ]
-      ],
+      "resources": [["Sutton & Barto", "http://incompleteideas.net/book/the-book-2nd.html"]],
       "title": "Sutton & Barto ch. 13"
     },
     {
       "kind": "read",
       "note": "A clear survey from REINFORCE to PPO.",
       "resources": [
-        [
-          "Policy gradient survey",
-          "https://lilianweng.github.io/posts/2018-04-08-policy-gradient/"
-        ]
+        ["Policy gradient survey", "https://lilianweng.github.io/posts/2018-04-08-policy-gradient/"]
       ],
       "title": "Lilian Weng: policy gradient algorithms"
     },
     {
       "kind": "build",
       "note": "With and without a baseline; plot variance of the gradient estimate.",
-      "resources": [
-        [
-          "Spinning Up",
-          "https://spinningup.openai.com/en/latest/"
-        ]
-      ],
+      "resources": [["Spinning Up", "https://spinningup.openai.com/en/latest/"]],
       "title": "REINFORCE and A2C on CartPole"
     }
   ],
@@ -45,9 +32,7 @@
   "id": "w30-rl-fundamentals-ii-policy-gradients",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w29-rl-fundamentals-i"
-  ],
+  "prerequisites": ["w29-rl-fundamentals-i"],
   "project": null,
   "sourceLocale": "en",
   "title": "RL fundamentals II: policy gradients",

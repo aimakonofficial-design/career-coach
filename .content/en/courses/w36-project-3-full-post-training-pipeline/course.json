@@ -3,23 +3,13 @@
     {
       "kind": "build",
       "note": "Scripts for each stage from your repo template; one config file; checkpoints at each stage.",
-      "resources": [
-        [
-          "verl examples",
-          "https://github.com/volcengine/verl/tree/main/examples"
-        ]
-      ],
+      "resources": [["verl examples", "https://github.com/volcengine/verl/tree/main/examples"]],
       "title": "Assemble the pipeline"
     },
     {
       "kind": "build",
       "note": "SFT (your mix) → DPO (UltraFeedback) → GRPO (GSM8K + MATH subset). Evaluate every stage on your suite.",
-      "resources": [
-        [
-          "MATH dataset",
-          "https://huggingface.co/datasets/hendrycks/competition_math"
-        ]
-      ],
+      "resources": [["MATH dataset", "https://huggingface.co/datasets/hendrycks/competition_math"]],
       "title": "Run all stages on a 3–8B base"
     },
     {
@@ -40,9 +30,7 @@
   "id": "w36-project-3-full-post-training-pipeline",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w35-grpo-and-rl-on-verifiable-rewards"
-  ],
+  "prerequisites": ["w35-grpo-and-rl-on-verifiable-rewards"],
   "project": {
     "deliverables": [
       "SFT, DPO, and GRPO checkpoints of one model, on the Hub",

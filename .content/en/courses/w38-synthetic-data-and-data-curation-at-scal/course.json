@@ -4,37 +4,21 @@
       "kind": "read",
       "note": "Phi-style textbook data; rejection sampling; distillation from stronger models.",
       "resources": [
-        [
-          "Textbooks Are All You Need",
-          "https://arxiv.org/abs/2306.11644"
-        ],
-        [
-          "Magpie",
-          "https://arxiv.org/abs/2406.08464"
-        ]
+        ["Textbooks Are All You Need", "https://arxiv.org/abs/2306.11644"],
+        ["Magpie", "https://arxiv.org/abs/2406.08464"]
       ],
       "title": "Synthetic data papers"
     },
     {
       "kind": "learn",
       "note": "Train a fastText/BERT quality classifier; design a data mix with per-domain weights.",
-      "resources": [
-        [
-          "fastText",
-          "https://fasttext.cc/"
-        ]
-      ],
+      "resources": [["fastText", "https://fasttext.cc/"]],
       "title": "Quality classifiers and mixing"
     },
     {
       "kind": "build",
       "note": "Combine public sets, generate targeted synthetic data for weak skills from Project 3 evals, dedup with MinHash, score with a classifier, document the mix. Store in Parquet and query with DuckDB.",
-      "resources": [
-        [
-          "datatrove",
-          "https://github.com/huggingface/datatrove"
-        ]
-      ],
+      "resources": [["datatrove", "https://github.com/huggingface/datatrove"]],
       "title": "Curate a 1M-example SFT corpus"
     }
   ],
@@ -49,9 +33,7 @@
   "id": "w38-synthetic-data-and-data-curation-at-scal",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w37-project-3-analysis-and-write-up"
-  ],
+  "prerequisites": ["w37-project-3-analysis-and-write-up"],
   "project": null,
   "sourceLocale": "en",
   "title": "Synthetic data and data curation at scale",

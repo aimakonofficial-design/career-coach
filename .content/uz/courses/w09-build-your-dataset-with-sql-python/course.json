@@ -4,26 +4,15 @@
       "kind": "learn",
       "note": "Diversity, difficulty, response quality; how Alpaca and Self-Instruct generated data.",
       "resources": [
-        [
-          "Self-Instruct",
-          "https://arxiv.org/abs/2212.10560"
-        ],
-        [
-          "Alpaca",
-          "https://crfm.stanford.edu/2023/03/13/alpaca.html"
-        ]
+        ["Self-Instruct", "https://arxiv.org/abs/2212.10560"],
+        ["Alpaca", "https://crfm.stanford.edu/2023/03/13/alpaca.html"]
       ],
       "title": "Instruction data design"
     },
     {
       "kind": "learn",
       "note": "Exact dedup, MinHash near-dedup, length and quality heuristics.",
-      "resources": [
-        [
-          "datatrove",
-          "https://github.com/huggingface/datatrove"
-        ]
-      ],
+      "resources": [["datatrove", "https://github.com/huggingface/datatrove"]],
       "title": "Deduplication and filtering"
     },
     {
@@ -49,9 +38,7 @@
   "id": "w09-build-your-dataset-with-sql-python",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w08-hugging-face-stack"
-  ],
+  "prerequisites": ["w08-hugging-face-stack"],
   "project": null,
   "sourceLocale": "en",
   "title": "Build your dataset with SQL + Python",

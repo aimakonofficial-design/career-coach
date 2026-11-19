@@ -795,6 +795,31 @@ describe("parseHostList", () => {
     expect(parseHostList(good).httpExceptions.size).toBe(0);
   });
 
+  it("accepts the reviewed file's fields, and hosts that appear only in example code", () => {
+    const list = parseHostList({
+      reviewed_by: "content team",
+      reviewed_on: "2026-11-19",
+      policy: "free material only",
+      hosts: {
+        "localhost:8000": { kind: "code-example", note: "local server in example code" },
+        localhost: { kind: "code-example", note: "" },
+        "httpbin.org": { kind: "code-example", note: "" },
+      },
+    });
+    expect([...list.hosts.keys()]).toEqual(["localhost:8000", "localhost", "httpbin.org"]);
+  });
+
+  it("a host with a port or without a dot is allowed for example code only", () => {
+    for (const host of ["localhost:8000", "localhost", "intranet"]) {
+      expect(() => parseHostList({ hosts: { [host]: { kind: "free-resource" } } })).toThrow(
+        /is not a host name/,
+      );
+    }
+    expect(() => parseHostList({ hosts: { "a.org:99999x": { kind: "code-example" } } })).toThrow(
+      /is not a host name/,
+    );
+  });
+
   it.each([
     [null, /must contain "hosts"/],
     [{ hosts: ["a.org"] }, /must contain "hosts": an object/],
@@ -815,7 +840,7 @@ describe("parseHostList", () => {
     [{ ...good, http_exceptions: { "B.org": "x" } }, /"B\.org" is not a host name/],
     [
       { ...good, http_exeptions: {} },
-      /unknown key "http_exeptions"; the keys are description, review, hosts, http_exceptions/,
+      /unknown key "http_exeptions"; the keys are description, review, reviewed_by, reviewed_on, policy, hosts, http_exceptions/,
     ],
   ])("rejects %j", (data, message) => {
     expect(() => parseHostList(data)).toThrow(message);

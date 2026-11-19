@@ -73,33 +73,25 @@
       "question": "A filter log shows 'truncated': 980 out of 7,400 generated examples. What is the right response?"
     },
     {
-      "answers": [
-        "2 5 0.4"
-      ],
+      "answers": ["2 5 0.4"],
       "code": "a = {\"a b c\", \"b c d\", \"c d e\"}\nb = {\"b c d\", \"c d e\", \"d e f\", \"e f g\"}\nprint(len(a & b), len(a | b), round(len(a & b) / len(a | b), 3))",
       "explanation": "The intersection holds the two shared shingles; the union holds five distinct shingles. Jaccard similarity is 2/5 = 0.4.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['cat sat', 'on the', 'sat on', 'the cat', 'the mat']\n2 0"
-      ],
+      "answers": ["['cat sat', 'on the', 'sat on', 'the cat', 'the mat']\n2 0"],
       "code": "import re\n\ndef normalize(s):\n    return re.sub(r\"\\s+\", \" \", s.lower().strip())\n\ndef shingles(text, n=3):\n    words = normalize(text).split()\n    return {\" \".join(words[i:i + n]) for i in range(len(words) - n + 1)}\n\nprint(sorted(shingles(\"The cat sat on the mat\", 2)))\nprint(len(shingles(\"a b c d\", 3)), len(shingles(\"a b\", 3)))",
       "explanation": "Six words give five 2-word shingles, lowercased and sorted. Four words give two 3-word shingles; a two-word text has no 3-word window, so the range is empty and the set has size 0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3\n['Hello  World', 'Hello World!', 'hello, world']"
-      ],
+      "answers": ["3\n['Hello  World', 'Hello World!', 'hello, world']"],
       "code": "import re, hashlib\n\ndef normalize(s):\n    return re.sub(r\"\\s+\", \" \", s.lower().strip())\ntexts = [\"Hello  World\", \"hello world\", \"Hello World!\", \"HELLO WORLD \", \"hello, world\"]\nseen, kept = set(), []\nfor t in texts:\n    h = hashlib.sha1(normalize(t).encode()).hexdigest()\n    if h not in seen:\n        seen.add(h); kept.append(t)\nprint(len(kept))\nprint(kept)",
       "explanation": "After lowercasing, trimming, and collapsing whitespace, the first, second, and fourth strings are all 'hello world' and share a hash; only the first survives. Punctuation is not normalized, so the versions with '!' and ',' are distinct.",
       "kind": "output"
     },
     {
-      "answers": [
-        "Fix it\nNone\nNone"
-      ],
+      "answers": ["Fix it\nNone\nNone"],
       "code": "import json\n\ndef parse_json(text, key):\n    try:\n        start, end = text.index(\"{\"), text.rindex(\"}\") + 1\n        return json.loads(text[start:end])[key]\n    except (ValueError, KeyError, json.JSONDecodeError):\n        return None\n\nprint(parse_json('Sure! {\"prompt\": \"Fix it\"} Done.', \"prompt\"))\nprint(parse_json('{\"response\": \"x\"}', \"prompt\"))\nprint(parse_json(\"no json here\", \"prompt\"))",
       "explanation": "The first call slices out the JSON between the first '{' and last '}' and returns the value. The second parses fine but lacks the key (KeyError). The third has no brace, so index() raises ValueError. Both failures return None.",
       "kind": "output"

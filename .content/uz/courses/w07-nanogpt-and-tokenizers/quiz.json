@@ -73,33 +73,25 @@
       "question": "A GPT-2-era model is bad at adding 4-digit numbers. Which explanation is the tokenization one?"
     },
     {
-      "answers": [
-        "1 1\n1 2\n1 3\n[104, 105]"
-      ],
+      "answers": ["1 1\n1 2\n1 3\n[104, 105]"],
       "code": "for s in [\"a\", \"é\", \"日\"]:\n    print(len(s), len(s.encode(\"utf-8\")))\nprint(list(\"hi\".encode(\"utf-8\")))",
       "explanation": "Each string is one character, but UTF-8 uses 1 byte for ASCII 'a', 2 for the accented 'é', and 3 for the CJK character. 'h' and 'i' are bytes 104 and 105.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2 2\n(5, 6)"
-      ],
+      "answers": ["2 2\n(5, 6)"],
       "code": "def get_stats(ids):\n    counts = {}\n    for pair in zip(ids, ids[1:]):\n        counts[pair] = counts.get(pair, 0) + 1\n    return counts\n\nids = [5, 6, 5, 6, 5, 7]\nstats = get_stats(ids)\nprint(stats[(5, 6)], stats[(6, 5)])\nprint(max(stats, key=stats.get))",
       "explanation": "Adjacent pairs are (5,6),(6,5),(5,6),(6,5),(5,7). Both (5,6) and (6,5) occur twice; max returns the first one encountered in insertion order, which is (5, 6).",
       "kind": "output"
     },
     {
-      "answers": [
-        "[256, 97, 98]"
-      ],
+      "answers": ["[256, 97, 98]"],
       "code": "def merge(ids, pair, new_id):\n    out, i = [], 0\n    while i < len(ids):\n        if i < len(ids) - 1 and (ids[i], ids[i + 1]) == pair:\n            out.append(new_id)\n            i += 2\n        else:\n            out.append(ids[i])\n            i += 1\n    return out\n\nprint(merge([97, 97, 97, 98], (97, 97), 256))",
       "explanation": "The first two 97s become 256 and the scan skips past them; the third 97 has 98 after it, which is not the target pair, so both are copied unchanged.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.1\n0.5\n1.0\n0.55\n0.1\n0.1"
-      ],
+      "answers": ["0.1\n0.5\n1.0\n0.55\n0.1\n0.1"],
       "code": "import math\n\ndef get_lr(it, max_lr, min_lr, warmup, total):\n    if it < warmup:\n        return max_lr * (it + 1) / warmup\n    if it >= total:\n        return min_lr\n    ratio = (it - warmup) / (total - warmup)\n    return min_lr + 0.5 * (1 + math.cos(math.pi * ratio)) * (max_lr - min_lr)\n\nfor it in [0, 4, 9, 55, 100, 500]:\n    print(round(get_lr(it, 1.0, 0.1, 10, 100), 2))",
       "explanation": "Warmup is linear: (it+1)/10 gives 0.1, 0.5, 1.0 at iterations 0, 4, 9. At it=55 the ratio is 0.5, cos(pi/2) = 0, so the rate is the midpoint 0.55. At and beyond total=100 the rate is min_lr = 0.1.",
       "kind": "output"

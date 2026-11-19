@@ -73,33 +73,25 @@
       "question": "When asking people in the field for critique of your report, which approach is most likely to get a useful answer?"
     },
     {
-      "answers": [
-        "0.5"
-      ],
+      "answers": ["0.5"],
       "code": "from collections import Counter\ndef kappa(a, b):\n    n = len(a)\n    p_o = sum(x == y for x, y in zip(a, b)) / n\n    ca, cb = Counter(a), Counter(b)\n    p_e = sum(ca[k] / n * cb[k] / n for k in set(ca) | set(cb))\n    return (p_o - p_e) / (1 - p_e)\nme = [\"hedge\", \"ok\", \"ok\", \"verbose\", \"ok\", \"hedge\", \"ok\", \"verbose\", \"ok\", \"ok\"]\nthem = [\"hedge\", \"ok\", \"verbose\", \"verbose\", \"ok\", \"ok\", \"ok\", \"verbose\", \"ok\", \"hedge\"]\nprint(round(kappa(me, them), 2))",
       "explanation": "7 of 10 agree, so p_o = 0.7. Marginals: ok 6/10 and 5/10, hedge 2/10 and 2/10, verbose 2/10 and 3/10, giving p_e = 0.30 + 0.04 + 0.06 = 0.40. κ = 0.3/0.6 = 0.5.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3 2 1"
-      ],
+      "answers": ["3 2 1"],
       "code": "import re\nCLAIM = re.compile(r\"(let me|i will)\\s+(double[- ]check|verify)\", re.I)\nREAL = re.compile(r\"\\d+\\s*[-+*/]\\s*\\d+\\s*=\\s*\\d+\")\nouts = [\"Let me verify: 3 + 4 = 7. So 7.\", \"Let me double-check the result. It is 7.\", \"The answer is 7.\", \"I will verify: 2*3=6.\"]\nclaimed = sum(bool(CLAIM.search(o)) for o in outs)\nreal = sum(bool(CLAIM.search(o)) and bool(REAL.search(o[CLAIM.search(o).end():])) for o in outs)\nprint(claimed, real, claimed - real)",
       "explanation": "Three outputs announce a check; two of them contain an arithmetic statement after the announcement. The difference, 1, is the verification-theater count.",
       "kind": "output"
     },
     {
-      "answers": [
-        "{'verbose': 2, 'verification_claimed': 3, 'verification_real': 1}\n0"
-      ],
+      "answers": ["{'verbose': 2, 'verification_claimed': 3, 'verification_real': 1}\n0"],
       "code": "from collections import Counter\ntags_per_output = [{\"verbose\", \"verification_claimed\"}, {\"verification_claimed\", \"verification_real\"}, set(), {\"verbose\"}, {\"verification_claimed\"}]\ncounts = Counter()\nfor t in tags_per_output:\n    counts.update(t)\nprint(dict(sorted(counts.items())))\nprint(counts[\"hedges\"])",
       "explanation": "Counter.update with a set counts each tag once per output. A tag that never occurred is absent from the dict, and indexing a Counter with a missing key returns 0 rather than raising.",
       "kind": "output"
     },
     {
-      "answers": [
-        "within noise\nablation better\nablation worse\n-0.013"
-      ],
+      "answers": ["within noise\nablation better\nablation worse\n-0.013"],
       "code": "def verdict(lo, hi):\n    return \"ablation better\" if lo > 0 else \"ablation worse\" if hi < 0 else \"within noise\"\nprint(verdict(-0.031, 0.008))\nprint(verdict(0.004, 0.040))\nprint(verdict(-0.050, -0.010))\nprint(round(0.78 / 14.7 - 0.76 / 11.5, 4))",
       "explanation": "The verdict depends only on whether the interval excludes zero. The last line is the cost-normalized comparison: the cheaper 0.76 run earns more accuracy per GPU-hour (0.0661) than the 0.78 run (0.0531), so the difference is negative.",
       "kind": "output"

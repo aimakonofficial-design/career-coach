@@ -30,9 +30,7 @@
   "id": "w28-buffer-and-phase-1-review",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w27-reading-research-like-an-engineer"
-  ],
+  "prerequisites": ["w27-reading-research-like-an-engineer"],
   "project": null,
   "sourceLocale": "en",
   "title": "Buffer and Phase 1 review",

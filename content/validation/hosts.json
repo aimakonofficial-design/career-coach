@@ -1,424 +1,424 @@
 {
- "reviewed_by": "content team",
- "reviewed_on": "2026-11-19",
- "policy": "Every host either serves free learning material, is a free tool or service used by exercises, or is a placeholder that appears only inside example code. GPU rental providers are listed as providers, not as learning resources. No host sells the linked content.",
- "http_exceptions": {
-  "incompleteideas.net": "Sutton & Barto book site; served over http historically. Weekly checker should try https and upgrade the links when it works.",
-  "infolab.stanford.edu": "Stanford MMDS book PDF; same rule.",
-  "joschu.net": "John Schulman's blog; same rule."
- },
- "hosts": {
-  "80000hours.org": {
-   "kind": "free-resource",
-   "note": "free career research"
-  },
-  "api.github.com": {
-   "kind": "code-example",
-   "note": "GitHub API used in an exercise"
-  },
-  "apply.workable.com": {
-   "kind": "free-resource",
-   "note": "Hugging Face job board"
-  },
-  "arxiv.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "blog.eleuther.ai": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "cdn.openai.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "cli.github.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "colah.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "commoncrawl.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "crfm.stanford.edu": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "cs231n.stanford.edu": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "deepmind.google": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "developer.nvidia.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "distill.pub": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.astral.sh": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.docker.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.github.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.jax.dev": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.nvidia.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.pola.rs": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.pytest.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.python.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.pytorch.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.scipy.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.sglang.ai": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.vllm.ai": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "docs.wandb.ai": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "duckdb.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "en.wikipedia.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "example.dev": {
-   "kind": "code-example",
-   "note": "placeholder domain in example code"
-  },
-  "fasttext.cc": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "flax.readthedocs.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "git-scm.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "github.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "google.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "gymnasium.farama.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "hamel.dev": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "haseebq.com": {
-   "kind": "free-resource",
-   "note": "free blog (negotiation)"
-  },
-  "horace.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "httpbin.org": {
-   "kind": "code-example",
-   "note": "free HTTP test service used in exercises"
-  },
-  "huggingface.co": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "huyenchip.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "iclr-blog-track.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "incompleteideas.net": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "infolab.stanford.edu": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "inspect.aisi.org.uk": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "jalammar.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "jax-ml.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "joschu.net": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "karpathy.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "lambda.ai": {
-   "kind": "free-resource",
-   "note": "GPU rental provider (paid service, linked as a provider, not as learning material)"
-  },
-  "leetcode.com": {
-   "kind": "free-resource",
-   "note": "free tier covers everything the course links to"
-  },
-  "lilianweng.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "localhost:8000": {
-   "kind": "code-example",
-   "note": "URL inside example code (local server)"
-  },
-  "matplotlib.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "microsoft.ai": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "mml-book.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "mypy.readthedocs.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "neetcode.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "nlp.seas.harvard.edu": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "numpy.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "ocw.mit.edu": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "openai.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "optax.readthedocs.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "pages.github.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "pandas.pydata.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "paperswithcode.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "parquet.apache.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "proceedings.mlsys.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "pytorch.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "raw.githubusercontent.com": {
-   "kind": "code-example",
-   "note": "raw file links to free repos"
-  },
-  "realpython.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "rescience.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "resources.nvidia.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "spinningup.openai.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "tqdm.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "transformer-circuits.pub": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "transformerlensorg.github.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "triton-lang.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "ui.perfetto.dev": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "verl.readthedocs.io": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "web.stanford.edu": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "wellfound.com": {
-   "kind": "free-resource",
-   "note": "free job board"
-  },
-  "wiki.python.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.3blue1brown.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.anthropic.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.arena.education": {
-   "kind": "free-resource",
-   "note": "free open curriculum"
-  },
-  "www.cs.toronto.edu": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.davidsilver.uk": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.deeplearningbook.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.gov.uk": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.holloway.com": {
-   "kind": "free-resource",
-   "note": "Holloway guides are free to read online"
-  },
-  "www.kalzumeus.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.levels.fyi": {
-   "kind": "free-resource",
-   "note": "free salary data and job board"
-  },
-  "www.metacareers.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.python-httpx.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.runpod.io": {
-   "kind": "free-resource",
-   "note": "GPU rental provider (paid service, linked as a provider)"
-  },
-  "www.uscis.gov": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.usenix.org": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "www.youtube.com": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "x.ai": {
-   "kind": "free-resource",
-   "note": "free: official docs, open-access paper, free course or free tool"
-  },
-  "x.dev": {
-   "kind": "code-example",
-   "note": "placeholder in example code"
-  },
-  "you.github.io": {
-   "kind": "code-example",
-   "note": "placeholder for the learner's own GitHub Pages"
+  "reviewed_by": "content team",
+  "reviewed_on": "2026-11-19",
+  "policy": "Every host either serves free learning material, is a free tool or service used by exercises, or is a placeholder that appears only inside example code. GPU rental providers are listed as providers, not as learning resources. No host sells the linked content.",
+  "http_exceptions": {
+    "incompleteideas.net": "Sutton & Barto book site; served over http historically. Weekly checker should try https and upgrade the links when it works.",
+    "infolab.stanford.edu": "Stanford MMDS book PDF; same rule.",
+    "joschu.net": "John Schulman's blog; same rule."
+  },
+  "hosts": {
+    "80000hours.org": {
+      "kind": "free-resource",
+      "note": "free career research"
+    },
+    "api.github.com": {
+      "kind": "code-example",
+      "note": "GitHub API used in an exercise"
+    },
+    "apply.workable.com": {
+      "kind": "free-resource",
+      "note": "Hugging Face job board"
+    },
+    "arxiv.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "blog.eleuther.ai": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "cdn.openai.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "cli.github.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "colah.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "commoncrawl.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "crfm.stanford.edu": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "cs231n.stanford.edu": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "deepmind.google": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "developer.nvidia.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "distill.pub": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.astral.sh": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.docker.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.github.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.jax.dev": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.nvidia.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.pola.rs": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.pytest.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.python.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.pytorch.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.scipy.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.sglang.ai": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.vllm.ai": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "docs.wandb.ai": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "duckdb.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "en.wikipedia.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "example.dev": {
+      "kind": "code-example",
+      "note": "placeholder domain in example code"
+    },
+    "fasttext.cc": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "flax.readthedocs.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "git-scm.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "github.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "google.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "gymnasium.farama.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "hamel.dev": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "haseebq.com": {
+      "kind": "free-resource",
+      "note": "free blog (negotiation)"
+    },
+    "horace.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "httpbin.org": {
+      "kind": "code-example",
+      "note": "free HTTP test service used in exercises"
+    },
+    "huggingface.co": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "huyenchip.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "iclr-blog-track.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "incompleteideas.net": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "infolab.stanford.edu": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "inspect.aisi.org.uk": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "jalammar.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "jax-ml.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "joschu.net": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "karpathy.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "lambda.ai": {
+      "kind": "free-resource",
+      "note": "GPU rental provider (paid service, linked as a provider, not as learning material)"
+    },
+    "leetcode.com": {
+      "kind": "free-resource",
+      "note": "free tier covers everything the course links to"
+    },
+    "lilianweng.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "localhost:8000": {
+      "kind": "code-example",
+      "note": "URL inside example code (local server)"
+    },
+    "matplotlib.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "microsoft.ai": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "mml-book.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "mypy.readthedocs.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "neetcode.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "nlp.seas.harvard.edu": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "numpy.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "ocw.mit.edu": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "openai.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "optax.readthedocs.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "pages.github.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "pandas.pydata.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "paperswithcode.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "parquet.apache.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "proceedings.mlsys.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "pytorch.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "raw.githubusercontent.com": {
+      "kind": "code-example",
+      "note": "raw file links to free repos"
+    },
+    "realpython.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "rescience.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "resources.nvidia.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "spinningup.openai.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "tqdm.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "transformer-circuits.pub": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "transformerlensorg.github.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "triton-lang.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "ui.perfetto.dev": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "verl.readthedocs.io": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "web.stanford.edu": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "wellfound.com": {
+      "kind": "free-resource",
+      "note": "free job board"
+    },
+    "wiki.python.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.3blue1brown.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.anthropic.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.arena.education": {
+      "kind": "free-resource",
+      "note": "free open curriculum"
+    },
+    "www.cs.toronto.edu": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.davidsilver.uk": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.deeplearningbook.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.gov.uk": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.holloway.com": {
+      "kind": "free-resource",
+      "note": "Holloway guides are free to read online"
+    },
+    "www.kalzumeus.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.levels.fyi": {
+      "kind": "free-resource",
+      "note": "free salary data and job board"
+    },
+    "www.metacareers.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.python-httpx.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.runpod.io": {
+      "kind": "free-resource",
+      "note": "GPU rental provider (paid service, linked as a provider)"
+    },
+    "www.uscis.gov": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.usenix.org": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "www.youtube.com": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "x.ai": {
+      "kind": "free-resource",
+      "note": "free: official docs, open-access paper, free course or free tool"
+    },
+    "x.dev": {
+      "kind": "code-example",
+      "note": "placeholder in example code"
+    },
+    "you.github.io": {
+      "kind": "code-example",
+      "note": "placeholder for the learner's own GitHub Pages"
+    }
   }
- }
 }

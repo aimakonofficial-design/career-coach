@@ -8,10 +8,7 @@
           "GPT-2",
           "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
         ],
-        [
-          "GPT-3",
-          "https://arxiv.org/abs/2005.14165"
-        ]
+        ["GPT-3", "https://arxiv.org/abs/2005.14165"]
       ],
       "title": "GPT-2 and GPT-3 papers"
     },
@@ -19,14 +16,8 @@
       "kind": "read",
       "note": "Pick from Anthropic, OpenAI, or DeepMind pages this week; write a one-page critique of each: claim, evidence, what you would test.",
       "resources": [
-        [
-          "Anthropic research",
-          "https://www.anthropic.com/research"
-        ],
-        [
-          "OpenAI research",
-          "https://openai.com/research"
-        ]
+        ["Anthropic research", "https://www.anthropic.com/research"],
+        ["OpenAI research", "https://openai.com/research"]
       ],
       "title": "Two recent papers from lab research pages"
     },
@@ -48,9 +39,7 @@
   "id": "w27-reading-research-like-an-engineer",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w26-evaluation-deep-dive"
-  ],
+  "prerequisites": ["w26-evaluation-deep-dive"],
   "project": null,
   "sourceLocale": "en",
   "title": "Reading research like an engineer",

@@ -73,33 +73,25 @@
       "question": "Какое изменение НЕ изменит версию набора, вычисляемую в Примере 6?"
     },
     {
-      "answers": [
-        "A C"
-      ],
+      "answers": ["A C"],
       "code": "lls = {\"A\": -4.0, \"B\": -6.0, \"C\": -9.0}\nlens = {\"A\": 2, \"B\": 4, \"C\": 10}\nacc_pick = max(lls, key=lls.get)\nnorm_pick = max(lls, key=lambda c: lls[c] / lens[c])\nprint(acc_pick, norm_pick)",
       "explanation": "Сырое правдоподобие благоволит самому короткому кандидату, A с -4.0. На байт оценки равны -2.0, -1.5 и -0.9, так что нормализация выбирает C.",
       "kind": "output"
     },
     {
-      "answers": [
-        "5 3"
-      ],
+      "answers": ["5 3"],
       "code": "def ngrams(words, n):\n    return {tuple(words[i:i + n]) for i in range(len(words) - n + 1)}\n\ntrain = \"the cat sat on the mat and the dog sat on the rug\".split()\ntest = \"a dog sat on the rug today\".split()\ntr = ngrams(train, 3)\nte = ngrams(test, 3)\nprint(len(te), len(te & tr))",
       "explanation": "У тестового предложения из 7 слов 5 триграмм. 'dog sat on', 'sat on the' и 'on the rug' встречаются в обучающем тексте; 'a dog sat' и 'the rug today' — нет.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0\n20.0\n60.0"
-      ],
+      "answers": ["0.0\n20.0\n60.0"],
       "code": "def normalized(score, baseline):\n    return max(0.0, (score - baseline) / (1 - baseline)) * 100\n\nfor s in (0.25, 0.40, 0.70):\n    print(round(normalized(s, 0.25), 1))",
       "explanation": "Нормализация в стиле лидерборда отображает случайную базу в 0, а идеальную оценку в 100: (0.40 - 0.25) / 0.75 = 0.2 и (0.70 - 0.25) / 0.75 = 0.6.",
       "kind": "output"
     },
     {
-      "answers": [
-        "False\nTrue\n{\"num_fewshot\": 0, \"tasks\": [\"hellaswag\", \"arc_easy\"]}"
-      ],
+      "answers": ["False\nTrue\n{\"num_fewshot\": 0, \"tasks\": [\"hellaswag\", \"arc_easy\"]}"],
       "code": "import json\n\ncfg_a = {\"num_fewshot\": 0, \"tasks\": [\"hellaswag\", \"arc_easy\"]}\ncfg_b = {\"tasks\": [\"hellaswag\", \"arc_easy\"], \"num_fewshot\": 0}\nprint(json.dumps(cfg_a) == json.dumps(cfg_b))\nprint(json.dumps(cfg_a, sort_keys=True) == json.dumps(cfg_b, sort_keys=True))\nprint(json.dumps(cfg_b, sort_keys=True))",
       "explanation": "Без sort_keys сериализация следует порядку вставки, так что два равных словаря дают разные строки и хэшировались бы по-разному. sort_keys даёт каноническую форму, поэтому версия набора его использует.",
       "kind": "output"

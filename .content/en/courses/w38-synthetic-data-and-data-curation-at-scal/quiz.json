@@ -73,33 +73,25 @@
       "question": "In the mix calculator, a domain's target rows exceed four times its unique rows. What should happen?"
     },
     {
-      "answers": [
-        "2 2 0"
-      ],
+      "answers": ["2 2 0"],
       "code": "import re\nfrom collections import defaultdict\ndef norm(t):\n    return re.sub(r\"\\s+\", \"\", re.sub(r\"\\d\", \"0\", t.lower()))\nsamples = [(1, \"16-3-4=9, 9*2=18\", True), (1, \"16 - 3 - 4 = 9, 9 * 2 = 18\", True), (1, \"9 left, so 18\", True), (1, \"16\", False), (2, \"4\", False)]\nseen, kept = defaultdict(set), 0\nfor pid, resp, ok in samples:\n    key = norm(resp)\n    if ok and key not in seen[pid]:\n        seen[pid].add(key)\n        kept += 1\nprint(kept, len(seen[1]), len(seen[2]))",
       "explanation": "The first two responses normalize to the same key (digits to 0, whitespace removed), so only one is kept; the third is a different solution; the wrong ones are rejected. Prompt 2 has no survivors; its set is created empty by the defaultdict access.",
       "kind": "output"
     },
     {
-      "answers": [
-        "5 7\n0.7143\n0.707"
-      ],
+      "answers": ["5 7\n0.7143\n0.707"],
       "code": "a = set(\"the quick brown fox jumps over\".split())\nb = set(\"the quick brown dog jumps over\".split())\nprint(len(a & b), len(a | b))\nprint(round(len(a & b) / len(a | b), 4))\nprint(round((1 / 16) ** (1 / 8), 3))",
       "explanation": "Five shared words out of seven distinct gives Jaccard 0.7143, just above the 0.707 LSH threshold for 16 bands of 8 rows, so this pair would likely be flagged.",
       "kind": "output"
     },
     {
-      "answers": [
-        "100000 80000 4.0\n420000"
-      ],
+      "answers": ["100000 80000 4.0\n420000"],
       "code": "sizes = {\"ifeval\": 20_000, \"chat\": 600_000}\nweights = {\"ifeval\": 0.2, \"chat\": 0.8}\ntarget, max_epochs = 500_000, 4\nwant = int(target * weights[\"ifeval\"])\ntake = min(want, sizes[\"ifeval\"] * max_epochs)\nprint(want, take, round(take / sizes[\"ifeval\"], 2))\nprint(target - take)",
       "explanation": "The small domain is asked for 100k rows but can supply at most 4 epochs × 20k = 80k. The 20k shortfall flows to the remaining domain, which gets 420k instead of 400k.",
       "kind": "output"
     },
     {
-      "answers": [
-        "{'a': 0.5, 'b': 0.67, 'c': 0.0}\n3"
-      ],
+      "answers": ["{'a': 0.5, 'b': 0.67, 'c': 0.0}\n3"],
       "code": "rows = [(\"a\", 0.91), (\"a\", 0.42), (\"b\", 0.85), (\"b\", 0.80), (\"b\", 0.10), (\"c\", 0.79)]\nthreshold = 0.8\nby_src = {}\nfor src, q in rows:\n    n, hq = by_src.get(src, (0, 0))\n    by_src[src] = (n + 1, hq + (q >= threshold))\nprint({s: round(hq / n, 2) for s, (n, hq) in sorted(by_src.items())})\nprint(sum(q >= threshold for _, q in rows))",
       "explanation": "Fraction of rows at or above 0.8 per source: a has 1 of 2, b has 2 of 3 (0.80 counts because the test is >=), c has 0 of 1. Three rows survive in total.",
       "kind": "output"

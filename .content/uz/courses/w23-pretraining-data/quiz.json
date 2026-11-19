@@ -73,33 +73,25 @@
       "question": "Why are pretraining tokens stored ahead of time as uint16 binary shards with a document index?"
     },
     {
-      "answers": [
-        "5 4 6\n0.667"
-      ],
+      "answers": ["5 4 6\n0.667"],
       "code": "def shingles(text, n=3):\n    w = text.lower().split()\n    return {\" \".join(w[i:i + n]) for i in range(len(w) - n + 1)}\n\na = shingles(\"the cat sat on the mat today\")\nb = shingles(\"the cat sat on the mat tonight\")\nprint(len(a), len(a & b), len(a | b))\nprint(round(len(a & b) / len(a | b), 3))",
       "explanation": "Seven words give 5 word-3-grams. Changing the last word changes exactly one shingle, so the intersection is 4 and the union 6: Jaccard 4/6 = 0.667.",
       "kind": "output"
     },
     {
-      "answers": [
-        "14 8 0.5 0.053\n14 8 0.8 0.924\n28 4 0.5 0.836\n28 4 0.8 1.0"
-      ],
+      "answers": ["14 8 0.5 0.053\n14 8 0.8 0.924\n28 4 0.5 0.836\n28 4 0.8 1.0"],
       "code": "for bands, rows in [(14, 8), (28, 4)]:\n    for s in (0.5, 0.8):\n        p = 1 - (1 - s ** rows) ** bands\n        print(bands, rows, s, round(p, 3))",
       "explanation": "More bands with fewer rows lowers the threshold: 28 bands of 4 would flag most pairs at similarity 0.5, which is far too aggressive. FineWeb's 14 x 8 catches 0.8 and mostly ignores 0.5.",
       "kind": "output"
     },
     {
-      "answers": [
-        "60\n11 22\nTrue False"
-      ],
+      "answers": ["60\n11 22\nTrue False"],
       "code": "tokens = 6_000_000_000\nshard = 100_000_000\nprint(-(-tokens // shard))\nprint(tokens * 2 // 2**30, tokens * 4 // 2**30)\nprint(50_257 < 2**16, 128_256 < 2**16)",
       "explanation": "Ceiling division gives 60 shards of 100M tokens. In uint16 (2 bytes) 6B tokens is 11 GiB; in uint32 it is 22 GiB. GPT-2's vocabulary fits in uint16, Llama 3's 128k does not.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[1, 2, 3, 9, 4, 9, 5, 6, 9]\n[0, 4, 6, 9]\n[4] 3"
-      ],
+      "answers": ["[1, 2, 3, 9, 4, 9, 5, 6, 9]\n[0, 4, 6, 9]\n[4] 3"],
       "code": "from itertools import accumulate\nEOT = 9\ndocs = [[1, 2, 3], [4], [5, 6]]\nstream = []\nfor d in docs:\n    stream += d + [EOT]\noffsets = [0] + list(accumulate(len(d) + 1 for d in docs))\nprint(stream)\nprint(offsets)\nprint(stream[offsets[1]:offsets[2] - 1], stream.count(EOT))",
       "explanation": "Each document is followed by EOT, so document lengths plus one accumulate into the index. Slicing from offsets[i] to offsets[i+1] - 1 recovers document i without its EOT.",
       "kind": "output"

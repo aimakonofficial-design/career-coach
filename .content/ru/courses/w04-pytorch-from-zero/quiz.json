@@ -73,33 +73,25 @@
       "question": "В micrograd backward() вызывает _backward каждого узла в обратном топологическом порядке. Почему именно такой порядок?"
     },
     {
-      "answers": [
-        "torch.Size([3, 4])\n24.0"
-      ],
+      "answers": ["torch.Size([3, 4])\n24.0"],
       "code": "import torch\n\na = torch.ones(3, 1)\nb = torch.ones(1, 4)\nprint((a + b).shape)\nprint((a + b).sum().item())",
       "explanation": "(3,1) + (1,4) broadcast-ится в (3,4), каждый элемент равен 1 + 1 = 2, и 12 элементов в сумме дают 24. .item() возвращает Python-float, который печатается как 24.0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "18.0"
-      ],
+      "answers": ["18.0"],
       "code": "import torch\n\nx = torch.tensor(3.0, requires_grad=True)\nfor _ in range(3):\n    y = x * x\n    y.backward()\nprint(x.grad.item())",
       "explanation": "d(x*x)/dx = 2x = 6 при x = 3. Ничто не обнуляет градиент между итерациями, поэтому три обратных прохода накапливают 6 + 6 + 6 = 18.",
       "kind": "output"
     },
     {
-      "answers": [
-        "12.0 12.0"
-      ],
+      "answers": ["12.0 12.0"],
       "code": "def f(x):\n    return (2 * x + 1) ** 2\n\ndef df(x):\n    return 2 * (2 * x + 1) * 2\n\neps = 1e-4\nx = 1.0\nnum = (f(x + eps) - f(x - eps)) / (2 * eps)\nprint(df(x), round(num, 3))",
       "explanation": "По цепному правилу производная (2x+1)^2 равна 2(2x+1), умноженному на внутреннюю производную 2, что даёт 12 при x = 1. Центральная конечная разность совпадает до трёх знаков; это и есть численная проверка градиента.",
       "kind": "output"
     },
     {
-      "answers": [
-        "torch.Size([256, 784]) torch.Size([256])\ntorch.Size([32, 256])\n200960"
-      ],
+      "answers": ["torch.Size([256, 784]) torch.Size([256])\ntorch.Size([32, 256])\n200960"],
       "code": "import torch\n\nm = torch.nn.Linear(784, 256)\nx = torch.zeros(32, 784)\nprint(m.weight.shape, m.bias.shape)\nprint(m(x).shape)\nprint(sum(p.numel() for p in m.parameters()))",
       "explanation": "nn.Linear(in, out) хранит weight как (out, in) и bias как (out,) и вычисляет x @ weight.T + bias, поэтому батч из 32 даёт (32, 256). Параметров: 784*256 + 256 = 200960.",
       "kind": "output"

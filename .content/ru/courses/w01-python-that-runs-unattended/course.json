@@ -8,10 +8,7 @@
           "Python docs: iterators & generators",
           "https://docs.python.org/3/tutorial/classes.html#iterators"
         ],
-        [
-          "itertools",
-          "https://docs.python.org/3/library/itertools.html"
-        ]
+        ["itertools", "https://docs.python.org/3/library/itertools.html"]
       ],
       "title": "Модель данных Python, итераторы, генераторы"
     },
@@ -19,14 +16,8 @@
       "kind": "learn",
       "note": "Аннотируй всё, запускай `mypy`. Пиши тесты на каждую функцию, которую оставляешь.",
       "resources": [
-        [
-          "typing docs",
-          "https://docs.python.org/3/library/typing.html"
-        ],
-        [
-          "pytest: начало",
-          "https://docs.pytest.org/en/stable/getting-started.html"
-        ]
+        ["typing docs", "https://docs.python.org/3/library/typing.html"],
+        ["pytest: начало", "https://docs.pytest.org/en/stable/getting-started.html"]
       ],
       "title": "Аннотации типов и pytest"
     },
@@ -34,26 +25,15 @@
       "kind": "learn",
       "note": "Структурированные логи в файл, флаги CLI, экспоненциальная задержка при повторах вызовов API.",
       "resources": [
-        [
-          "logging HOWTO",
-          "https://docs.python.org/3/howto/logging.html"
-        ],
-        [
-          "argparse tutorial",
-          "https://docs.python.org/3/howto/argparse.html"
-        ]
+        ["logging HOWTO", "https://docs.python.org/3/howto/logging.html"],
+        ["argparse tutorial", "https://docs.python.org/3/howto/argparse.html"]
       ],
       "title": "Логирование, argparse, повторы запросов"
     },
     {
       "kind": "build",
       "note": "CLI, который читает 10 тыс. строк из SQLite, вызывает HTTP API с повторами и лимитом частоты, пишет результаты инкрементально и продолжает после сбоя.",
-      "resources": [
-        [
-          "модуль sqlite3",
-          "https://docs.python.org/3/library/sqlite3.html"
-        ]
-      ],
+      "resources": [["модуль sqlite3", "https://docs.python.org/3/library/sqlite3.html"]],
       "title": "Устойчивый пакетный скрипт"
     }
   ],

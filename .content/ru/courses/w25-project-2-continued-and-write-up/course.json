@@ -3,34 +3,19 @@
     {
       "kind": "build",
       "note": "Оцени каждый чекпоинт; построй способность vs токены. Попробуй короткий anneal LR в конце и измерь выигрыш.",
-      "resources": [
-        [
-          "WSD schedule (MiniCPM)",
-          "https://arxiv.org/abs/2404.06395"
-        ]
-      ],
+      "resources": [["WSD schedule (MiniCPM)", "https://arxiv.org/abs/2404.06395"]],
       "title": "Анализ чекпоинтов"
     },
     {
       "kind": "ship",
       "note": "Модель + токенизатор на Hub, конфиг, лог обучения, отчёт со стоимостью. Поделись публично и попроси обратной связи.",
-      "resources": [
-        [
-          "HF Hub",
-          "https://huggingface.co/"
-        ]
-      ],
+      "resources": [["HF Hub", "https://huggingface.co/"]],
       "title": "Опубликуй"
     },
     {
       "kind": "read",
       "note": "Как маленькая команда обучает сильные маленькие модели.",
-      "resources": [
-        [
-          "SmolLM blog",
-          "https://huggingface.co/blog/smollm"
-        ]
-      ],
+      "resources": [["SmolLM blog", "https://huggingface.co/blog/smollm"]],
       "title": "Статья недели: SmolLM"
     }
   ],
@@ -45,9 +30,7 @@
   "id": "w25-project-2-continued-and-write-up",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w24-project-2-train-a-100m-350m-lm"
-  ],
+  "prerequisites": ["w24-project-2-train-a-100m-350m-lm"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Проект 2: продолжение и отчёт",

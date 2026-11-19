@@ -73,33 +73,25 @@
       "question": "В torchtitan ты меняешь tensor_parallel_degree с 2 на 4 на 8 GPU и оставляешь local_batch_size фиксированным. Что происходит с токенами на шаг?"
     },
     {
-      "answers": [
-        "(4, 2) (2, 2) (3, 2)\nTrue"
-      ],
+      "answers": ["(4, 2) (2, 2) (3, 2)\nTrue"],
       "code": "import numpy as np\nX = np.arange(12).reshape(3, 4)\nW1 = np.arange(32).reshape(4, 8)\nW2 = np.arange(16).reshape(8, 2)\nT = 4\ncols = np.split(W1, T, axis=1)\nrows = np.split(W2, T, axis=0)\nY = sum((X @ cols[i]) @ rows[i] for i in range(T))\nprint(cols[0].shape, rows[0].shape, Y.shape)\nprint(bool((Y == (X @ W1) @ W2).all()))",
       "explanation": "Разрез W1 (4, 8) по столбцам на четыре блока (4, 2) и W2 (8, 2) по строкам на четыре блока (2, 2) даёт четыре частичных произведения, каждое полной выходной формы (3, 2); их сумма в целочисленной арифметике точно равна неразрезанному произведению.",
       "kind": "output"
     },
     {
-      "answers": [
-        "7/39\n7/71\n3/4\nTrue"
-      ],
+      "answers": ["7/39\n7/71\n3/4\nTrue"],
       "code": "from fractions import Fraction\n\ndef bubble(P, m, v=1):\n    return Fraction(P - 1, v * m + P - 1)\n\nprint(bubble(8, 32))\nprint(bubble(8, 32, 2))\nprint(bubble(4, 1))\nprint(float(bubble(8, 128)) < 0.06)",
       "explanation": "(P-1)/(m+P-1) = 7/39 для 8 стадий и 32 микробатчей; чередование v=2 делает знаменатель 64+7 = 71; один микробатч через 4 стадии простаивает 3/4 времени; при m=128 пузырь — 7/135, около 0.052.",
       "kind": "output"
     },
     {
-      "answers": [
-        "(1, 0, 5)\n(3, 1, 7)\n16 23 8"
-      ],
+      "answers": ["(1, 0, 5)\n(3, 1, 7)\n16 23 8"],
       "code": "dp, pp, tp = 4, 2, 8\n\ndef coords(rank):\n    return rank // (pp * tp), (rank // tp) % pp, rank % tp\n\nprint(coords(21))\nprint(coords(63))\ngroup = [r for r in range(dp * pp * tp) if coords(r)[:2] == coords(21)[:2]]\nprint(group[0], group[-1], len(group))",
       "explanation": "Порядок mesh по строкам: tp меняется быстрее всего, затем pp, затем dp. Ранг 21 — это dp 1 (21 // 16), pp 0 ((21 // 8) % 2), tp 5. Его TP-группа делит dp и pp: ранги с 16 по 23.",
       "kind": "output"
     },
     {
-      "answers": [
-        "131072\n65536\n32768"
-      ],
+      "answers": ["131072\n65536\n32768"],
       "code": "def tokens_per_step(local_batch, seq_len, n_gpus, tp, pp):\n    if n_gpus % (tp * pp):\n        raise ValueError(\"mesh does not divide\")\n    dp = n_gpus // (tp * pp)\n    return local_batch * seq_len * dp\n\nprint(tokens_per_step(8, 4096, 8, 2, 1))\nprint(tokens_per_step(8, 4096, 8, 4, 1))\nprint(tokens_per_step(1, 8192, 512, 8, 16))",
       "explanation": "dp = 8/(2*1) = 4 даёт 8*4096*4 = 131072; TP 4 уменьшает dp вдвое и поэтому вдвое уменьшает токены. 512 GPU с tp 8 и pp 16 оставляют dp 4: 1*8192*4 = 32768.",
       "kind": "output"

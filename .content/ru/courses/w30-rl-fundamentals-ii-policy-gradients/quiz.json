@@ -73,33 +73,25 @@
       "question": "В лоссе A2C почему преимущество должно быть отсоединено, и что делает энтропийный член?"
     },
     {
-      "answers": [
-        "4/3 -2/3 -2/3\n0"
-      ],
+      "answers": ["4/3 -2/3 -2/3\n0"],
       "code": "from fractions import Fraction as F\np = [F(1, 3)] * 3            # softmax of theta = [0, 0, 0]\ntheta = [F(0)] * 3\na, A, lr = 0, 2, 1\ngrad_logp = [(1 if i == a else 0) - p[i] for i in range(3)]\ntheta = [theta[i] + lr * A * grad_logp[i] for i in range(3)]\nprint(\" \".join(str(x) for x in theta))\nexpected = sum(p[b] * ((1 if b == 0 else 0) - p[0]) for b in range(3))\nprint(expected)",
       "explanation": "Score для softmax равен e_a − π = [2/3, −1/3, −1/3]; умноженные на преимущество 2 и lr 1 логиты становятся [4/3, −2/3, −2/3]. Вторая строка — Σ_a π(a) ∂log π(a)/∂θ_0 = (1/3)(2/3) + (1/3)(−1/3) + (1/3)(−1/3) = 0: у score нулевое среднее.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.0, -0.5, -2.0]"
-      ],
+      "answers": ["[0.0, -0.5, -2.0]"],
       "code": "def td_errors(rewards, values, dones, gamma, last_value):\n    out = []\n    for t in range(len(rewards)):\n        next_v = last_value if t == len(rewards) - 1 else values[t + 1]\n        if dones[t]:\n            next_v = 0.0\n        out.append(rewards[t] + gamma * next_v - values[t])\n    return out\n\nprint(td_errors([0, 0, 1], [1.0, 2.0, 3.0], [False, False, True], 0.5, 99.0))",
       "explanation": "δ0 = 0 + 0.5·2 − 1 = 0.0; δ1 = 0 + 0.5·3 − 2 = −0.5; последний шаг терминальный, так что бутстрап обнуляется и δ2 = 1 + 0 − 3 = −2.0. Значение 99.0 никогда не используется.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3.0 [-2.0, -1.0, 0.0, 3.0]\n0.0"
-      ],
+      "answers": ["3.0 [-2.0, -1.0, 0.0, 3.0]\n0.0"],
       "code": "G = [1.0, 2.0, 3.0, 6.0]\nb = sum(G) / len(G)\nadv = [g - b for g in G]\nprint(b, adv)\nprint(sum(adv))",
       "explanation": "Бейзлайн «среднее по батчу» равен 3.0. Преимущества — отдачи минус 3; по построению они суммируются в ноль, так что примерно половина действий в батче опускается, даже когда все отдачи были положительными.",
       "kind": "output"
     },
     {
-      "answers": [
-        "1.0397 1.0986 True"
-      ],
+      "answers": ["1.0397 1.0986 True"],
       "code": "import math\np = [0.5, 0.25, 0.25]\nH = -sum(x * math.log(x) for x in p)\nprint(round(H, 4), round(math.log(3), 4), H < math.log(3))",
       "explanation": "Энтропия равна −Σ p log p = 0.5·0.693 + 2·0.25·1.386 = 1.0397 нат. Равномерное распределение над 3 действиями имеет максимальную энтропию ln 3 = 1.0986, так что островершинное ниже него.",
       "kind": "output"

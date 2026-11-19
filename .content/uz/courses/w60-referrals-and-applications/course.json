@@ -4,34 +4,17 @@
       "kind": "ship",
       "note": "Message 15 people at target labs whose work you have engaged with (PRs, papers, issues). Specific technical openers, not job asks.",
       "resources": [
-        [
-          "Anthropic careers",
-          "https://www.anthropic.com/careers"
-        ],
-        [
-          "OpenAI careers",
-          "https://openai.com/careers"
-        ],
-        [
-          "xAI careers",
-          "https://x.ai/careers"
-        ],
-        [
-          "Microsoft AI",
-          "https://microsoft.ai/careers/"
-        ]
+        ["Anthropic careers", "https://www.anthropic.com/careers"],
+        ["OpenAI careers", "https://openai.com/careers"],
+        ["xAI careers", "https://x.ai/careers"],
+        ["Microsoft AI", "https://microsoft.ai/careers/"]
       ],
       "title": "Reach out"
     },
     {
       "kind": "ship",
       "note": "Research Engineer (post-training/RL/data/evals) at Anthropic and OpenAI; MTS Post-Training and RL at xAI; MTS ML at Microsoft AI; MSL at Meta. Plus adjacent labs and inference companies.",
-      "resources": [
-        [
-          "Meta careers",
-          "https://www.metacareers.com/"
-        ]
-      ],
+      "resources": [["Meta careers", "https://www.metacareers.com/"]],
       "title": "Apply"
     },
     {
@@ -57,9 +40,7 @@
   "id": "w60-referrals-and-applications",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w59-interview-prep-iii-systems-and-debugging"
-  ],
+  "prerequisites": ["w59-interview-prep-iii-systems-and-debugging"],
   "project": null,
   "sourceLocale": "en",
   "title": "Referrals and applications",

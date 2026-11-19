@@ -4,14 +4,8 @@
       "kind": "learn",
       "note": "Shapes, broadcasting, `requires_grad`, `.backward()`, why `zero_grad()` exists.",
       "resources": [
-        [
-          "PyTorch basics tutorial",
-          "https://pytorch.org/tutorials/beginner/basics/intro.html"
-        ],
-        [
-          "60-minute blitz",
-          "https://pytorch.org/tutorials/beginner/deep_learning_60min_blitz.html"
-        ]
+        ["PyTorch basics tutorial", "https://pytorch.org/tutorials/beginner/basics/intro.html"],
+        ["60-minute blitz", "https://pytorch.org/tutorials/beginner/deep_learning_60min_blitz.html"]
       ],
       "title": "Tensors and autograd"
     },
@@ -19,26 +13,15 @@
       "kind": "watch",
       "note": "Build a scalar autograd engine. This is where backprop stops being magic.",
       "resources": [
-        [
-          "Karpathy: micrograd video",
-          "https://www.youtube.com/watch?v=VMj-3S1tku0"
-        ],
-        [
-          "micrograd repo",
-          "https://github.com/karpathy/micrograd"
-        ]
+        ["Karpathy: micrograd video", "https://www.youtube.com/watch?v=VMj-3S1tku0"],
+        ["micrograd repo", "https://github.com/karpathy/micrograd"]
       ],
       "title": "micrograd: backprop by hand"
     },
     {
       "kind": "build",
       "note": "Manual training loop, SGD, then `nn.Module` and `torch.optim`. Train on MNIST to >97%.",
-      "resources": [
-        [
-          "torchvision datasets",
-          "https://pytorch.org/vision/stable/datasets.html"
-        ]
-      ],
+      "resources": [["torchvision datasets", "https://pytorch.org/vision/stable/datasets.html"]],
       "title": "Linear regression and an MLP from scratch"
     }
   ],
@@ -53,9 +36,7 @@
   "id": "w04-pytorch-from-zero",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w03-data-tooling-pandas-polars-duckdb"
-  ],
+  "prerequisites": ["w03-data-tooling-pandas-polars-duckdb"],
   "project": null,
   "sourceLocale": "en",
   "title": "PyTorch from zero",

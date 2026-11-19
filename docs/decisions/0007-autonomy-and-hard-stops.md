@@ -32,11 +32,8 @@ Date: 2026-11-19 · Status: accepted (decided by the owner; recorded verbatim)
 - Plans no longer wait for the owner's approval; open questions in a plan that touch a hard
   stop still do.
 
-- Not changed by this decision: "PRs under 400 changed lines" stays as written. On 2026-11-18 the
-  owner waived it for PR #1 only ("445 of its ~900 lines are JSON Schema and fixtures, which are
-  declarative and reviewed as data") and said "The 400-line rule stays in force for code".
-  Whether tests count towards the 400 lines is a question for the owner, not something to
-  settle here.
+- PR size, settled by the owner later the same day: "400 lines counts production code only;
+  test files, fixtures, schemas and generated files are excluded." `CLAUDE.md` says so.
 - The agent files for architect, implementer, reviewer and qa carry a short note pointing here.
 
 Decision numbers 0005 and 0006 are reserved by the Phase 1 plan (content build and rendering;

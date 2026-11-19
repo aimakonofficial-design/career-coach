@@ -73,33 +73,25 @@
       "question": "Почему после rebase использовать git push --force-with-lease, а не --force?"
     },
     {
-      "answers": [
-        "True False\nTrue"
-      ],
+      "answers": ["True False\nTrue"],
       "code": "def close(a, b, rtol, atol):\n    return abs(a - b) <= atol + rtol * abs(b)\n\nprint(close(101, 100, 1e-2, 0.0), close(102, 100, 1e-2, 0.0))\nprint(close(0.0, 1e-6, 0.0, 1e-5))",
       "explanation": "|101 - 100| = 1 укладывается в rtol * 100 = 1.0; |102 - 100| = 2 — нет. В третьем вызове b крошечное, так что важен только atol: 1e-6 <= 1e-5.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['c', 'a', 'b']"
-      ],
+      "answers": ["['c', 'a', 'b']"],
       "code": "issues = [(\"a\", 3, True), (\"b\", 3, False), (\"c\", 5, False)]\nranked = sorted(issues, key=lambda i: (i[1], i[2]), reverse=True)\nprint([i[0] for i in ranked])",
       "explanation": "Кортежи сортируются поэлементно: сначала комментарии (5 бьёт 3), затем булево значение (True бьёт False) разрешает ничью между a и b. reverse=True ставит наибольшее первым.",
       "kind": "output"
     },
     {
-      "answers": [
-        "12.0 19.4"
-      ],
+      "answers": ["12.0 19.4"],
       "code": "import statistics\ntimes = [12.0, 11.0, 50.0, 11.5, 12.5]\nprint(statistics.median(times), round(statistics.mean(times), 1))",
       "explanation": "Отсортировано: 11, 11.5, 12, 12.5, 50; медиана — среднее по положению значение 12.0, и она игнорирует выброс. Среднее — 97 / 5 = 19.4, вот почему бенчмарки сообщают медиану.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['a.py', 'b.py']"
-      ],
+      "answers": ["['a.py', 'b.py']"],
       "code": "diff = \"+++ b/a.py\\n+x = y.item()\\n-old\\n+++ b/b.py\\n+z = 1\\n+w = t.cpu()\"\nflags = []\nf = None\nfor line in diff.splitlines():\n    if line.startswith(\"+++ b/\"):\n        f = line[6:]\n    elif line.startswith(\"+\") and (\".item()\" in line or \".cpu()\" in line):\n        flags.append(f)\nprint(flags)",
       "explanation": "Заголовок файла задаёт f; проверяются только добавленные строки (одиночный +). .item() помечается в a.py, а .cpu() в b.py; удалённая строка и z = 1 не помечаются.",
       "kind": "output"

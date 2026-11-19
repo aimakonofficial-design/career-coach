@@ -3,33 +3,20 @@
     {
       "kind": "watch",
       "note": "Лекции 8–10 в текущем расписании.",
-      "resources": [
-        [
-          "CS224N",
-          "https://web.stanford.edu/class/cs224n/"
-        ]
-      ],
+      "resources": [["CS224N", "https://web.stanford.edu/class/cs224n/"]],
       "title": "CS224N: лекции про трансформеры и предобучение"
     },
     {
       "kind": "read",
       "note": "С заметками. После — нарисуй всю архитектуру по памяти.",
-      "resources": [
-        [
-          "Vaswani et al.",
-          "https://arxiv.org/abs/1706.03762"
-        ]
-      ],
+      "resources": [["Vaswani et al.", "https://arxiv.org/abs/1706.03762"]],
       "title": "Attention Is All You Need"
     },
     {
       "kind": "build",
       "note": "Пройди реализацию encoder-decoder.",
       "resources": [
-        [
-          "Annotated Transformer",
-          "https://nlp.seas.harvard.edu/annotated-transformer/"
-        ]
+        ["Annotated Transformer", "https://nlp.seas.harvard.edu/annotated-transformer/"]
       ],
       "title": "The Annotated Transformer"
     }
@@ -45,9 +32,7 @@
   "id": "w20-sequence-models-and-attention-properly",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w19-deep-learning-fundamentals"
-  ],
+  "prerequisites": ["w19-deep-learning-fundamentals"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Последовательности и внимание, по-настоящему",

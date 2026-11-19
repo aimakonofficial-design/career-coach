@@ -73,33 +73,25 @@
       "question": "Where does the dominant cost of a GRPO reproduction come from, according to Example 6?"
     },
     {
-      "answers": [
-        "(4, ['baseline', 'hparams'])"
-      ],
+      "answers": ["(4, ['baseline', 'hparams'])"],
       "code": "CRITERIA = [\"open_data\", \"small\", \"verifiable\", \"baseline\", \"hparams\", \"code\"]\n\ndef feasibility(paper):\n    missing = [c for c in CRITERIA if not paper.get(c, False)]\n    return len(CRITERIA) - len(missing), missing\n\np = {\"open_data\": True, \"small\": True, \"verifiable\": True, \"code\": True}\nprint(feasibility(p))",
       "explanation": "Two criteria are absent from the dict and paper.get returns False for them, so 6 - 2 = 4 met and the missing list is in CRITERIA order.",
       "kind": "output"
     },
     {
-      "answers": [
-        "close match gap"
-      ],
+      "answers": ["close match gap"],
       "code": "def verdict(paper, mine, se):\n    gap = abs(paper - mine)\n    if gap <= se:\n        return \"match\"\n    if gap <= 2 * se:\n        return \"close\"\n    return \"gap\"\n\nprint(verdict(64.0, 63.2, 0.5), verdict(55.0, 54.6, 0.5), verdict(64.0, 61.2, 0.5))",
       "explanation": "Gaps are 0.8 (between one and two standard errors: close), 0.4 (within one: match) and 2.8 (beyond two: gap).",
       "kind": "output"
     },
     {
-      "answers": [
-        "['clip', 'group', 'len']"
-      ],
+      "answers": ["['clip', 'group', 'len']"],
       "code": "def config_diff(mine, theirs):\n    out = {}\n    for k in sorted(set(mine) | set(theirs)):\n        a, b = mine.get(k, \"<absent>\"), theirs.get(k, \"<absent>\")\n        if a != b:\n            out[k] = (a, b)\n    return out\n\nmine = {\"lr\": 1e-6, \"group\": 16, \"len\": 1024}\ntheirs = {\"lr\": 1e-6, \"group\": 8, \"clip\": 1.0}\nprint(list(config_diff(mine, theirs)))",
       "explanation": "Keys are the sorted union; lr is equal and dropped; clip is absent on your side, group differs, len is absent on theirs.",
       "kind": "output"
     },
     {
-      "answers": [
-        "61.2 0.31 9"
-      ],
+      "answers": ["61.2 0.31 9"],
       "code": "runs = [61.0, 61.8, 60.8]\nmean = sum(runs) / len(runs)\nvar = sum((x - mean) ** 2 for x in runs) / (len(runs) - 1)\nse = (var / len(runs)) ** 0.5\nprint(round(mean, 1), round(se, 2), round((64.0 - mean) / se))",
       "explanation": "The mean is 61.2, the sample variance uses n - 1, the standard error of the mean is sqrt(var / 3) = 0.31, and the paper's 64.0 sits about nine standard errors away.",
       "kind": "output"

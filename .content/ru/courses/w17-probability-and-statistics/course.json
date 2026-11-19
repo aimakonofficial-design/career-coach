@@ -3,22 +3,14 @@
     {
       "kind": "read",
       "note": "Случайные величины, Байес, гауссово распределение, ожидание и дисперсия.",
-      "resources": [
-        [
-          "MML book",
-          "https://mml-book.github.io/"
-        ]
-      ],
+      "resources": [["MML book", "https://mml-book.github.io/"]],
       "title": "MML, гл. 6"
     },
     {
       "kind": "learn",
       "note": "Выведи, почему предсказание следующего токена минимизирует кросс-энтропию; что измеряет KL-штраф в RLHF.",
       "resources": [
-        [
-          "Visual information theory",
-          "https://colah.github.io/posts/2015-09-Visual-Information/"
-        ]
+        ["Visual information theory", "https://colah.github.io/posts/2015-09-Visual-Information/"]
       ],
       "title": "Энтропия, кросс-энтропия, KL-дивергенция"
     },
@@ -45,9 +37,7 @@
   "id": "w17-probability-and-statistics",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w16-linear-algebra-ii"
-  ],
+  "prerequisites": ["w16-linear-algebra-ii"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Вероятность и статистика",

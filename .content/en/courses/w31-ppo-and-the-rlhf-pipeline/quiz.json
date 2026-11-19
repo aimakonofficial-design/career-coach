@@ -73,33 +73,25 @@
       "question": "Which four model forward passes does one InstructGPT-style PPO step need?"
     },
     {
-      "answers": [
-        "1.5 1.0 1.2\n1.5 -1.0 -1.5\n0.5 1.0 0.5\n0.5 -1.0 -0.8"
-      ],
+      "answers": ["1.5 1.0 1.2\n1.5 -1.0 -1.5\n0.5 1.0 0.5\n0.5 -1.0 -0.8"],
       "code": "def clip_obj(ratio, adv, eps=0.2):\n    clipped = min(max(ratio, 1 - eps), 1 + eps)\n    return min(ratio * adv, clipped * adv)\n\nfor ratio, adv in [(1.5, 1.0), (1.5, -1.0), (0.5, 1.0), (0.5, -1.0)]:\n    print(ratio, adv, clip_obj(ratio, adv))",
       "explanation": "Positive advantage, ratio above the band: clipped to 1.2·1 = 1.2. Negative advantage, ratio 1.5: min(−1.5, −1.2) = −1.5, unclipped. Positive advantage, ratio 0.5: min(0.5, 0.8) = 0.5, unclipped. Negative advantage, ratio 0.5: min(−0.5, −0.8) = −0.8, clipped.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.0625, 0.125, 0.25, 0.5]\n[0.5625, 0.625, 0.75, 1.0]"
-      ],
+      "answers": ["[0.0625, 0.125, 0.25, 0.5]\n[0.5625, 0.625, 0.75, 1.0]"],
       "code": "rewards, values, dones = [0.0, 0.0, 0.0, 1.0], [0.5, 0.5, 0.5, 0.5], [False, False, False, True]\ngamma, lam, adv, last = 1.0, 0.5, [0.0] * 4, 0.0\nfor t in reversed(range(4)):\n    nonterminal = 0.0 if dones[t] else 1.0\n    next_v = values[t + 1] if t < 3 else 0.0\n    delta = rewards[t] + gamma * nonterminal * next_v - values[t]\n    last = delta + gamma * lam * nonterminal * last\n    adv[t] = last\nprint(adv)\nprint([a + v for a, v in zip(adv, values)])",
       "explanation": "Only the last TD error is non-zero: δ3 = 1 − 0.5 = 0.5. Walking back, each advantage is γλ = 0.5 times the next, so 0.25, 0.125, 0.0625. Returns are advantages plus values.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.2, -0.1, 0.5]\n[-0.02, 0.01, 1.95]\n1.94"
-      ],
+      "answers": ["[0.2, -0.1, 0.5]\n[-0.02, 0.01, 1.95]\n1.94"],
       "code": "beta, score = 0.1, 2.0\nlogp_policy = [-1.0, -2.0, -0.5]\nlogp_ref    = [-1.2, -1.9, -1.0]\nkl = [p - q for p, q in zip(logp_policy, logp_ref)]\nrewards = [-beta * k for k in kl]\nrewards[-1] += score\nprint([round(k, 2) for k in kl])\nprint([round(r, 2) for r in rewards])\nprint(round(sum(rewards), 2))",
       "explanation": "Per-token log-ratios are 0.2, −0.1 and 0.5. Each token's reward is −β times its log-ratio (so a token made less likely than under the reference earns +0.01), and the reward-model score of 2.0 is added at the last token. Total: 2.0 − 0.1·0.6 = 1.94.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0 0.25\n1.0"
-      ],
+      "answers": ["0.0 0.25\n1.0"],
       "code": "import math\nratios = [2.0, 0.5]\nk1 = sum(-math.log(r) for r in ratios) / len(ratios)\nk3 = sum((r - 1) - math.log(r) for r in ratios) / len(ratios)\nprint(round(k1, 4), round(k3, 4))\nprint(sum(1 for r in ratios if abs(r - 1) > 0.2) / len(ratios))",
       "explanation": "k1 averages −log 2 and −log 0.5, which cancel to 0.0 even though the policy clearly moved: that is k1's weakness. k3 = mean((r−1) − log r) gives (1 − 0.693) + (−0.5 + 0.693) = 0.5, mean 0.25, always non-negative. Both ratios are outside [0.8, 1.2], so the clip fraction is 1.0.",
       "kind": "output"

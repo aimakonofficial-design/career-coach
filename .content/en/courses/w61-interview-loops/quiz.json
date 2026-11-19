@@ -73,33 +73,25 @@
       "question": "Why keep shipping public work during a two-to-three-month search?"
     },
     {
-      "answers": [
-        "200000 120000 0"
-      ],
+      "answers": ["200000 120000 0"],
       "code": "def vested_after(grant, months, schedule):\n    if schedule == \"standard\":\n        return 0 if months < 12 else grant * months // 48\n    fracs = [0.10, 0.20, 0.30, 0.40]\n    return int(sum(grant * f for f in fracs[:months // 12]))\n\nprint(vested_after(400_000, 24, \"standard\"), vested_after(400_000, 24, \"backloaded\"), vested_after(400_000, 11, \"standard\"))",
       "explanation": "Standard: 24 of 48 months after the cliff is half the grant. Back-loaded: the first two year-end payments are 10% and 20%. Before the 12-month cliff nothing has vested.",
       "kind": "output"
     },
     {
-      "answers": [
-        "360000 400000"
-      ],
+      "answers": ["360000 400000"],
       "code": "scen = [(1.0, 0.5), (2.0, 0.2), (0.0, 0.3)]\nunits, price = 8000, 50.0\nev = sum(p * units * price * m for m, p in scen)\nprint(int(ev), int(units * price))",
       "explanation": "Quoted value is 8000 * 50 = 400,000. Weighted by scenario: 0.5 * 400k + 0.2 * 800k + 0.3 * 0 = 360,000, below the quote because of the 30% chance of zero.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[('heaps', 3), ('dp', 2)]"
-      ],
+      "answers": ["[('heaps', 3), ('dp', 2)]"],
       "code": "from collections import Counter\ndebriefs = [{\"tags\": [\"heaps\", \"dp\"]}, {\"tags\": [\"heaps\"]}, {\"tags\": [\"attention\", \"heaps\"]}, {\"tags\": [\"dp\"]}]\nc = Counter(t for d in debriefs for t in d[\"tags\"])\nprint(c.most_common(2))",
       "explanation": "The nested generator flattens every tag across debriefs; heaps appears three times and dp twice, so those are next week's drills.",
       "kind": "output"
     },
     {
-      "answers": [
-        "660000 700000 720000"
-      ],
+      "answers": ["660000 700000 720000"],
       "code": "def counter(offer, competing=None, band_top=None, max_bump=0.2):\n    anchors = [a for a in (competing, band_top) if a]\n    target = max([offer * 1.1] + anchors)\n    return int(min(target, offer * (1 + max_bump)))\n\nprint(counter(600_000), counter(600_000, competing=700_000), counter(600_000, band_top=800_000))",
       "explanation": "With no anchor the ask is 10% above the offer. A competing offer at 700k becomes the target. A band top of 800k is capped by the 20% maximum bump at 720k.",
       "kind": "output"

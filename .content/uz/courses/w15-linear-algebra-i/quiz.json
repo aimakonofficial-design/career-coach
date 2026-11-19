@@ -40,12 +40,7 @@
       "correctIndex": 2,
       "explanation": "Every output A @ (B @ x) is a combination of the 8 columns of A, so the outputs fill at most an 8-dimensional space. This is why a LoRA update B @ A has rank at most r.",
       "kind": "choice",
-      "options": [
-        "100",
-        "10000",
-        "8",
-        "1"
-      ],
+      "options": ["100", "10000", "8", "1"],
       "question": "W = A @ B with A of shape (100, 8) and B of shape (8, 100). What is the largest possible rank of W?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "Q has orthonormal columns. Which statement is correct?"
     },
     {
-      "answers": [
-        "4\n3\n5.0"
-      ],
+      "answers": ["4\n3\n5.0"],
       "code": "import numpy as np\na = np.array([1, 2, 2])\nb = np.array([2, 0, 1])\nprint(a @ b)\nprint(int(np.linalg.norm(a)))\nprint(np.linalg.norm(a, ord=1))",
       "explanation": "1*2 + 2*0 + 2*1 = 4. The L2 norm is sqrt(1+4+4) = 3.0, cast to int 3. The L1 norm is |1|+|2|+|2| = 5.0, a float.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0 2]\n[0 1]\nFalse"
-      ],
+      "answers": ["[0 2]\n[0 1]\nFalse"],
       "code": "import numpy as np\nR = np.array([[0, -1], [1, 0]])\nS = np.array([[2, 0], [0, 1]])\nx = np.array([1, 0])\nprint(R @ S @ x)\nprint(S @ R @ x)\nprint((R @ S == S @ R).all())",
       "explanation": "S first doubles x to [2, 0], then R rotates it to [0, 2]. In the other order R gives [0, 1] and S leaves the y component alone. The two products differ, so the elementwise comparison is not all True.",
       "kind": "output"
     },
     {
-      "answers": [
-        "(3, 3)\n[ 8 18 28]\n2"
-      ],
+      "answers": ["(3, 3)\n[ 8 18 28]\n2"],
       "code": "import numpy as np\nA = np.array([[1, 2], [3, 4], [5, 6]])\nB = np.array([[1, 0, 2], [0, 1, 3]])\nC = A @ B\nprint(C.shape)\nprint(C[:, 2])\nprint(np.linalg.matrix_rank(C))",
       "explanation": "(3,2) @ (2,3) gives (3,3). Column 2 of C is 2*col0(A) + 3*col1(A) = [8, 18, 28]. Each of the 3 columns is a combination of A's 2 columns, so the rank is 2.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[2. 3. 0.]\n5.0\nTrue"
-      ],
+      "answers": ["[2. 3. 0.]\n5.0\nTrue"],
       "code": "import numpy as np\nQ = np.array([[1., 0.], [0., 1.], [0., 0.]])\ny = np.array([2., 3., 5.])\nproj = Q @ (Q.T @ y)\nprint(proj)\nprint(np.linalg.norm(y - proj))\nprint(np.array_equal(Q.T @ Q, np.eye(2)))",
       "explanation": "Q.T @ y picks the first two coordinates [2, 3]; Q puts them back with a zero z. The residual is [0, 0, 5] with norm 5.0. The two columns are orthonormal, so Q.T @ Q is exactly the 2x2 identity.",
       "kind": "output"

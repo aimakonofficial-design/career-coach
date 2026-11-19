@@ -73,33 +73,25 @@
       "question": "Why is the done flag used as 0.0 if done else V[s2] in the Bellman update, and what goes wrong without it?"
     },
     {
-      "answers": [
-        "2.0\n9.0 1.0"
-      ],
+      "answers": ["2.0\n9.0 1.0"],
       "code": "def G(rewards, gamma):\n    g = 0.0\n    for r in reversed(rewards):\n        g = r + gamma * g\n    return g\n\nprint(G([1, 0, 0, 8], 0.5))\nprint(G([1, 0, 0, 8], 1.0), G([1, 0, 0, 8], 0.0))",
       "explanation": "With γ = 0.5 the return is 1 + 0 + 0 + 8·0.125 = 2.0. Undiscounted the rewards sum to 9.0; with γ = 0 only the first reward, 1.0, survives.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0 0 1\n1 1/2 1\n2 1/2 1"
-      ],
+      "answers": ["0 0 1\n1 1/2 1\n2 1/2 1"],
       "code": "from fractions import Fraction as F\n# chain: 0 -> 1 -> 2 (goal). Entering the goal pays 1, else 0.\ngamma = F(1, 2)\nV = [F(0), F(0), F(0)]\nfor sweep in range(3):\n    V[0] = 0 + gamma * V[1]\n    V[1] = 1 + gamma * V[2]\n    print(sweep, V[0], V[1])",
       "explanation": "Sweep 0 updates V[0] before V[1] has changed, so V[0] stays 0 and V[1] becomes 1. In sweep 1, V[0] = 0.5·V[1] = 1/2. Sweep 2 changes nothing: the iteration has converged. Fractions print as 1/2, and F(1) prints as 1.",
       "kind": "output"
     },
     {
-      "answers": [
-        "1 2.0\n2 3.0\n3 4.0\n4 4.0"
-      ],
+      "answers": ["1 2.0\n2 3.0\n3 4.0\n4 4.0"],
       "code": "Q, N = 0.0, 0\nfor r in [2, 4, 6, 4]:\n    N += 1\n    Q = Q + (r - Q) / N\n    print(N, Q)",
       "explanation": "The incremental update keeps Q equal to the running mean: 2, then (2+4)/2 = 3, then (2+4+6)/3 = 4, then (2+4+6+4)/4 = 4. Q is a float so it prints with .0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "{'left': 10.0, 'right': 9.0}\nleft"
-      ],
+      "answers": ["{'left': 10.0, 'right': 9.0}\nleft"],
       "code": "gamma = 0.9\nV = {\"a\": 0.0, \"b\": 10.0, \"c\": 20.0}\nP = {\"left\": [(1.0, \"b\", 1.0)], \"right\": [(0.5, \"c\", 0.0), (0.5, \"a\", 0.0)]}\nq = {a: sum(p * (r + gamma * V[s2]) for p, s2, r in outs) for a, outs in P.items()}\nprint(q)\nprint(max(q, key=q.get))",
       "explanation": "One-step lookahead: left gives 1 + 0.9·10 = 10.0; right gives 0.5·(0 + 0.9·20) + 0.5·(0 + 0.9·0) = 9.0. The greedy action is left.",
       "kind": "output"

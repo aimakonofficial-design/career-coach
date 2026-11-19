@@ -73,33 +73,25 @@
       "question": "Какая привычка, по уроку, переносится из курса без изменений в первые девяносто дней работы?"
     },
     {
-      "answers": [
-        "{'A': 4.2, 'B': 3.8} A"
-      ],
+      "answers": ["{'A': 4.2, 'B': 3.8} A"],
       "code": "W = {\"problem\": 0.5, \"mentor\": 0.3, \"comp\": 0.2}\nS = {\"A\": {\"problem\": 5, \"mentor\": 3, \"comp\": 4}, \"B\": {\"problem\": 3, \"mentor\": 5, \"comp\": 4}}\ntot = {n: round(sum(W[k] * s[k] for k in W), 2) for n, s in S.items()}\nprint(tot, max(tot, key=tot.get))",
       "explanation": "A: 0.5 * 5 + 0.3 * 3 + 0.2 * 4 = 4.2. B: 1.5 + 1.5 + 0.8 = 3.8. При наибольшем весе у 'problem' побеждает A; max с key=tot.get возвращает имя с наибольшим итогом.",
       "kind": "output"
     },
     {
-      "answers": [
-        "('coding', 'research', 0.29)"
-      ],
+      "answers": ["('coding', 'research', 0.29)"],
       "code": "reached = {\"applied\": 24, \"screen\": 9, \"coding\": 7, \"research\": 2}\norder = list(reached)\nrates = [(a, b, round(reached[b] / reached[a], 2)) for a, b in zip(order, order[1:])]\nprint(min(rates, key=lambda r: r[2]))",
       "explanation": "Коэффициенты конверсии — 9/24 = 0.38, 7/9 = 0.78, 2/7 = 0.29; минимум называет стадию, которая проваливалась чаще всего, — это и есть диагноз.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2027-03-08 2027-07-10 124"
-      ],
+      "answers": ["2027-03-08 2027-07-10 124"],
       "code": "from datetime import date, timedelta\nstart = date(2027, 1, 11)\ndone = start + timedelta(weeks=8)\nreapply = start + timedelta(days=180)\nprint(done, max(done, reapply), (reapply - done).days)",
       "explanation": "Восемь недель артефакта по кодингу заканчиваются 8 марта; шестимесячное окно повторной подачи открывается 10 июля, через 124 дня, — это время для артефакта следующей по слабости стадии.",
       "kind": "output"
     },
     {
-      "answers": [
-        "p0 2 4\np1 1 1"
-      ],
+      "answers": ["p0 2 4\np1 1 1"],
       "code": "phases = [{\"id\": \"p0\"}, {\"id\": \"p1\"}]\nweeks = [{\"week\": 1, \"phase\": \"p0\"}, {\"week\": 2, \"phase\": \"p0\"}, {\"week\": 3, \"phase\": \"p1\"}]\nactual = {2: 3}\nfor ph in phases:\n    ws = [w for w in weeks if w[\"phase\"] == ph[\"id\"]]\n    print(ph[\"id\"], len(ws), sum(actual.get(w[\"week\"], 1) for w in ws))",
       "explanation": "У фазы p0 две запланированные недели; неделя 2 реально заняла три, так что запланировано 2 против фактических 4. У фазы p1 одна неделя, занявшая дефолтную одну.",
       "kind": "output"

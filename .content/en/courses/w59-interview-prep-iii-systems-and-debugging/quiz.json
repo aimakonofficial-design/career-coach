@@ -73,33 +73,25 @@
       "question": "In the 10k QPS serving design with 1k-token prompts and 300-token outputs on a 70B model, why does prefill need more GPUs than decode?"
     },
     {
-      "answers": [
-        "['bisect batches', 'numerics'] ['check hardware']"
-      ],
+      "answers": ["['bisect batches', 'numerics'] ['check hardware']"],
       "code": "tree = [(\"reproduces?\", \"yes\", \"bisect batches\", \"check hardware\"), (\"one bad batch?\", \"yes\", \"bad data\", \"numerics\")]\n\ndef walk(answers):\n    return [a if ans == y else b for (q, y, a, b), ans in zip(tree, answers)]\n\nprint(walk([\"yes\", \"no\"]), walk([\"no\"]))",
       "explanation": "Each answer selects a branch; zip stops at the shorter list, so a single answer walks only the first question.",
       "kind": "output"
     },
     {
-      "answers": [
-        "8.4e+23 48\n1120"
-      ],
+      "answers": ["8.4e+23 48\n1120"],
       "code": "params, tokens, gpus = 70e9, 2e12, 512\nflops = 6 * params * tokens\nsecs = flops / (gpus * 989e12 * 0.4)\nprint(f\"{flops:.1e} {secs / 86400:.0f}\")\nprint(int(params * 16 / 1e9))",
       "explanation": "6ND gives 8.4e23 FLOPs; at 2.0e17 achieved FLOP/s that is 4.15e6 seconds, 48 days. Full training state at 16 bytes per parameter is 1,120 GB.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[3, -2, 7, 0] [3.0, -2.0, 7.0, 0.0]"
-      ],
+      "answers": ["[3, -2, 7, 0] [3.0, -2.0, 7.0, 0.0]"],
       "code": "w = [3.2, -1.6, 7.0, 0.4]\nscale = max(abs(x) for x in w) / 7\nq = [max(-8, min(7, round(x / scale))) for x in w]\nprint(q, [v * scale for v in q])",
       "explanation": "Symmetric int4 maps the largest magnitude to level 7, so the scale is 1.0; the other weights round to the nearest level and dequantize with error up to half a level. 0.4 becomes 0.0: small weights near a large one are crushed.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2.8 [4]"
-      ],
+      "answers": ["2.8 [4]"],
       "code": "norms = [(1, 2.0), (2, 3.0), (3, 2.5), (4, 400.0), (5, 2.8)]\nvals = sorted(v for _, v in norms)\nmedian = vals[len(vals) // 2]\nprint(median, [s for s, v in norms if v > 10 * median])",
       "explanation": "The median of the five norms is 2.8 and is unaffected by the spike; step 4 at 400 is far above 10x the median and is the suspicious batch. A mean would have been dragged to 82.",
       "kind": "output"

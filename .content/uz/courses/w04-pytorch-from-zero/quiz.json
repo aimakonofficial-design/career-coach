@@ -73,33 +73,25 @@
       "question": "In micrograd, backward() calls each node's _backward in reverse topological order. Why that order?"
     },
     {
-      "answers": [
-        "torch.Size([3, 4])\n24.0"
-      ],
+      "answers": ["torch.Size([3, 4])\n24.0"],
       "code": "import torch\n\na = torch.ones(3, 1)\nb = torch.ones(1, 4)\nprint((a + b).shape)\nprint((a + b).sum().item())",
       "explanation": "(3,1) + (1,4) broadcasts to (3,4), every element is 1 + 1 = 2, and 12 elements sum to 24. .item() returns a Python float, printed as 24.0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "18.0"
-      ],
+      "answers": ["18.0"],
       "code": "import torch\n\nx = torch.tensor(3.0, requires_grad=True)\nfor _ in range(3):\n    y = x * x\n    y.backward()\nprint(x.grad.item())",
       "explanation": "d(x*x)/dx = 2x = 6 at x = 3. Nothing zeroes the gradient between iterations, so three backward passes accumulate 6 + 6 + 6 = 18.",
       "kind": "output"
     },
     {
-      "answers": [
-        "12.0 12.0"
-      ],
+      "answers": ["12.0 12.0"],
       "code": "def f(x):\n    return (2 * x + 1) ** 2\n\ndef df(x):\n    return 2 * (2 * x + 1) * 2\n\neps = 1e-4\nx = 1.0\nnum = (f(x + eps) - f(x - eps)) / (2 * eps)\nprint(df(x), round(num, 3))",
       "explanation": "By the chain rule, the derivative of (2x+1)^2 is 2(2x+1) times the inner derivative 2, which is 12 at x = 1. The central finite difference agrees to three decimals; this is the numerical gradient check.",
       "kind": "output"
     },
     {
-      "answers": [
-        "torch.Size([256, 784]) torch.Size([256])\ntorch.Size([32, 256])\n200960"
-      ],
+      "answers": ["torch.Size([256, 784]) torch.Size([256])\ntorch.Size([32, 256])\n200960"],
       "code": "import torch\n\nm = torch.nn.Linear(784, 256)\nx = torch.zeros(32, 784)\nprint(m.weight.shape, m.bias.shape)\nprint(m(x).shape)\nprint(sum(p.numel() for p in m.parameters()))",
       "explanation": "nn.Linear(in, out) stores weight as (out, in) and bias as (out,), and computes x @ weight.T + bias, so a batch of 32 gives (32, 256). Parameters: 784*256 + 256 = 200960.",
       "kind": "output"

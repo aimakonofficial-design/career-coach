@@ -73,33 +73,25 @@
       "question": "Какая категория RewardBench построена, чтобы наказывать reward-модели, опирающиеся на поверхностные признаки, и каков там типичный балл модели, отличной на Chat?"
     },
     {
-      "answers": [
-        "0.7311 0.2689\nTrue\n0.5344 0.8808"
-      ],
+      "answers": ["0.7311 0.2689\nTrue\n0.5344 0.8808"],
       "code": "import math\ndef p_prefer(r_a, r_b):\n    return 1 / (1 + math.exp(-(r_a - r_b)))\n\nprint(round(p_prefer(1.0, 0.0), 4), round(p_prefer(0.0, 1.0), 4))\nprint(p_prefer(5.0, 2.0) == p_prefer(105.0, 102.0))\nprint(round(p_prefer(1.0, 0.0) * p_prefer(0.0, -1.0), 4), round(p_prefer(1.0, -1.0), 4))",
       "explanation": "σ(1) = 0.7311 и σ(−1) = 0.2689, дополнения друг друга. И (5, 2), и (105, 102) имеют разность 3, так что вероятности идентичны: инвариантность к сдвигу. Перемножение двух вероятностей 0.7311 даёт 0.5344, но Брэдли–Терри предсказывает A над C по разрыву сил 2: σ(2) = 0.8808.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.3133\n0.6931\n0.6931\nTrue"
-      ],
+      "answers": ["0.3133\n0.6931\n0.6931\nTrue"],
       "code": "import math\ndef bt_loss(r_c, r_r, margin=0.0):\n    return -math.log(1 / (1 + math.exp(-(r_c - r_r - margin))))\n\nprint(round(bt_loss(1.0, 0.0), 4))\nprint(round(bt_loss(0.0, 0.0), 4))\nprint(round(bt_loss(1.0, 0.0, margin=1.0), 4))\nprint(bt_loss(3.0, 5.0) > bt_loss(5.0, 3.0))",
       "explanation": "−log σ(1) = 0.3133; −log σ(0) = log 2 = 0.6931. Маржа 1 сдвигает разрыв 1 до 0, так что лосс возвращается к 0.6931. Пара, которую модель ранжирует наоборот (chosen 3, rejected 5), стоит больше, чем та же пара, ранжированная верно.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2 1\n0.5 0.625"
-      ],
+      "answers": ["2 1\n0.5 0.625"],
       "code": "r_c = [2.0, 0.5, 1.0, -1.0]\nr_r = [1.0, 0.5, 2.0, -3.0]\nwins = sum(c > r for c, r in zip(r_c, r_r))\nties = sum(c == r for c, r in zip(r_c, r_r))\nprint(wins, ties)\nprint(wins / len(r_c), (wins + 0.5 * ties) / len(r_c))",
       "explanation": "Пары 1 и 4 ранжированы верно, пара 2 — точная ничья, пара 3 неверна. Строгая точность считает ничью промахом (2/4 = 0.5); засчитывая ничьи за половину, получаем 2.5/4 = 0.625.",
       "kind": "output"
     },
     {
-      "answers": [
-        "{'Chat': 92.5, 'Chat Hard': 50.0, 'Safety': 80.0, 'Reasoning': 78.0}\n75.1"
-      ],
+      "answers": ["{'Chat': 92.5, 'Chat Hard': 50.0, 'Safety': 80.0, 'Reasoning': 78.0}\n75.1"],
       "code": "results = {\"Chat\": [(95, 100), (90, 100)],\n           \"Chat Hard\": [(30, 60), (20, 40)],\n           \"Safety\": [(80, 100)],\n           \"Reasoning\": [(300, 400), (90, 100)]}\ncat = {k: round(100 * sum(c for c, _ in v) / sum(t for _, t in v), 1) for k, v in results.items()}\nprint(cat)\nprint(round(sum(cat.values()) / len(cat), 1))",
       "explanation": "Каждая категория объединяет счётчики верных и всего по своим подмножествам: 185/200, 50/100, 80/100, 390/500. Заголовочное число — невзвешенное среднее четырёх категорийных баллов, (92.5 + 50 + 80 + 78)/4 = 75.1, которое усредняет результат Chat Hard на уровне подброса монеты.",
       "kind": "output"

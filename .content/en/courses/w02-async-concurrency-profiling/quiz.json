@@ -40,12 +40,7 @@
       "correctIndex": 2,
       "explanation": "At most two tasks are inside the block at a time, so six tasks run in three waves of one second each.",
       "kind": "choice",
-      "options": [
-        "1 second",
-        "2 seconds",
-        "3 seconds",
-        "6 seconds"
-      ],
+      "options": ["1 second", "2 seconds", "3 seconds", "6 seconds"],
       "question": "Six tasks each await asyncio.sleep(1) inside async with asyncio.Semaphore(2). Roughly how long does gather take?"
     },
     {
@@ -73,36 +68,25 @@
       "question": "Why must code that creates a ProcessPoolExecutor be guarded by if __name__ == \"__main__\":?"
     },
     {
-      "answers": [
-        "[2, 4, 6]",
-        "[2,4,6]"
-      ],
+      "answers": ["[2, 4, 6]", "[2,4,6]"],
       "code": "import asyncio\n\nasync def f(i):\n    await asyncio.sleep(0)\n    return i * 2\n\nasync def main():\n    r = await asyncio.gather(f(1), f(2), f(3))\n    print(r)\n\nasyncio.run(main())",
       "explanation": "gather returns the results in the order the coroutines were passed, regardless of completion order.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['b', 'c', 'a']",
-        "['b','c','a']"
-      ],
+      "answers": ["['b', 'c', 'a']", "['b','c','a']"],
       "code": "import asyncio\n\nasync def w(name, delay, out):\n    await asyncio.sleep(delay)\n    out.append(name)\n\nasync def main():\n    out = []\n    await asyncio.gather(w(\"a\", 0.03, out), w(\"b\", 0.01, out), w(\"c\", 0.02, out))\n    print(out)\n\nasyncio.run(main())",
       "explanation": "All three start together. Appends happen in completion order: b (0.01 s), then c (0.02 s), then a (0.03 s). gather's own return list would be in call order, but here we record completion order.",
       "kind": "output"
     },
     {
-      "answers": [
-        "created\ninside\n1"
-      ],
+      "answers": ["created\ninside\n1"],
       "code": "import asyncio\n\nasync def f():\n    print(\"inside\")\n    return 1\n\nc = f()\nprint(\"created\")\nx = asyncio.run(c)\nprint(x)",
       "explanation": "Calling f() only creates a coroutine object, so 'created' prints first. asyncio.run then executes the body, printing 'inside' and returning 1.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[1, 4, 9]",
-        "[1,4,9]"
-      ],
+      "answers": ["[1, 4, 9]", "[1,4,9]"],
       "code": "from concurrent.futures import ThreadPoolExecutor\nimport time\n\ndef work(n):\n    time.sleep(0.05 * (4 - n))\n    return n * n\n\nwith ThreadPoolExecutor(max_workers=4) as pool:\n    print(list(pool.map(work, [1, 2, 3])))",
       "explanation": "The tasks finish in the order 3, 2, 1 (shortest sleep first), but pool.map returns results in the order of the inputs, so you see 1, 4, 9.",
       "kind": "output"

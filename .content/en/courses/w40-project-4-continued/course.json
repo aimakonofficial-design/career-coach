@@ -15,12 +15,7 @@
     {
       "kind": "read",
       "note": "Anthropic's approach to AI feedback; essential for an Anthropic interview.",
-      "resources": [
-        [
-          "Constitutional AI",
-          "https://arxiv.org/abs/2212.08073"
-        ]
-      ],
+      "resources": [["Constitutional AI", "https://arxiv.org/abs/2212.08073"]],
       "title": "Constitutional AI"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w40-project-4-continued",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w39-project-4-reproduce-a-post-training-pape"
-  ],
+  "prerequisites": ["w39-project-4-reproduce-a-post-training-pape"],
   "project": null,
   "sourceLocale": "en",
   "title": "Project 4 continued",

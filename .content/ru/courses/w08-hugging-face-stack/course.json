@@ -4,10 +4,7 @@
       "kind": "learn",
       "note": "Загрузка Qwen/Llama-моделей, параметры `generate()` (temperature, top-p), чат-шаблоны.",
       "resources": [
-        [
-          "HF LLM course",
-          "https://huggingface.co/learn/llm-course/chapter1/1"
-        ],
+        ["HF LLM course", "https://huggingface.co/learn/llm-course/chapter1/1"],
         [
           "Generation docs",
           "https://huggingface.co/docs/transformers/main/en/generation_strategies"
@@ -18,38 +15,22 @@
     {
       "kind": "learn",
       "note": "Стриминг, `map` батчами, сохранение в Parquet, публикация на Hub.",
-      "resources": [
-        [
-          "datasets docs",
-          "https://huggingface.co/docs/datasets/index"
-        ]
-      ],
+      "resources": [["datasets docs", "https://huggingface.co/docs/datasets/index"]],
       "title": "Библиотека datasets"
     },
     {
       "kind": "learn",
       "note": "Что меняет LoRA, ранг, alpha, какие модули целить, слияние адаптеров.",
       "resources": [
-        [
-          "PEFT docs",
-          "https://huggingface.co/docs/peft/index"
-        ],
-        [
-          "Статья LoRA",
-          "https://arxiv.org/abs/2106.09685"
-        ]
+        ["PEFT docs", "https://huggingface.co/docs/peft/index"],
+        ["Статья LoRA", "https://arxiv.org/abs/2106.09685"]
       ],
       "title": "PEFT и LoRA"
     },
     {
       "kind": "build",
       "note": "Дообучи модель 1–3B на небольшом наборе инструкций через SFTTrainer из TRL. Сравни ответы до и после.",
-      "resources": [
-        [
-          "TRL SFT",
-          "https://huggingface.co/docs/trl/sft_trainer"
-        ]
-      ],
+      "resources": [["TRL SFT", "https://huggingface.co/docs/trl/sft_trainer"]],
       "title": "Первый LoRA fine-tune"
     }
   ],
@@ -64,9 +45,7 @@
   "id": "w08-hugging-face-stack",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w07-nanogpt-and-tokenizers"
-  ],
+  "prerequisites": ["w07-nanogpt-and-tokenizers"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Стек Hugging Face",

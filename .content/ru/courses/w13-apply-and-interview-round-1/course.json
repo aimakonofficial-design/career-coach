@@ -3,37 +3,21 @@
     {
       "kind": "learn",
       "note": "Начни с чисел Проекта 1. Каждый пункт: что сделано, масштаб, результат.",
-      "resources": [
-        [
-          "Levels.fyi jobs",
-          "https://www.levels.fyi/jobs"
-        ]
-      ],
+      "resources": [["Levels.fyi jobs", "https://www.levels.fyi/jobs"]],
       "title": "Позиционирование резюме"
     },
     {
       "kind": "learn",
       "note": "30 минут ежедневно. Массивы, хэш-таблицы, два указателя, скользящее окно на Python.",
-      "resources": [
-        [
-          "NeetCode roadmap",
-          "https://neetcode.io/roadmap"
-        ]
-      ],
+      "resources": [["NeetCode roadmap", "https://neetcode.io/roadmap"]],
       "title": "Разминка к coding-интервью"
     },
     {
       "kind": "ship",
       "note": "AI-стартапы, inference/платформенные компании, applied ML команды. Веди таблицу. Проси рекомендации у всех, кто видел твой отчёт.",
       "resources": [
-        [
-          "Hugging Face jobs",
-          "https://apply.workable.com/huggingface/"
-        ],
-        [
-          "Wellfound",
-          "https://wellfound.com/jobs"
-        ]
+        ["Hugging Face jobs", "https://apply.workable.com/huggingface/"],
+        ["Wellfound", "https://wellfound.com/jobs"]
       ],
       "title": "Отправь 15 откликов"
     }
@@ -49,9 +33,7 @@
   "id": "w13-apply-and-interview-round-1",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w12-git-docker-and-a-clean-repo"
-  ],
+  "prerequisites": ["w12-git-docker-and-a-clean-repo"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Отклики и собеседования, раунд 1",

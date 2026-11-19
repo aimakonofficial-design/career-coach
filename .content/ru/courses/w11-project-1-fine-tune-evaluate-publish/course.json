@@ -4,10 +4,7 @@
       "kind": "build",
       "note": "LoRA (или полный) fine-tune модели 3–8B на своём датасете. Перебери LR и эпохи; выбирай по eval, а не по loss.",
       "resources": [
-        [
-          "Alignment handbook recipes",
-          "https://github.com/huggingface/alignment-handbook"
-        ]
+        ["Alignment handbook recipes", "https://github.com/huggingface/alignment-handbook"]
       ],
       "title": "Обучи финальную модель"
     },
@@ -21,14 +18,8 @@
       "kind": "ship",
       "note": "Model card, таблица evals, что не сработало, стоимость в GPU-часах. Выложи модель + датасет + репозиторий + пост в блоге.",
       "resources": [
-        [
-          "Model cards",
-          "https://huggingface.co/docs/hub/model-cards"
-        ],
-        [
-          "GitHub Pages",
-          "https://pages.github.com/"
-        ]
+        ["Model cards", "https://huggingface.co/docs/hub/model-cards"],
+        ["GitHub Pages", "https://pages.github.com/"]
       ],
       "title": "Отчёт с реальными числами"
     }
@@ -44,9 +35,7 @@
   "id": "w11-project-1-fine-tune-evaluate-publish",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w10-evaluation-harness"
-  ],
+  "prerequisites": ["w10-evaluation-harness"],
   "project": {
     "deliverables": [
       "Dataset on the Hub with datasheet",

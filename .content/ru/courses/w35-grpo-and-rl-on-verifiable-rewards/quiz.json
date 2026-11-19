@@ -73,33 +73,25 @@
       "question": "Почему усреднение лосса GRPO по последовательности (стиль DeepSeekMath), а не по всем токенам батча (стиль DAPO), склонно удлинять неверные ответы?"
     },
     {
-      "answers": [
-        "0.5 0.5\n[1.0, -1.0, -1.0, 1.0]"
-      ],
+      "answers": ["0.5 0.5\n[1.0, -1.0, -1.0, 1.0]"],
       "code": "import statistics\nrewards = [1.0, 0.0, 0.0, 1.0]\nmean = statistics.mean(rewards)\nstd = statistics.pstdev(rewards)\nprint(mean, std)\nprint([(r - mean) / std for r in rewards])",
       "explanation": "Среднее 0.5; популяционное стандартное отклонение двух единиц и двух нулей равно 0.5; каждое преимущество равно ±0.5/0.5 = ±1.0. Выборочное стандартное отклонение дало бы ±0.866.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.0, 0.0, 0.0, 0.0]\nTrue"
-      ],
+      "answers": ["[0.0, 0.0, 0.0, 0.0]\nTrue"],
       "code": "rewards = [1.0, 1.0, 1.0, 1.0]\nmean = sum(rewards) / len(rewards)\nvar = sum((r - mean) ** 2 for r in rewards) / (len(rewards) - 1)\nadv = [(r - mean) / (var ** 0.5 + 1e-4) for r in rewards]\nprint(adv)\nprint(sum(abs(a) for a in adv) == 0)",
       "explanation": "Все награды равны среднему, так что каждый числитель равен 0.0; эпсилон держит деление определённым. Группа не вносит градиента.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[True, False, False, False]\n1"
-      ],
+      "answers": ["[True, False, False, False]\n1"],
       "code": "import re\ndef extract(text):\n    boxes = re.findall(r\"\\\\boxed\\{([^{}]*)\\}\", text)\n    return boxes[0] if len(boxes) == 1 else None\nouts = [\"\\\\boxed{18}\", \"\\\\boxed{17} or \\\\boxed{18}\", \"18\", \"\\\\boxed{ 18 }\"]\nprint([extract(o) == \"18\" for o in outs])\nprint(sum(extract(o) == \"18\" for o in outs))",
       "explanation": "Требуется ровно один бокс: хеджированный ответ с двумя боксами и голое число дают False. У четвёртого один бокс, но его содержимое ' 18 ' с пробелами, что без strip не равно '18'.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0\n0.1487\n0.1065"
-      ],
+      "answers": ["0.0\n0.1487\n0.1065"],
       "code": "import math\nfor d in [0.0, 0.5, -0.5]:\n    k3 = math.exp(d) - d - 1\n    print(round(k3, 4))",
       "explanation": "Оценка k3 exp(d) − d − 1 с d = log π_ref − log π равна нулю, когда политики согласны, и положительна при любом расхождении в любую сторону.",
       "kind": "output"

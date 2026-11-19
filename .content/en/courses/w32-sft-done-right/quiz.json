@@ -73,33 +73,25 @@
       "question": "In IFEval, what distinguishes loose from strict scoring, and which of the four metrics is hardest?"
     },
     {
-      "answers": [
-        "[-100, -100, -100, -100, 21, 22, 2]\n[-100, -100, -100, 21, 22, 2] 3"
-      ],
+      "answers": ["[-100, -100, -100, -100, 21, 22, 2]\n[-100, -100, -100, 21, 22, 2] 3"],
       "code": "def build_example(prompt_ids, response_ids, eos_id):\n    input_ids = prompt_ids + response_ids + [eos_id]\n    labels = [-100] * len(prompt_ids) + response_ids + [eos_id]\n    return input_ids, labels\n\nids, labels = build_example([11, 12, 13, 14], [21, 22], eos_id=2)\nprint(labels)\nshift_labels = labels[1:]\nprint(shift_labels, sum(l != -100 for l in shift_labels))",
       "explanation": "Four prompt tokens get −100; the two response tokens and the end-of-turn id keep their labels. After the one-position shift, three positions (the last prompt token and the first two response tokens) predict a trained target.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[[0, 1, 3, 5], [2, 4], [6], [7]]\n4 6200"
-      ],
+      "answers": ["[[0, 1, 3, 5], [2, 4], [6], [7]]\n4 6200"],
       "code": "def pack(lengths, max_len):\n    bins = []\n    for i, L in enumerate(lengths):\n        b = next((b for b in bins if b[1] + L <= max_len), None)\n        if b is None:\n            bins.append([[i], L])\n        else:\n            b[0].append(i); b[1] += L\n    return bins\n\nbins = pack([700, 300, 1200, 900, 600, 100, 2000, 400], 2048)\nprint([b[0] for b in bins]); print(len(bins), sum(b[1] for b in bins))",
       "explanation": "First-fit: 700+300 fill bin 0 to 1000, 1200 opens bin 1, 900 fits bin 0 (1900), 600 fits bin 1 (1800), 100 fits bin 0 (2000), 2000 opens bin 2, 400 fits nowhere and opens bin 3. Eight examples become four rows holding 6200 real tokens. next(..., None) returns the first bin with room or None.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2.0\n1.0769"
-      ],
+      "answers": ["2.0\n1.0769"],
       "code": "lens = [2, 50]\nper_example_mean = [3.0, 1.0]\nprint(sum(per_example_mean) / 2)\ntoken_sum = sum(m * n for m, n in zip(per_example_mean, lens))\nprint(round(token_sum / sum(lens), 4))",
       "explanation": "Per-example mean: (3 + 1)/2 = 2.0. Token-weighted: (3·2 + 1·50)/52 = 56/52 = 1.0769. The short example's tokens carry far more weight under per-example averaging.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0, 1, 2, 0, 1, 0, 1, 2, 3]\n19 45"
-      ],
+      "answers": ["[0, 1, 2, 0, 1, 0, 1, 2, 3]\n19 45"],
       "code": "seq_ids = [0, 0, 0, 1, 1, 2, 2, 2, 2]\npos, prev = [], None\nfor s in seq_ids:\n    pos.append(0 if s != prev else pos[-1] + 1)\n    prev = s\nprint(pos)\nvisible = sum(1 for q in range(9) for k in range(q + 1) if seq_ids[q] == seq_ids[k])\nprint(visible, 9 * 10 // 2)",
       "explanation": "Position ids restart at 0 whenever the example id changes. The block-diagonal causal mask lets each query see only earlier keys of its own example: 6 + 3 + 10 = 19 entries, versus 45 for a plain causal mask over 9 tokens.",
       "kind": "output"

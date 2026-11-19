@@ -73,33 +73,25 @@
       "question": "Which change would NOT alter the suite version computed in Example 6?"
     },
     {
-      "answers": [
-        "A C"
-      ],
+      "answers": ["A C"],
       "code": "lls = {\"A\": -4.0, \"B\": -6.0, \"C\": -9.0}\nlens = {\"A\": 2, \"B\": 4, \"C\": 10}\nacc_pick = max(lls, key=lls.get)\nnorm_pick = max(lls, key=lambda c: lls[c] / lens[c])\nprint(acc_pick, norm_pick)",
       "explanation": "Raw log-likelihood favors the shortest candidate, A at -4.0. Per byte the scores are -2.0, -1.5 and -0.9, so normalization picks C.",
       "kind": "output"
     },
     {
-      "answers": [
-        "5 3"
-      ],
+      "answers": ["5 3"],
       "code": "def ngrams(words, n):\n    return {tuple(words[i:i + n]) for i in range(len(words) - n + 1)}\n\ntrain = \"the cat sat on the mat and the dog sat on the rug\".split()\ntest = \"a dog sat on the rug today\".split()\ntr = ngrams(train, 3)\nte = ngrams(test, 3)\nprint(len(te), len(te & tr))",
       "explanation": "The 7-word test sentence has 5 trigrams. 'dog sat on', 'sat on the' and 'on the rug' appear in the training text; 'a dog sat' and 'the rug today' do not.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0\n20.0\n60.0"
-      ],
+      "answers": ["0.0\n20.0\n60.0"],
       "code": "def normalized(score, baseline):\n    return max(0.0, (score - baseline) / (1 - baseline)) * 100\n\nfor s in (0.25, 0.40, 0.70):\n    print(round(normalized(s, 0.25), 1))",
       "explanation": "Leaderboard-style normalization maps the random baseline to 0 and a perfect score to 100: (0.40 - 0.25) / 0.75 = 0.2 and (0.70 - 0.25) / 0.75 = 0.6.",
       "kind": "output"
     },
     {
-      "answers": [
-        "False\nTrue\n{\"num_fewshot\": 0, \"tasks\": [\"hellaswag\", \"arc_easy\"]}"
-      ],
+      "answers": ["False\nTrue\n{\"num_fewshot\": 0, \"tasks\": [\"hellaswag\", \"arc_easy\"]}"],
       "code": "import json\n\ncfg_a = {\"num_fewshot\": 0, \"tasks\": [\"hellaswag\", \"arc_easy\"]}\ncfg_b = {\"tasks\": [\"hellaswag\", \"arc_easy\"], \"num_fewshot\": 0}\nprint(json.dumps(cfg_a) == json.dumps(cfg_b))\nprint(json.dumps(cfg_a, sort_keys=True) == json.dumps(cfg_b, sort_keys=True))\nprint(json.dumps(cfg_b, sort_keys=True))",
       "explanation": "Without sort_keys the serialization follows insertion order, so the two equal dicts give different strings and would hash differently. sort_keys gives a canonical form, which is why the suite version uses it.",
       "kind": "output"

@@ -4,14 +4,8 @@
       "kind": "learn",
       "note": "Формы, broadcasting, `requires_grad`, `.backward()`, зачем нужен `zero_grad()`.",
       "resources": [
-        [
-          "PyTorch basics",
-          "https://pytorch.org/tutorials/beginner/basics/intro.html"
-        ],
-        [
-          "60-minute blitz",
-          "https://pytorch.org/tutorials/beginner/deep_learning_60min_blitz.html"
-        ]
+        ["PyTorch basics", "https://pytorch.org/tutorials/beginner/basics/intro.html"],
+        ["60-minute blitz", "https://pytorch.org/tutorials/beginner/deep_learning_60min_blitz.html"]
       ],
       "title": "Тензоры и autograd"
     },
@@ -19,26 +13,15 @@
       "kind": "watch",
       "note": "Собери скалярный autograd. Здесь backprop перестаёт быть магией.",
       "resources": [
-        [
-          "Karpathy: micrograd",
-          "https://www.youtube.com/watch?v=VMj-3S1tku0"
-        ],
-        [
-          "micrograd repo",
-          "https://github.com/karpathy/micrograd"
-        ]
+        ["Karpathy: micrograd", "https://www.youtube.com/watch?v=VMj-3S1tku0"],
+        ["micrograd repo", "https://github.com/karpathy/micrograd"]
       ],
       "title": "micrograd: обратное распространение вручную"
     },
     {
       "kind": "build",
       "note": "Ручной цикл обучения, SGD, затем `nn.Module` и `torch.optim`. MNIST до >97%.",
-      "resources": [
-        [
-          "torchvision datasets",
-          "https://pytorch.org/vision/stable/datasets.html"
-        ]
-      ],
+      "resources": [["torchvision datasets", "https://pytorch.org/vision/stable/datasets.html"]],
       "title": "Линейная регрессия и MLP с нуля"
     }
   ],
@@ -53,9 +36,7 @@
   "id": "w04-pytorch-from-zero",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w03-data-tooling-pandas-polars-duckdb"
-  ],
+  "prerequisites": ["w03-data-tooling-pandas-polars-duckdb"],
   "project": null,
   "sourceLocale": "ru",
   "title": "PyTorch с нуля",

@@ -73,33 +73,25 @@
       "question": "Why does averaging the GRPO loss per sequence (DeepSeekMath style) rather than over all tokens in the batch (DAPO style) tend to lengthen wrong answers?"
     },
     {
-      "answers": [
-        "0.5 0.5\n[1.0, -1.0, -1.0, 1.0]"
-      ],
+      "answers": ["0.5 0.5\n[1.0, -1.0, -1.0, 1.0]"],
       "code": "import statistics\nrewards = [1.0, 0.0, 0.0, 1.0]\nmean = statistics.mean(rewards)\nstd = statistics.pstdev(rewards)\nprint(mean, std)\nprint([(r - mean) / std for r in rewards])",
       "explanation": "Mean 0.5; population standard deviation of two 1s and two 0s is 0.5; each advantage is ±0.5/0.5 = ±1.0. The sample standard deviation would give ±0.866 instead.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.0, 0.0, 0.0, 0.0]\nTrue"
-      ],
+      "answers": ["[0.0, 0.0, 0.0, 0.0]\nTrue"],
       "code": "rewards = [1.0, 1.0, 1.0, 1.0]\nmean = sum(rewards) / len(rewards)\nvar = sum((r - mean) ** 2 for r in rewards) / (len(rewards) - 1)\nadv = [(r - mean) / (var ** 0.5 + 1e-4) for r in rewards]\nprint(adv)\nprint(sum(abs(a) for a in adv) == 0)",
       "explanation": "All rewards equal the mean, so every numerator is 0.0; the epsilon keeps the division defined. The group contributes no gradient.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[True, False, False, False]\n1"
-      ],
+      "answers": ["[True, False, False, False]\n1"],
       "code": "import re\ndef extract(text):\n    boxes = re.findall(r\"\\\\boxed\\{([^{}]*)\\}\", text)\n    return boxes[0] if len(boxes) == 1 else None\nouts = [\"\\\\boxed{18}\", \"\\\\boxed{17} or \\\\boxed{18}\", \"18\", \"\\\\boxed{ 18 }\"]\nprint([extract(o) == \"18\" for o in outs])\nprint(sum(extract(o) == \"18\" for o in outs))",
       "explanation": "Exactly one box is required: the hedged answer with two boxes and the bare number score False. The fourth has a single box but its content is ' 18 ' with spaces, which does not equal '18' without stripping.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0\n0.1487\n0.1065"
-      ],
+      "answers": ["0.0\n0.1487\n0.1065"],
       "code": "import math\nfor d in [0.0, 0.5, -0.5]:\n    k3 = math.exp(d) - d - 1\n    print(round(k3, 4))",
       "explanation": "The k3 estimator exp(d) − d − 1 with d = log π_ref − log π is zero when the policies agree and positive for any disagreement in either direction.",
       "kind": "output"

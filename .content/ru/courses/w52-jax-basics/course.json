@@ -3,12 +3,7 @@
     {
       "kind": "learn",
       "note": "`jit`, `grad`, `vmap`, `pmap`/`shard_map`, pytrees, функциональное состояние.",
-      "resources": [
-        [
-          "JAX docs",
-          "https://docs.jax.dev/en/latest/"
-        ]
-      ],
+      "resources": [["JAX docs", "https://docs.jax.dev/en/latest/"]],
       "title": "Ядро JAX"
     },
     {
@@ -25,12 +20,7 @@
     {
       "kind": "build",
       "note": "Совпади по логитам с PyTorch; обучи на 2+ устройствах со спецификацией шардирования.",
-      "resources": [
-        [
-          "Flax",
-          "https://flax.readthedocs.io/"
-        ]
-      ],
+      "resources": [["Flax", "https://flax.readthedocs.io/"]],
       "title": "Портируй свой маленький трансформер на JAX"
     }
   ],
@@ -45,9 +35,7 @@
   "id": "w52-jax-basics",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w51-quantization-and-efficient-inference"
-  ],
+  "prerequisites": ["w51-quantization-and-efficient-inference"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Основы JAX",

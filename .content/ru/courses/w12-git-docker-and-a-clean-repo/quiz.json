@@ -73,33 +73,25 @@
       "question": "У CI-раннеров нет GPU. Как урок сохраняет тесты осмысленными?"
     },
     {
-      "answers": [
-        "[True, False, False]"
-      ],
+      "answers": ["[True, False, False]"],
       "code": "def ok(subject):\n    return len(subject) <= 50 and subject[0].isupper() and not subject.endswith(\".\")\n\nmsgs = [\"Add LoRA config loader\", \"fixed stuff.\", \"Refactor eval runner to write JSON per seed and per run name\"]\nprint([ok(m) for m in msgs])",
       "explanation": "Первый заголовок короткий, с заглавной буквы и без точки. Второй в нижнем регистре и заканчивается точкой. Третий с заглавной буквы, но длиной 60 символов, больше лимита в 50.",
       "kind": "output"
     },
     {
-      "answers": [
-        "8 3\n100 7\n1000 10"
-      ],
+      "answers": ["8 3\n100 7\n1000 10"],
       "code": "import math\nfor n in (8, 100, 1000):\n    print(n, math.ceil(math.log2(n)))",
       "explanation": "Bisect делит диапазон пополам на каждом шаге, поэтому ему нужно около log2(n) проверок: 8 коммитов требуют 3, 100 требуют 7 (2**7 = 128), 1000 требуют 10 (2**10 = 1024).",
       "kind": "output"
     },
     {
-      "answers": [
-        "3 0.0002"
-      ],
+      "answers": ["3 0.0002"],
       "code": "import os\nos.environ[\"EPOCHS\"] = \"3\"\nepochs = int(os.environ.get(\"EPOCHS\", \"1\"))\nlr = float(os.environ.get(\"LR\", \"2e-4\"))\nprint(epochs, lr)",
       "explanation": "EPOCHS задана, поэтому используется её значение '3', преобразованное в int; LR не задана, поэтому берётся строка по умолчанию '2e-4', и float() печатает её как 0.0002. Именно так docker run -e передаёт настройки в контейнер.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['scripts', 'Makefile']\nFalse"
-      ],
+      "answers": ["['scripts', 'Makefile']\nFalse"],
       "code": "required = [\"configs\", \"scripts\", \"tests\", \"Makefile\", \"uv.lock\"]\npresent = {\"configs\", \"tests\", \"README.md\", \"uv.lock\"}\nmissing = [r for r in required if r not in present]\nprint(missing)\nprint(len(missing) == 0)",
       "explanation": "Списковое включение оставляет элементы required, отсутствующие в множестве present, в исходном порядке: scripts и Makefile. Двух не хватает, поэтому проверка даёт False.",
       "kind": "output"

@@ -4,14 +4,8 @@
       "kind": "read",
       "note": "Agentic loops and the benchmark that drives coding-agent research.",
       "resources": [
-        [
-          "ReAct",
-          "https://arxiv.org/abs/2210.03629"
-        ],
-        [
-          "SWE-bench",
-          "https://arxiv.org/abs/2310.06770"
-        ]
+        ["ReAct", "https://arxiv.org/abs/2210.03629"],
+        ["SWE-bench", "https://arxiv.org/abs/2310.06770"]
       ],
       "title": "ReAct and SWE-bench"
     },
@@ -19,22 +13,14 @@
       "kind": "learn",
       "note": "Function calling formats; executing code safely in containers.",
       "resources": [
-        [
-          "HF tool-use guide",
-          "https://huggingface.co/docs/transformers/main/en/chat_extras"
-        ]
+        ["HF tool-use guide", "https://huggingface.co/docs/transformers/main/en/chat_extras"]
       ],
       "title": "Tool-calling APIs and sandboxes"
     },
     {
       "kind": "build",
       "note": "A gym-like environment where the model solves small coding tasks with a code-execution tool; reward = tests pass. Run a short GRPO experiment on it.",
-      "resources": [
-        [
-          "verl multi-turn",
-          "https://github.com/volcengine/verl"
-        ]
-      ],
+      "resources": [["verl multi-turn", "https://github.com/volcengine/verl"]],
       "title": "Multi-turn RL environment"
     }
   ],
@@ -49,9 +35,7 @@
   "id": "w42-agents-tool-use-and-environments",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w41-interpretability-basics"
-  ],
+  "prerequisites": ["w41-interpretability-basics"],
   "project": null,
   "sourceLocale": "en",
   "title": "Agents, tool use, and environments",

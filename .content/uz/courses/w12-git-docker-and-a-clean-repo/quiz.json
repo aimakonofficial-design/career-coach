@@ -73,33 +73,25 @@
       "question": "CI runners have no GPU. How does the lesson keep tests meaningful?"
     },
     {
-      "answers": [
-        "[True, False, False]"
-      ],
+      "answers": ["[True, False, False]"],
       "code": "def ok(subject):\n    return len(subject) <= 50 and subject[0].isupper() and not subject.endswith(\".\")\n\nmsgs = [\"Add LoRA config loader\", \"fixed stuff.\", \"Refactor eval runner to write JSON per seed and per run name\"]\nprint([ok(m) for m in msgs])",
       "explanation": "The first subject is short, capitalized and has no period. The second is lowercase and ends with a period. The third is capitalized but 60 characters long, over the 50 limit.",
       "kind": "output"
     },
     {
-      "answers": [
-        "8 3\n100 7\n1000 10"
-      ],
+      "answers": ["8 3\n100 7\n1000 10"],
       "code": "import math\nfor n in (8, 100, 1000):\n    print(n, math.ceil(math.log2(n)))",
       "explanation": "Bisect halves the range each step, so it needs about log2(n) tests: 8 commits need 3, 100 need 7 (2**7 = 128), 1000 need 10 (2**10 = 1024).",
       "kind": "output"
     },
     {
-      "answers": [
-        "3 0.0002"
-      ],
+      "answers": ["3 0.0002"],
       "code": "import os\nos.environ[\"EPOCHS\"] = \"3\"\nepochs = int(os.environ.get(\"EPOCHS\", \"1\"))\nlr = float(os.environ.get(\"LR\", \"2e-4\"))\nprint(epochs, lr)",
       "explanation": "EPOCHS is set so its value '3' is used and converted to int; LR is not set so the default string '2e-4' is used and float() prints it as 0.0002. This is how docker run -e passes settings into a container.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['scripts', 'Makefile']\nFalse"
-      ],
+      "answers": ["['scripts', 'Makefile']\nFalse"],
       "code": "required = [\"configs\", \"scripts\", \"tests\", \"Makefile\", \"uv.lock\"]\npresent = {\"configs\", \"tests\", \"README.md\", \"uv.lock\"}\nmissing = [r for r in required if r not in present]\nprint(missing)\nprint(len(missing) == 0)",
       "explanation": "The comprehension keeps required entries absent from the present set, in the original order: scripts and Makefile. Two are missing so the check is False.",
       "kind": "output"

@@ -73,33 +73,25 @@
       "question": "Какие метки в RL-CAI по-прежнему приходят от людей?"
     },
     {
-      "answers": [
-        "('a', {'a': 5})"
-      ],
+      "answers": ["('a', {'a': 5})"],
       "code": "def ladder(mine, theirs, order):\n    rungs = [(\"mine\", dict(mine))]\n    cur = dict(mine)\n    for key in order:\n        if key not in theirs:\n            cur.pop(key, None)\n        else:\n            cur[key] = theirs[key]\n        rungs.append((key, dict(cur)))\n    return rungs\n\nprint(ladder({\"a\": 1, \"b\": 2}, {\"a\": 5}, [\"b\", \"a\"])[-1])",
       "explanation": "Ступенька для b удаляет его (отсутствует в theirs); ступенька для a ставит его в 5. Последняя ступенька — кортеж ('a', {'a': 5}).",
       "kind": "output"
     },
     {
-      "answers": [
-        "len 2.0 0.5 True\nclip -0.5 -0.125 False"
-      ],
+      "answers": ["len 2.0 0.5 True\nclip -0.5 -0.125 False"],
       "code": "results = [(\"mine\", 60.0), (\"len\", 62.0), (\"clip\", 61.5)]\npaper = 64.0\ntotal = paper - results[0][1]\nfor (_, prev), (name, val) in zip(results, results[1:]):\n    d = val - prev\n    print(name, round(d, 1), round(d / total, 3), abs(d) > 1.0)",
       "explanation": "Общий разрыв 4.0; ступенька len сдвигает на +2.0 (половина разрыва, значимо при планке 1.0), ступенька clip сдвигает на -0.5 (отрицательная доля, внутри шума).",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.5 0.75\n0.4 0.5 0.6"
-      ],
+      "answers": ["0.5 0.75\n0.4 0.5 0.6"],
       "code": "import math\n\ndef ai_label(lp):\n    pa, pb = math.exp(lp[\"A\"]), math.exp(lp[\"B\"])\n    return pa / (pa + pb)\n\ndef clamp(p, lo=0.4, hi=0.6):\n    return min(max(p, lo), hi)\n\nprint(round(ai_label({\"A\": 0.0, \"B\": 0.0}), 2), round(ai_label({\"A\": math.log(3), \"B\": 0.0}), 2))\nprint(clamp(0.1), clamp(0.5), clamp(0.9))",
       "explanation": "Равные лог-вероятности дают 0.5; exp(log 3) = 3 против 1 даёт 3/4. Зажим подтягивает 0.1 до 0.4, оставляет 0.5 и опускает 0.9 до 0.6.",
       "kind": "output"
     },
     {
-      "answers": [
-        "4\ndraft+harm+honest+harm"
-      ],
+      "answers": ["4\ndraft+harm+honest+harm"],
       "code": "rng_choices = [\"harm\", \"honest\", \"harm\"]\nresponse = \"draft\"\nhistory = [response]\nfor principle in rng_choices:\n    critique = f\"critique:{principle}\"\n    response = f\"{response}+{principle}\"\n    history.append(response)\nprint(len(history))\nprint(history[-1])",
       "explanation": "Один оригинал плюс три пересмотра дают четыре записи в истории; каждый раунд дописывает использованный принцип, так что финальный пересмотр фиксирует все три.",
       "kind": "output"

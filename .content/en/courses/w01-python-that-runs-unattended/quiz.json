@@ -73,34 +73,25 @@
       "question": "Why pass `lambda: call_api(text)` to with_retries instead of `call_api(text)`?"
     },
     {
-      "answers": [
-        "made\nstart\n1"
-      ],
+      "answers": ["made\nstart\n1"],
       "code": "def g():\n    print(\"start\")\n    yield 1\n    yield 2\n\nx = g()\nprint(\"made\")\nprint(next(x))",
       "explanation": "Calling g() creates a generator but runs none of its body, so 'made' prints first. next(x) runs the body up to the first yield: 'start' is printed, then 1 is returned and printed.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2"
-      ],
+      "answers": ["2"],
       "code": "def drop_short(docs, min_len=5):\n    for d in docs:\n        if len(d) >= min_len:\n            yield d\n\ndocs = [[\"a\"]*4, [\"b\"]*5, [\"c\"]*6]\nprint(len(list(drop_short(docs))))",
       "explanation": "4 words is dropped; exactly 5 is kept (>= 5); 6 is kept. Two documents survive.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.5\n1.0\n2.0\n4.0"
-      ],
+      "answers": ["0.5\n1.0\n2.0\n4.0"],
       "code": "base = 0.5\nfor i in range(4):\n    print(base * 2 ** i)",
       "explanation": "2 ** i is 1, 2, 4, 8; times 0.5 gives 0.5, 1.0, 2.0, 4.0. Floats print with a decimal point.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[4, 5]",
-        "[4,5]"
-      ],
+      "answers": ["[4, 5]", "[4,5]"],
       "code": "done = {1, 2, 3}\nitems = [(1, \"a\"), (2, \"b\"), (4, \"d\"), (5, \"e\")]\ntodo = [i for i, _ in items if i not in done]\nprint(todo)",
       "explanation": "Ids 1 and 2 are already done and are skipped; 4 and 5 remain.",
       "kind": "output"

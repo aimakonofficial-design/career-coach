@@ -73,33 +73,25 @@
       "question": "In the chaos test, the clean and resumed loss curves differ by about 2e-4 relative at every step, with no growth after the restart. What does this indicate?"
     },
     {
-      "answers": [
-        "1000\n2000"
-      ],
+      "answers": ["1000\n2000"],
       "code": "import math\n\ndef young_daly(c, mtbf):\n    return math.sqrt(2 * c * mtbf)\n\nprint(int(young_daly(50, 10_000)))\nprint(int(young_daly(200, 10_000)))",
       "explanation": "sqrt(2 * 50 * 10000) = sqrt(1,000,000) = 1000; quadrupling the write time doubles the interval because of the square root.",
       "kind": "output"
     },
     {
-      "answers": [
-        "6 3\nTrue"
-      ],
+      "answers": ["6 3\nTrue"],
       "code": "def batches(n, bs, start_step):\n    for i in range(start_step * bs, n, bs):\n        yield list(range(i, i + bs))\n\nfresh = list(batches(24, 4, 0))\nresumed = list(batches(24, 4, 3))\nprint(len(fresh), len(resumed))\nprint(resumed[0] == fresh[3])",
       "explanation": "A fresh pass yields batches starting at 0, 4, ..., 20 (six of them). Resuming at step 3 starts the range at 12, yielding three batches, and the first one is exactly the fourth batch of the fresh pass.",
       "kind": "output"
     },
     {
-      "answers": [
-        "True False"
-      ],
+      "answers": ["True False"],
       "code": "import torch\ntorch.manual_seed(0)\ns = torch.get_rng_state()\na = torch.rand(3)\ntorch.set_rng_state(s)\nb = torch.rand(3)\nc = torch.rand(3)\nprint(torch.equal(a, b), torch.equal(a, c))",
       "explanation": "Restoring the saved RNG state replays the same draw, so b equals a. The following draw c continues the stream and differs.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['step', 'skip', 'step', 'skip', 'rollback']"
-      ],
+      "answers": ["['step', 'skip', 'step', 'skip', 'rollback']"],
       "code": "import math\n\nclass Guard:\n    def __init__(self): self.skips = []\n    def check(self, step, loss, window=100, max_skips=3):\n        if math.isfinite(loss): return \"step\"\n        self.skips = [s for s in self.skips if s > step - window] + [step]\n        return \"rollback\" if len(self.skips) >= max_skips else \"skip\"\n\ng = Guard()\nprint([g.check(s, l) for s, l in [(1, 2.0), (2, float(\"nan\")), (3, 1.9), (50, float(\"inf\")), (90, float(\"nan\"))]])",
       "explanation": "Finite losses step. The NaN at 2 and inf at 50 are the first two skips inside the 100-step window; the third non-finite value at step 90 reaches max_skips and triggers a rollback.",
       "kind": "output"

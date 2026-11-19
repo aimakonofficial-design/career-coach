@@ -14,22 +14,14 @@
     {
       "kind": "learn",
       "note": "Timeline profiling; find CPU launch overhead, sync points, data loader stalls.",
-      "resources": [
-        [
-          "Nsight Systems",
-          "https://developer.nvidia.com/nsight-systems"
-        ]
-      ],
+      "resources": [["Nsight Systems", "https://developer.nvidia.com/nsight-systems"]],
       "title": "Nsight Systems"
     },
     {
       "kind": "build",
       "note": "Profile your Project 2 training step; apply compile, fused kernels, better dataloading, activation checkpointing choices. Document each change's effect on MFU.",
       "resources": [
-        [
-          "Activation checkpointing",
-          "https://pytorch.org/docs/stable/checkpoint.html"
-        ]
+        ["Activation checkpointing", "https://pytorch.org/docs/stable/checkpoint.html"]
       ],
       "title": "2× your training step"
     }
@@ -45,9 +37,7 @@
   "id": "w49-torch-compile-and-training-performance",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w48-triton-kernels"
-  ],
+  "prerequisites": ["w48-triton-kernels"],
   "project": null,
   "sourceLocale": "en",
   "title": "torch.compile and training performance",

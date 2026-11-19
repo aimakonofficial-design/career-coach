@@ -10,10 +10,7 @@
       "kind": "build",
       "note": "Спроектируй обучение 70B на 512 GPU; спроектируй обслуживание на 10k QPS. Числа для памяти, пропускной способности, стоимости.",
       "resources": [
-        [
-          "Ultrascale Playbook",
-          "https://huggingface.co/spaces/nanotron/ultrascale-playbook"
-        ]
+        ["Ultrascale Playbook", "https://huggingface.co/spaces/nanotron/ultrascale-playbook"]
       ],
       "title": "Системный дизайн: обучение и обслуживание"
     },
@@ -35,9 +32,7 @@
   "id": "w59-interview-prep-iii-systems-and-debugging",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w58-interview-prep-ii-ml-and-research-discus"
-  ],
+  "prerequisites": ["w58-interview-prep-ii-ml-and-research-discus"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Подготовка III: системы и отладка",

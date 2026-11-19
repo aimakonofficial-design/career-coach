@@ -3,34 +3,19 @@
     {
       "kind": "read",
       "note": "Compute-оптимальное обучение; эвристика ~20 токенов на параметр и её границы.",
-      "resources": [
-        [
-          "Hoffmann et al.",
-          "https://arxiv.org/abs/2203.15556"
-        ]
-      ],
+      "resources": [["Hoffmann et al.", "https://arxiv.org/abs/2203.15556"]],
       "title": "Chinchilla"
     },
     {
       "kind": "learn",
       "note": "Выведи 6·N·D для FLOPs обучения; оцени стоимость и время модели 300M на 6B токенов на одном H100.",
-      "resources": [
-        [
-          "Transformer math 101",
-          "https://blog.eleuther.ai/transformer-math/"
-        ]
-      ],
+      "resources": [["Transformer math 101", "https://blog.eleuther.ai/transformer-math/"]],
       "title": "Подсчёт FLOPs"
     },
     {
       "kind": "build",
       "note": "Обучи 4 размера моделей (5M–50M) на одних данных, подбери степенной закон к финальному loss, построй график.",
-      "resources": [
-        [
-          "nanoGPT",
-          "https://github.com/karpathy/nanoGPT"
-        ]
-      ],
+      "resources": [["nanoGPT", "https://github.com/karpathy/nanoGPT"]],
       "title": "Маленький scaling-эксперимент"
     }
   ],
@@ -45,9 +30,7 @@
   "id": "w22-scaling-laws-and-compute-budgets",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w21-modern-decoder-architecture"
-  ],
+  "prerequisites": ["w21-modern-decoder-architecture"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Законы масштабирования и бюджет вычислений",

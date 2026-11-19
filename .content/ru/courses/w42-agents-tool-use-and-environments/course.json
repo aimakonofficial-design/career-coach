@@ -4,14 +4,8 @@
       "kind": "read",
       "note": "Агентные циклы и бенчмарк, который движет исследования coding-агентов.",
       "resources": [
-        [
-          "ReAct",
-          "https://arxiv.org/abs/2210.03629"
-        ],
-        [
-          "SWE-bench",
-          "https://arxiv.org/abs/2310.06770"
-        ]
+        ["ReAct", "https://arxiv.org/abs/2210.03629"],
+        ["SWE-bench", "https://arxiv.org/abs/2310.06770"]
       ],
       "title": "ReAct и SWE-bench"
     },
@@ -19,22 +13,14 @@
       "kind": "learn",
       "note": "Форматы вызова функций; безопасное выполнение кода в контейнерах.",
       "resources": [
-        [
-          "HF tool-use guide",
-          "https://huggingface.co/docs/transformers/main/en/chat_extras"
-        ]
+        ["HF tool-use guide", "https://huggingface.co/docs/transformers/main/en/chat_extras"]
       ],
       "title": "Tool-calling API и песочницы"
     },
     {
       "kind": "build",
       "note": "Gym-подобная среда, где модель решает маленькие задачи на код с инструментом выполнения; награда = тесты прошли. Короткий эксперимент GRPO на ней.",
-      "resources": [
-        [
-          "verl multi-turn",
-          "https://github.com/volcengine/verl"
-        ]
-      ],
+      "resources": [["verl multi-turn", "https://github.com/volcengine/verl"]],
       "title": "Многошаговая RL-среда"
     }
   ],
@@ -49,9 +35,7 @@
   "id": "w42-agents-tool-use-and-environments",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w41-interpretability-basics"
-  ],
+  "prerequisites": ["w41-interpretability-basics"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Агенты, инструменты и среды",

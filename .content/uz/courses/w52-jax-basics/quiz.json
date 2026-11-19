@@ -4,12 +4,7 @@
       "correctIndex": 2,
       "explanation": "Python runs only during tracing. Shape (3,) traces once, shape (4,) traces once more, and the last call reuses the cached (3,) program. Values never cause a retrace.",
       "kind": "choice",
-      "options": [
-        "4",
-        "1",
-        "2",
-        "0"
-      ],
+      "options": ["4", "1", "2", "0"],
       "question": "A jitted function contains print('hi'). You call it four times with arrays of shape (3,), (3,), (4,), (3,). How many times is 'hi' printed?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "What does jax.shard_map give you that automatic sharding (device_put plus jit) does not?"
     },
     {
-      "answers": [
-        "2\n[ 3. 12.]"
-      ],
+      "answers": ["2\n[ 3. 12.]"],
       "code": "import jax, jax.numpy as jnp\n\nn = {\"traces\": 0}\n@jax.jit\ndef f(x):\n    n[\"traces\"] += 1\n    return x * 2\n\nf(jnp.ones(3)); f(jnp.ones(3) * 5); f(jnp.ones(4)); f(jnp.zeros(3))\nprint(n[\"traces\"])\nprint(jax.grad(lambda x: (x ** 3).sum())(jnp.array([1.0, 2.0])))",
       "explanation": "Shape (3,) traces once, (4,) once more; the other calls hit the cache, so the counter is 2. The gradient of sum(x^3) is 3x^2: 3 and 12.",
       "kind": "output"
     },
     {
-      "answers": [
-        "{'b': (1,), 'w': (3, 1)}\n[6.]\n(4, 3, 1)"
-      ],
+      "answers": ["{'b': (1,), 'w': (3, 1)}\n[6.]\n(4, 3, 1)"],
       "code": "import jax, jax.numpy as jnp\np = {\"w\": jnp.ones((3, 1)), \"b\": jnp.zeros(1)}\nx, y = jnp.ones((4, 3)), jnp.zeros((4, 1))\ndef loss(p, x, y):\n    return jnp.mean((x @ p[\"w\"] + p[\"b\"] - y) ** 2)\n\ng = jax.grad(loss)(p, x, y)\nprint(jax.tree.map(jnp.shape, g))\nprint(g[\"b\"])\nper_ex = jax.vmap(jax.grad(loss), in_axes=(None, 0, 0))(p, x[:, None], y[:, None])\nprint(per_ex[\"w\"].shape)",
       "explanation": "grad returns a pytree shaped like the parameters. Every prediction is 3 against a target of 0, so d/db of the mean squared error is 2 * 3 = 6. vmap over the 4 examples stacks a (3, 1) gradient per example.",
       "kind": "output"
     },
     {
-      "answers": [
-        "(16, 16)\n(16, 4)\n(16, 16)\n(16, 4)"
-      ],
+      "answers": ["(16, 16)\n(16, 4)\n(16, 16)\n(16, 4)"],
       "code": "import numpy as np\n\ndef shard_shape(shape, spec, mesh):\n    return tuple(d if ax is None else d // mesh[ax] for d, ax in zip(shape, spec))\n\nmesh = {\"data\": 2, \"model\": 4}\nprint(shard_shape((16, 64), (None, \"model\"), mesh))\nprint(shard_shape((64, 4), (\"model\", None), mesh))\nprint(shard_shape((32, 16), (\"data\", None), mesh))\nprint(shard_shape((32, 16), (\"data\", \"model\"), mesh))",
       "explanation": "A PartitionSpec names, per dimension, the mesh axis it is split over. A dimension of 64 over the 4 'model' devices is 16 per device; a dimension with None is replicated and keeps its full size.",
       "kind": "output"
     },
     {
-      "answers": [
-        "(5,) (5,) 3.0"
-      ],
+      "answers": ["(5,) (5,) 3.0"],
       "code": "import numpy as np\ndef f(a, b):\n    return a @ b\n\ndef vmap_like(f, in_axes):\n    def batched(*args):\n        n = next(a.shape[ax] for a, ax in zip(args, in_axes) if ax is not None)\n        return np.stack([f(*[a if ax is None else np.take(a, i, axis=ax) for a, ax in zip(args, in_axes)]) for i in range(n)])\n    return batched\n\nA, B, v = np.ones((5, 3)), np.ones((5, 3)), np.ones(3)\nprint(vmap_like(f, (0, 0))(A, B).shape, vmap_like(f, (0, None))(A, v).shape, vmap_like(f, (0, None))(A, v)[0])",
       "explanation": "vmap maps a single-example function over a batch axis: with in_axes (0, 0) both inputs are indexed, with (0, None) the second is shared. Each call dots two length-3 vectors of ones, giving 3.0, and the results are stacked to shape (5,).",
       "kind": "output"

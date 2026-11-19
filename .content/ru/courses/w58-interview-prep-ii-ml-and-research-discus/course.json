@@ -15,12 +15,7 @@
     {
       "kind": "read",
       "note": "InstructGPT, DPO, DeepSeek-R1, FlashAttention, Chinchilla, Constitutional AI, Llama 3. Умей критиковать каждую.",
-      "resources": [
-        [
-          "Твои заметки (репозиторий)",
-          "https://github.com/"
-        ]
-      ],
+      "resources": [["Твои заметки (репозиторий)", "https://github.com/"]],
       "title": "Перечитай ключевые статьи"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w58-interview-prep-ii-ml-and-research-discus",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w57-interview-prep-i-coding"
-  ],
+  "prerequisites": ["w57-interview-prep-i-coding"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Подготовка II: ML и обсуждение исследований",

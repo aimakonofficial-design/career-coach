@@ -28,12 +28,7 @@
       "correctIndex": 2,
       "explanation": "Сродства получаются из запросов против ключей: элемент [i, j] — скалярное произведение запроса i с ключом j. Значения смешиваются только потом через wei @ v.",
       "kind": "choice",
-      "options": [
-        "q @ v.T",
-        "k @ v.T",
-        "q @ k.T",
-        "v @ v.T"
-      ],
+      "options": ["q @ v.T", "k @ v.T", "q @ k.T", "v @ v.T"],
       "question": "В одноголовом self-attention какое произведение даёт матрицу (T, T) весов attention до softmax?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "В блоке трансформера зачем писать x = x + self.sa(self.ln1(x)) вместо x = self.sa(self.ln1(x))?"
     },
     {
-      "answers": [
-        "['e', 'h', 'l', 'o']\n[1, 0, 2, 2, 3]"
-      ],
+      "answers": ["['e', 'h', 'l', 'o']\n[1, 0, 2, 2, 3]"],
       "code": "text = \"hello\"\nchars = sorted(set(text))\nstoi = {c: i for i, c in enumerate(chars)}\nprint(chars)\nprint([stoi[c] for c in text])",
       "explanation": "set убирает дубликат 'l'; sorted упорядочивает четыре символа по алфавиту, так что e=0, h=1, l=2, o=3. Кодирование 'hello' тогда даёт [1, 0, 2, 2, 3].",
       "kind": "output"
     },
     {
-      "answers": [
-        "[13, 14, 15, 16]\n[14, 15, 16, 17]\nTrue"
-      ],
+      "answers": ["[13, 14, 15, 16]\n[14, 15, 16, 17]\nTrue"],
       "code": "data = list(range(10, 20))\nblock_size = 4\ni = 3\nx = data[i:i + block_size]\ny = data[i + 1:i + block_size + 1]\nprint(x)\nprint(y)\nprint(x[1:] == y[:-1])",
       "explanation": "x — четыре токена начиная с индекса 3; y — то же окно, сдвинутое на шаг вправо. Цель — вход, сдвинутый на один, поэтому x[1:] равно y[:-1].",
       "kind": "output"
     },
     {
-      "answers": [
-        "torch.Size([2, 5, 5])\ntorch.Size([2, 5, 4])"
-      ],
+      "answers": ["torch.Size([2, 5, 5])\ntorch.Size([2, 5, 4])"],
       "code": "import torch\nB, T, C, hs = 2, 5, 8, 4\nx = torch.randn(B, T, C)\nWq, Wk, Wv = (torch.randn(C, hs) for _ in range(3))\nq, k, v = x @ Wq, x @ Wk, x @ Wv\nwei = q @ k.transpose(-2, -1)\nprint(wei.shape)\nprint((wei @ v).shape)",
       "explanation": "q и k имеют форму (B, T, hs); q @ k^T сворачивает измерение головы и даёт (B, T, T). Умножение на v формы (B, T, hs) даёт (B, T, hs) = (2, 5, 4).",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.5, 0.5, 0.0]\n3"
-      ],
+      "answers": ["[0.5, 0.5, 0.0]\n3"],
       "code": "import torch\nimport torch.nn.functional as F\nwei = torch.zeros(3, 3)\ntril = torch.tril(torch.ones(3, 3))\nwei = wei.masked_fill(tril == 0, float(\"-inf\"))\np = F.softmax(wei, dim=-1)\nprint(p[1].tolist())\nprint(int((p == 0).sum()))",
       "explanation": "Строка 1 может видеть позиции 0 и 1, обе с оценкой 0, поэтому softmax делит вес поровну: по 0.5, а позиция 2 получает ровно 0. Три элемента над диагональю замаскированы минус бесконечностью и становятся ровно нулём.",
       "kind": "output"

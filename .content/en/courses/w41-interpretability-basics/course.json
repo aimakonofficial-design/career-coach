@@ -4,10 +4,7 @@
       "kind": "read",
       "note": "Residual stream, attention heads as information movers, induction heads.",
       "resources": [
-        [
-          "Mathematical framework",
-          "https://transformer-circuits.pub/2021/framework/index.html"
-        ]
+        ["Mathematical framework", "https://transformer-circuits.pub/2021/framework/index.html"]
       ],
       "title": "Transformer Circuits: A Mathematical Framework"
     },
@@ -15,14 +12,8 @@
       "kind": "learn",
       "note": "Hooks, activation patching, logit lens.",
       "resources": [
-        [
-          "TransformerLens",
-          "https://github.com/TransformerLensOrg/TransformerLens"
-        ],
-        [
-          "ARENA curriculum",
-          "https://www.arena.education/"
-        ]
+        ["TransformerLens", "https://github.com/TransformerLensOrg/TransformerLens"],
+        ["ARENA curriculum", "https://www.arena.education/"]
       ],
       "title": "TransformerLens / ARENA"
     },
@@ -49,9 +40,7 @@
   "id": "w41-interpretability-basics",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w40-project-4-continued"
-  ],
+  "prerequisites": ["w40-project-4-continued"],
   "project": null,
   "sourceLocale": "en",
   "title": "Interpretability basics",

@@ -15,12 +15,7 @@
     {
       "kind": "read",
       "note": "InstructGPT, DPO, DeepSeek-R1, FlashAttention, Chinchilla, Constitutional AI, Llama 3. Be able to critique each.",
-      "resources": [
-        [
-          "Paper notes (your repo)",
-          "https://github.com/"
-        ]
-      ],
+      "resources": [["Paper notes (your repo)", "https://github.com/"]],
       "title": "Re-read the key papers"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w58-interview-prep-ii-ml-and-research-discus",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w57-interview-prep-i-coding"
-  ],
+  "prerequisites": ["w57-interview-prep-i-coding"],
   "project": null,
   "sourceLocale": "en",
   "title": "Interview prep II: ML and research discussion",

@@ -73,33 +73,25 @@
       "question": "You merge a 1,000-row table with a 50-row lookup table on key and get 1,300 rows. What is the most likely cause?"
     },
     {
-      "answers": [
-        "2 1"
-      ],
+      "answers": ["2 1"],
       "code": "rows = [(\"en\", 0.9), (\"en\", 0.4), (\"de\", 0.7), (\"en\", 0.95), (\"de\", None), (\"fr\", 0.1)]\nsize = sum(1 for lang, s in rows if lang == \"de\")\ncount = sum(1 for lang, s in rows if lang == \"de\" and s is not None)\nprint(size, count)",
       "explanation": "size counts every row in the group (2 for de); count skips the null score, giving 1. The same distinction exists between agg size and agg count in pandas and between count(*) and count(col) in SQL.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3 4 (4, None)"
-      ],
+      "answers": ["3 4 (4, None)"],
       "code": "docs = [(1, \"en\"), (2, \"en\"), (3, \"de\"), (4, \"fr\")]\nnames = {\"en\": \"English\", \"de\": \"German\"}\ninner = [(i, names[l]) for i, l in docs if l in names]\nleft = [(i, names.get(l)) for i, l in docs]\nprint(len(inner), len(left), left[-1])",
       "explanation": "An inner join drops the fr row that has no match (3 rows). A left join keeps all 4 rows and fills the missing name with None, which pandas would show as NaN.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2 8 1"
-      ],
+      "answers": ["2 8 1"],
       "code": "n = 1_000_000\nint64 = n * 8\nint32 = n * 4\ncategory = n * 1 + 2 * 50\nprint(int64 // int32, int64 // 1_000_000, category // 1_000_000)",
       "explanation": "int64 costs 8 bytes per row (8 MB), int32 half of that, so the ratio is 2. A category column of two distinct values costs one 1-byte code per row plus a tiny dictionary: about 1 MB.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0\n0 1\n[30] 6"
-      ],
+      "answers": ["0\n0 1\n[30] 6"],
       "code": "reads = 0\ndef scan():\n    global reads\n    for i in range(6):\n        reads += 1\n        yield i\n\nplan = (x * 10 for x in scan() if x % 3 == 0)\nprint(reads)\nfirst = next(plan)\nprint(first, reads)\nprint(list(plan), reads)",
       "explanation": "Building the generator pipeline reads nothing (reads is 0), just like a LazyFrame. next() pulls one row (reads 1, value 0). list() drains the rest: rows 1 to 5 are read, only 3 passes the filter, giving [30] after 6 reads.",
       "kind": "output"

@@ -40,12 +40,7 @@
       "correctIndex": 2,
       "explanation": "i - L is the previous occurrence of the same token; the head attends one step after it, i - L + 1, which holds the token that followed last time and is what the OV circuit copies.",
       "kind": "choice",
-      "options": [
-        "i - 1",
-        "i - L",
-        "i - L + 1",
-        "0"
-      ],
+      "options": ["i - 1", "i - L", "i - L + 1", "0"],
       "question": "On a random sequence of L tokens repeated once (no BOS), which key position should an induction head attend to from a query position i in the second half?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "In activation patching, how is the effect of a patch reported?"
     },
     {
-      "answers": [
-        "torch.Size([8, 8]) torch.Size([5])\n4 0"
-      ],
+      "answers": ["torch.Size([8, 8]) torch.Size([5])\n4 0"],
       "code": "import torch\nL = 4\nn = 2 * L\npat = torch.zeros(n, n)\nfor i in range(L, n):\n    pat[i, i - L + 1] = 1.0\ndiag = pat.diagonal(offset=-(L - 1))\nprint(pat.shape, diag.shape)\nprint(int(diag[-(n - L):].sum()), int(pat.diagonal(offset=-1).sum()))",
       "explanation": "The diagonal at offset -3 of an 8x8 matrix has 8 - 3 = 5 entries; the last 4 are the second-half rows, each 1.0, so the induction sum is 4, while nothing sits on the sub-diagonal.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[1.0, 3.0, 0.0] 1\n[0.0, -2.0]"
-      ],
+      "answers": ["[1.0, 3.0, 0.0] 1\n[0.0, -2.0]"],
       "code": "import torch\nresid = torch.tensor([1.0, 0.0, 2.0])\nwrites = {\"h0\": torch.tensor([0.0, 3.0, 0.0]), \"h1\": torch.tensor([0.0, 0.0, -2.0])}\nW_U = torch.eye(3)\ntotal = resid + sum(writes.values())\nprint(total.tolist(), int((total @ W_U).argmax()))\nprint([round(float(v @ W_U[:, 2]), 1) for v in writes.values()])",
       "explanation": "The residual is the sum of all writes: [1, 3, 0], whose largest logit is token 1. Direct logit attribution for token 2 is each write dotted with column 2: h0 contributes 0, h1 contributes -2.",
       "kind": "output"
     },
     {
-      "answers": [
-        "1.0\n0.5\n0.0\n0.25"
-      ],
+      "answers": ["1.0\n0.5\n0.0\n0.25"],
       "code": "clean, corr = 4.0, -2.0\nfor patched in [4.0, 1.0, -2.0, -0.5]:\n    print(round((patched - corr) / (clean - corr), 2))",
       "explanation": "The gap is 6; a patch that reaches the clean value restores 1.0, one at 1.0 restores half, one that stays at the corrupted value restores nothing, and -0.5 is a quarter of the way.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.0 2.0 1"
-      ],
+      "answers": ["0.0 2.0 1"],
       "code": "import torch, torch.nn as nn\nlin = nn.Linear(2, 2, bias=False)\nwith torch.no_grad():\n    lin.weight.copy_(torch.tensor([[1.0, 0.0], [0.0, 1.0]]))\nx = torch.ones(1, 2)\ncalls = []\nh = lin.register_forward_hook(lambda m, i, o: calls.append(1) or i[0] * 0)\nout = lin(x)\nh.remove()\nout2 = lin(x)\nprint(out.sum().item(), out2.sum().item(), len(calls))",
       "explanation": "While the hook is attached it replaces the output with zeros (calls.append returns None, so the or yields the zero tensor). After h.remove() the identity layer returns the input, sum 2.0, and the hook ran exactly once.",
       "kind": "output"

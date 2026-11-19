@@ -10,10 +10,7 @@
       "kind": "build",
       "note": "Design a 70B training run on 512 GPUs; design serving for 10k QPS. Numbers for memory, bandwidth, cost.",
       "resources": [
-        [
-          "Ultrascale Playbook",
-          "https://huggingface.co/spaces/nanotron/ultrascale-playbook"
-        ]
+        ["Ultrascale Playbook", "https://huggingface.co/spaces/nanotron/ultrascale-playbook"]
       ],
       "title": "System design: training and serving"
     },
@@ -35,9 +32,7 @@
   "id": "w59-interview-prep-iii-systems-and-debugging",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w58-interview-prep-ii-ml-and-research-discus"
-  ],
+  "prerequisites": ["w58-interview-prep-ii-ml-and-research-discus"],
   "project": null,
   "sourceLocale": "en",
   "title": "Interview prep III: systems and debugging",

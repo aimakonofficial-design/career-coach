@@ -15,12 +15,7 @@
     {
       "kind": "read",
       "note": "Из MLSys или свежего arXiv cs.DC.",
-      "resources": [
-        [
-          "MLSys proceedings",
-          "https://proceedings.mlsys.org/"
-        ]
-      ],
+      "resources": [["MLSys proceedings", "https://proceedings.mlsys.org/"]],
       "title": "Статья недели: системная"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w54-project-5-continued",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w53-project-5-open-source-contribution"
-  ],
+  "prerequisites": ["w53-project-5-open-source-contribution"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Проект 5: продолжение",

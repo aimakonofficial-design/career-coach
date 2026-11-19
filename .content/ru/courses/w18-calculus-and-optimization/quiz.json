@@ -28,12 +28,7 @@
       "correctIndex": 1,
       "explanation": "Каждый шаг умножает x на (1 - lr a); модуль меньше 1 тогда и только тогда, когда 0 < lr < 2/a. Выше этого итерации осциллируют с растущей амплитудой.",
       "kind": "choice",
-      "options": [
-        "lr < 1/a",
-        "lr < 2/a",
-        "lr < a",
-        "lr — любое положительное число"
-      ],
+      "options": ["lr < 1/a", "lr < 2/a", "lr < a", "lr — любое положительное число"],
       "question": "Градиентный спуск на L = 0.5 a x^2 со скоростью обучения lr сходится ровно тогда, когда"
     },
     {
@@ -73,33 +68,25 @@
       "question": "Чем AdamW отличается от Adam с L2 weight decay?"
     },
     {
-      "answers": [
-        "12.0\n12.001\nTrue"
-      ],
+      "answers": ["12.0\n12.001\nTrue"],
       "code": "def f(x):\n    return x ** 3\n\nx0, h = 2.0, 1e-4\nctr = (f(x0 + h) - f(x0 - h)) / (2 * h)\nfwd = (f(x0 + h) - f(x0)) / h\nprint(round(ctr, 6))\nprint(round(fwd, 3))\nprint(round(fwd, 6) > round(ctr, 6))",
       "explanation": "Производная x^3 в точке 2 равна 12. Центральная разность точна примерно до h^2 = 1e-8, так что округляется до 12.0. Прямая разность завышает примерно на 3*x0*h = 0.0006, округляясь до 12.001, что больше.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.1 0.512\n1.0 -1.0\n1.1 -1.728"
-      ],
+      "answers": ["0.1 0.512\n1.0 -1.0\n1.1 -1.728"],
       "code": "x = 1.0\nfor lr in [0.1, 1.0, 1.1]:\n    y = x\n    for _ in range(3):\n        y = y - lr * 2 * y\n    print(lr, round(y, 4))",
       "explanation": "Для L = y^2 градиент равен 2y, так что каждый шаг умножает y на (1 - 2 lr): 0.8^3 = 0.512 сходится; (-1)^3 = -1 осциллирует вечно на границе устойчивости lr = 2/a = 1; (-1.2)^3 = -1.728 растёт, расхождение.",
       "kind": "output"
     },
     {
-      "answers": [
-        "1.0\n1.0"
-      ],
+      "answers": ["1.0\n1.0"],
       "code": "import math\nb1, b2, eps = 0.9, 0.999, 0.0\nfor g in [0.01, 100.0]:\n    m = (1 - b1) * g\n    v = (1 - b2) * g * g\n    m_hat = m / (1 - b1)\n    v_hat = v / (1 - b2)\n    print(round(m_hat / (math.sqrt(v_hat) + eps), 6))",
       "explanation": "После одного шага коррекции смещения восстанавливают m_hat = g и v_hat = g^2, так что нормированное обновление равно g / |g| = 1 для любого положительного градиента. Первый шаг Adam имеет размер lr для каждого параметра.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.5, 1.0, 2.0, 1.0, 0.0]"
-      ],
+      "answers": ["[0.5, 1.0, 2.0, 1.0, 0.0]"],
       "code": "import math\ndef lr_at(step, peak, warmup, total):\n    if step < warmup:\n        return peak * (step + 1) / warmup\n    progress = (step - warmup) / (total - warmup)\n    return 0.5 * peak * (1 + math.cos(math.pi * progress))\n\nprint([round(lr_at(s, 2.0, 4, 20), 2) for s in [0, 1, 3, 12, 20]])",
       "explanation": "Прогрев за 4 шага даёт 0.5, 1.0, 1.5, 2.0 на шагах 0-3. Шаг 12 — середина 16-шагового затухания, где cos(pi/2) = 0 даёт половину пика, 1.0. Шаг 20 — конец, cos(pi) = -1, так что 0.0.",
       "kind": "output"

@@ -3,26 +3,15 @@
     {
       "kind": "read",
       "note": "Градиенты, якобианы, цепное правило; градиентный спуск, выпуклость.",
-      "resources": [
-        [
-          "MML book",
-          "https://mml-book.github.io/"
-        ]
-      ],
+      "resources": [["MML book", "https://mml-book.github.io/"]],
       "title": "MML, гл. 5 и 7"
     },
     {
       "kind": "read",
       "note": "Моменты, коррекция смещения, почему weight decay отделён в AdamW.",
       "resources": [
-        [
-          "Adam",
-          "https://arxiv.org/abs/1412.6980"
-        ],
-        [
-          "AdamW",
-          "https://arxiv.org/abs/1711.05101"
-        ]
+        ["Adam", "https://arxiv.org/abs/1412.6980"],
+        ["AdamW", "https://arxiv.org/abs/1711.05101"]
       ],
       "title": "Статья Adam"
     },
@@ -30,10 +19,7 @@
       "kind": "build",
       "note": "Реализуй SGD+momentum, Adam, AdamW; сверь с `torch.optim` на маленькой сети. Добавь warmup + cosine.",
       "resources": [
-        [
-          "LR schedulers",
-          "https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate"
-        ]
+        ["LR schedulers", "https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate"]
       ],
       "title": "Оптимизаторы с нуля"
     }
@@ -49,9 +35,7 @@
   "id": "w18-calculus-and-optimization",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w17-probability-and-statistics"
-  ],
+  "prerequisites": ["w17-probability-and-statistics"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Матанализ и оптимизация",

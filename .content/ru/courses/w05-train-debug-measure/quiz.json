@@ -73,33 +73,25 @@
       "question": "nvidia-smi показывает 30% загрузки GPU на протяжении всего обучения, а примеров в секунду намного меньше, чем способен GPU. Что попробовать первым?"
     },
     {
-      "answers": [
-        "2.3 0.11 4.61"
-      ],
+      "answers": ["2.3 0.11 4.61"],
       "code": "import math\n\nuniform = -math.log(1 / 10)\nconfident_right = -math.log(0.9)\nconfident_wrong = -math.log(0.01)\nprint(round(uniform, 2), round(confident_right, 2), round(confident_wrong, 2))",
       "explanation": "Кросс-энтропия для правильного класса равна -ln(p). Равномерное угадывание по 10 классам даёт ln(10) = 2.30; 90% на правильном классе даёт 0.11; 1% на правильном классе даёт 4.61. Вот почему начальный loss далеко от 2.3 сигнализирует о баге.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.1, 0.0854, 0.05, 0.0146, 0.0]"
-      ],
+      "answers": ["[0.1, 0.0854, 0.05, 0.0146, 0.0]"],
       "code": "import torch\n\np = torch.nn.Parameter(torch.zeros(1))\no = torch.optim.SGD([p], lr=0.1)\ns = torch.optim.lr_scheduler.CosineAnnealingLR(o, T_max=4)\nlrs = []\nfor _ in range(5):\n    lrs.append(round(o.param_groups[0][\"lr\"], 4))\n    o.step()\n    s.step()\nprint(lrs)",
       "explanation": "Косинусное затухание следует формуле 0.5 * (1 + cos(pi * t / T_max)), умноженной на базовый lr: 0.1 при t=0, 0.05 в середине, 0.0 при t=T_max. Текущий lr читается из param_groups после каждого шага планировщика.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['1.weight', '1.bias', '3.weight', '3.bias']\n0"
-      ],
+      "answers": ["['1.weight', '1.bias', '3.weight', '3.bias']\n0"],
       "code": "import torch\nfrom torch import nn\n\nm = nn.Sequential(nn.Flatten(), nn.Linear(8, 4), nn.ReLU(), nn.Linear(4, 2))\nprint(list(m.state_dict().keys()))\nopt = torch.optim.Adam(m.parameters())\nprint(len(opt.state_dict()[\"state\"]))",
       "explanation": "Параметры есть только у двух слоёв Linear (позиции 1 и 3 в Sequential); у Flatten и ReLU их нет. Состояние Adam по каждому параметру создаётся лениво на первом шаге, поэтому до любого шага оно пустое.",
       "kind": "output"
     },
     {
-      "answers": [
-        "10.0 [0.6, 0.8]"
-      ],
+      "answers": ["10.0 [0.6, 0.8]"],
       "code": "import torch\n\nw = torch.tensor([3.0, 4.0], requires_grad=True)\nloss = (w ** 2).sum()\nloss.backward()\nnorm = torch.nn.utils.clip_grad_norm_([w], max_norm=1.0)\nprint(round(norm.item(), 1), [round(g, 1) for g in w.grad.tolist()])",
       "explanation": "Градиент sum(w^2) равен 2w = [6, 8], его L2-норма равна 10. clip_grad_norm_ возвращает эту норму до обрезки и уменьшает градиент до нормы 1.0, что даёт [0.6, 0.8].",
       "kind": "output"

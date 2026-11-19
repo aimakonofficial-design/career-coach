@@ -4,37 +4,21 @@
       "kind": "read",
       "note": "Post-training weight quantization; activation-aware scaling.",
       "resources": [
-        [
-          "GPTQ",
-          "https://arxiv.org/abs/2210.17323"
-        ],
-        [
-          "AWQ",
-          "https://arxiv.org/abs/2306.00978"
-        ]
+        ["GPTQ", "https://arxiv.org/abs/2210.17323"],
+        ["AWQ", "https://arxiv.org/abs/2306.00978"]
       ],
       "title": "GPTQ and AWQ"
     },
     {
       "kind": "learn",
       "note": "When fp8 training/inference works; cache quantization trade-offs.",
-      "resources": [
-        [
-          "fp8 formats",
-          "https://arxiv.org/abs/2209.05433"
-        ]
-      ],
+      "resources": [["fp8 formats", "https://arxiv.org/abs/2209.05433"]],
       "title": "fp8 and KV-cache quantization"
     },
     {
       "kind": "build",
       "note": "Produce int4 and fp8 variants of your model; run your full eval suite; chart quality vs memory vs throughput.",
-      "resources": [
-        [
-          "llm-compressor",
-          "https://github.com/vllm-project/llm-compressor"
-        ]
-      ],
+      "resources": [["llm-compressor", "https://github.com/vllm-project/llm-compressor"]],
       "title": "Quantize and re-evaluate"
     }
   ],
@@ -49,9 +33,7 @@
   "id": "w51-quantization-and-efficient-inference",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w50-inference-engines"
-  ],
+  "prerequisites": ["w50-inference-engines"],
   "project": null,
   "sourceLocale": "en",
   "title": "Quantization and efficient inference",

@@ -4,10 +4,7 @@
       "kind": "read",
       "note": "Ring and tree all-reduce, all-gather, reduce-scatter; environment variables that matter.",
       "resources": [
-        [
-          "NCCL docs",
-          "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html"
-        ]
+        ["NCCL docs", "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html"]
       ],
       "title": "NCCL user guide"
     },
@@ -15,22 +12,14 @@
       "kind": "learn",
       "note": "Bucketing in DDP, prefetch in FSDP, profiling with the PyTorch profiler trace.",
       "resources": [
-        [
-          "PyTorch profiler",
-          "https://pytorch.org/tutorials/recipes/recipes/profiler_recipe.html"
-        ]
+        ["PyTorch profiler", "https://pytorch.org/tutorials/recipes/recipes/profiler_recipe.html"]
       ],
       "title": "Communication/compute overlap"
     },
     {
       "kind": "build",
       "note": "Write an all-reduce bandwidth benchmark; compare to NVLink/IB theoretical; find the overlap gap in your training trace.",
-      "resources": [
-        [
-          "nccl-tests",
-          "https://github.com/NVIDIA/nccl-tests"
-        ]
-      ],
+      "resources": [["nccl-tests", "https://github.com/NVIDIA/nccl-tests"]],
       "title": "Measure your cluster"
     }
   ],
@@ -45,9 +34,7 @@
   "id": "w46-collectives-and-networking",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w45-distributed-training-ii-tensor-and-pipel"
-  ],
+  "prerequisites": ["w45-distributed-training-ii-tensor-and-pipel"],
   "project": null,
   "sourceLocale": "en",
   "title": "Collectives and networking",

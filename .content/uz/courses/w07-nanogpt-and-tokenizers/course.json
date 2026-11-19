@@ -4,18 +4,9 @@
       "kind": "build",
       "note": "Train the small config on Shakespeare, then OpenWebText sample on a rented GPU. Match the reference loss.",
       "resources": [
-        [
-          "nanoGPT",
-          "https://github.com/karpathy/nanoGPT"
-        ],
-        [
-          "Lambda GPU cloud",
-          "https://lambda.ai/"
-        ],
-        [
-          "RunPod",
-          "https://www.runpod.io/"
-        ]
+        ["nanoGPT", "https://github.com/karpathy/nanoGPT"],
+        ["Lambda GPU cloud", "https://lambda.ai/"],
+        ["RunPod", "https://www.runpod.io/"]
       ],
       "title": "Reproduce nanoGPT"
     },
@@ -23,26 +14,15 @@
       "kind": "watch",
       "note": "Byte-pair encoding from scratch.",
       "resources": [
-        [
-          "Tokenizer video",
-          "https://www.youtube.com/watch?v=zduSFxRajkE"
-        ],
-        [
-          "minbpe",
-          "https://github.com/karpathy/minbpe"
-        ]
+        ["Tokenizer video", "https://www.youtube.com/watch?v=zduSFxRajkE"],
+        ["minbpe", "https://github.com/karpathy/minbpe"]
       ],
       "title": "Let's build the GPT tokenizer"
     },
     {
       "kind": "read",
       "note": "Vocabulary, special tokens, why tokenization causes weird model behavior.",
-      "resources": [
-        [
-          "LLM course ch. 6",
-          "https://huggingface.co/learn/llm-course/chapter6/1"
-        ]
-      ],
+      "resources": [["LLM course ch. 6", "https://huggingface.co/learn/llm-course/chapter6/1"]],
       "title": "HF course: tokenizers"
     }
   ],
@@ -57,9 +37,7 @@
   "id": "w07-nanogpt-and-tokenizers",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w06-let-s-build-gpt-part-1"
-  ],
+  "prerequisites": ["w06-let-s-build-gpt-part-1"],
   "project": null,
   "sourceLocale": "en",
   "title": "nanoGPT and tokenizers",

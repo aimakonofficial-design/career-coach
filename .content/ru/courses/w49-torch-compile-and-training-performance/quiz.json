@@ -28,12 +28,7 @@
       "correctIndex": 3,
       "explanation": "Длина 512 компилируется один раз (статически). Длина 640 не проходит guard формы и перекомпилируется с этим измерением символьным (automatic dynamic). 768 и 896 затем удовлетворяют символьному графу.",
       "kind": "choice",
-      "options": [
-        "5",
-        "1",
-        "4",
-        "2"
-      ],
+      "options": ["5", "1", "4", "2"],
       "question": "Скомпилированная функция вызывается с длинами входа 512, 512, 640, 768, 896. С настройками по умолчанию сколько раз Dynamo её компилирует?"
     },
     {
@@ -73,34 +68,25 @@
       "question": "Выборочный чекпоинтинг активаций с политикой, помечающей aten.mm и aten.addmm как MUST_SAVE, а всё остальное как PREFER_RECOMPUTE, делает что?"
     },
     {
-      "answers": [
-        "1 1 2 2 ",
-        "1 1 2 2"
-      ],
+      "answers": ["1 1 2 2 ", "1 1 2 2"],
       "code": "import torch\ncompiles = []\ndef be(gm, example_inputs):\n    compiles.append(1); return gm.forward\n\n@torch.compile(backend=be)\ndef f(x):\n    return (x * 2).sum()\n\nfor n in (8, 8, 9, 10):\n    f(torch.ones(n))\n    print(len(compiles), end=\" \")",
       "explanation": "Длина 8 компилируется один раз; повторная 8 попадает в кэш; 9 не проходит guard формы и перекомпилируется с символьным размером; 10 затем соответствует символьному графу.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2"
-      ],
+      "answers": ["2"],
       "code": "import torch, torch.nn as nn\nfrom torch.utils.checkpoint import checkpoint\nn = {\"fwd\": 0}\nclass B(nn.Module):\n    def __init__(self):\n        super().__init__(); self.l = nn.Linear(4, 4)\n    def forward(self, x):\n        n[\"fwd\"] += 1\n        return torch.relu(self.l(x))\nb, x = B(), torch.ones(2, 4, requires_grad=True)\ncheckpoint(b, x, use_reentrant=False).sum().backward()\nprint(n[\"fwd\"])",
       "explanation": "Чекпоинтированный блок выполняет свой forward один раз во время прямого прохода (сохраняя только вход) и ещё раз во время backward, чтобы восстановить активации.",
       "kind": "output"
     },
     {
-      "answers": [
-        "20 4"
-      ],
+      "answers": ["20 4"],
       "code": "def bytes_moved(n, n_ops, dtype_bytes=2, fused=False):\n    per_op = 2 * n * dtype_bytes\n    return per_op if fused else n_ops * per_op\n\nn = 1024 * 1024\nprint(bytes_moved(n, 5) // 2**20, bytes_moved(n, 5, fused=True) // 2**20)",
       "explanation": "Каждая поточечная операция читает и пишет каждый элемент: 4 байта на элемент в bf16, то есть 4 МиБ на операцию для миллиона элементов. Пять неслитых операций перемещают 20 МиБ; слитые перемещают 4 МиБ один раз.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2400\n340\n460"
-      ],
+      "answers": ["2400\n340\n460"],
       "code": "def saved_bytes(layers, act_per_layer, in_per_layer, ckpt_every):\n    if ckpt_every == 0:\n        return layers * act_per_layer\n    segments = layers // ckpt_every\n    return segments * in_per_layer + ckpt_every * act_per_layer\n\nprint(saved_bytes(24, 100, 10, 0))\nprint(saved_bytes(24, 100, 10, 1))\nprint(saved_bytes(24, 100, 10, 4))",
       "explanation": "Без чекпоинтинга хранятся активации каждого слоя: 24 x 100. Чекпоинтинг каждого слоя хранит 24 входа (240) плюс один пересчитываемый слой (100). Каждые 4 слоя — 6 входов (60) плюс сегмент из 4 слоёв (400).",
       "kind": "output"

@@ -73,33 +73,25 @@
       "question": "Grouped-query attention with 8 query heads and 2 KV heads: how are the KV heads matched to query heads in a Llama-style implementation?"
     },
     {
-      "answers": [
-        "tensor([[3.5355]])\n1.0\ntorch.Size([1, 1])"
-      ],
+      "answers": ["tensor([[3.5355]])\n1.0\ntorch.Size([1, 1])"],
       "code": "import torch\nx = torch.tensor([[3.0, 4.0]])\nrms = torch.sqrt(x.pow(2).mean(-1, keepdim=True))\nprint(rms)\ny = x / rms\nprint(y.pow(2).mean().item())\nprint(torch.tensor([[1.0, 2.0, 3.0]]).mean(-1, keepdim=True).shape)",
       "explanation": "RMS of (3, 4) is sqrt((9 + 16) / 2) = sqrt(12.5) = 3.5355. After dividing, the mean square is exactly 1. keepdim=True keeps the reduced dimension as size 1.",
       "kind": "output"
     },
     {
-      "answers": [
-        "512 1536 2359296 2097152\n4096 11008 135266304 134217728"
-      ],
+      "answers": ["512 1536 2359296 2097152\n4096 11008 135266304 134217728"],
       "code": "def ffn_hidden(dim, multiple_of=256):\n    h = int(2 * 4 * dim / 3)\n    return multiple_of * ((h + multiple_of - 1) // multiple_of)\n\nfor d in [512, 4096]:\n    h = ffn_hidden(d)\n    print(d, h, 3 * d * h, 2 * d * 4 * d)",
       "explanation": "Two thirds of 4d is 1365 for d=512 and 10922 for d=4096; rounding up to a multiple of 256 gives 1536 and 11008. The three SwiGLU matrices then cost 3*d*h, close to the 8d^2 of a plain 4d MLP.",
       "kind": "output"
     },
     {
-      "answers": [
-        "torch.Size([1, 6, 4, 2])\nTrue True\ntorch.Size([1, 6, 4, 2])"
-      ],
+      "answers": ["torch.Size([1, 6, 4, 2])\nTrue True\ntorch.Size([1, 6, 4, 2])"],
       "code": "import torch\nk = torch.arange(16).view(1, 2, 4, 2)\nkr = k.repeat_interleave(3, dim=1)\nprint(kr.shape)\nprint(torch.equal(kr[0, 2], k[0, 0]), torch.equal(kr[0, 3], k[0, 1]))\nq = torch.zeros(1, 6, 4, 2)\nprint((q + kr).shape)",
       "explanation": "Two KV heads repeated 3 times each give 6 heads in the order 0,0,0,1,1,1: head 2 is a copy of KV head 0 and head 3 of KV head 1. The repeated tensor now lines up with 6 query heads.",
       "kind": "output"
     },
     {
-      "answers": [
-        "98304 24576 4\n96"
-      ],
+      "answers": ["98304 24576 4\n96"],
       "code": "def kv_cache_bytes(n_layers, n_kv_heads, head_dim, seq_len, bytes_per=2):\n    return 2 * n_layers * n_kv_heads * head_dim * seq_len * bytes_per\n\nmha = kv_cache_bytes(24, 16, 64, 1)\ngqa = kv_cache_bytes(24, 4, 64, 1)\nprint(mha, gqa, mha // gqa)\nprint(kv_cache_bytes(24, 4, 64, 4096) // 2**20)",
       "explanation": "Per token: 2 * 24 * 16 * 64 * 2 = 98304 bytes for MHA and 24576 for GQA with 4 KV heads, a 4x reduction. At 4096 tokens the GQA cache is 100663296 bytes, which is 96 MiB.",
       "kind": "output"

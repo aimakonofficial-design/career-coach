@@ -73,25 +73,19 @@
       "question": "In top-p sampling with p = 0.8 and sorted probabilities 0.607, 0.223, 0.135, ..., which tokens form the nucleus, and why is the condition written as (cum - prob) < p?"
     },
     {
-      "answers": [
-        "[4, 8, 10] [4, 8] 3"
-      ],
+      "answers": ["[4, 8, 10] [4, 8] 3"],
       "code": "def update_steps(n_batches, accum):\n    return [i for i in range(1, n_batches + 1) if i % accum == 0 or i == n_batches]\n\nprint(update_steps(10, 4), update_steps(8, 4), len(update_steps(7, 3)))",
       "explanation": "Optimizer steps happen every accum micro-batches and once more at the end if a partial window remains: 10 batches give steps at 4, 8 and 10; 8 gives 4 and 8; 7 with accum 3 gives 3, 6, 7.",
       "kind": "output"
     },
     {
-      "answers": [
-        "7 7 3 ('o', 'w')"
-      ],
+      "answers": ["7 7 3 ('o', 'w')"],
       "code": "from collections import Counter\nvocab = {(\"l\",\"o\",\"w\"): 5, (\"l\",\"o\",\"w\",\"e\",\"r\"): 2, (\"n\",\"e\",\"w\"): 3}\nc = Counter()\nfor w, f in vocab.items():\n    for a, b in zip(w, w[1:]):\n        c[(a, b)] += f\nprint(c[(\"l\",\"o\")], c[(\"o\",\"w\")], c[(\"e\",\"w\")], max(c, key=lambda p: (c[p], p)))",
       "explanation": "Pair counts are weighted by word frequency: ('l','o') and ('o','w') each occur in low (5) and lower (2). The tie-break on the pair itself picks the lexicographically larger ('o','w').",
       "kind": "output"
     },
     {
-      "answers": [
-        "[True, True, False, False]"
-      ],
+      "answers": ["[True, True, False, False]"],
       "code": "probs = [0.6, 0.25, 0.1, 0.05]\ncum, keep = 0.0, []\nfor p in probs:\n    keep.append(cum < 0.8)\n    cum += p\nprint(keep)",
       "explanation": "The mass before each token is 0, 0.6, 0.85, 0.95. Tokens whose preceding mass is below 0.8 are kept, so the token that crosses the threshold (0.25) is included and the tail is dropped.",
       "kind": "output"

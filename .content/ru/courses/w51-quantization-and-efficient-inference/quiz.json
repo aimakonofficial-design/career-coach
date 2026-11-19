@@ -73,33 +73,25 @@
       "question": "Ключи в KV-кэше обычно квантуются по каналам, а значения — по токенам. Почему?"
     },
     {
-      "answers": [
-        "[32, -64, 127, 16]\n1"
-      ],
+      "answers": ["[32, -64, 127, 16]\n1"],
       "code": "import numpy as np\n\nw = np.array([0.5, -1.0, 2.0, 0.25], dtype=np.float32)\nscale = np.abs(w).max() / 127\nq = np.round(w / scale).astype(np.int8)\nprint(q.tolist())\nprint(int(np.argmax(np.abs(q * scale - w))))",
       "explanation": "Масштаб — 2/127. 0.5/scale = 31.75 округляется до 32; -1.0 даёт -63.5, что округляется к чётному до -64; 2.0 даёт 127; 0.25 даёт 15.875, то есть 16. Наибольшая ошибка восстановления на индексе 1: -64 * 2/127 = -1.0079.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[48, 117, 250, 77] 4\n[0, 5, 10, 13] [3, 7, 15, 4]"
-      ],
+      "answers": ["[48, 117, 250, 77] 4\n[0, 5, 10, 13] [3, 7, 15, 4]"],
       "code": "import numpy as np\n\nq = np.array([0, 3, 5, 7, 10, 15, 13, 4], dtype=np.uint8)\npacked = (q[0::2] | (q[1::2] << 4)).astype(np.uint8)\nprint(packed.tolist(), packed.nbytes)\nlow, high = packed & 0xF, packed >> 4\nprint(low.tolist(), high.tolist())",
       "explanation": "Пары (0,3) -> 0 | 3<<4 = 48; (5,7) -> 5 | 112 = 117; (10,15) -> 10 | 240 = 250; (13,4) -> 13 | 64 = 77. Восемь 4-битных значений помещаются в 4 байта; маска и сдвиг восстанавливают младшие и старшие полубайты.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0.1 6\n9\n0.9"
-      ],
+      "answers": ["0.1 6\n9\n0.9"],
       "code": "lo, hi = -0.6, 0.9\nscale = (hi - lo) / 15\nzero = round(-lo / scale)\nprint(scale, zero)\nprint(round(0.3 / scale) + zero)\nprint((15 - zero) * scale)",
       "explanation": "Диапазон 1.5 на 15 шагов даёт масштаб 0.1. Нулевая точка — round(0.6/0.1) = 6. Значение 0.3 — на 3 шага выше нуля, уровень 9. Уровень 15 декодируется в (15 - 6) * 0.1 = 0.9, максимум.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[1.0, 1.125, 3.25, 448.0]\n[1.0, 1.0, 3.5, 512.0]\n448"
-      ],
+      "answers": ["[1.0, 1.125, 3.25, 448.0]\n[1.0, 1.0, 3.5, 512.0]\n448"],
       "code": "import torch\n\nx = torch.tensor([1.03, 1.09, 3.3, 500.0])\nprint(x.to(torch.float8_e4m3fn).float().tolist())\nprint(x.to(torch.float8_e5m2).float().tolist())\nprint(int(torch.finfo(torch.float8_e4m3fn).max))",
       "explanation": "У E4M3 шаги 0.125 между 1 и 2 и 0.25 между 2 и 4, и он насыщается на своём максимуме 448 в CPU-конверсии torch. У E5M2 шаги 0.25 между 1 и 2 и 0.5 между 2 и 4, а его диапазон доходит до 512 и дальше.",
       "kind": "output"

@@ -63,12 +63,6 @@
     "w61-interview-loops",
     "w62-offer-or-iterate"
   ],
-  "locales": [
-    "en",
-    "ru",
-    "uz"
-  ],
-  "tracks": [
-    "frontier"
-  ]
+  "locales": ["en", "ru", "uz"],
+  "tracks": ["frontier"]
 }

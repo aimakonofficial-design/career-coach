@@ -73,33 +73,25 @@
       "question": "Ты делаешь merge таблицы из 1 000 строк со справочной таблицей из 50 строк по key и получаешь 1 300 строк. Какая причина наиболее вероятна?"
     },
     {
-      "answers": [
-        "2 1"
-      ],
+      "answers": ["2 1"],
       "code": "rows = [(\"en\", 0.9), (\"en\", 0.4), (\"de\", 0.7), (\"en\", 0.95), (\"de\", None), (\"fr\", 0.1)]\nsize = sum(1 for lang, s in rows if lang == \"de\")\ncount = sum(1 for lang, s in rows if lang == \"de\" and s is not None)\nprint(size, count)",
       "explanation": "size считает каждую строку в группе (2 для de); count пропускает null в score и даёт 1. То же различие есть между agg size и agg count в pandas и между count(*) и count(col) в SQL.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3 4 (4, None)"
-      ],
+      "answers": ["3 4 (4, None)"],
       "code": "docs = [(1, \"en\"), (2, \"en\"), (3, \"de\"), (4, \"fr\")]\nnames = {\"en\": \"English\", \"de\": \"German\"}\ninner = [(i, names[l]) for i, l in docs if l in names]\nleft = [(i, names.get(l)) for i, l in docs]\nprint(len(inner), len(left), left[-1])",
       "explanation": "Inner join отбрасывает строку fr, у которой нет пары (3 строки). Left join сохраняет все 4 строки и заполняет отсутствующее имя None, которое pandas показал бы как NaN.",
       "kind": "output"
     },
     {
-      "answers": [
-        "2 8 1"
-      ],
+      "answers": ["2 8 1"],
       "code": "n = 1_000_000\nint64 = n * 8\nint32 = n * 4\ncategory = n * 1 + 2 * 50\nprint(int64 // int32, int64 // 1_000_000, category // 1_000_000)",
       "explanation": "int64 стоит 8 байт на строку (8 МБ), int32 — половину, поэтому отношение равно 2. Колонка category с двумя различными значениями стоит один однобайтовый код на строку плюс крошечный словарь: около 1 МБ.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0\n0 1\n[30] 6"
-      ],
+      "answers": ["0\n0 1\n[30] 6"],
       "code": "reads = 0\ndef scan():\n    global reads\n    for i in range(6):\n        reads += 1\n        yield i\n\nplan = (x * 10 for x in scan() if x % 3 == 0)\nprint(reads)\nfirst = next(plan)\nprint(first, reads)\nprint(list(plan), reads)",
       "explanation": "Построение генераторного пайплайна ничего не читает (reads равен 0), ровно как LazyFrame. next() вытягивает одну строку (reads 1, значение 0). list() вытягивает остальное: строки с 1 по 5 прочитаны, фильтр проходит только 3, что даёт [30] после 6 чтений.",
       "kind": "output"

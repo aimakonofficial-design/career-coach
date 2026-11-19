@@ -8,14 +8,8 @@
           "transformers CONTRIBUTING",
           "https://github.com/huggingface/transformers/blob/main/CONTRIBUTING.md"
         ],
-        [
-          "vLLM contributing",
-          "https://docs.vllm.ai/en/latest/contributing/"
-        ],
-        [
-          "torchtitan",
-          "https://github.com/pytorch/torchtitan"
-        ]
+        ["vLLM contributing", "https://docs.vllm.ai/en/latest/contributing/"],
+        ["torchtitan", "https://github.com/pytorch/torchtitan"]
       ],
       "title": "Contribution guides"
     },
@@ -43,9 +37,7 @@
   "id": "w53-project-5-open-source-contribution",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w52-jax-basics"
-  ],
+  "prerequisites": ["w52-jax-basics"],
   "project": {
     "deliverables": [
       "At least one merged PR in a major ML repo",

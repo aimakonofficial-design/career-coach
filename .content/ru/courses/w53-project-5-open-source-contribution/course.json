@@ -8,14 +8,8 @@
           "transformers CONTRIBUTING",
           "https://github.com/huggingface/transformers/blob/main/CONTRIBUTING.md"
         ],
-        [
-          "vLLM contributing",
-          "https://docs.vllm.ai/en/latest/contributing/"
-        ],
-        [
-          "torchtitan",
-          "https://github.com/pytorch/torchtitan"
-        ]
+        ["vLLM contributing", "https://docs.vllm.ai/en/latest/contributing/"],
+        ["torchtitan", "https://github.com/pytorch/torchtitan"]
       ],
       "title": "Руководства по контрибьюции"
     },
@@ -43,9 +37,7 @@
   "id": "w53-project-5-open-source-contribution",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w52-jax-basics"
-  ],
+  "prerequisites": ["w52-jax-basics"],
   "project": {
     "deliverables": [
       "Хотя бы один принятый PR в крупный ML-репозиторий",

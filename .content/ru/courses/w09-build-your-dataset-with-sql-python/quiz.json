@@ -73,33 +73,25 @@
       "question": "Лог фильтров показывает 'truncated': 980 из 7 400 сгенерированных примеров. Какая реакция правильная?"
     },
     {
-      "answers": [
-        "2 5 0.4"
-      ],
+      "answers": ["2 5 0.4"],
       "code": "a = {\"a b c\", \"b c d\", \"c d e\"}\nb = {\"b c d\", \"c d e\", \"d e f\", \"e f g\"}\nprint(len(a & b), len(a | b), round(len(a & b) / len(a | b), 3))",
       "explanation": "Пересечение содержит два общих шингла; объединение — пять различных шинглов. Схожесть Жаккара равна 2/5 = 0.4.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['cat sat', 'on the', 'sat on', 'the cat', 'the mat']\n2 0"
-      ],
+      "answers": ["['cat sat', 'on the', 'sat on', 'the cat', 'the mat']\n2 0"],
       "code": "import re\n\ndef normalize(s):\n    return re.sub(r\"\\s+\", \" \", s.lower().strip())\n\ndef shingles(text, n=3):\n    words = normalize(text).split()\n    return {\" \".join(words[i:i + n]) for i in range(len(words) - n + 1)}\n\nprint(sorted(shingles(\"The cat sat on the mat\", 2)))\nprint(len(shingles(\"a b c d\", 3)), len(shingles(\"a b\", 3)))",
       "explanation": "Шесть слов дают пять 2-словных шинглов, в нижнем регистре и отсортированных. Четыре слова дают два 3-словных шингла; в тексте из двух слов нет окна из 3 слов, поэтому range пуст и множество имеет размер 0.",
       "kind": "output"
     },
     {
-      "answers": [
-        "3\n['Hello  World', 'Hello World!', 'hello, world']"
-      ],
+      "answers": ["3\n['Hello  World', 'Hello World!', 'hello, world']"],
       "code": "import re, hashlib\n\ndef normalize(s):\n    return re.sub(r\"\\s+\", \" \", s.lower().strip())\ntexts = [\"Hello  World\", \"hello world\", \"Hello World!\", \"HELLO WORLD \", \"hello, world\"]\nseen, kept = set(), []\nfor t in texts:\n    h = hashlib.sha1(normalize(t).encode()).hexdigest()\n    if h not in seen:\n        seen.add(h); kept.append(t)\nprint(len(kept))\nprint(kept)",
       "explanation": "После приведения к нижнему регистру, обрезки и схлопывания пробелов первая, вторая и четвёртая строки — это 'hello world' с одним хэшем; выживает только первая. Пунктуация не нормализуется, поэтому версии с '!' и ',' различны.",
       "kind": "output"
     },
     {
-      "answers": [
-        "Fix it\nNone\nNone"
-      ],
+      "answers": ["Fix it\nNone\nNone"],
       "code": "import json\n\ndef parse_json(text, key):\n    try:\n        start, end = text.index(\"{\"), text.rindex(\"}\") + 1\n        return json.loads(text[start:end])[key]\n    except (ValueError, KeyError, json.JSONDecodeError):\n        return None\n\nprint(parse_json('Sure! {\"prompt\": \"Fix it\"} Done.', \"prompt\"))\nprint(parse_json('{\"response\": \"x\"}', \"prompt\"))\nprint(parse_json(\"no json here\", \"prompt\"))",
       "explanation": "Первый вызов вырезает JSON между первой '{' и последней '}' и возвращает значение. Второй разбирается нормально, но ключа нет (KeyError). В третьем нет скобки, поэтому index() бросает ValueError. Обе неудачи возвращают None.",
       "kind": "output"

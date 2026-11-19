@@ -73,33 +73,25 @@
       "question": "Откуда, согласно Примеру 6, берётся основная стоимость репродукции GRPO?"
     },
     {
-      "answers": [
-        "(4, ['baseline', 'hparams'])"
-      ],
+      "answers": ["(4, ['baseline', 'hparams'])"],
       "code": "CRITERIA = [\"open_data\", \"small\", \"verifiable\", \"baseline\", \"hparams\", \"code\"]\n\ndef feasibility(paper):\n    missing = [c for c in CRITERIA if not paper.get(c, False)]\n    return len(CRITERIA) - len(missing), missing\n\np = {\"open_data\": True, \"small\": True, \"verifiable\": True, \"code\": True}\nprint(feasibility(p))",
       "explanation": "Два критерия отсутствуют в словаре, и paper.get возвращает для них False, так что выполнено 6 - 2 = 4, а список недостающего идёт в порядке CRITERIA.",
       "kind": "output"
     },
     {
-      "answers": [
-        "close match gap"
-      ],
+      "answers": ["close match gap"],
       "code": "def verdict(paper, mine, se):\n    gap = abs(paper - mine)\n    if gap <= se:\n        return \"match\"\n    if gap <= 2 * se:\n        return \"close\"\n    return \"gap\"\n\nprint(verdict(64.0, 63.2, 0.5), verdict(55.0, 54.6, 0.5), verdict(64.0, 61.2, 0.5))",
       "explanation": "Разрывы равны 0.8 (между одной и двумя стандартными ошибками: close), 0.4 (в пределах одной: match) и 2.8 (больше двух: gap).",
       "kind": "output"
     },
     {
-      "answers": [
-        "['clip', 'group', 'len']"
-      ],
+      "answers": ["['clip', 'group', 'len']"],
       "code": "def config_diff(mine, theirs):\n    out = {}\n    for k in sorted(set(mine) | set(theirs)):\n        a, b = mine.get(k, \"<absent>\"), theirs.get(k, \"<absent>\")\n        if a != b:\n            out[k] = (a, b)\n    return out\n\nmine = {\"lr\": 1e-6, \"group\": 16, \"len\": 1024}\ntheirs = {\"lr\": 1e-6, \"group\": 8, \"clip\": 1.0}\nprint(list(config_diff(mine, theirs)))",
       "explanation": "Ключи — отсортированное объединение; lr равен и отброшен; clip отсутствует с твоей стороны, group различается, len отсутствует у них.",
       "kind": "output"
     },
     {
-      "answers": [
-        "61.2 0.31 9"
-      ],
+      "answers": ["61.2 0.31 9"],
       "code": "runs = [61.0, 61.8, 60.8]\nmean = sum(runs) / len(runs)\nvar = sum((x - mean) ** 2 for x in runs) / (len(runs) - 1)\nse = (var / len(runs)) ** 0.5\nprint(round(mean, 1), round(se, 2), round((64.0 - mean) / se))",
       "explanation": "Среднее 61.2, выборочная дисперсия использует n - 1, стандартная ошибка среднего sqrt(var / 3) = 0.31, и 64.0 из статьи лежит примерно в девяти стандартных ошибках.",
       "kind": "output"

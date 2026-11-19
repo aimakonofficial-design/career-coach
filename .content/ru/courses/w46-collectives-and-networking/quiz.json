@@ -4,12 +4,7 @@
       "correctIndex": 2,
       "explanation": "Reduce-scatter и all-gather занимают по W-1 шагов по S/W байт на ранг. Сумма приближается к 2S и никогда его не превышает; наивная схема all-to-all дала бы (W-1) S.",
       "kind": "choice",
-      "options": [
-        "S",
-        "(W - 1) S",
-        "2 (W - 1) S / W",
-        "S / W"
-      ],
+      "options": ["S", "(W - 1) S", "2 (W - 1) S / W", "S / W"],
       "question": "В кольцевом all-reduce на W рангах вектора из S байт сколько байт всего отправляет каждый ранг?"
     },
     {
@@ -73,33 +68,25 @@
       "question": "Какой паттерн в трейсе Perfetto шага обучения указывает на открытую коммуникацию?"
     },
     {
-      "answers": [
-        "2 1024 1024\n4 1536 3072\n8 1792 7168"
-      ],
+      "answers": ["2 1024 1024\n4 1536 3072\n8 1792 7168"],
       "code": "def ring_sent(S, W):\n    return 2 * (W - 1) * S // W\n\ndef naive_sent(S, W):\n    return (W - 1) * S\n\nfor W in (2, 4, 8):\n    print(W, ring_sent(1024, W), naive_sent(1024, W))",
       "explanation": "Кольцо отправляет 2(W-1)/W вектора: 1x при W=2, 1.5x при W=4, 1.75x при W=8. Наивная схема отправляет (W-1) копий: 1, 3 и 7 векторов.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[2, 1, 0] 3\n[3, 2, 1]\n12"
-      ],
+      "answers": ["[2, 1, 0] 3\n[3, 2, 1]\n12"],
       "code": "W, n = 4, 8\nc = n // W\nr = 2\nsteps = []\nfor step in range(W - 1):\n    steps.append((r - step) % W)          # chunk rank 2 sends in reduce-scatter\nfinished = (r + 1) % W\nprint(steps, finished)\nprint([(r + 1 - step) % W for step in range(W - 1)])\nprint(2 * (W - 1) * c)",
       "explanation": "В reduce-scatter ранг 2 отправляет куски 2, 1, 0 и в итоге владеет полным куском 3; в all-gather он пересылает 3, 2, 1. Каждый из 6 шагов перемещает один кусок из 2 элементов: отправлено 12 элементов.",
       "kind": "output"
     },
     {
-      "answers": [
-        "469.8\n234.9\n268.4"
-      ],
+      "answers": ["469.8\n234.9\n268.4"],
       "code": "def busbw(n_bytes, seconds, W, kind):\n    algbw = n_bytes / seconds\n    factor = 2 * (W - 1) / W if kind == \"all_reduce\" else (W - 1) / W\n    return algbw * factor\n\nprint(round(busbw(2**30, 0.004, 8, \"all_reduce\") / 1e9, 1))\nprint(round(busbw(2**30, 0.004, 8, \"all_gather\") / 1e9, 1))\nprint(round(busbw(2**30, 0.004, 2, \"all_reduce\") / 1e9, 1))",
       "explanation": "1 ГиБ за 4 мс — это algbw 268.4 ГБ/с. All-reduce на 8 рангах умножает на 1.75 (469.8); all-gather и reduce-scatter используют (W-1)/W = 0.875 (234.9); при W=2 множитель all-reduce равен 1.",
       "kind": "output"
     },
     {
-      "answers": [
-        "0\n4\n3"
-      ],
+      "answers": ["0\n4\n3"],
       "code": "def exposed(compute, comm):\n    busy = set()\n    for a, b in compute:\n        busy.update(range(a, b))\n    return sum(1 for a, b in comm for t in range(a, b) if t not in busy)\n\nprint(exposed([(0, 10)], [(2, 6)]))\nprint(exposed([(0, 10)], [(8, 14)]))\nprint(exposed([(0, 4), (6, 10)], [(2, 8), (12, 13)]))",
       "explanation": "Целочисленные слоты времени делают это счётным: (2,6) полностью под вычислениями; (8,14) торчит на 10..13, четыре слота; (2,8) открыт только на 4 и 5, плюс одиночный слот 12.",
       "kind": "output"

@@ -3,23 +3,13 @@
     {
       "kind": "build",
       "note": "Скрипты для каждого этапа из своего шаблона; один конфиг; чекпоинты на каждом этапе.",
-      "resources": [
-        [
-          "verl examples",
-          "https://github.com/volcengine/verl/tree/main/examples"
-        ]
-      ],
+      "resources": [["verl examples", "https://github.com/volcengine/verl/tree/main/examples"]],
       "title": "Собери пайплайн"
     },
     {
       "kind": "build",
       "note": "SFT (своя смесь) → DPO (UltraFeedback) → GRPO (GSM8K + подмножество MATH). Оцени каждый этап своим набором.",
-      "resources": [
-        [
-          "MATH dataset",
-          "https://huggingface.co/datasets/hendrycks/competition_math"
-        ]
-      ],
+      "resources": [["MATH dataset", "https://huggingface.co/datasets/hendrycks/competition_math"]],
       "title": "Прогони все этапы на базе 3–8B"
     },
     {
@@ -40,9 +30,7 @@
   "id": "w36-project-3-full-post-training-pipeline",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w35-grpo-and-rl-on-verifiable-rewards"
-  ],
+  "prerequisites": ["w35-grpo-and-rl-on-verifiable-rewards"],
   "project": {
     "deliverables": [
       "SFT, DPO, and GRPO checkpoints of one model, on the Hub",

@@ -73,33 +73,25 @@
       "question": "Which triage outcome does the lesson recommend for an optional reading you never did and no longer need?"
     },
     {
-      "answers": [
-        "0.839 0.705\n5.4 1.9"
-      ],
+      "answers": ["0.839 0.705\n5.4 1.9"],
       "code": "ALPHA_N = 0.076\nratio_10x = round(10 ** -ALPHA_N, 3)\nratio_100x = round(10 ** (-2 * ALPHA_N), 3)\nprint(ratio_10x, ratio_100x)\nprint(round(10 ** 0.73, 1), round(10 ** 0.27, 1))",
       "explanation": "10^-0.076 is 0.839 and 10^-0.152 is 0.705: two decades of parameters give the ratio squared. 10^0.73 is 5.4 and 10^0.27 is 1.9: how Kaplan et al. split 10x compute between parameters and tokens.",
       "kind": "output"
     },
     {
-      "answers": [
-        "scaling-laws-for-neural-language-models\ngpt-4-technical-report\n''"
-      ],
+      "answers": ["scaling-laws-for-neural-language-models\ngpt-4-technical-report\n''"],
       "code": "import re\n\ndef slugify(title):\n    s = re.sub(r\"[^a-z0-9]+\", \"-\", title.lower()).strip(\"-\")\n    return s[:50].rstrip(\"-\")\n\nprint(slugify(\"Scaling Laws for Neural Language Models\"))\nprint(slugify(\"  GPT-4: Technical Report!  \"))\nprint(repr(slugify(\"???\")))",
       "explanation": "Runs of non-alphanumeric characters become single hyphens and leading/trailing hyphens are stripped; the all-punctuation title collapses to an empty string, shown by repr as ''.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['w01-1']"
-      ],
+      "answers": ["['w01-1']"],
       "code": "weeks = [{\"week\": 1, \"items\": [\"a\", \"b\"]}, {\"week\": 2, \"items\": [\"c\"]}, {\"week\": 13, \"items\": [\"d\"]}]\ndone = {\"w01-0\", \"w02-0\"}\nunfinished = []\nfor w in weeks:\n    if w[\"week\"] > 12:\n        break\n    for i, _ in enumerate(w[\"items\"]):\n        key = f\"w{w['week']:02d}-{i}\"\n        if key not in done:\n            unfinished.append(key)\nprint(unfinished)",
       "explanation": "Week 1 has items w01-0 (done) and w01-1 (not done); week 2's single item is done; week 13 is beyond the audit and the loop breaks. Only w01-1 remains.",
       "kind": "output"
     },
     {
-      "answers": [
-        "-0.5\n0.1"
-      ],
+      "answers": ["-0.5\n0.1"],
       "code": "import math\npoints = [(1e2, 10.0), (1e4, 1.0)]\nxs = [math.log10(n) for n, _ in points]\nys = [math.log10(l) for _, l in points]\nslope = (ys[1] - ys[0]) / (xs[1] - xs[0])\nprint(slope)\nprint(round(10 ** (ys[0] + slope * (6 - xs[0])), 3))",
       "explanation": "log10 of the points gives (2, 1) and (4, 0): slope -0.5, so alpha = 0.5. Extrapolating to log N = 6 gives log L = 1 - 0.5 * 4 = -1, so L = 0.1.",
       "kind": "output"

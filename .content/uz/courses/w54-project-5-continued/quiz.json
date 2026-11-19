@@ -73,33 +73,25 @@
       "question": "Why use git push --force-with-lease rather than --force after a rebase?"
     },
     {
-      "answers": [
-        "True False\nTrue"
-      ],
+      "answers": ["True False\nTrue"],
       "code": "def close(a, b, rtol, atol):\n    return abs(a - b) <= atol + rtol * abs(b)\n\nprint(close(101, 100, 1e-2, 0.0), close(102, 100, 1e-2, 0.0))\nprint(close(0.0, 1e-6, 0.0, 1e-5))",
       "explanation": "|101 - 100| = 1 is within rtol * 100 = 1.0; |102 - 100| = 2 is not. The third call has b tiny, so only atol matters: 1e-6 <= 1e-5.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['c', 'a', 'b']"
-      ],
+      "answers": ["['c', 'a', 'b']"],
       "code": "issues = [(\"a\", 3, True), (\"b\", 3, False), (\"c\", 5, False)]\nranked = sorted(issues, key=lambda i: (i[1], i[2]), reverse=True)\nprint([i[0] for i in ranked])",
       "explanation": "Tuples sort element by element: comments first (5 beats 3), then the boolean (True beats False) breaks the tie between a and b. reverse=True puts the largest first.",
       "kind": "output"
     },
     {
-      "answers": [
-        "12.0 19.4"
-      ],
+      "answers": ["12.0 19.4"],
       "code": "import statistics\ntimes = [12.0, 11.0, 50.0, 11.5, 12.5]\nprint(statistics.median(times), round(statistics.mean(times), 1))",
       "explanation": "Sorted: 11, 11.5, 12, 12.5, 50; the median is the middle value 12.0 and ignores the outlier. The mean is 97 / 5 = 19.4, which is why benchmarks report the median.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['a.py', 'b.py']"
-      ],
+      "answers": ["['a.py', 'b.py']"],
       "code": "diff = \"+++ b/a.py\\n+x = y.item()\\n-old\\n+++ b/b.py\\n+z = 1\\n+w = t.cpu()\"\nflags = []\nf = None\nfor line in diff.splitlines():\n    if line.startswith(\"+++ b/\"):\n        f = line[6:]\n    elif line.startswith(\"+\") and (\".item()\" in line or \".cpu()\" in line):\n        flags.append(f)\nprint(flags)",
       "explanation": "The file header sets f; only added lines (single +) are inspected. .item() is flagged in a.py and .cpu() in b.py; the removed line and z = 1 are not flagged.",
       "kind": "output"

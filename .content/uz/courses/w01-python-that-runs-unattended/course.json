@@ -8,10 +8,7 @@
           "Python docs: iterators & generators",
           "https://docs.python.org/3/tutorial/classes.html#iterators"
         ],
-        [
-          "itertools",
-          "https://docs.python.org/3/library/itertools.html"
-        ]
+        ["itertools", "https://docs.python.org/3/library/itertools.html"]
       ],
       "title": "Python data model, iterators, generators"
     },
@@ -19,14 +16,8 @@
       "kind": "learn",
       "note": "Annotate everything; run `mypy`. Write tests for every function you keep.",
       "resources": [
-        [
-          "typing docs",
-          "https://docs.python.org/3/library/typing.html"
-        ],
-        [
-          "pytest getting started",
-          "https://docs.pytest.org/en/stable/getting-started.html"
-        ]
+        ["typing docs", "https://docs.python.org/3/library/typing.html"],
+        ["pytest getting started", "https://docs.pytest.org/en/stable/getting-started.html"]
       ],
       "title": "Type hints and pytest"
     },
@@ -34,26 +25,15 @@
       "kind": "learn",
       "note": "Structured logging to a file, CLI flags, exponential backoff on API calls.",
       "resources": [
-        [
-          "logging HOWTO",
-          "https://docs.python.org/3/howto/logging.html"
-        ],
-        [
-          "argparse tutorial",
-          "https://docs.python.org/3/howto/argparse.html"
-        ]
+        ["logging HOWTO", "https://docs.python.org/3/howto/logging.html"],
+        ["argparse tutorial", "https://docs.python.org/3/howto/argparse.html"]
       ],
       "title": "Logging, argparse, retries"
     },
     {
       "kind": "build",
       "note": "A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a rate limit, writes results incrementally, and resumes after a crash.",
-      "resources": [
-        [
-          "sqlite3 module",
-          "https://docs.python.org/3/library/sqlite3.html"
-        ]
-      ],
+      "resources": [["sqlite3 module", "https://docs.python.org/3/library/sqlite3.html"]],
       "title": "Resilient batch script"
     }
   ],

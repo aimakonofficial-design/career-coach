@@ -15,12 +15,7 @@
     {
       "kind": "ship",
       "note": "Пост в сообществе HF и профильных форумах; попроси трёх людей из области о критике.",
-      "resources": [
-        [
-          "HF community posts",
-          "https://huggingface.co/posts"
-        ]
-      ],
+      "resources": [["HF community posts", "https://huggingface.co/posts"]],
       "title": "Опубликуй и поделись"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w37-project-3-analysis-and-write-up",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w36-project-3-full-post-training-pipeline"
-  ],
+  "prerequisites": ["w36-project-3-full-post-training-pipeline"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Проект 3: анализ и отчёт",

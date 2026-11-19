@@ -73,33 +73,25 @@
       "question": "nvidia-smi shows 30% GPU utilization throughout training, and examples per second are far below what the GPU can do. What is the first thing to try?"
     },
     {
-      "answers": [
-        "2.3 0.11 4.61"
-      ],
+      "answers": ["2.3 0.11 4.61"],
       "code": "import math\n\nuniform = -math.log(1 / 10)\nconfident_right = -math.log(0.9)\nconfident_wrong = -math.log(0.01)\nprint(round(uniform, 2), round(confident_right, 2), round(confident_wrong, 2))",
       "explanation": "Cross-entropy for the correct class is -ln(p). Uniform guessing over 10 classes gives ln(10) = 2.30; 90% on the right class gives 0.11; 1% on the right class gives 4.61. This is why an initial loss far from 2.3 signals a bug.",
       "kind": "output"
     },
     {
-      "answers": [
-        "[0.1, 0.0854, 0.05, 0.0146, 0.0]"
-      ],
+      "answers": ["[0.1, 0.0854, 0.05, 0.0146, 0.0]"],
       "code": "import torch\n\np = torch.nn.Parameter(torch.zeros(1))\no = torch.optim.SGD([p], lr=0.1)\ns = torch.optim.lr_scheduler.CosineAnnealingLR(o, T_max=4)\nlrs = []\nfor _ in range(5):\n    lrs.append(round(o.param_groups[0][\"lr\"], 4))\n    o.step()\n    s.step()\nprint(lrs)",
       "explanation": "Cosine annealing follows 0.5 * (1 + cos(pi * t / T_max)) times the base lr: 0.1 at t=0, 0.05 at the midpoint, 0.0 at t=T_max. The current lr is read from param_groups after each scheduler step.",
       "kind": "output"
     },
     {
-      "answers": [
-        "['1.weight', '1.bias', '3.weight', '3.bias']\n0"
-      ],
+      "answers": ["['1.weight', '1.bias', '3.weight', '3.bias']\n0"],
       "code": "import torch\nfrom torch import nn\n\nm = nn.Sequential(nn.Flatten(), nn.Linear(8, 4), nn.ReLU(), nn.Linear(4, 2))\nprint(list(m.state_dict().keys()))\nopt = torch.optim.Adam(m.parameters())\nprint(len(opt.state_dict()[\"state\"]))",
       "explanation": "Only the two Linear layers (positions 1 and 3 in the Sequential) have parameters; Flatten and ReLU have none. Adam's per-parameter state is created lazily on the first step, so before any step it is empty.",
       "kind": "output"
     },
     {
-      "answers": [
-        "10.0 [0.6, 0.8]"
-      ],
+      "answers": ["10.0 [0.6, 0.8]"],
       "code": "import torch\n\nw = torch.tensor([3.0, 4.0], requires_grad=True)\nloss = (w ** 2).sum()\nloss.backward()\nnorm = torch.nn.utils.clip_grad_norm_([w], max_norm=1.0)\nprint(round(norm.item(), 1), [round(g, 1) for g in w.grad.tolist()])",
       "explanation": "The gradient of sum(w^2) is 2w = [6, 8], whose L2 norm is 10. clip_grad_norm_ returns that pre-clip norm and scales the gradient down to norm 1.0, giving [0.6, 0.8].",
       "kind": "output"

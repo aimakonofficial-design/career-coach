@@ -3,22 +3,14 @@
     {
       "kind": "read",
       "note": "Failure rates, checkpointing, straggler detection, numerics at scale.",
-      "resources": [
-        [
-          "Llama 3 herd of models",
-          "https://arxiv.org/abs/2407.21783"
-        ]
-      ],
+      "resources": [["Llama 3 herd of models", "https://arxiv.org/abs/2407.21783"]],
       "title": "Llama 3 paper, infrastructure sections"
     },
     {
       "kind": "learn",
       "note": "Async checkpoints, resume-from-failure, deterministic data order.",
       "resources": [
-        [
-          "Distributed checkpoint",
-          "https://pytorch.org/docs/stable/distributed.checkpoint.html"
-        ]
+        ["Distributed checkpoint", "https://pytorch.org/docs/stable/distributed.checkpoint.html"]
       ],
       "title": "Elastic training and fast checkpointing"
     },
@@ -40,9 +32,7 @@
   "id": "w55-reliability-at-scale",
   "lessons": [],
   "locale": "en",
-  "prerequisites": [
-    "w54-project-5-continued"
-  ],
+  "prerequisites": ["w54-project-5-continued"],
   "project": null,
   "sourceLocale": "en",
   "title": "Reliability at scale",

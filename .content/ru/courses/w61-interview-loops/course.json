@@ -9,12 +9,7 @@
     {
       "kind": "learn",
       "note": "Структура total comp (база, акции, вестинг), конкурирующие офферы, что обсуждаемо.",
-      "resources": [
-        [
-          "Levels.fyi negotiation",
-          "https://www.levels.fyi/blog/"
-        ]
-      ],
+      "resources": [["Levels.fyi negotiation", "https://www.levels.fyi/blog/"]],
       "title": "Основы переговоров"
     },
     {
@@ -35,9 +30,7 @@
   "id": "w61-interview-loops",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w60-referrals-and-applications"
-  ],
+  "prerequisites": ["w60-referrals-and-applications"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Циклы собеседований",

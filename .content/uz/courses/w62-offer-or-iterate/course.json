@@ -30,9 +30,7 @@
   "id": "w62-offer-or-iterate",
   "lessons": [],
   "locale": "uz",
-  "prerequisites": [
-    "w61-interview-loops"
-  ],
+  "prerequisites": ["w61-interview-loops"],
   "project": null,
   "sourceLocale": "en",
   "title": "Offer or iterate",

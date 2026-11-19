@@ -15,12 +15,7 @@
     {
       "kind": "ship",
       "note": "Одна страница: пять проектов, воспроизведение, PR, заметки по статьям, у каждого числа и ссылки.",
-      "resources": [
-        [
-          "GitHub Pages",
-          "https://pages.github.com/"
-        ]
-      ],
+      "resources": [["GitHub Pages", "https://pages.github.com/"]],
       "title": "Сайт-портфолио"
     }
   ],
@@ -35,9 +30,7 @@
   "id": "w56-buffer-and-phase-3-review",
   "lessons": [],
   "locale": "ru",
-  "prerequisites": [
-    "w55-reliability-at-scale"
-  ],
+  "prerequisites": ["w55-reliability-at-scale"],
   "project": null,
   "sourceLocale": "ru",
   "title": "Буфер и повторение этапа 3",
