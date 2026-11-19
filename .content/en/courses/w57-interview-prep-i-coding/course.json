@@ -1,0 +1,54 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "One medium problem a day, 25 minutes, talk aloud. Arrays, strings, hash maps, heaps, graphs, DP basics.",
+      "resources": [
+        [
+          "NeetCode 150",
+          "https://neetcode.io/practice"
+        ],
+        [
+          "LeetCode",
+          "https://leetcode.com/"
+        ]
+      ],
+      "title": "Daily problems"
+    },
+    {
+      "kind": "read",
+      "note": "Chip Huyen's guide to the ML interview landscape.",
+      "resources": [
+        [
+          "ML Interviews Book",
+          "https://huyenchip.com/ml-interviews-book/"
+        ]
+      ],
+      "title": "ML interviews book"
+    },
+    {
+      "kind": "build",
+      "note": "Timed, no references: attention block, training loop with grad accumulation + AMP, BPE tokenizer, top-p sampling, data loader with sharding.",
+      "resources": [],
+      "title": "Implement-from-scratch drills"
+    }
+  ],
+  "goal": "Labs still run live coding rounds; speed and clarity in Python matter.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w57-interview-prep-i-coding",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w56-buffer-and-phase-3-review"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Interview prep I: coding",
+  "week": 57
+}

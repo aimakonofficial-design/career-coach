@@ -1,0 +1,54 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Одна задача среднего уровня в день, 25 минут, рассуждай вслух. Массивы, строки, хэш-таблицы, кучи, графы, основы DP.",
+      "resources": [
+        [
+          "NeetCode 150",
+          "https://neetcode.io/practice"
+        ],
+        [
+          "LeetCode",
+          "https://leetcode.com/"
+        ]
+      ],
+      "title": "Ежедневные задачи"
+    },
+    {
+      "kind": "read",
+      "note": "Гид Chip Huyen по ландшафту ML-собеседований.",
+      "resources": [
+        [
+          "ML Interviews Book",
+          "https://huyenchip.com/ml-interviews-book/"
+        ]
+      ],
+      "title": "Книга про ML-собеседования"
+    },
+    {
+      "kind": "build",
+      "note": "На время, без подсказок: блок внимания, цикл обучения с накоплением градиентов + AMP, BPE-токенизатор, top-p сэмплирование, загрузчик данных с шардированием.",
+      "resources": [],
+      "title": "Тренировка реализации с нуля"
+    }
+  ],
+  "goal": "Лаборатории всё ещё проводят живые coding-раунды; важны скорость и ясность на Python.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w57-interview-prep-i-coding",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w56-buffer-and-phase-3-review"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Подготовка I: программирование",
+  "week": 57
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "shingles('a b c d e f', 5) == {'a b c d e', 'b c d e f'}; shingles('a b', 5) == set(); jaccard({1,2,3}, {2,3,4}) == 0.5; jaccard(set(), set()) == 1.0; for doc_a = 'the quick brown fox jumps over the lazy dog and runs into the forest' and doc_b with 'forest' replaced by 'woods': round(jaccard(shingles(doc_a), shingles(doc_b)), 3) == 0.818 and abs(estimate_jaccard(minhash(shingles(doc_a)), minhash(shingles(doc_b))) - 0.83) < 0.01; estimate_jaccard(sig, sig) == 1.0; len(minhash(shingles(doc_a), 16)) == 16; minhash must raise ValueError on an empty set.",
+      "starter": "import hashlib\n\ndef shingles(text, n=5):\n    ...\n\ndef jaccard(a, b):\n    ...\n\ndef minhash(shingle_set, num_perm=112):\n    ...\n\ndef estimate_jaccard(sig_a, sig_b):\n    ...\n",
+      "task": "Write shingles(text, n=5) returning the set of lowercase word n-grams (joined by single spaces), jaccard(a, b) returning |a & b| / |a | b| (1.0 if both are empty), and minhash(shingle_set, num_perm=112) returning a list of num_perm ints where entry i is the minimum over shingles s of int.from_bytes(hashlib.sha1(f\"{i}:{s}\".encode()).digest()[:8], \"big\"). Then estimate_jaccard(sig_a, sig_b) returns the fraction of equal positions.",
+      "title": "Shingles, Jaccard and MinHash"
+    },
+    {
+      "checks": "gopher_quality('The committee met on Tuesday to review the budget. ' * 10) == (True, 'ok'); gopher_quality('buy now ' * 40) == (False, 'stop_words'); gopher_quality('the of and ' * 20 + '#' * 30) == (False, 'symbol_ratio'); gopher_quality('short text') == (False, 'word_count'); gopher_quality(' '.join(['12345'] * 60)) == (False, 'non_alpha'); gopher_quality(' '.join(['ab'] * 60)) == (False, 'mean_word_length'); reasons must be checked in the stated order.",
+      "starter": "STOP = {\"the\", \"be\", \"to\", \"of\", \"and\", \"that\", \"have\", \"with\"}\n\ndef gopher_quality(text):\n    ...\n",
+      "task": "Write gopher_quality(text) returning (True, 'ok') or (False, reason) checking, in this order: word count outside [50, 100000] -> 'word_count'; mean word length outside [3, 10] -> 'mean_word_length'; (count of '#' + count of '...') / words > 0.1 -> 'symbol_ratio'; fraction of words containing at least one letter < 0.8 -> 'non_alpha'; fewer than 2 words (lowercased) in the stop set {the, be, to, of, and, that, have, with} -> 'stop_words'.",
+      "title": "Gopher quality filter with reasons"
+    },
+    {
+      "checks": "shard_tokens([[1, 2, 3], [4], [5, 6]], 4, 9) == ([[1, 2, 3, 9], [4, 9, 5, 6], [9]], [0, 4, 6, 9]); shard_tokens([], 4, 9) == ([], [0]); shard_tokens([[7] * 10], 4, 9)[0] == [[7, 7, 7, 7], [7, 7, 7, 7], [7, 7, 9]]; for the toy from the lesson (4 docs encoded as ord(c) % 256 with eot 50256 and shard_size 16) the shard lengths are [16, 16, 12] and offsets == [0, 12, 25, 42, 44]; every shard except the last has exactly shard_size tokens; must accept a generator as docs_ids.",
+      "starter": "def shard_tokens(docs_ids, shard_size, eot):\n    ...\n    return shards, offsets\n",
+      "task": "Write shard_tokens(docs_ids, shard_size, eot) where docs_ids is an iterable of lists of token ids. Append eot to each document, concatenate into one stream, cut it into consecutive shards of exactly shard_size tokens (the last may be shorter), and return (shards, offsets) where shards is a list of lists of ints and offsets is the list of document start positions in the stream, beginning with 0 and ending with the total length. Documents may span shard boundaries. Process the input lazily: do not call list() on docs_ids.",
+      "title": "Write token shards with a document index"
+    },
+    {
+      "checks": "toks = np.arange(100, dtype=np.uint16): x, y = get_batch(toks, 4, 8, np.random.default_rng(0)); x.shape == (4, 8) and x.dtype == np.int64 and y.dtype == np.int64; (y == x + 1).all(); x.max() <= 98; get_batch with B=1, T=99 returns x == arange(99) (only one valid start); stream = np.array([1,2,3,9,4,9,5,6,9], dtype=np.uint16), offsets = [0,4,6,9]: doc_at(stream, offsets, 0) == [1,2,3], doc_at(stream, offsets, 1) == [4], doc_at(stream, offsets, 2) == [5,6].",
+      "starter": "import numpy as np\n\ndef get_batch(toks, B, T, rng):\n    ...\n\ndef doc_at(toks, offsets, i):\n    ...\n",
+      "task": "Write get_batch(toks, B, T, rng) where toks is a 1-D numpy array of uint16 token ids and rng is a numpy Generator. Sample B start positions uniformly from range(0, len(toks) - T) using rng.integers, and return (x, y) as int64 arrays of shape (B, T) where x[b] = toks[i:i+T] and y[b] = toks[i+1:i+1+T]. Also write doc_at(toks, offsets, i) returning the token ids of document i (without its EOT) as a Python list, using the offsets array from the sharding step.",
+      "title": "Random batches from a token stream"
+    }
+  ]
+}

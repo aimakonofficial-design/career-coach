@@ -1,0 +1,61 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "LoRA (или полный) fine-tune модели 3–8B на своём датасете. Перебери LR и эпохи; выбирай по eval, а не по loss.",
+      "resources": [
+        [
+          "Alignment handbook recipes",
+          "https://github.com/huggingface/alignment-handbook"
+        ]
+      ],
+      "title": "Обучи финальную модель"
+    },
+    {
+      "kind": "build",
+      "note": "Разбей 50 неудач на категории. Исправь главную категорию изменением данных, переобучи, покажи разницу.",
+      "resources": [],
+      "title": "Анализ ошибок"
+    },
+    {
+      "kind": "ship",
+      "note": "Model card, таблица evals, что не сработало, стоимость в GPU-часах. Выложи модель + датасет + репозиторий + пост в блоге.",
+      "resources": [
+        [
+          "Model cards",
+          "https://huggingface.co/docs/hub/model-cards"
+        ],
+        [
+          "GitHub Pages",
+          "https://pages.github.com/"
+        ]
+      ],
+      "title": "Отчёт с реальными числами"
+    }
+  ],
+  "goal": "Твой первый публичный исследовательский артефакт и твоё резюме в одном.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w11-project-1-fine-tune-evaluate-publish",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w10-evaluation-harness"
+  ],
+  "project": {
+    "deliverables": [
+      "Dataset on the Hub with datasheet",
+      "Fine-tuned model on the Hub with model card",
+      "Eval table: base vs fine-tuned, 3 seeds, custom + standard evals",
+      "Public write-up including failures and cost"
+    ]
+  },
+  "sourceLocale": "ru",
+  "title": "Проект 1: дообучить, оценить, опубликовать",
+  "week": 11
+}

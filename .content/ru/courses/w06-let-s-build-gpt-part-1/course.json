@@ -1,0 +1,55 @@
+{
+  "deliverables": [
+    {
+      "kind": "watch",
+      "note": "Останавливай и набирай каждую строку. Не копируй.",
+      "resources": [
+        [
+          "Karpathy: Let's build GPT",
+          "https://www.youtube.com/watch?v=kCc8FmEb1nY"
+        ]
+      ],
+      "title": "Let's build GPT: from scratch, in code"
+    },
+    {
+      "kind": "read",
+      "note": "Визуальная интуиция внимания до математики.",
+      "resources": [
+        [
+          "Jay Alammar",
+          "https://jalammar.github.io/illustrated-transformer/"
+        ]
+      ],
+      "title": "The Illustrated Transformer"
+    },
+    {
+      "kind": "build",
+      "note": "Реализуй одну каузальную голову внимания с явными Q, K, V и маской. Сверь с `F.scaled_dot_product_attention`.",
+      "resources": [
+        [
+          "SDPA docs",
+          "https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html"
+        ]
+      ],
+      "title": "Голова внимания вручную"
+    }
+  ],
+  "goal": "От биграммной модели к полному decoder-трансформеру, строка за строкой, на tiny Shakespeare.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w06-let-s-build-gpt-part-1",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w05-train-debug-measure"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Собираем GPT, часть 1",
+  "week": 6
+}

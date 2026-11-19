@@ -1,0 +1,67 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "RMSNorm, SwiGLU, RoPE: read each primary source.",
+      "resources": [
+        [
+          "LLaMA",
+          "https://arxiv.org/abs/2302.13971"
+        ],
+        [
+          "RMSNorm",
+          "https://arxiv.org/abs/1910.07467"
+        ],
+        [
+          "GLU variants",
+          "https://arxiv.org/abs/2002.05202"
+        ],
+        [
+          "RoPE",
+          "https://arxiv.org/abs/2104.09864"
+        ]
+      ],
+      "title": "LLaMA paper"
+    },
+    {
+      "kind": "read",
+      "note": "Why inference memory is dominated by the KV cache and how grouped queries cut it.",
+      "resources": [
+        [
+          "GQA",
+          "https://arxiv.org/abs/2305.13245"
+        ]
+      ],
+      "title": "GQA and KV cache"
+    },
+    {
+      "kind": "build",
+      "note": "Implement RMSNorm, RoPE, SwiGLU, GQA in your nanoGPT. Load real Llama/Qwen weights and match logits.",
+      "resources": [
+        [
+          "LLMs from scratch (Raschka)",
+          "https://github.com/rasbt/LLMs-from-scratch"
+        ]
+      ],
+      "title": "Llama-style model from scratch"
+    }
+  ],
+  "goal": "What changed between GPT-2 and Llama 3, and why.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w21-modern-decoder-architecture",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w20-sequence-models-and-attention-properly"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Modern decoder architecture",
+  "week": 21
+}

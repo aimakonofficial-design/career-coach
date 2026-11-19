@@ -1,0 +1,45 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Run the two or three experiments that would explain the discrepancy.",
+      "resources": [],
+      "title": "Close the gap or explain it"
+    },
+    {
+      "kind": "ship",
+      "note": "Blog post + repo. Share with the authors and your network.",
+      "resources": [],
+      "title": "Publish"
+    },
+    {
+      "kind": "read",
+      "note": "Anthropic's approach to AI feedback; essential for an Anthropic interview.",
+      "resources": [
+        [
+          "Constitutional AI",
+          "https://arxiv.org/abs/2212.08073"
+        ]
+      ],
+      "title": "Constitutional AI"
+    }
+  ],
+  "goal": "Finish the reproduction; iterate on what didn't match.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w40-project-4-continued",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w39-project-4-reproduce-a-post-training-pape"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Project 4 continued",
+  "week": 40
+}

@@ -1,0 +1,63 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Групповые относительные преимущества, без критика, RL от проверяемых наград.",
+      "resources": [
+        [
+          "DeepSeekMath",
+          "https://arxiv.org/abs/2402.03300"
+        ],
+        [
+          "DeepSeek-R1",
+          "https://arxiv.org/abs/2501.12948"
+        ]
+      ],
+      "title": "DeepSeekMath (GRPO) и DeepSeek-R1"
+    },
+    {
+      "kind": "learn",
+      "note": "Открытые воспроизведения и промышленный RL-фреймворк.",
+      "resources": [
+        [
+          "Open-R1",
+          "https://github.com/huggingface/open-r1"
+        ],
+        [
+          "verl",
+          "https://github.com/volcengine/verl"
+        ]
+      ],
+      "title": "Open-R1 и verl"
+    },
+    {
+      "kind": "build",
+      "note": "Обучи модель 1.5–3B с GRPO и наградой за точное совпадение; логируй награду, длину ответа и точность; следи за reward hacking.",
+      "resources": [
+        [
+          "TRL GRPO",
+          "https://huggingface.co/docs/trl/grpo_trainer"
+        ]
+      ],
+      "title": "GRPO на GSM8K"
+    }
+  ],
+  "goal": "Где сейчас область: reasoning-модели.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w35-grpo-and-rl-on-verifiable-rewards",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w34-dpo-and-offline-preference-methods"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "GRPO и RL на проверяемых наградах",
+  "week": 35
+}

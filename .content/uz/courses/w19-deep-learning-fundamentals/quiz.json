@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 3,
+      "explanation": "Each output is a sum of fan_in terms with variance fan_in * sigma^2 * Var[x]; ReLU then keeps only half the energy, so sigma^2 = 2/fan_in restores a per-layer factor of 1.",
+      "kind": "choice",
+      "options": [
+        "ReLU doubles the magnitude of its inputs",
+        "Two is the number of layers in a residual block",
+        "Because fan_out is usually twice fan_in",
+        "ReLU zeroes half the inputs and so halves the second moment; doubling the weight variance compensates"
+      ],
+      "question": "Why does Kaiming initialization use variance 2/fan_in instead of Xavier's 1/fan_in for ReLU networks?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "The per-layer factor is 0.02*sqrt(512) ≈ 0.45 from the matmul times sqrt(0.5) from ReLU; after 20 layers the signal is essentially zero. GPT-2 survives 0.02 only because of its LayerNorms.",
+      "kind": "choice",
+      "options": [
+        "They stay at unit scale because 0.02 is the GPT-2 value",
+        "They explode because 512 inputs are summed",
+        "They vanish, since each layer multiplies the scale by about 0.02 * sqrt(512) * sqrt(1/2) < 1",
+        "They alternate between large and small"
+      ],
+      "question": "A 20-layer ReLU MLP with no normalization is initialized with every weight drawn from N(0, 0.02^2) at width 512. What happens to activations in the forward pass?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "LayerNorm reduces over the last (feature) dimension per example, so it has no batch dependence and needs no running statistics; BatchNorm reduces over the batch instead.",
+      "kind": "choice",
+      "options": [
+        "Over the batch, separately for each feature",
+        "Over all tokens in the sequence, for each feature",
+        "Over the features of one token, separately for every token",
+        "Over the whole tensor"
+      ],
+      "question": "Over which numbers does LayerNorm compute its mean and variance for an input of shape (batch, tokens, features)?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Train-mode BatchNorm makes each output depend on the rest of the batch and fails for batch size 1; eval mode switches to the running statistics accumulated during training.",
+      "kind": "choice",
+      "options": [
+        "In train mode it normalizes with the current batch's statistics and updates running averages; in eval mode it uses the stored running mean and variance, which is what a single example or a deployed model needs",
+        "To free GPU memory",
+        "To stop gradient tracking",
+        "Because eval() turns off the learned gamma and beta"
+      ],
+      "question": "Why does nn.BatchNorm need model.eval() before evaluation?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "The identity path gives every block a direct gradient route; the product over 50 blocks of (I + small) stays well behaved, unlike a product of 50 arbitrary Jacobians.",
+      "kind": "choice",
+      "options": [
+        "df/dx; the identity cancels out",
+        "I + df/dx; the identity term carries gradient straight through, so a product of many such factors stays near I instead of vanishing or exploding",
+        "I - df/dx; residuals subtract the branch",
+        "Zero at initialization"
+      ],
+      "question": "For a residual block y = x + f(x), what is the Jacobian dy/dx and why does it help deep training?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Seed-to-seed variation on CIFAR is about half a point; only a controlled, multi-seed comparison tells you whether a difference is real.",
+      "kind": "choice",
+      "options": [
+        "Change several components at once to save compute",
+        "Use a different learning rate for each configuration to make it fair",
+        "A single seed is enough if the difference is larger than one point",
+        "One change at a time, everything else fixed, at least three seeds, reported as mean and standard deviation"
+      ],
+      "question": "Which statement about running an ablation is correct?"
+    },
+    {
+      "answers": [
+        "1.4142\n1.0\n1.0"
+      ],
+      "code": "import math\nfan_in = 512\nxavier = 1 / math.sqrt(fan_in)\nkaiming = math.sqrt(2 / fan_in)\nprint(round(kaiming / xavier, 4))\nprint(round(fan_in * xavier ** 2, 6))\nprint(round(fan_in * kaiming ** 2 * 0.5, 6))",
+      "explanation": "Kaiming's std is sqrt(2) times Xavier's. fan_in times the Xavier variance is exactly 1 (the matmul preserves variance); fan_in times the Kaiming variance times ReLU's 0.5 is also exactly 1.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "2.0 0.6667\n[-1.2247, 0.0, 1.2247]\n0.0 1.0"
+      ],
+      "code": "import math\nx = [1.0, 2.0, 3.0]\nmean = sum(x) / len(x)\nvar = sum((v - mean) ** 2 for v in x) / len(x)\ny = [(v - mean) / math.sqrt(var) for v in x]\nprint(mean, round(var, 4))\nprint([round(v, 4) for v in y])\nprint(round(sum(y), 6), round(sum(v * v for v in y) / len(y), 6))",
+      "explanation": "LayerNorm on one token (eps ignored): mean 2, biased variance 2/3, so the normalized values are (x - 2) / 0.8165. They sum to 0 and have mean square 1 by construction.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "16\n16 17\n432\ntorch.Size([2, 16, 32, 32])"
+      ],
+      "code": "import torch, torch.nn as nn\nln = nn.LayerNorm(8)\nbn = nn.BatchNorm1d(8)\nconv = nn.Conv2d(3, 16, 3, padding=1, bias=False)\nprint(sum(p.numel() for p in ln.parameters()))\nprint(sum(p.numel() for p in bn.parameters()), sum(b.numel() for b in bn.buffers()))\nprint(sum(p.numel() for p in conv.parameters()))\nprint(conv(torch.zeros(2, 3, 32, 32)).shape)",
+      "explanation": "LayerNorm(8) and BatchNorm1d(8) each learn gamma and beta: 16 parameters. BatchNorm also keeps buffers: running_mean (8), running_var (8) and num_batches_tracked (1) = 17. A 3x3 conv from 3 to 16 channels without bias has 16*3*9 = 432 weights, and padding=1 preserves the 32x32 spatial size.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "[0.0, 1.3333]\nTrue\n1.3333"
+      ],
+      "code": "import torch, torch.nn as nn\ntorch.manual_seed(0)\nx = torch.ones(4, 6)\ndrop = nn.Dropout(p=0.25)\ndrop.train()\ny = drop(x)\nprint(sorted(set(round(v, 4) for v in y.flatten().tolist())))\ndrop.eval()\nprint(torch.equal(drop(x), x))\nprint(round(1 / (1 - 0.25), 4))",
+      "explanation": "Inverted dropout keeps a unit with probability 0.75 and scales it by 1/(1-p) = 4/3 = 1.3333, so training outputs are only 0 or 1.3333; in eval mode dropout is the identity and returns x unchanged.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "Для q, k, v формы (2, 5, 8): out.shape == (2, 5, 8) и weights.shape == (2, 5, 5); weights.sum(-1) — все единицы с точностью 1e-6; при mask = torch.tril(torch.ones(5, 5, dtype=torch.bool)) weights[..., i, j] == 0 для всех j > i и torch.allclose(out, F.scaled_dot_product_attention(q, k, v, is_causal=True), atol=1e-6); для k, v формы (2, 7, 8) и q формы (2, 5, 8) без маски weights.shape == (2, 5, 7); масштабировать нужно на sqrt(q.shape[-1]), а не на само d.",
+      "starter": "import math\nimport torch\nimport torch.nn.functional as F\n\ndef attention(q, k, v, mask=None):\n    ...\n    return out, weights\n",
+      "task": "Напиши attention(q, k, v, mask=None) для тензоров q формы (..., T_q, d), k формы (..., T_k, d), v формы (..., T_k, d_v). Вычисли scores = q @ k^T / sqrt(d), установи позиции, где mask равна False, в -inf (mask булева, True = можно, транслируется на скоры), примени softmax по последней размерности и верни (output, weights). Не вызывай F.scaled_dot_product_attention внутри.",
+      "title": "Масштабированное скалярное внимание с булевой маской"
+    },
+    {
+      "checks": "x = torch.arange(24.).view(2, 3, 4): split_heads(x, 2).shape == (2, 2, 3, 2); split_heads(x, 2)[0, 1, 0].tolist() == [2.0, 3.0]; torch.equal(merge_heads(split_heads(x, 2)), x); split_heads(x, 3) бросает ValueError; merge_heads должна вызывать .contiguous() (или reshape) перед view, чтобы работать на транспонированном тензоре.",
+      "starter": "import torch\n\ndef split_heads(x, n_head):\n    ...\n\ndef merge_heads(y):\n    ...\n",
+      "task": "Напиши split_heads(x, n_head), которая превращает тензор формы (B, T, C) в (B, n_head, T, C // n_head) так, что голова h содержит каналы с h*(C//n_head) по (h+1)*(C//n_head), и merge_heads(y), которая обращает это, превращая (B, H, T, d) обратно в (B, T, H*d). Используй view и transpose; бросай ValueError, если C не делится на n_head.",
+      "title": "Разделение и слияние голов"
+    },
+    {
+      "checks": "sinusoidal_pe(128, 64).shape == (128, 64); pe[0].tolist() чередует 0.0, 1.0, 0.0, 1.0, ...; abs(pe[1, 0] - math.sin(1.0)) < 1e-6; abs(pe[1, 1] - math.cos(1.0)) < 1e-6; abs(pe[3, 2] - math.sin(3 / 10000 ** (2 / 64))) < 1e-5; torch.allclose(pe[10] @ pe[12], pe[50] @ pe[52], atol=1e-3) (скалярное произведение зависит только от расстояния); все значения в [-1, 1].",
+      "starter": "import math\nimport torch\n\ndef sinusoidal_pe(T, d):\n    ...\n",
+      "task": "Напиши sinusoidal_pe(T, d), возвращающую float-тензор формы (T, d), где pe[pos, 2i] = sin(pos / 10000**(2i/d)) и pe[pos, 2i+1] = cos(pos / 10000**(2i/d)). d чётное. Без циклов Python по позициям.",
+      "title": "Синусоидальная позиционная кодировка"
+    },
+    {
+      "checks": "noam_lr(0, 512, 4000) == noam_lr(1, 512, 4000); abs(noam_lr(4000, 512, 4000) - 512 ** -0.5 * 4000 ** -0.5) < 1e-12; noam_lr(2000, 512, 4000) < noam_lr(4000, 512, 4000) > noam_lr(8000, 512, 4000); abs(noam_lr(4000, 512, 4000) / noam_lr(16000, 512, 4000) - 2.0) < 1e-9; peak_step(512, 4000) == 4000 и peak_step(64, 100) == 100; без циклов в peak_step.",
+      "starter": "def noam_lr(step, d_model, warmup):\n    ...\n\ndef peak_step(d_model, warmup):\n    ...\n",
+      "task": "Напиши noam_lr(step, d_model, warmup), реализующую расписание из Attention Is All You Need: lr = d_model ** -0.5 * min(step ** -0.5, step * warmup ** -1.5), трактуя шаг 0 как шаг 1. Затем напиши peak_step(d_model, warmup), которая возвращает целый номер шага, на котором расписание максимально, найденный рассуждением, а не перебором.",
+      "title": "Расписание скорости обучения Noam"
+    }
+  ]
+}

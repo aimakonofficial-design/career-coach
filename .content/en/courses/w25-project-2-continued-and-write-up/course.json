@@ -1,0 +1,55 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Evaluate every checkpoint; plot capability vs tokens. Try a short LR-decay anneal at the end and measure the gain.",
+      "resources": [
+        [
+          "WSD schedule (MiniCPM)",
+          "https://arxiv.org/abs/2404.06395"
+        ]
+      ],
+      "title": "Checkpoint analysis"
+    },
+    {
+      "kind": "ship",
+      "note": "Model + tokenizer on the Hub, config, training log, write-up with cost. Share it publicly and ask for feedback.",
+      "resources": [
+        [
+          "HF Hub",
+          "https://huggingface.co/"
+        ]
+      ],
+      "title": "Publish"
+    },
+    {
+      "kind": "read",
+      "note": "How a small team trains strong small models.",
+      "resources": [
+        [
+          "SmolLM blog",
+          "https://huggingface.co/blog/smollm"
+        ]
+      ],
+      "title": "Paper of the week: SmolLM"
+    }
+  ],
+  "goal": "Finish the run, analyze, and publish.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w25-project-2-continued-and-write-up",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w24-project-2-train-a-100m-350m-lm"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Project 2 continued and write-up",
+  "week": 25
+}

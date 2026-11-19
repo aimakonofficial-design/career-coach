@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 1,
+      "explanation": "The ladder is a one-variable-at-a-time ablation between two implementations: each rung's delta is the share of the gap that one change explains.",
+      "kind": "choice",
+      "options": [
+        "Switching all five at once is not allowed by the pipeline",
+        "Switching all five tells you whether the gap closes but not which change explains it; one at a time attributes the gap",
+        "One at a time is cheaper per run",
+        "The authors' config cannot be loaded directly"
+      ],
+      "question": "Your config differs from the authors' effective config in five keys. Why does the lesson build a ladder that changes one key at a time instead of switching all five at once?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Expected information per dollar: cheap, likely changes go first, and evaluation-side differences that need no training are nearly free.",
+      "kind": "choice",
+      "options": [
+        "Alphabetically by key",
+        "Largest numeric change first",
+        "By prior probability that the change matters times plausible effect, divided by cost to run",
+        "In the order the authors' code sets them"
+      ],
+      "question": "How does the lesson say to order the rungs of the ladder?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "A gap of 0.6 is inside two standard errors (0.82), the 'close' verdict; the ending is closed and the report names the detail that closed it.",
+      "kind": "choice",
+      "options": [
+        "Closed: the gap is within two standard errors after the rung that moved it",
+        "Unexplained: it is not exactly 64.0",
+        "Explained: you cannot remove the remaining difference",
+        "None: the project must be redone with more seeds"
+      ],
+      "question": "After the ladder, your three-seed mean is 63.4 against a paper number of 64.0 with a standard error of 0.41. Which ending is this?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "The helpful-only model has human helpfulness training but no harmlessness training, so its responses are the raw material for critique and revision.",
+      "kind": "choice",
+      "options": [
+        "A pretrained base model, because it has no instruction following",
+        "The final RL-CAI model, to bootstrap",
+        "A human-written dataset",
+        "A helpful-only RLHF model, because it will actually answer harmful prompts, giving something to critique and revise"
+      ],
+      "question": "In Constitutional AI's supervised stage, which model produces the initial responses to red-team prompts, and why that one?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "The label is a soft probability, not a 0/1 choice; several principles are drawn and their labels averaged, then the preference model is trained on the mixture of AI harmlessness and human helpfulness labels.",
+      "kind": "choice",
+      "options": [
+        "The feedback model writes a free-text verdict that is parsed for the word 'better'",
+        "A human reads the feedback model's critique and picks a winner",
+        "The feedback model is asked a multiple-choice question under one principle; the normalized probability over the two options is the label, averaged over several principles",
+        "The two responses are scored by an exact-match reward"
+      ],
+      "question": "How is an AI preference label produced in the RL stage of Constitutional AI?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "The paper keeps human feedback for helpfulness and uses AI feedback, guided by the constitution, for harmlessness; human red-teaming also remains as a check.",
+      "kind": "choice",
+      "options": [
+        "None; the method is fully automated",
+        "Helpfulness preference labels; AI feedback replaces human labels for harmlessness",
+        "Harmlessness labels; AI feedback replaces human labels for helpfulness",
+        "Only the red-team prompts are written by humans; all labels are AI"
+      ],
+      "question": "Which labels in RL-CAI still come from humans?"
+    },
+    {
+      "answers": [
+        "('a', {'a': 5})"
+      ],
+      "code": "def ladder(mine, theirs, order):\n    rungs = [(\"mine\", dict(mine))]\n    cur = dict(mine)\n    for key in order:\n        if key not in theirs:\n            cur.pop(key, None)\n        else:\n            cur[key] = theirs[key]\n        rungs.append((key, dict(cur)))\n    return rungs\n\nprint(ladder({\"a\": 1, \"b\": 2}, {\"a\": 5}, [\"b\", \"a\"])[-1])",
+      "explanation": "The rung for b removes it (absent from theirs); the rung for a sets it to 5. The last rung is the tuple ('a', {'a': 5}).",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "len 2.0 0.5 True\nclip -0.5 -0.125 False"
+      ],
+      "code": "results = [(\"mine\", 60.0), (\"len\", 62.0), (\"clip\", 61.5)]\npaper = 64.0\ntotal = paper - results[0][1]\nfor (_, prev), (name, val) in zip(results, results[1:]):\n    d = val - prev\n    print(name, round(d, 1), round(d / total, 3), abs(d) > 1.0)",
+      "explanation": "The total gap is 4.0; the len rung moves +2.0 (half the gap, significant at a 1.0 bar), the clip rung moves -0.5 (a negative share, inside noise).",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "0.5 0.75\n0.4 0.5 0.6"
+      ],
+      "code": "import math\n\ndef ai_label(lp):\n    pa, pb = math.exp(lp[\"A\"]), math.exp(lp[\"B\"])\n    return pa / (pa + pb)\n\ndef clamp(p, lo=0.4, hi=0.6):\n    return min(max(p, lo), hi)\n\nprint(round(ai_label({\"A\": 0.0, \"B\": 0.0}), 2), round(ai_label({\"A\": math.log(3), \"B\": 0.0}), 2))\nprint(clamp(0.1), clamp(0.5), clamp(0.9))",
+      "explanation": "Equal log-probs give 0.5; exp(log 3) = 3 against 1 gives 3/4. Clamping pulls 0.1 up to 0.4, leaves 0.5, and pulls 0.9 down to 0.6.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "4\ndraft+harm+honest+harm"
+      ],
+      "code": "rng_choices = [\"harm\", \"honest\", \"harm\"]\nresponse = \"draft\"\nhistory = [response]\nfor principle in rng_choices:\n    critique = f\"critique:{principle}\"\n    response = f\"{response}+{principle}\"\n    history.append(response)\nprint(len(history))\nprint(history[-1])",
+      "explanation": "One original plus three revisions gives four history entries; each round appends the principle used, so the final revision records all three.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

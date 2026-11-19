@@ -1,0 +1,55 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Inductor, динамические формы, как читать, что скомпилировалось.",
+      "resources": [
+        [
+          "torch.compile tutorial",
+          "https://pytorch.org/tutorials/intermediate/torch_compile_tutorial.html"
+        ]
+      ],
+      "title": "torch.compile и graph breaks"
+    },
+    {
+      "kind": "learn",
+      "note": "Профилирование таймлайна; найди накладные расходы запуска с CPU, точки синхронизации, простои загрузчика.",
+      "resources": [
+        [
+          "Nsight Systems",
+          "https://developer.nvidia.com/nsight-systems"
+        ]
+      ],
+      "title": "Nsight Systems"
+    },
+    {
+      "kind": "build",
+      "note": "Профилируй шаг обучения Проекта 2; применяй compile, fused-ядра, лучшую загрузку данных, выбор activation checkpointing. Документируй влияние каждого изменения на MFU.",
+      "resources": [
+        [
+          "Activation checkpointing",
+          "https://pytorch.org/docs/stable/checkpoint.html"
+        ]
+      ],
+      "title": "Ускорь шаг обучения в 2×"
+    }
+  ],
+  "goal": "Системная инженерия производительности шага обучения.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w49-torch-compile-and-training-performance",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w48-triton-kernels"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "torch.compile и производительность обучения",
+  "week": 49
+}

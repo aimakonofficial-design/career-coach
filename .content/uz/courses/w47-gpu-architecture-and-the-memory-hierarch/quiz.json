@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 1,
+      "explanation": "Below the ridge, attainable FLOPS is intensity times bandwidth; above it, the flat compute roof applies. 989e12 / 3.35e12 is about 295.",
+      "kind": "choice",
+      "options": [
+        "The peak FLOPS; 989 TFLOPS",
+        "peak_flops / peak_bandwidth, the arithmetic intensity at which an operation stops being memory-bound; about 295 FLOP per byte",
+        "The L2 cache size in bytes; 50 MB",
+        "bandwidth / peak_flops; about 3.4 bytes per FLOP"
+      ],
+      "question": "What is the ridge point of a roofline, and what is it for an H100 in bf16 (989 TFLOPS, 3.35 TB/s)?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "An intensity around 1 FLOP per byte sits on the slanted roof. The only way to make it cheaper is to move fewer bytes, by fusing it with its neighbors.",
+      "kind": "choice",
+      "options": [
+        "Because it uses fp32 accumulation",
+        "Because normalization cannot use tensor cores",
+        "Because it launches many kernels",
+        "Because it performs about 3 FLOPs per element while reading and writing 4 bytes per element, an intensity near 1, two orders of magnitude below the ridge; its time is bytes divided by bandwidth"
+      ],
+      "question": "Why is RMSNorm memory-bound regardless of how well its kernel is written?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Intensity equals the batch size for a weight-streaming step. Until it passes the ridge (around 295), the time is weight_bytes / bandwidth, independent of batch.",
+      "kind": "choice",
+      "options": [
+        "About the same 4.2 ms, because the step is bound by reading the 14 GB of weights once, and the FLOPs for 64 tokens are still far below the compute roof",
+        "64 times longer",
+        "8 times longer because of the KV cache",
+        "Faster, because tensor cores engage"
+      ],
+      "question": "Decoding a 7B bf16 model on one H100 takes about 4.2 ms per step at batch 1. What happens at batch 64?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Reuse from fast memory is the entire trick. With 128 by 128 tiles the loads drop by a factor of 128, and L2 sharing across concurrent blocks adds more.",
+      "kind": "choice",
+      "options": [
+        "It reduces the FLOP count by skipping zero tiles",
+        "It stores the output in fp16",
+        "Each loaded element of A is reused BN times and each element of B BM times from shared memory, cutting HBM loads from 2MNK to MNK(1/BM + 1/BN)",
+        "It increases the number of thread blocks"
+      ],
+      "question": "How does tiling raise a matmul's arithmetic intensity?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Time that does not depend on tensor size is the signature of launch overhead. The GPU is idle most of the step and neither roof applies.",
+      "kind": "choice",
+      "options": [
+        "Compute-bound; use fp8",
+        "Memory-bound; fuse with the next op",
+        "Overhead-bound: the time is kernel launch and Python dispatch, not GPU work; fewer launches via fusion, CUDA graphs or torch.compile(mode='reduce-overhead')",
+        "Bandwidth-bound by L2; use larger tensors"
+      ],
+      "question": "You time a 64 by 64 matmul on an H100 at 12 µs per call, and shrinking it to 8 by 8 changes nothing. Which regime is this and what helps?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Repeated runs on a cache-resident tensor never touch HBM. Use several hundred MB, or rotate through several tensors.",
+      "kind": "choice",
+      "options": [
+        "Smaller tensors cause out-of-memory errors",
+        "Because torch.utils.benchmark requires at least 100 MB",
+        "Because warm-up needs large tensors",
+        "Because a tensor that fits in the 50 MB L2 cache is re-read from L2 on each repetition, so you would measure L2 bandwidth instead of HBM bandwidth"
+      ],
+      "question": "Why should a bandwidth benchmark use a tensor much larger than 50 MB on an H100?"
+    },
+    {
+      "answers": [
+        "295\n256 85.3 memory\n1024 341.3 compute\n4096 1365.3 compute\n15.9"
+      ],
+      "code": "peak, bw = 989e12, 3.35e12\n\ndef intensity(M, N, K, b=2):\n    return 2 * M * N * K / (b * (M * K + K * N + M * N))\n\nprint(round(peak / bw))\nfor n in (256, 1024, 4096):\n    print(n, round(intensity(n, n, n), 1), \"compute\" if intensity(n, n, n) >= peak / bw else \"memory\")\nprint(round(intensity(16, 8192, 8192), 1))",
+      "explanation": "Square bf16 matmul intensity is n/3, so 85.3, 341.3 and 1365.3; the ridge is 295. The decode shape 16 x 8192 x 8192 has intensity just under 16.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "4.18\n4.18\n7.25\n41.79"
+      ],
+      "code": "def decode_ms(n_params, batch, peak=989e12, bw=3.35e12):\n    t_mem = 2 * n_params / bw\n    t_comp = 2 * n_params * batch / peak\n    return round(max(t_mem, t_comp) * 1e3, 2)\n\nprint(decode_ms(7e9, 1))\nprint(decode_ms(7e9, 64))\nprint(decode_ms(7e9, 512))\nprint(decode_ms(70e9, 1))",
+      "explanation": "14 GB of weights at 3.35 TB/s is 4.18 ms whatever the batch, until the compute time 2*7e9*batch/989e12 exceeds it: at batch 512 that is 7.25 ms. 70B is ten times the bytes.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "12\n0 0 0 128 64\n3 0 3 128 8\n8 2 0 44 64\n11 2 3 44 8"
+      ],
+      "code": "def cdiv(a, b):\n    return -(-a // b)\n\nM, N, BM, BN = 300, 200, 128, 64\nnt = cdiv(N, BN)\nprint(cdiv(M, BM) * nt)\nfor pid in (0, 3, 8, 11):\n    pm, pn = pid // nt, pid % nt\n    rows = min(BM, M - pm * BM)\n    cols = min(BN, N - pn * BN)\n    print(pid, pm, pn, rows, cols)",
+      "explanation": "3 row-blocks by 4 column-blocks is 12 tiles. pid 3 is the last column block (only 8 of 64 columns valid), pid 8 is the last row block (44 of 128 rows), and pid 11 is partial in both directions.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "8 4 2.0\n321"
+      ],
+      "code": "numel, b = 32768 * 4096, 2\n\ndef unfused(ops):\n    return sum((n_in + 1) * numel * b for n_in in ops)\n\nu = unfused([2, 2, 1])      # mul, add, gelu\nf = (3 + 1) * numel * b     # read a, b, c once; write y once\nprint(u // (numel * b), f // (numel * b), u / f)\nprint(round((u - f) / 3.35e12 * 1e6))",
+      "explanation": "Three eager kernels make 3 + 3 + 2 = 8 passes over the tensor; the fused kernel makes 4. The saved 4 passes of 268 MB each take 321 microseconds at HBM bandwidth.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

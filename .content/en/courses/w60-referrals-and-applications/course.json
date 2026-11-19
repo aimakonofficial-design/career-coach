@@ -1,0 +1,67 @@
+{
+  "deliverables": [
+    {
+      "kind": "ship",
+      "note": "Message 15 people at target labs whose work you have engaged with (PRs, papers, issues). Specific technical openers, not job asks.",
+      "resources": [
+        [
+          "Anthropic careers",
+          "https://www.anthropic.com/careers"
+        ],
+        [
+          "OpenAI careers",
+          "https://openai.com/careers"
+        ],
+        [
+          "xAI careers",
+          "https://x.ai/careers"
+        ],
+        [
+          "Microsoft AI",
+          "https://microsoft.ai/careers/"
+        ]
+      ],
+      "title": "Reach out"
+    },
+    {
+      "kind": "ship",
+      "note": "Research Engineer (post-training/RL/data/evals) at Anthropic and OpenAI; MTS Post-Training and RL at xAI; MTS ML at Microsoft AI; MSL at Meta. Plus adjacent labs and inference companies.",
+      "resources": [
+        [
+          "Meta careers",
+          "https://www.metacareers.com/"
+        ]
+      ],
+      "title": "Apply"
+    },
+    {
+      "kind": "learn",
+      "note": "Understand H-1B/O-1 and UK Global Talent routes; labs sponsor, but timelines matter.",
+      "resources": [
+        [
+          "O-1 overview",
+          "https://www.uscis.gov/working-in-the-united-states/temporary-workers/o-1-visa-individuals-with-extraordinary-ability-or-achievement"
+        ]
+      ],
+      "title": "Visa and relocation"
+    }
+  ],
+  "goal": "Convert two years of public work into interviews.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w60-referrals-and-applications",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w59-interview-prep-iii-systems-and-debugging"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Referrals and applications",
+  "week": 60
+}

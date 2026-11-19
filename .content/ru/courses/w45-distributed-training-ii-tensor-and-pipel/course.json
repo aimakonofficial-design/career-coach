@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Разрезание matmul в tensor parallel; шардирование состояния оптимизатора.",
+      "resources": [
+        [
+          "Megatron-LM",
+          "https://arxiv.org/abs/1909.08053"
+        ],
+        [
+          "ZeRO",
+          "https://arxiv.org/abs/1910.02054"
+        ]
+      ],
+      "title": "Megatron-LM и ZeRO"
+    },
+    {
+      "kind": "read",
+      "note": "TP, PP, sequence/context parallel и их сочетание (3D/4D).",
+      "resources": [
+        [
+          "Ultrascale Playbook",
+          "https://huggingface.co/spaces/nanotron/ultrascale-playbook"
+        ]
+      ],
+      "title": "Ultrascale Playbook, разделы о параллелизме"
+    },
+    {
+      "kind": "build",
+      "note": "Обучи конфиг 1B с FSDP + TP на 8 GPU в torchtitan; меняй степень TP и строй график throughput.",
+      "resources": [
+        [
+          "torchtitan",
+          "https://github.com/pytorch/torchtitan"
+        ]
+      ],
+      "title": "Запуск torchtitan"
+    }
+  ],
+  "goal": "Модели, не помещающиеся на один GPU.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w45-distributed-training-ii-tensor-and-pipel",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w44-distributed-training-i-ddp-and-fsdp"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Распределённое обучение II: tensor и pipeline parallel",
+  "week": 45
+}

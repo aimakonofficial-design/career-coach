@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 2,
+      "explanation": "A matrix-vector product has arithmetic intensity near 1 FLOP per byte. Batching many sequences reuses each weight read for many vectors and moves the step toward compute-bound.",
+      "kind": "choice",
+      "options": [
+        "Because attention is quadratic in sequence length",
+        "Because the KV cache is stored on the CPU",
+        "Every weight matrix is read from HBM to multiply a single vector, so bytes moved per FLOP is high and the step time is set by bandwidth, not arithmetic",
+        "Because softmax is slow"
+      ],
+      "question": "Why is a decode step for a single sequence memory-bound?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "PagedAttention is virtual memory for the KV cache: on-demand blocks and a per-sequence block table. The pre-paging approach reserved the maximum length up front and wasted most of it.",
+      "kind": "choice",
+      "options": [
+        "It stores the KV cache in fixed-size blocks and gives each sequence a block table mapping its positions to physical blocks, so memory is allocated on demand with less than one block of waste per sequence",
+        "It compresses the KV cache to 4 bits",
+        "It reserves a contiguous buffer of max_model_len per request to avoid fragmentation",
+        "It pages the model weights between GPU and CPU"
+      ],
+      "question": "Which statement about PagedAttention is correct?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Scheduling happens per forward step: finished sequences leave, waiting ones are admitted if memory allows, and the next step runs with the new mix.",
+      "kind": "choice",
+      "options": [
+        "Only when the current batch has fully finished",
+        "At the next decode step, as soon as a slot and enough free KV blocks exist, even while other sequences are mid-generation",
+        "Every 100 steps",
+        "Only if it has the same prompt length as the running sequences"
+      ],
+      "question": "In continuous batching, when does a new request join the running batch?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "It is rejection sampling with a corrected residual: the law of total probability gives exactly p. The draft only affects how many tokens are accepted per step.",
+      "kind": "choice",
+      "options": [
+        "The output matches greedy decoding of the target",
+        "At least k tokens are produced per step",
+        "The draft model's quality does not matter for speed",
+        "Each output token is distributed exactly according to the target model p, regardless of the draft q"
+      ],
+      "question": "Speculative decoding accepts a drafted token x with probability min(1, p(x)/q(x)) and otherwise samples from norm(max(0, p - q)). What does this guarantee?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Flat throughput means the GPU is already full. Extra arrivals wait in the queue, and queueing time shows up as TTFT.",
+      "kind": "choice",
+      "options": [
+        "The engine is saturated: requests queue waiting for KV blocks or a batch slot, so first-token latency grows while token output cannot",
+        "The draft model is rejecting too many tokens",
+        "Prefix caching is thrashing",
+        "The client is single-threaded"
+      ],
+      "question": "Your load test at a high arrival rate shows throughput flat and p99 TTFT climbing from 200 ms to 4 s. What is happening?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Prefix reuse across requests (system prompts, multi-turn chat, few-shot evals) cuts prefill work and TTFT; the radix tree is what makes finding the shared prefix automatic.",
+      "kind": "choice",
+      "options": [
+        "A faster softmax kernel",
+        "Lossless KV-cache compression",
+        "A radix tree over token sequences so any shared prefix of any request can be found and its KV blocks reused instead of recomputed in prefill",
+        "A scheduler that always prefers the longest request"
+      ],
+      "question": "What does SGLang's RadixAttention add on top of paged KV blocks?"
+    },
+    {
+      "answers": [
+        "160\n393216"
+      ],
+      "code": "def kv_bytes(n_layers, n_kv_heads, head_dim, dtype_bytes=2):\n    return 2 * n_layers * n_kv_heads * head_dim * dtype_bytes\n\nper_tok = kv_bytes(40, 8, 128)\nprint(per_tok // 1024)\nprint((60 * 2**30) // per_tok)",
+      "explanation": "2 x 40 x 8 x 128 x 2 = 163,840 bytes = 160 KiB per token. 60 GiB / 160 KiB = 393,216 tokens of cache.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "3 3 4\n[8, 0, 15]"
+      ],
+      "code": "def blocks(n, size=16):\n    return -(-n // size)\n\nprint(blocks(40), blocks(48), blocks(49))\nwaste = [blocks(n) * 16 - n for n in (40, 48, 49)]\nprint(waste)",
+      "explanation": "Ceiling division: 40 tokens need 3 blocks (48 slots, 8 wasted), 48 fill 3 exactly, 49 need a fourth block with 15 empty slots. Waste is always under one block.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "1.875\n3.362\n1.0"
+      ],
+      "code": "def expected_tokens(alpha, k):\n    return (1 - alpha ** (k + 1)) / (1 - alpha)\n\nprint(expected_tokens(0.5, 3))\nprint(round(expected_tokens(0.8, 4), 3))\nprint(expected_tokens(0.0, 7))",
+      "explanation": "Geometric sum 1 + a + a^2 + ... + a^k. For a = 0.5, k = 3: 1 + 0.5 + 0.25 + 0.125 = 1.875. With acceptance 0, every step still yields exactly the one corrected token.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "8 13"
+      ],
+      "code": "def continuous(reqs, slots):\n    waiting, running, steps = list(reqs), [], 0\n    while waiting or running:\n        while waiting and len(running) < slots:\n            running.append(waiting.pop(0))\n        running = [r - 1 for r in running if r - 1 > 0]\n        steps += 1\n    return steps\n\nprint(continuous([5, 3, 1, 4], 2), continuous([5, 3, 1, 4], 1))",
+      "explanation": "With 2 slots: steps 1-3 run (5,3); 3 finishes, 1 joins and finishes at step 4; 4 joins at step 5 alongside the last token of 5; then 4 runs alone for steps 6-8. Total 8. With 1 slot each token is a step: 5+3+1+4 = 13.",
+      "kind": "output"
+    }
+  ],
+  "locale": "en",
+  "sourceLocale": "en"
+}

@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 2,
+      "explanation": "Claim, number, how it was measured, and the uncertainty: that shape lets an interviewer check the result and shows you know where it is weak.",
+      "kind": "choice",
+      "options": [
+        "Our DPO model was significantly better than PPO",
+        "We achieved state-of-the-art helpfulness",
+        "DPO reached 58% win rate vs 54% for PPO on 500 held-out prompts, model-judged with position swapping, with a bootstrap interval of 0 to 8 points on the gap",
+        "DPO is a more modern method than PPO"
+      ],
+      "question": "Which of these statements about a project is evidence rather than a claim, in the lesson's sense?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "The narrative is short on purpose: the follow-up probes are where the interviewer scores depth, so you leave room for them.",
+      "kind": "choice",
+      "options": [
+        "Equal time on each beat",
+        "Problem 20 s, approach 40 s, result 40 s, what failed 40 s, next 20 s, then stop and let the probes begin",
+        "Two minutes on the result, one on the approach",
+        "As long as it takes to cover the full timeline"
+      ],
+      "question": "What is the recommended time budget across the five beats of a three-minute project narrative?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "D = 20N gives 120 N^2 = 1.2e22, so N = sqrt(1e20) = 1e10 parameters and D = 2e11 tokens.",
+      "kind": "choice",
+      "options": [
+        "About 1B parameters on 20B tokens",
+        "About 100B parameters on 2T tokens",
+        "About 10B parameters on 200B tokens",
+        "About 10B parameters on 20B tokens"
+      ],
+      "question": "Training FLOPs are about 6ND. If you have 1.2e22 FLOPs and follow Chinchilla's 20 tokens per parameter, roughly what model do you train?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Sampling token by token cannot reach matmul efficiency at RL batch sizes; this is why RL systems embed an inference engine like vLLM.",
+      "kind": "choice",
+      "options": [
+        "Because decoding is memory-bound and runs at a fraction of training MFU, and every sampled token also needs a reference-model pass; the FLOP count alone understates the wall-clock share",
+        "Because RL uses larger models",
+        "Because training is skipped in RL",
+        "It is not; training dominates"
+      ],
+      "question": "Why is RL post-training compute dominated by generation even though a training step costs 6N FLOPs per token versus 2N for a forward pass?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "1.96 * sqrt(0.58 * 0.42 / 100) is about 0.097; saying unprompted that a result is inside noise is scored positively.",
+      "kind": "choice",
+      "options": [
+        "The method is clearly better",
+        "The interval is too narrow to compute",
+        "Win rates do not have intervals",
+        "The interval (about 0.48 to 0.68) includes 50%, so this is not evidence of improvement"
+      ],
+      "question": "A 58% win rate on 100 pairwise prompts: what does the 95% normal-approximation interval tell you?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Hidden tests are the reward; visible tests are what the policy can see. A widening gap means the policy is optimizing the proxy, which is Goodhart's law in a metric you can monitor.",
+      "kind": "choice",
+      "options": [
+        "Mean response length drops",
+        "The KL to the reference goes to zero",
+        "Training loss stops decreasing",
+        "Visible-test pass rate climbs while hidden-test pass rate stays flat, so the gap between them widens"
+      ],
+      "question": "In the verifiable-reward example, what is the early warning that the policy is special-casing tests rather than solving tasks?"
+    },
+    {
+      "answers": [
+        "(10.0, 200)"
+      ],
+      "code": "def plan(C, tpp=20):\n    n = (C / (6 * tpp)) ** 0.5\n    return round(n / 1e9, 1), round(tpp * n / 1e9)\n\nprint(plan(1.2e22))",
+      "explanation": "6ND with D = 20N gives N = sqrt(C / 120) = sqrt(1e20) = 1e10 parameters, so 10.0B, and 200B tokens.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "392 4"
+      ],
+      "code": "import math\n\ndef n_for(delta, z=1.96, pz=0.84, p=0.5):\n    return math.ceil(2 * p * (1 - p) * (z + pz) ** 2 / delta ** 2)\n\nprint(n_for(0.1), n_for(0.05) // n_for(0.1))",
+      "explanation": "The two-proportion sample size is 0.5 * 2.8^2 / delta^2: 392 prompts for a 10-point difference. Halving the detectable difference quadruples the sample (1568 // 392 = 4).",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "0.75 -1.0 0.55"
+      ],
+      "code": "def reward(hidden, modified, length, max_len=2000):\n    if modified: return -1.0\n    return hidden - 0.2 * max(0.0, (length - max_len) / max_len)\n\nprint(reward(0.75, False, 900), reward(1.0, True, 300), reward(0.75, False, 4000))",
+      "explanation": "Within the length budget the reward is the hidden pass rate. Modifying tests is a hard veto regardless of pass rate. Twice the budget costs 0.2 * (4000 - 2000) / 2000 = 0.2.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "['failed'] 15"
+      ],
+      "code": "import re\nbeats = {\"approach\": \"Fixed compute at 40 GPU-hours.\", \"result\": \"DPO 58% vs PPO 54%.\", \"failed\": \"Longer outputs fooled the judge.\"}\nissues = [k for k, v in beats.items() if not re.search(r\"\\d\", v)]\nwords = sum(len(v.split()) for v in beats.values())\nprint(issues, words)",
+      "explanation": "Only the 'failed' beat has no digit, so it is the one flagged. Each beat is five words, 15 in total.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 2,
+      "explanation": "A 7-point gain can hide a new failure mode. The 30 prompts are for finding mechanisms and surprises, not statistics.",
+      "kind": "choice",
+      "options": [
+        "Because 30 prompts give a tighter confidence interval",
+        "Because the eval suite cannot be run on the base model",
+        "Because aggregate metrics average over behaviors nobody named; reading reveals the mechanism behind a score change and failure modes no benchmark was designed to catch",
+        "Because judges are unreliable above 30 prompts"
+      ],
+      "question": "Why read the same 30 prompts across all four checkpoints when you already have an eval table over thousands of prompts?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Group-relative advantages reward whatever co-occurs with success in the sampled group, including surface phrases. Measure it as verification_claimed minus verification_real.",
+      "kind": "choice",
+      "options": [
+        "The model refuses to answer until it has verified the prompt is safe",
+        "The model writes phrases like 'let me double-check' without performing any check, because the phrase is correlated with correct completions in the group without causing them, so it is reinforced",
+        "The reward function verifies the answer twice",
+        "The model hides its reasoning inside the answer tags"
+      ],
+      "question": "What is 'verification theater' and why does GRPO produce it?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "κ = (p_o − p_e)/(1 − p_e). With p_o = 0.90 and p_e ≈ 0.82, κ is about 0.44, moderate, not the excellent reliability 90 percent suggests.",
+      "kind": "choice",
+      "options": [
+        "κ is always higher than raw agreement",
+        "Raw agreement is inflated by chance: two annotators who each say 'ok' 90 percent of the time agree about 81 percent of the time by luck, and κ rescales so that chance agreement is 0",
+        "κ accounts for the number of prompts",
+        "Raw agreement cannot be computed for more than two labels"
+      ],
+      "question": "Two annotators agree on 90 percent of items, but both labeled 'ok' 90 percent of the time. Why report Cohen's κ instead of the 90 percent?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "An ablation must hold everything else fixed. Different sample counts or hidden batch changes confound the comparison.",
+      "kind": "choice",
+      "options": [
+        "Using the same seed for both runs",
+        "Evaluating both runs with the same evaluate.py",
+        "Reporting the paired delta with a bootstrap interval",
+        "The GRPO stage in the ablation ran for a different number of steps, or the group size silently changed the effective batch, so more than one thing differs"
+      ],
+      "question": "Which of these makes the remove-DPO ablation invalid even though only the DPO stage was removed on purpose?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Only an interval entirely above or below zero supports a direction. The cost comparison is a separate column.",
+      "kind": "choice",
+      "options": [
+        "Within noise: the interval includes zero, so with one seed you cannot claim a direction",
+        "The ablation is worse, because the point estimate is negative",
+        "The ablation is better, because it is cheaper",
+        "The result is significant at the 5 percent level"
+      ],
+      "question": "An ablation shows a paired delta of −0.012 on GSM8K with a 95% interval of [−0.031, +0.008]. The correct verdict is:"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Specific questions get answers; vague requests get silence. Credit the critique in a changelog when you revise.",
+      "kind": "choice",
+      "options": [
+        "Post the link with 'any feedback welcome'",
+        "Send the full report to twenty researchers",
+        "Ask each of three people one specific question that takes five minutes to answer, about a part of their own work you reused or a result you expect them to have seen",
+        "Ask only after the report is final so it cannot change"
+      ],
+      "question": "When asking people in the field for critique of your report, which approach is most likely to get a useful answer?"
+    },
+    {
+      "answers": [
+        "0.5"
+      ],
+      "code": "from collections import Counter\ndef kappa(a, b):\n    n = len(a)\n    p_o = sum(x == y for x, y in zip(a, b)) / n\n    ca, cb = Counter(a), Counter(b)\n    p_e = sum(ca[k] / n * cb[k] / n for k in set(ca) | set(cb))\n    return (p_o - p_e) / (1 - p_e)\nme = [\"hedge\", \"ok\", \"ok\", \"verbose\", \"ok\", \"hedge\", \"ok\", \"verbose\", \"ok\", \"ok\"]\nthem = [\"hedge\", \"ok\", \"verbose\", \"verbose\", \"ok\", \"ok\", \"ok\", \"verbose\", \"ok\", \"hedge\"]\nprint(round(kappa(me, them), 2))",
+      "explanation": "7 of 10 agree, so p_o = 0.7. Marginals: ok 6/10 and 5/10, hedge 2/10 and 2/10, verbose 2/10 and 3/10, giving p_e = 0.30 + 0.04 + 0.06 = 0.40. κ = 0.3/0.6 = 0.5.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "3 2 1"
+      ],
+      "code": "import re\nCLAIM = re.compile(r\"(let me|i will)\\s+(double[- ]check|verify)\", re.I)\nREAL = re.compile(r\"\\d+\\s*[-+*/]\\s*\\d+\\s*=\\s*\\d+\")\nouts = [\"Let me verify: 3 + 4 = 7. So 7.\", \"Let me double-check the result. It is 7.\", \"The answer is 7.\", \"I will verify: 2*3=6.\"]\nclaimed = sum(bool(CLAIM.search(o)) for o in outs)\nreal = sum(bool(CLAIM.search(o)) and bool(REAL.search(o[CLAIM.search(o).end():])) for o in outs)\nprint(claimed, real, claimed - real)",
+      "explanation": "Three outputs announce a check; two of them contain an arithmetic statement after the announcement. The difference, 1, is the verification-theater count.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "{'verbose': 2, 'verification_claimed': 3, 'verification_real': 1}\n0"
+      ],
+      "code": "from collections import Counter\ntags_per_output = [{\"verbose\", \"verification_claimed\"}, {\"verification_claimed\", \"verification_real\"}, set(), {\"verbose\"}, {\"verification_claimed\"}]\ncounts = Counter()\nfor t in tags_per_output:\n    counts.update(t)\nprint(dict(sorted(counts.items())))\nprint(counts[\"hedges\"])",
+      "explanation": "Counter.update with a set counts each tag once per output. A tag that never occurred is absent from the dict, and indexing a Counter with a missing key returns 0 rather than raising.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "within noise\nablation better\nablation worse\n-0.013"
+      ],
+      "code": "def verdict(lo, hi):\n    return \"ablation better\" if lo > 0 else \"ablation worse\" if hi < 0 else \"within noise\"\nprint(verdict(-0.031, 0.008))\nprint(verdict(0.004, 0.040))\nprint(verdict(-0.050, -0.010))\nprint(round(0.78 / 14.7 - 0.76 / 11.5, 4))",
+      "explanation": "The verdict depends only on whether the interval excludes zero. The last line is the cost-normalized comparison: the cheaper 0.76 run earns more accuracy per GPU-hour (0.0661) than the 0.78 run (0.0531), so the difference is negative.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "With 6 functions each doing await asyncio.sleep(0.1) and returning its index, asyncio.run(run_limited(fns, 2)) returns [0,1,2,3,4,5] and takes about 0.3 s (between 0.25 and 0.45); with limit=6 it takes about 0.1 s. run_limited([], 3) returns []. Must use asyncio.Semaphore and asyncio.gather; must not call time.sleep.",
+      "starter": "import asyncio\n\nasync def run_limited(coro_fns, limit):\n    sem = asyncio.Semaphore(limit)\n    ...\n",
+      "task": "Write async def run_limited(coro_fns, limit) that takes a list of zero-argument functions returning coroutines and runs them with at most limit in flight at once (use asyncio.Semaphore). Return the list of results in the same order as coro_fns. Use asyncio.gather, not a manual loop over awaits.",
+      "title": "gather with a limit"
+    },
+    {
+      "checks": "coro_fn that returns 7 on the first call gives 7 and is called once; coro_fn that raises TimeoutError twice then returns 'ok' gives 'ok' after exactly 3 calls; coro_fn that always raises TimeoutError raises TimeoutError after exactly `attempts` calls; coro_fn raising ValueError is called once and ValueError propagates. Must use await asyncio.sleep (not time.sleep); coro_fn must be called fresh on each attempt.",
+      "starter": "import asyncio\n\nasync def with_retries(coro_fn, attempts=5, base=0.0):\n    ...\n",
+      "task": "Write async def with_retries(coro_fn, attempts=5, base=0.0) that awaits coro_fn(); on TimeoutError it waits base * 2 ** i seconds with await asyncio.sleep and tries again, re-raising after the last attempt. Any other exception must propagate immediately without a retry. Return the result on success.",
+      "title": "async with_retries"
+    },
+    {
+      "checks": "choose_pool('cpu') == 'process'; choose_pool('io') == 'thread'; choose_pool('gpu') raises ValueError. With a module-level function sq(x) returning x*x, run_in_pool('io', sq, [3,1,2]) == [9,1,4] and run_in_pool('cpu', sq, [3,1,2]) == [9,1,4]. Must use a with block around the executor and pool.map; must not use a plain for loop to call fn.",
+      "starter": "from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor\n\ndef choose_pool(kind):\n    ...\n\ndef run_in_pool(kind, fn, items, workers=4):\n    ...\n",
+      "task": "Write choose_pool(kind) that returns the string 'process' if kind == 'cpu', 'thread' if kind == 'io', and raises ValueError otherwise. Then write run_in_pool(kind, fn, items, workers=4) that runs fn over items with the matching concurrent.futures executor (ThreadPoolExecutor for 'thread', ProcessPoolExecutor for 'process') using pool.map and returns a list of results in input order.",
+      "title": "pick the executor"
+    },
+    {
+      "checks": "top_by_cumtime([('run',1,0.001,1.0),('sleep',100,0.99,0.99),('parse',100,0.003,0.003)], 2) == [('run',100.0),('sleep',99.0)]; top_by_cumtime([], 3) == []; n larger than len(rows) returns all rows; ties keep any order but percentages must be correct.",
+      "starter": "def top_by_cumtime(rows, n):\n    ...\n",
+      "task": "Write top_by_cumtime(rows, n) where rows is a list of tuples (func_name, ncalls, tottime, cumtime), like a simplified pstats table. Return a list of (func_name, pct) for the n functions with the largest cumtime, where pct is cumtime as a percentage of the largest cumtime in rows, rounded to 1 decimal. Order from largest to smallest.",
+      "title": "profile summary"
+    }
+  ]
+}

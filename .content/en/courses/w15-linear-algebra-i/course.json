@@ -1,0 +1,55 @@
+{
+  "deliverables": [
+    {
+      "kind": "watch",
+      "note": "All 16 videos. Geometric intuition first.",
+      "resources": [
+        [
+          "Essence of linear algebra",
+          "https://www.3blue1brown.com/topics/linear-algebra"
+        ]
+      ],
+      "title": "3Blue1Brown: Essence of Linear Algebra"
+    },
+    {
+      "kind": "read",
+      "note": "Vectors, matrices, norms, inner products, orthogonality.",
+      "resources": [
+        [
+          "Mathematics for ML (free)",
+          "https://mml-book.github.io/"
+        ]
+      ],
+      "title": "MML book ch. 2–3"
+    },
+    {
+      "kind": "build",
+      "note": "Matmul, transpose, projection, Gram-Schmidt. Verify against numpy.",
+      "resources": [
+        [
+          "numpy linalg",
+          "https://numpy.org/doc/stable/reference/routines.linalg.html"
+        ]
+      ],
+      "title": "Implement from numpy"
+    }
+  ],
+  "goal": "The language of every forward pass.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w15-linear-algebra-i",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w14-buffer-interviews-and-phase-1-setup"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Linear algebra I",
+  "week": 15
+}

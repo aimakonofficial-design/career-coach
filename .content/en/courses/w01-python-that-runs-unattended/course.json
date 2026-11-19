@@ -1,0 +1,132 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Dunder methods, `__iter__`/`__next__`, generator functions, `itertools`. Write a generator that streams a 2 GB file line by line without loading it.",
+      "resources": [
+        [
+          "Python docs: iterators & generators",
+          "https://docs.python.org/3/tutorial/classes.html#iterators"
+        ],
+        [
+          "itertools",
+          "https://docs.python.org/3/library/itertools.html"
+        ]
+      ],
+      "title": "Python data model, iterators, generators"
+    },
+    {
+      "kind": "learn",
+      "note": "Annotate everything; run `mypy`. Write tests for every function you keep.",
+      "resources": [
+        [
+          "typing docs",
+          "https://docs.python.org/3/library/typing.html"
+        ],
+        [
+          "pytest getting started",
+          "https://docs.pytest.org/en/stable/getting-started.html"
+        ]
+      ],
+      "title": "Type hints and pytest"
+    },
+    {
+      "kind": "learn",
+      "note": "Structured logging to a file, CLI flags, exponential backoff on API calls.",
+      "resources": [
+        [
+          "logging HOWTO",
+          "https://docs.python.org/3/howto/logging.html"
+        ],
+        [
+          "argparse tutorial",
+          "https://docs.python.org/3/howto/argparse.html"
+        ]
+      ],
+      "title": "Logging, argparse, retries"
+    },
+    {
+      "kind": "build",
+      "note": "A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a rate limit, writes results incrementally, and resumes after a crash.",
+      "resources": [
+        [
+          "sqlite3 module",
+          "https://docs.python.org/3/library/sqlite3.html"
+        ]
+      ],
+      "title": "Resilient batch script"
+    }
+  ],
+  "goal": "Move from scripts that work once to programs that run for hours. Everything this quarter is typed, tested, and logged.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": true
+  },
+  "hours": 12,
+  "id": "w01-python-that-runs-unattended",
+  "lessons": [
+    {
+      "hasExercise": false,
+      "n": 1,
+      "title": "What this week is about"
+    },
+    {
+      "hasExercise": true,
+      "n": 2,
+      "title": "Generators: one item at a time"
+    },
+    {
+      "hasExercise": true,
+      "n": 3,
+      "title": "Chaining generators into a pipeline"
+    },
+    {
+      "hasExercise": true,
+      "n": 4,
+      "title": "Reading a huge file lazily"
+    },
+    {
+      "hasExercise": true,
+      "n": 5,
+      "title": "itertools: standard pieces for pipelines"
+    },
+    {
+      "hasExercise": true,
+      "n": 6,
+      "title": "Type hints: catch mistakes before running"
+    },
+    {
+      "hasExercise": true,
+      "n": 7,
+      "title": "Tests: the smallest check that would catch the bug"
+    },
+    {
+      "hasExercise": true,
+      "n": 8,
+      "title": "Logging and command-line flags"
+    },
+    {
+      "hasExercise": true,
+      "n": 9,
+      "title": "Retries with exponential backoff"
+    },
+    {
+      "hasExercise": true,
+      "n": 10,
+      "title": "Resumability: continue where you stopped"
+    },
+    {
+      "hasExercise": false,
+      "n": 11,
+      "title": "Guided project: the resilient batch script"
+    }
+  ],
+  "locale": "en",
+  "prerequisites": [],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Python that runs unattended",
+  "week": 1
+}

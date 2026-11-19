@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 0,
+      "explanation": "A multiply-add is 2 FLOPs per parameter per token forward. Backward computes two gradients per matrix, so it is 2x forward: 2N + 4N = 6N per token.",
+      "kind": "choice",
+      "options": [
+        "2 FLOPs per parameter for the forward pass, plus 4 for the backward pass (gradients with respect to inputs and with respect to weights)",
+        "3 matrix multiplies per layer, each counted twice",
+        "6 bytes per parameter in mixed precision",
+        "It is an empirical constant fitted by Kaplan et al."
+      ],
+      "question": "Where does the 6 in C = 6ND come from?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Attention scores have no parameters, so 6ND misses them. Their share is roughly T / (6d): about 22% for GPT-2 small, dominant for very long contexts.",
+      "kind": "choice",
+      "options": [
+        "The embedding lookup; it matters for small vocabularies",
+        "The attention score matmuls (QK^T and AV), about 12 L T d per token; they matter when the context length T is large relative to the width d",
+        "The optimizer step; it matters for Adam",
+        "Data loading; it matters on fast GPUs"
+      ],
+      "question": "Which cost does 6ND NOT include, and when does it matter most?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Hoffmann et al. showed that GPT-3-era models were undertrained; at equal compute a 70B model on 1.4T tokens beat a 280B model on 300B tokens.",
+      "kind": "choice",
+      "options": [
+        "Model size should grow much faster than data, as Kaplan suggested",
+        "Loss stops improving beyond 70B parameters",
+        "Larger batch sizes always help",
+        "For compute-optimal training, parameters and tokens should scale together (both proportional to sqrt(C)), about 20 tokens per parameter"
+      ],
+      "question": "What was the central Chinchilla finding?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Chinchilla minimizes training cost only. When inference volume is large, overtraining a smaller model lowers total cost and still reaches low loss.",
+      "kind": "choice",
+      "options": [
+        "Because the Chinchilla paper was retracted",
+        "Because more tokens are free",
+        "Because inference cost is about 2N FLOPs per token, so a smaller model trained longer is cheaper over its lifetime when it will serve many tokens",
+        "Because small models cannot overfit"
+      ],
+      "question": "Why did Llama 3 8B train on 15T tokens, about 1,900 tokens per parameter, far past the Chinchilla optimum?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Text has irreducible entropy. Without E the straight-line fit in log-log space fails and large-N predictions are far too optimistic.",
+      "kind": "choice",
+      "options": [
+        "Nothing, E is always zero for language",
+        "The fit cannot run because A would be negative",
+        "The fit predicts loss going to zero at large N and the log-log points curve instead of forming a line; the extrapolation is badly wrong",
+        "Only the smallest model is affected"
+      ],
+      "question": "A sweep fits L(N) = A / N^alpha with no irreducible term E. What goes wrong?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "6 * 124e6 * 5e5 = 3.72e14 FLOP/s; divided by 989e12 gives 0.376. Including the attention term it is about 43%. Either way, a healthy run.",
+      "kind": "choice",
+      "options": [
+        "About 38%",
+        "About 4%",
+        "About 75%",
+        "About 150%"
+      ],
+      "question": "A 124M model trains at 500,000 tokens per second on one H100 (peak 989 TFLOP/s). Using 6N per token, roughly what is its MFU?"
+    },
+    {
+      "answers": [
+        "10800000000000000000\n1.08e+19\n7"
+      ],
+      "code": "N = 300_000_000\nD = 6_000_000_000\nC = 6 * N * D\nprint(C)\nprint(f\"{C:.2e}\")\nsecs = C // (400 * 10**12)\nprint(secs // 3600)",
+      "explanation": "6 * 3e8 * 6e9 = 1.08e19 exactly, as a Python int. At 400 TFLOP/s achieved (about 40% of an H100) that is 27000 seconds, and integer division by 3600 gives 7 hours.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "162624\n8192"
+      ],
+      "code": "def count_params(vocab, d, n_layer, n_head, n_kv_head, hidden):\n    hd = d // n_head\n    attn = 2 * d * (n_head * hd) + 2 * d * (n_kv_head * hd)\n    mlp = 3 * d * hidden\n    per_layer = attn + mlp + 2 * d\n    return n_layer * per_layer + vocab * d + d\n\nprint(count_params(1000, 64, 2, 4, 2, 192))\nprint(count_params(1000, 64, 2, 4, 4, 192) - count_params(1000, 64, 2, 4, 2, 192))",
+      "explanation": "Per layer: attention 2*64*64 + 2*64*32 = 12288, MLP 3*64*192 = 36864, norms 128, total 49280; two layers 98560 plus embedding 64000 plus final norm 64 gives 162624. Going from 2 to 4 KV heads adds 2 * 64 * 32 = 4096 per layer, 8192 for two layers.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "10 10\n1.0"
+      ],
+      "code": "import math\n\ndef chinchilla_optimal(C, tokens_per_param=20):\n    N = math.sqrt(C / (6 * tokens_per_param))\n    return N, tokens_per_param * N\n\nN1, D1 = chinchilla_optimal(1e19)\nN2, D2 = chinchilla_optimal(1e21)\nprint(round(N2 / N1), round(D2 / D1))\nprint(round(6 * N2 * D2 / 1e21, 6))",
+      "explanation": "With a fixed tokens-per-parameter ratio, N and D both scale as sqrt(C), so 100x compute gives 10x each. Multiplying back, 6 N D recovers the budget exactly.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "113246208\n0.15\n0.22"
+      ],
+      "code": "def flops_per_token(N, n_layer, T, d):\n    return 6 * N + 12 * n_layer * T * d\n\nbase = 6 * 124_000_000\nfull = flops_per_token(124_000_000, 12, 1024, 768)\nprint(full - base)\nprint(round((full - base) / base, 2))\nprint(round(1024 / (6 * 768), 2))",
+      "explanation": "The attention-score term is 12 * 12 * 1024 * 768 = 113246208 FLOPs per token, 15% of 6N when N counts all 124M parameters. The T/(6d) estimate of 22% assumes N is the non-embedding count (about 85M), which is why it is larger.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

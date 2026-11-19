@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "group_stats([('en',0.9),('en',0.4),('de',0.7),('en',0.95),('de',None),('fr',0.1)]) == {'en': {'n':3,'count':3,'mean':0.75}, 'de': {'n':2,'count':1,'mean':0.7}, 'fr': {'n':1,'count':1,'mean':0.1}}; group_stats([('xx',None)]) == {'xx': {'n':1,'count':0,'mean':None}}; group_stats([]) == {}.",
+      "starter": "def group_stats(rows):\n    ...\n",
+      "task": "Write group_stats(rows) where rows is a list of (lang, score) tuples and score may be None. Return a dict mapping lang to a dict {\"n\": row count including None scores, \"count\": number of non-None scores, \"mean\": mean of non-None scores rounded to 2 decimals, or None if there are none}. This mirrors agg(size, count, mean) in pandas.",
+      "title": "group-by in pure Python"
+    },
+    {
+      "checks": "left=[{'key':'en','id':1},{'key':'fr','id':4}], right=[{'key':'en','name':'English'},{'key':'en','name':'Eng'}]: join(left,right,'inner') == [{'key':'en','id':1,'name':'English'},{'key':'en','id':1,'name':'Eng'}] (duplicate right keys produce 2 rows); join(left,right,'left') has 3 rows and the last is {'key':'fr','id':4,'name':None}; join(left,right,'outer') raises ValueError.",
+      "starter": "def join(left, right, how=\"inner\"):\n    ...\n",
+      "task": "Write join(left, right, how) where left is a list of dicts with a 'key' field, right is a list of dicts with a 'key' field, and how is 'inner' or 'left'. Return a list of merged dicts (left fields plus right fields) with one output row per matching pair, preserving left order. For how='left', unmatched left rows keep their fields and get None for every right-only field. Raise ValueError for any other how.",
+      "title": "left and inner join"
+    },
+    {
+      "checks": "smallest_int_dtype([0, 100, -5]) == 'int8'; smallest_int_dtype([0, 128]) == 'int16'; smallest_int_dtype([40000]) == 'int16'; smallest_int_dtype([2_147_483_648]) == 'int64'; smallest_int_dtype([-32769]) == 'int32'; bytes_saved([1,2,3,4]) == 28 (4 values, 8 bytes each as int64, 1 byte each as int8); bytes_saved([2**40]) == 0.",
+      "starter": "def smallest_int_dtype(values):\n    ...\n\ndef bytes_saved(values):\n    ...\n",
+      "task": "Write smallest_int_dtype(values) that takes a non-empty list of Python ints and returns the name of the smallest signed integer dtype that can hold all of them: 'int8' for -128..127, 'int16' for -32768..32767, 'int32' for -2147483648..2147483647, otherwise 'int64'. Then write bytes_saved(values) returning how many bytes are saved versus storing every value as int64.",
+      "title": "smallest safe integer dtype"
+    },
+    {
+      "checks": "With a generator source that appends to a log when iterated: q = Lazy(src).filter(lambda x: x % 2 == 0).select(lambda x: x * 10); after building q the log is still empty; q.explain() == ['filter', 'select']; q.collect() == [0, 20, 40] for range(5); the original Lazy(src) object has explain() == [] (methods return new objects, not mutate). collect() must use generator expressions or yield, not build an intermediate list per step.",
+      "starter": "class Lazy:\n    def __init__(self, source, steps=None):\n        self.source = source\n        self.steps = list(steps or [])\n\n    def filter(self, pred):\n        ...\n\n    def select(self, fn):\n        ...\n\n    def explain(self):\n        ...\n\n    def collect(self):\n        ...\n",
+      "task": "Write a class Lazy with __init__(self, source) storing an iterable, a method filter(pred) and a method select(fn) that each return a NEW Lazy whose plan is extended (do not execute anything), a method explain() returning a list of step names like ['filter', 'select'] in order, and collect() that runs the pipeline once with generators and returns a list. Reading from source must not happen until collect() is called.",
+      "title": "lazy pipeline with a plan"
+    }
+  ]
+}

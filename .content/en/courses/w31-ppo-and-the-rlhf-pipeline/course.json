@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Clipped objective, why it is stable, GAE.",
+      "resources": [
+        [
+          "PPO",
+          "https://arxiv.org/abs/1707.06347"
+        ],
+        [
+          "GAE",
+          "https://arxiv.org/abs/1506.02438"
+        ]
+      ],
+      "title": "PPO"
+    },
+    {
+      "kind": "read",
+      "note": "SFT → reward model → PPO with KL penalty. This is the canonical pipeline.",
+      "resources": [
+        [
+          "InstructGPT",
+          "https://arxiv.org/abs/2203.02155"
+        ]
+      ],
+      "title": "InstructGPT"
+    },
+    {
+      "kind": "build",
+      "note": "Implement PPO from scratch (not stable-baselines) and match Spinning Up's benchmark.",
+      "resources": [
+        [
+          "Spinning Up PPO",
+          "https://spinningup.openai.com/en/latest/algorithms/ppo.html"
+        ]
+      ],
+      "title": "PPO on a continuous-control task"
+    }
+  ],
+  "goal": "Read the papers that defined post-training.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w31-ppo-and-the-rlhf-pipeline",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w30-rl-fundamentals-ii-policy-gradients"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "PPO and the RLHF pipeline",
+  "week": 31
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "broadcast_shape((3,1),(1,4)) == (3,4); broadcast_shape((128,256),(256,)) == (128,256); broadcast_shape((2,1,5),(3,1)) == (2,3,5); broadcast_shape((5,),(5,3)) raises ValueError; broadcast_shape((), (4,)) == (4,); broadcast_shape((4,3),(4,)) raises ValueError.",
+      "starter": "def broadcast_shape(a, b):\n    ...\n",
+      "task": "Write broadcast_shape(a, b) that takes two shapes as tuples of ints and returns the broadcast result shape as a tuple, following PyTorch rules: align from the right, each pair must be equal or contain a 1, and the result takes the larger size. Raise ValueError if the shapes are incompatible. Do not use numpy or torch.",
+      "title": "broadcast shape"
+    },
+    {
+      "checks": "sgd_step([[1.0, 2.0], [0.5]], [[0.1, -0.2], [1.0]], 0.5) == [[0.95, 2.1], [0.0]]; sgd_step([], [], 0.1) == []; mse([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]) == 0.0; mse([0.0, 0.0], [3.0, 4.0]) == 12.5; mse of lists of different lengths raises ValueError.",
+      "starter": "def sgd_step(params, grads, lr):\n    ...\n\ndef mse(pred, target):\n    ...\n",
+      "task": "Write sgd_step(params, grads, lr) where params and grads are lists of equal-length lists of floats (one list per parameter tensor). Return a new list of updated parameter lists where each value is p - lr * g. Then write mse(pred, target) returning the mean squared error of two equal-length lists of floats. Pure Python only.",
+      "title": "manual SGD step"
+    },
+    {
+      "checks": "a=Value(2.0); b=Value(-3.0); c=Value(10.0); L=(a*b+c)*Value(-2.0); L.backward(): L.data == -8.0, a.grad == 6.0, b.grad == -4.0, c.grad == -2.0. x=Value(0.5); y=x*x+x; y.backward(): y.data == 0.75 and x.grad == 2.0 (variable used twice). Value(3.0) + 1 works and gives data 4.0. Must use a topological sort (or equivalent) so that each node's _backward runs after all of its consumers.",
+      "starter": "class Value:\n    def __init__(self, data, children=()):\n        self.data = data\n        self.grad = 0.0\n        self._backward = lambda: None\n        self._prev = set(children)\n\n    def __add__(self, other):\n        ...\n\n    def __mul__(self, other):\n        ...\n\n    def backward(self):\n        ...\n",
+      "task": "Implement a minimal scalar autograd class Value with .data, .grad (starting at 0.0), __add__ and __mul__ supporting Value or plain numbers on the right, and backward() that sets this node's grad to 1.0 and propagates gradients to all ancestors in reverse topological order. Gradients must accumulate with += so that a variable used twice gets both contributions.",
+      "title": "Value with add and mul"
+    },
+    {
+      "checks": "accuracy([[0.1, 2.0, 0.3], [5.0, 1.0, 1.0], [0.0, 0.0, 1.0]], [1, 0, 2]) == 1.0; accuracy([[0.1, 2.0], [5.0, 1.0]], [0, 0]) == 0.5; accuracy([[1.0, 1.0]], [0]) == 1.0 (tie goes to first index); accuracy([], []) == 0.0; lists of different lengths raise ValueError.",
+      "starter": "def accuracy(logits, labels):\n    ...\n",
+      "task": "Write accuracy(logits, labels) where logits is a list of lists of floats (one row per example, one score per class) and labels is a list of ints. Predict the class with the highest score per row (first one on ties) and return the fraction of correct predictions as a float. Return 0.0 for empty input. Pure Python; this mirrors (logits.argmax(dim=1) == labels).float().mean().",
+      "title": "accuracy from logits"
+    }
+  ]
+}

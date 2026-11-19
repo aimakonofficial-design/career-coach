@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "d = training_design(70e9, 2e12, 512, 8, 4); abs(d['days'] - 48.0) < 0.01; abs(d['cost_usd'] - 1_474_553) < 10; d['dp'] == 16; d['steps'] == 500_000; abs(d['weights_gb_per_gpu'] - 4.375) < 1e-9; abs(d['opt_gb_per_gpu'] - 1.640625) < 1e-9; abs(d['ckpt_tb'] - 1.12) < 1e-9; training_design(70e9, 2e12, 512, 8, 3) raises ValueError; training_design(70e9, 2e12, 1024, 8, 4)['days'] == d['days'] / 2 (within 1e-9).",
+      "starter": "def training_design(params: float, tokens: float, n_gpus: int, tp: int, pp: int, peak: float = 989e12, mfu: float = 0.4, price_per_gpu_h: float = 2.5, tokens_per_step: float = 4e6) -> dict:\n    ...\n",
+      "task": "Write training_design(params, tokens, n_gpus, tp, pp, peak=989e12, mfu=0.4, price_per_gpu_h=2.5, tokens_per_step=4e6) returning a dict with keys 'days' (6ND / (n_gpus * peak * mfu) in days), 'cost_usd', 'dp' (n_gpus // (tp * pp)), 'steps' (tokens / tokens_per_step), 'weights_gb_per_gpu' (params * 2 / (tp * pp) / 1e9), 'opt_gb_per_gpu' (params * 12 / n_gpus / 1e9) and 'ckpt_tb' (params * 16 / 1e12). Raise ValueError if n_gpus is not divisible by tp * pp.",
+      "title": "training design calculator"
+    },
+    {
+      "checks": "s = serving_design(70e9, 10_000, 1000, 300); abs(s['decode_step_ms'] - 12.015) < 0.01; abs(s['tok_s_per_replica'] - 21306.8) < 1; abs(s['decode_gpus'] - 1126.4) < 0.1; s['prefill_gpus'] == 3500.0; abs(s['kv_gb_per_replica'] - 109.05) < 0.01; s['kv_kb_per_token'] == 327.68; serving_design(70e9, 10_000, 1000, 300, bytes_per_weight=1)['decode_step_ms'] == s['decode_step_ms'] / 2 (within 1e-9); serving_design(70e9, 10_000, 500, 300)['prefill_gpus'] == 1750.0.",
+      "starter": "def serving_design(params: float, qps: float, prompt_tokens: int, out_tokens: int, tp: int = 8, hbm_bw: float = 3.35e12, batch: int = 256, step_overhead: float = 2.3, layers: int = 80, kv_heads: int = 8, head_dim: int = 128, prefill_tflops: float = 400, bytes_per_weight: int = 2) -> dict:\n    ...\n",
+      "task": "Write serving_design(params, qps, prompt_tokens, out_tokens, tp=8, hbm_bw=3.35e12, batch=256, step_overhead=2.3, layers=80, kv_heads=8, head_dim=128, prefill_tflops=400, bytes_per_weight=2) returning a dict with 'decode_step_ms' (params * bytes_per_weight / (tp * hbm_bw) * step_overhead * 1e3), 'tok_s_per_replica' (batch / decode_step_s), 'decode_gpus' (qps * out_tokens / tok_s_per_replica * tp), 'prefill_gpus' (qps * prompt_tokens * 2 * params / (prefill_tflops * 1e12)), 'kv_gb_per_replica' (batch * (prompt_tokens + out_tokens) * 2 * layers * kv_heads * head_dim * 2 / 1e9) and 'kv_kb_per_token'.",
+      "title": "serving design calculator"
+    },
+    {
+      "checks": "fake_quant_int4([3.2, -1.6, 7.0, 0.4]) == [3.0, -2.0, 7.0, 0.0]; fake_quant_int4([0.0, 0.0, 0.0, 0.0]) == [0.0, 0.0, 0.0, 0.0]; fake_quant_int4([7.0, 7.0, 7.0, 7.0, 14.0, 0.0, 0.0, 0.0]) == [7.0, 7.0, 7.0, 7.0, 14.0, 0.0, 0.0, 0.0]; abs(quant_error([3.2, -1.6, 7.0, 0.4]) - 0.4) < 1e-12; quant_error([70.0, 1.0, 1.0, 1.0]) == 1.0 (an outlier crushes the small weights to zero); fake_quant_int4([1.0, 2.0, 3.0]) raises ValueError; r = fake_quant_int4([-8.0, 7.0, 0.0, 0.0]); r[0] == -8.0 and abs(r[1] - 6.857142857142857) < 1e-12 (scale 8/7: -8 maps to level -7 exactly, 7 rounds to level 6).",
+      "starter": "def fake_quant_int4(values: list[float], group: int = 4) -> list[float]:\n    ...\n\ndef quant_error(values: list[float], group: int = 4) -> float:\n    ...\n",
+      "task": "Write fake_quant_int4(values, group=4) for a flat list of floats whose length is a multiple of group: for each group compute scale = max(abs(v)) / 7 (use 1.0 if the max is 0), quantize q = clamp(round(v / scale), -8, 7) and return the dequantized list [q * scale]. Also write quant_error(values, group=4) returning the maximum absolute difference between the input and its fake-quantized version. Raise ValueError when the length is not a multiple of group.",
+      "title": "fake int4 quantization"
+    },
+    {
+      "checks": "suspicious_steps([(1, 2.0), (2, 3.0), (3, 2.5), (4, 400.0), (5, 2.8)]) == (2.8, [4]); suspicious_steps([(1, 1.0), (2, 1.0), (3, 9.0)]) == (1.0, []) (9 is not > 10); suspicious_steps([]) == (0.0, []); batch_count_mismatch([12, 12, 13, 12]) == [2]; batch_count_mismatch([12, 12, 12]) is None; batch_count_mismatch([5, 7, 7, 5, 7]) == [0, 3].",
+      "starter": "from collections import Counter\n\ndef suspicious_steps(norms: list[tuple[int, float]], factor: float = 10.0) -> tuple[float, list[int]]:\n    ...\n\ndef batch_count_mismatch(counts: list[int]):\n    ...\n",
+      "task": "Write suspicious_steps(norms, factor=10.0) where norms is a list of (step, grad_norm) tuples: compute the median as the element at index len // 2 of the sorted norms and return (median, [steps whose norm > factor * median]) preserving order; return (0.0, []) for empty input. Then write batch_count_mismatch(counts) that takes the per-rank list of batch counts and returns None when all are equal, otherwise the list of rank indices whose count differs from the most common count.",
+      "title": "divergence bisection"
+    }
+  ]
+}

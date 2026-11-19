@@ -1,0 +1,57 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Scripts for each stage from your repo template; one config file; checkpoints at each stage.",
+      "resources": [
+        [
+          "verl examples",
+          "https://github.com/volcengine/verl/tree/main/examples"
+        ]
+      ],
+      "title": "Assemble the pipeline"
+    },
+    {
+      "kind": "build",
+      "note": "SFT (your mix) → DPO (UltraFeedback) → GRPO (GSM8K + MATH subset). Evaluate every stage on your suite.",
+      "resources": [
+        [
+          "MATH dataset",
+          "https://huggingface.co/datasets/hendrycks/competition_math"
+        ]
+      ],
+      "title": "Run all stages on a 3–8B base"
+    },
+    {
+      "kind": "ship",
+      "note": "Table of evals per stage, cost, failure cases, what you'd change. Publish models and report.",
+      "resources": [],
+      "title": "Stage-by-stage report"
+    }
+  ],
+  "goal": "Base → SFT → preference → RL, all on one model, all evaluated.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w36-project-3-full-post-training-pipeline",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w35-grpo-and-rl-on-verifiable-rewards"
+  ],
+  "project": {
+    "deliverables": [
+      "SFT, DPO, and GRPO checkpoints of one model, on the Hub",
+      "Per-stage eval table with CIs",
+      "Public report including cost and failures",
+      "Reusable pipeline repo"
+    ]
+  },
+  "sourceLocale": "en",
+  "title": "Project 3: full post-training pipeline",
+  "week": 36
+}

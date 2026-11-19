@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 0,
+      "explanation": "DPO moves probability between two completions relative to a reference. The reference must already be close to the data; SFT provides that. ORPO is the method that starts from a base model.",
+      "kind": "choice",
+      "options": [
+        "DPO needs a reference policy that already produces in-format, reasonable answers; otherwise it learns formatting from the pairs instead of preferences, and it cannot teach a skill from comparisons alone",
+        "DPO requires a reward model, which SFT produces",
+        "Base models cannot compute log-probabilities",
+        "TRL refuses to load a base model into DPOTrainer"
+      ],
+      "question": "Why does DPO come after SFT rather than directly after pretraining?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "A stage is skipped only when both its config hash and its input hash match. Dependencies propagate through the input hash without an explicit dependency graph.",
+      "kind": "choice",
+      "options": [
+        "Only SFT reruns; DPO and GRPO are skipped because their configs did not change",
+        "Nothing reruns because the run_id is the same",
+        "SFT reruns, which changes the DPO stage's input hash, so DPO reruns, which in turn changes GRPO's input hash, so GRPO reruns",
+        "All stages rerun because manifests are deleted on every launch"
+      ],
+      "question": "In the manifest design of Example 2, you change only the SFT learning rate and rerun the pipeline. What happens?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Paired comparison removes the shared difficulty of each prompt from the noise; this is why compare_reports from week 28 works on per-prompt scores.",
+      "kind": "choice",
+      "options": [
+        "It is faster to compute",
+        "Prompts both models get right or both get wrong contribute no variance to the difference, so the paired interval is much tighter and can detect a 3-point gain that separate intervals cannot",
+        "Separate intervals are statistically invalid",
+        "The paired version does not need a random seed"
+      ],
+      "question": "Why compare two stages with a paired bootstrap over per-prompt differences instead of comparing two separate accuracy intervals?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Gates exist to make the decision explicit and documented. Changes go through the config and code so the run stays reproducible; a documented trade-off is also a valid outcome.",
+      "kind": "choice",
+      "options": [
+        "Delete the gate and publish; GSM8K is what matters",
+        "Edit the checkpoint by hand to fix instruction following",
+        "Stop, record the failure in the manifest and report, then decide: accept the trade-off explicitly in the write-up, lower the GRPO learning rate, or mix instruction-following prompts with a format reward into the GRPO data and rerun the stage from the config",
+        "Rerun SFT from scratch"
+      ],
+      "question": "GRPO on math raised GSM8K by 7 points and dropped IFEval by 5 points, failing a 3-point cap in the gate. What is the right response in a pipeline?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Word 13-grams almost never match by chance, so the method has few false positives, but a reworded problem shares no exact window. Shorter n catches more at the cost of false positives.",
+      "kind": "choice",
+      "options": [
+        "It catches any training example on the same topic as an eval item; it misses nothing",
+        "It catches training texts that share at least one 13-word window with an eval text (verbatim or near-verbatim copies); it misses paraphrases and translations",
+        "It catches duplicated training rows; it misses eval overlap",
+        "It catches tokenizer mismatches"
+      ],
+      "question": "What does 13-gram decontamination catch, and what does it miss?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "A report that omits failed attempts under-reports cost. Deriving the table from run artifacts makes it honest by construction.",
+      "kind": "choice",
+      "options": [
+        "Because manifests store the GPU price",
+        "Because the Hub requires it",
+        "Because typing is error-prone and slow",
+        "Because every attempt, including failed ones, has a manifest with start and end times, so failed runs are counted automatically and the numbers cannot drift from what actually ran"
+      ],
+      "question": "Why is the cost table in Example 5 computed from the manifests rather than typed into the report?"
+    },
+    {
+      "answers": [
+        "True\nFalse\nFalse"
+      ],
+      "code": "import json\ndef is_done(old, cfg_hash, input_hash):\n    return old.get(\"config_hash\") == cfg_hash and old.get(\"input_hash\") == input_hash and old.get(\"status\") == \"ok\"\nm = {\"stage\": \"dpo\", \"config_hash\": \"a1\", \"input_hash\": \"s9\", \"status\": \"ok\"}\nprint(is_done(m, \"a1\", \"s9\"))\nprint(is_done(m, \"a1\", \"s7\"))\nm[\"status\"] = \"failed\"\nprint(is_done(m, \"a1\", \"s9\"))",
+      "explanation": "The stage is up to date only when config hash, input hash and status all match. A changed input hash (the SFT output changed) or a failed status forces a rerun.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "2\n[0]"
+      ],
+      "code": "import re\ndef ngrams(text, n):\n    w = re.findall(r\"\\w+\", text.lower())\n    return {\" \".join(w[i:i + n]) for i in range(len(w) - n + 1)}\ntrain = [\"the cat sat on the mat and looked at the dog\", \"a cat sat on a mat\", \"the dog ran\"]\neval_grams = ngrams(\"the cat sat on the mat\", 5)\nprint(len(eval_grams))\nprint([i for i, t in enumerate(train) if ngrams(t, 5) & eval_grams])",
+      "explanation": "A six-word sentence has two 5-word windows. Only the first training text contains one of them verbatim; the second shares words but no 5-word window; the third shares nothing.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "55.0 5.0"
+      ],
+      "code": "manifests = [\n    {\"stage\": \"sft\", \"status\": \"ok\", \"start\": 0, \"end\": 3 * 3600},\n    {\"stage\": \"dpo\", \"status\": \"failed\", \"start\": 0, \"end\": 1800},\n    {\"stage\": \"dpo\", \"status\": \"ok\", \"start\": 0, \"end\": 2 * 3600},\n]\nusd_per_hour, n_gpus = 2.5, 4\ntotal = sum((m[\"end\"] - m[\"start\"]) / 3600 * n_gpus * usd_per_hour for m in manifests)\nfailed = sum((m[\"end\"] - m[\"start\"]) / 3600 * n_gpus * usd_per_hour for m in manifests if m[\"status\"] == \"failed\")\nprint(total, failed)",
+      "explanation": "5.5 wall hours × 4 GPUs × 2.5 dollars = 55.0, of which the failed DPO attempt (0.5 h × 4 × 2.5) is 5.0. Failed attempts are part of the cost.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "['gsm8k']"
+      ],
+      "code": "def check_gate(prev, new, gate):\n    out = []\n    for key, limit in gate.items():\n        suffix = next(s for s in (\"_max_drop\", \"_min_gain\", \"_min\") if key.endswith(s))\n        metric = key[: -len(suffix)]\n        if suffix == \"_max_drop\" and prev[metric] - new[metric] > limit:\n            out.append(metric)\n        elif suffix == \"_min_gain\" and new[metric] - prev[metric] < limit:\n            out.append(metric)\n    return out\nprint(check_gate({\"gsm8k\": 0.70, \"ifeval\": 0.60}, {\"gsm8k\": 0.72, \"ifeval\": 0.58}, {\"gsm8k_min_gain\": 0.03, \"ifeval_max_drop\": 0.03}))",
+      "explanation": "GSM8K gained only 0.02, below the required 0.03 gain, so it fails. IFEval dropped 0.02, within the 0.03 cap, so it passes.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

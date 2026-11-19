@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "byte_lengths(['a cup', 'a thermos flask']) == {'a cup': 5, 'a thermos flask': 15}; byte_lengths(['é']) == {'é': 2}; ll = {'a cup': -4.0, 'a kettle': -6.0, 'a thermos flask': -9.0}; nb = byte_lengths(list(ll)); pick(ll, nb, False) == 'a cup'; pick(ll, nb, True) == 'a thermos flask'; pick({'A': -1.0, 'B': -2.0}, {'A': 1, 'B': 1}, True) == 'A'.",
+      "starter": "def byte_lengths(candidates: list[str]) -> dict[str, int]:\n    ...\n\ndef pick(loglik: dict[str, float], nbytes: dict[str, int], normalize: bool) -> str:\n    ...\n",
+      "task": "Write pick(loglik, nbytes, normalize) where loglik maps each candidate string to its summed log-likelihood and nbytes maps it to its byte length. Return the candidate with the highest log-likelihood when normalize is False, or the highest log-likelihood divided by byte length when normalize is True. Then write byte_lengths(candidates) returning {candidate: utf-8 byte length}.",
+      "title": "Multiple-choice pick with length normalization"
+    },
+    {
+      "checks": "ngrams('The cat, the cat!', 2) == {('the','cat'), ('cat','the')}; ngrams('a b', 3) == set(); contamination_rate(['a dog sat on the rug today', 'what is the capital of France'], ['the dog sat on the rug'], n=3) == 0.5; contamination_rate(['x y z'], ['x y z'], n=3) == 1.0; contamination_rate(['x y'], ['x y z'], n=3) == 0.0; contamination_rate([], ['anything'], n=3) == 0.0; must use a set of n-grams for the training side, not nested loops over documents.",
+      "starter": "import re\n\ndef ngrams(text: str, n: int) -> set[tuple[str, ...]]:\n    ...\n\ndef contamination_rate(test_docs: list[str], train_docs: list[str], n: int = 13) -> float:\n    ...\n",
+      "task": "Write ngrams(text, n) that lowercases the text, splits it into word tokens with the regex \\w+, and returns the set of all n-word tuples. Then write contamination_rate(test_docs, train_docs, n=13) that returns the fraction (float) of test documents sharing at least one n-gram with any training document. A test document with fewer than n words is never flagged. Return 0.0 for an empty test list.",
+      "title": "N-gram contamination rate"
+    },
+    {
+      "checks": "bootstrap_ci([1.0]*50) == (1.0, 1.0, 1.0); bootstrap_ci([0.0]*50) == (0.0, 0.0, 0.0); m, lo, hi = bootstrap_ci([0.0]*50 + [1.0]*50, seed=0); m == 0.5 and lo < 0.5 < hi and 0.35 < lo and hi < 0.65; d, lo, hi = paired_bootstrap([0.0, 1.0]*100, [0.0, 1.0]*100); d == 0.0 and lo == 0.0 and hi == 0.0; d, lo, hi = paired_bootstrap([0.0]*100, [1.0]*100); d == 1.0 and lo == 1.0 and hi == 1.0; calling twice with the same seed must return identical tuples.",
+      "starter": "import random, statistics\n\ndef bootstrap_ci(scores: list[float], n_boot: int = 2000, seed: int = 0) -> tuple[float, float, float]:\n    ...\n\ndef paired_bootstrap(a: list[float], b: list[float], n_boot: int = 2000, seed: int = 0) -> tuple[float, float, float]:\n    ...\n",
+      "task": "Write bootstrap_ci(scores, n_boot=2000, seed=0) that returns (mean, low, high): the mean of scores and the 2.5th and 97.5th percentiles of n_boot bootstrap means, using random.Random(seed).choices(scores, k=len(scores)) for each resample and taking the sorted means at index int(0.025*n_boot) and int(0.975*n_boot). Then write paired_bootstrap(a, b, n_boot=2000, seed=0) returning (mean_diff, low, high) for b minus a, resampling item indices with rng.randrange(len(a)) and applying the same indices to both lists.",
+      "title": "Bootstrap confidence interval"
+    },
+    {
+      "checks": "v1 = suite_version({'a.yaml': 'task: a\\n'}, {'lm_eval': '0.4.5'}); len(v1) == 12 and all(c in '0123456789abcdef' for c in v1); v1 == 'b445c514b22d'; suite_version({'a.yaml': 'task: a \\n'}, {'lm_eval': '0.4.5'}) != v1 (one added space changes it); suite_version({'a.yaml': 'task: a\\n'}, {'lm_eval': '0.4.6'}) != v1; normalized_score(0.25, 0.25) == 0.0; normalized_score(0.40, 0.25) == 20.0; normalized_score(0.70, 0.25) == 60.0; normalized_score(0.10, 0.25) == 0.0; normalized_score(1.0, 0.0) == 100.0.",
+      "starter": "import hashlib, json\n\ndef suite_version(task_texts: dict[str, str], pins: dict[str, str]) -> str:\n    ...\n\ndef normalized_score(score: float, random_baseline: float) -> float:\n    ...\n",
+      "task": "Write suite_version(task_texts, pins) where task_texts is a dict {filename: yaml_text} and pins is a dict of strings; return the first 12 hex characters of the sha256 of json.dumps({'tasks': task_texts, 'pins': pins}, sort_keys=True) encoded as UTF-8. Then write normalized_score(score, random_baseline) that maps the baseline to 0 and 1.0 to 100, clipping below at 0, and returns a float rounded to 1 decimal.",
+      "title": "Suite version and report row"
+    }
+  ]
+}

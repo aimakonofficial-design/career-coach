@@ -1,0 +1,57 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "A recent post-training or reasoning-RL paper with open data and a result reproducible at ≤8B scale.",
+      "resources": [
+        [
+          "arXiv cs.LG recent",
+          "https://arxiv.org/list/cs.LG/recent"
+        ]
+      ],
+      "title": "Choose a paper"
+    },
+    {
+      "kind": "build",
+      "note": "Implement from the paper, not the authors' code first. Compare to their numbers. Then diff against their code to find what you missed.",
+      "resources": [],
+      "title": "Reproduce"
+    },
+    {
+      "kind": "ship",
+      "note": "What replicated, what did not, hypotheses why, cost. Email the authors.",
+      "resources": [
+        [
+          "ReScience (format inspiration)",
+          "https://rescience.github.io/"
+        ]
+      ],
+      "title": "Reproduction report"
+    }
+  ],
+  "goal": "Honest reproductions, including what fails, are highly respected at labs.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w39-project-4-reproduce-a-post-training-pape",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w38-synthetic-data-and-data-curation-at-scal"
+  ],
+  "project": {
+    "deliverables": [
+      "Reproduction code and report",
+      "Comparison table vs paper",
+      "Documented discrepancies and hypotheses",
+      "Author contacted"
+    ]
+  },
+  "sourceLocale": "en",
+  "title": "Project 4: reproduce a post-training paper",
+  "week": 39
+}

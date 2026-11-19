@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 1,
+      "explanation": "Different records and task types force different prompts. Self-Instruct and Alpaca found that letting the model invent topics freely leads to repetition and drift toward easy tasks.",
+      "kind": "choice",
+      "options": [
+        "Lowering the response temperature to 0.3",
+        "Grounding each prompt in a different real record pulled with stratified SQL sampling, combined with a list of task types",
+        "Using SHA-1 hashing",
+        "Increasing max_tokens"
+      ],
+      "question": "Which technique from this week most directly increases the diversity of synthesized instruction data?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Separating the stages lets you discard bad prompts cheaply and tune the randomness of each stage independently.",
+      "kind": "choice",
+      "options": [
+        "Because models can only produce one JSON key per call",
+        "Because the cache requires it",
+        "To make the dataset twice as large",
+        "To filter prompts before paying for responses and to use a higher temperature for prompt variety and a lower one for response accuracy"
+      ],
+      "question": "Why does the pipeline generate the prompt and the response in two separate model calls?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "The shingle with the smallest hash is equally likely to be any element of the union; both documents have it only if it is in the intersection. That ratio is the Jaccard similarity.",
+      "kind": "choice",
+      "options": [
+        "Because MD5 is uniformly distributed",
+        "Because the minimum hash over the union of their shingles lands in the intersection with probability |intersection| / |union|",
+        "Because signatures are 128 integers long",
+        "It is only an approximation that happens to work in practice"
+      ],
+      "question": "Why is the probability that two documents share a MinHash value equal to their Jaccard similarity?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "A band matches only if all r rows agree, probability s^r, which drops quickly with r for s < 1. With 32x4 a pair at s=0.5 is caught 87% of the time; with 16x8 only 6%.",
+      "kind": "choice",
+      "options": [
+        "The curve shifts right: pairs need higher similarity to become candidates, so the dedup threshold rises",
+        "The curve shifts left and more low-similarity pairs become candidates",
+        "The curve becomes flat",
+        "Nothing; only the signature length matters"
+      ],
+      "question": "In LSH with b bands of r rows, what happens to the candidate-probability S-curve when you increase r (and decrease b to keep the signature length fixed)?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "A near-duplicate across splits is leakage: the model has effectively seen the test example during training.",
+      "kind": "choice",
+      "options": [
+        "Because train_test_split cannot handle duplicates",
+        "Because the Hub requires deduplicated test sets",
+        "So that no test prompt has a near-twin in the training set, which would make evaluation scores dishonestly high",
+        "To make the test set smaller"
+      ],
+      "question": "Why must the test split be created after near-deduplication rather than before?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Per-reason counts exist to diagnose the generator. A large truncation count means responses are being cut off by the token limit; fix the cause, never patch outputs by hand.",
+      "kind": "choice",
+      "options": [
+        "Delete the truncation filter",
+        "Hand-edit the 980 responses to add a final period",
+        "Treat it as a generation problem: raise max_tokens or tighten the length instruction in the template, then regenerate",
+        "Lower the dedup threshold"
+      ],
+      "question": "A filter log shows 'truncated': 980 out of 7,400 generated examples. What is the right response?"
+    },
+    {
+      "answers": [
+        "2 5 0.4"
+      ],
+      "code": "a = {\"a b c\", \"b c d\", \"c d e\"}\nb = {\"b c d\", \"c d e\", \"d e f\", \"e f g\"}\nprint(len(a & b), len(a | b), round(len(a & b) / len(a | b), 3))",
+      "explanation": "The intersection holds the two shared shingles; the union holds five distinct shingles. Jaccard similarity is 2/5 = 0.4.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "['cat sat', 'on the', 'sat on', 'the cat', 'the mat']\n2 0"
+      ],
+      "code": "import re\n\ndef normalize(s):\n    return re.sub(r\"\\s+\", \" \", s.lower().strip())\n\ndef shingles(text, n=3):\n    words = normalize(text).split()\n    return {\" \".join(words[i:i + n]) for i in range(len(words) - n + 1)}\n\nprint(sorted(shingles(\"The cat sat on the mat\", 2)))\nprint(len(shingles(\"a b c d\", 3)), len(shingles(\"a b\", 3)))",
+      "explanation": "Six words give five 2-word shingles, lowercased and sorted. Four words give two 3-word shingles; a two-word text has no 3-word window, so the range is empty and the set has size 0.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "3\n['Hello  World', 'Hello World!', 'hello, world']"
+      ],
+      "code": "import re, hashlib\n\ndef normalize(s):\n    return re.sub(r\"\\s+\", \" \", s.lower().strip())\ntexts = [\"Hello  World\", \"hello world\", \"Hello World!\", \"HELLO WORLD \", \"hello, world\"]\nseen, kept = set(), []\nfor t in texts:\n    h = hashlib.sha1(normalize(t).encode()).hexdigest()\n    if h not in seen:\n        seen.add(h); kept.append(t)\nprint(len(kept))\nprint(kept)",
+      "explanation": "After lowercasing, trimming, and collapsing whitespace, the first, second, and fourth strings are all 'hello world' and share a hash; only the first survives. Punctuation is not normalized, so the versions with '!' and ',' are distinct.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "Fix it\nNone\nNone"
+      ],
+      "code": "import json\n\ndef parse_json(text, key):\n    try:\n        start, end = text.index(\"{\"), text.rindex(\"}\") + 1\n        return json.loads(text[start:end])[key]\n    except (ValueError, KeyError, json.JSONDecodeError):\n        return None\n\nprint(parse_json('Sure! {\"prompt\": \"Fix it\"} Done.', \"prompt\"))\nprint(parse_json('{\"response\": \"x\"}', \"prompt\"))\nprint(parse_json(\"no json here\", \"prompt\"))",
+      "explanation": "The first call slices out the JSON between the first '{' and last '}' and returns the value. The second parses fine but lacks the key (KeyError). The third has no brace, so index() raises ValueError. Both failures return None.",
+      "kind": "output"
+    }
+  ],
+  "locale": "en",
+  "sourceLocale": "en"
+}

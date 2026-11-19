@@ -1,0 +1,45 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Лучше в другой репозиторий или в более глубокую часть первого.",
+      "resources": [],
+      "title": "Второй PR"
+    },
+    {
+      "kind": "learn",
+      "note": "Ревьюй чужие PR; отвечай на issue; будь полезной.",
+      "resources": [],
+      "title": "Участвуй в работе мейнтейнеров"
+    },
+    {
+      "kind": "read",
+      "note": "Из MLSys или свежего arXiv cs.DC.",
+      "resources": [
+        [
+          "MLSys proceedings",
+          "https://proceedings.mlsys.org/"
+        ]
+      ],
+      "title": "Статья недели: системная"
+    }
+  ],
+  "goal": "Второй вклад; выстраивание отношений.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w54-project-5-continued",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w53-project-5-open-source-contribution"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Проект 5: продолжение",
+  "week": 54
+}

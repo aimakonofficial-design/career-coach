@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "config_hash({'a': 1, 'b': [1, 2]}) == config_hash({'b': [1, 2], 'a': 1}); config_hash({'a': 1}) != config_hash({'a': 2}); len(config_hash({})) == 12 and all characters are in '0123456789abcdef'; with @dataclass class S: lr: float, config_hash({'s': S(1e-5)}) == config_hash({'s': {'lr': 1e-5}}); stage_plan({'sft': 'h1', 'dpo': 'h2', 'grpo': 'h3'}, {'sft': {'config_hash': 'h1', 'input_hash': 'x', 'status': 'ok'}, 'dpo': {'config_hash': 'h2', 'input_hash': 'y', 'status': 'ok'}, 'grpo': None}) == ['grpo']; same manifests but cfg_hashes['sft'] = 'h9' -> ['sft', 'dpo', 'grpo']; same but dpo status 'failed' -> ['dpo', 'grpo']; all up to date -> [].",
+      "starter": "import hashlib, json\nfrom dataclasses import dataclass\n\ndef config_hash(section) -> str:\n    ...\n\ndef stage_plan(cfg_hashes, manifests):\n    ...\n",
+      "task": "Write config_hash(section) that returns the first 12 hex characters of the SHA-256 of a canonical JSON serialization of section (a dict, possibly nested, possibly containing dataclass instances). Use json.dumps with sort_keys=True and separators=(',', ':') so that key order and whitespace cannot change the hash; serialize dataclasses via their __dict__ (default=vars). Then write stage_plan(cfg_hashes, manifests) where cfg_hashes is a dict stage -> hash in pipeline order (dict order) and manifests is a dict stage -> {'config_hash', 'input_hash', 'status'} or None. Return the list of stages that must run: a stage runs if its manifest is missing, its status is not 'ok', its config_hash differs, or any earlier stage runs (its input changes).",
+      "title": "Stable config hash"
+    },
+    {
+      "checks": "ngrams('The cat sat', 2) == {'the cat', 'cat sat'}; ngrams('short', 3) == set(); len(ngrams(\"Janet's ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four.\", 13)) == 13; contaminated_indices(['the cat sat on the mat and looked at the dog', 'a cat sat on a mat', 'the dog ran'], ['the cat sat on the mat'], n=5) == [0]; contaminated_indices(['a b c d e f g', 'x y z'], ['c d e f g h i', 'x y z'], n=3) == [0, 1]; contaminated_indices([], ['anything'], 13) == []; contaminated_indices(['anything at all'], [], 13) == []; the function must not recompute the eval n-gram set inside the loop over training texts.",
+      "starter": "import re\n\ndef ngrams(text: str, n: int) -> set[str]:\n    ...\n\ndef contaminated_indices(train_texts, eval_texts, n=13):\n    ...\n",
+      "task": "Write ngrams(text, n) returning the set of all n-word windows (joined with single spaces) over the lowercase word tokens found by re.findall(r'\\w+', text), and contaminated_indices(train_texts, eval_texts, n=13) returning the sorted list of indices of training texts that share at least one n-gram with any eval text. A text with fewer than n words has no n-grams. Build the eval n-gram set once, not once per training text.",
+      "title": "N-gram decontamination"
+    },
+    {
+      "checks": "check_gate({'gsm8k': 0.71, 'ifeval': 0.62}, {'gsm8k': 0.78, 'ifeval': 0.57}, {'gsm8k_min_gain': 0.03, 'ifeval_max_drop': 0.03}) == ['ifeval dropped 0.050']; check_gate({'gsm8k': 0.70}, {'gsm8k': 0.72}, {'gsm8k_min_gain': 0.03}) == ['gsm8k gained 0.020']; check_gate({}, {'ifeval': 0.45}, {'ifeval_min': 0.5}) == ['ifeval = 0.450']; check_gate({'a': 0.5}, {'a': 0.5}, {'a_max_drop': 0.0, 'a_min_gain': 0.0, 'a_min': 0.5}) == []; check_gate({}, {}, {'x_min': 0.1}) raises KeyError; check_gate({}, {'x': 1.0}, {'x_whatever': 0.1}) raises ValueError; 'ifeval_min' must not be mistaken for '_min_gain' and 'x_min_gain' must not be treated as '_min'.",
+      "starter": "def check_gate(prev: dict, new: dict, gate: dict) -> list[str]:\n    ...\n",
+      "task": "Write check_gate(prev, new, gate) where prev and new map metric names to floats and gate maps rule keys to limits. Rule keys end in '_max_drop' (fail if prev − new > limit), '_min_gain' (fail if new − prev < limit) or '_min' (fail if new < limit); the metric name is the key with the suffix removed. Return the list of failure strings in gate order, each formatted as '<metric> dropped <x>', '<metric> gained <x>' or '<metric> = <x>' with x printed to 3 decimals. Raise KeyError if a metric is missing from prev or new, and ValueError if a key has no recognized suffix.",
+      "title": "Evaluation gate checker"
+    },
+    {
+      "checks": "stage_costs([{'stage': 'sft', 'status': 'ok', 'start': 0, 'end': 3*3600}, {'stage': 'dpo', 'status': 'failed', 'start': 0, 'end': 1800}, {'stage': 'dpo', 'status': 'ok', 'start': 0, 'end': 2*3600}, {'stage': 'grpo', 'status': 'running', 'start': 0}], 2.5, 4) == ([('sft', 'ok', 3.0, 12.0, 30.0), ('dpo', 'failed', 0.5, 2.0, 5.0), ('dpo', 'ok', 2.0, 8.0, 20.0)], 55.0); stage_costs([], 2.5, 1) == ([], 0.0); stage_costs([{'stage': 's', 'status': 'ok', 'start': 100, 'end': 100 + 2 * 60}], 3.0, 8) == ([('s', 'ok', 0.03, 0.27, 0.8)], 0.8).",
+      "starter": "def stage_costs(manifests, usd_per_hour, n_gpus):\n    ...\n    return rows, total\n",
+      "task": "Write stage_costs(manifests, usd_per_hour, n_gpus) where manifests is a list of dicts with keys stage, status, start, end (seconds; end may be missing for a stage still running). Skip manifests without 'end'. Return (rows, total) where rows is a list of tuples (stage, status, wall_hours, gpu_hours, usd), each number rounded to 2 decimals, in input order, and total is the rounded sum of usd over the returned rows (including failed attempts).",
+      "title": "Cost table from manifests"
+    }
+  ]
+}

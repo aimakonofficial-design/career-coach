@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "dpo_loss([-10.0], [-12.0], [-11.0], [-11.0]) -> лосс в пределах 1e-6 от 0.598138, chosen_rewards == [0.1] (в пределах 1e-9), rejected_rewards == [-0.1]; dpo_loss([-5.0, -7.0], [-5.0, -7.0], [-5.0, -7.0], [-5.0, -7.0]) -> лосс в пределах 1e-9 от math.log(2); dpo_loss([-10.0], [-12.0], [-11.0], [-11.0], beta=0.5) -> лосс в пределах 1e-6 от 0.313262; dpo_loss([0.0], [-1000.0], [0.0], [0.0], beta=1.0) должна вернуть конечный лосс в пределах 1e-6 от 0.0 (без OverflowError, без math domain error); dpo_loss([-1000.0], [0.0], [0.0], [0.0], beta=1.0) должна вернуть конечный лосс в пределах 1e-6 от 1000.0.",
+      "starter": "import math\n\ndef _neg_log_sigmoid(m: float) -> float:\n    ...\n\ndef dpo_loss(pi_w, pi_l, ref_w, ref_l, beta=0.1):\n    ...\n    return mean_loss, chosen_rewards, rejected_rewards\n",
+      "task": "Напиши dpo_loss(pi_w, pi_l, ref_w, ref_l, beta=0.1), где четыре аргумента — списки float (лог-вероятности последовательностей chosen/rejected под политикой/референсом). Верни кортеж (mean_loss, chosen_rewards, rejected_rewards): среднее по парам от −log σ(β·[(pi_w − ref_w) − (pi_l − ref_l)]) и два списка неявных наград β·(pi − ref). Используй численно безопасную форму: никогда не вычисляй log(sigmoid(m)) напрямую; используй −m + log1p(exp(m)) при m ≤ 0 и log1p(exp(−m)) при m > 0 (или math.log1p с разбором по знаку). Чистый Python, только модуль math.",
+      "title": "Лосс DPO из лог-вероятностей"
+    },
+    {
+      "checks": "sequence_logprob([[-1.0, -2.0, -3.0, -4.0], [-0.5, -0.5, -0.5, -0.5]], [[0, 1, 1, 1], [0, 0, 1, 0]]) == ([-9.0, -0.5], [3, 1]); sequence_logprob([[-1.0, -1.0]], [[0, 0]]) == ([0.0], [0]); simpo_reward([-9.0, -0.5], [3, 1], beta=2.0) == [-6.0, -1.0]; simpo_reward([0.0], [0]) == [0.0]; нельзя импортировать numpy или torch.",
+      "starter": "def sequence_logprob(token_logps, response_mask):\n    ...\n    return sums, counts\n\ndef simpo_reward(sums, counts, beta=2.0):\n    ...\n",
+      "task": "Напиши sequence_logprob(token_logps, response_mask) для батча, заданного двумя списками списков равной длины: token_logps[b][t] — лог-вероятность, которую модель присвоила токену t+1 последовательности b (уже сдвинуто, так что длина T−1), а response_mask[b][t] равна 1, если токен t+1 — токен ответа, и 0 для промпта или паддинга. Верни два списка: маскированную сумму на последовательность и число токенов ответа на последовательность. Затем напиши simpo_reward(sums, counts, beta), возвращающую beta * sum / count на последовательность; последовательность с нулём токенов ответа должна давать награду 0.0, а не ZeroDivisionError.",
+      "title": "Маскированная лог-вероятность последовательности"
+    },
+    {
+      "checks": "kto_loss([3.0, -3.0, 3.0, -3.0], [True, True, False, False], z0=0.0, beta=1.0) в пределах 1e-6 от 0.5; kto_loss([0.0], [True], z0=0.0) в пределах 1e-9 от 0.5; kto_loss([10.0], [True], z0=0.0, beta=1.0) в пределах 1e-4 от 0.0000454 (то есть 1 − σ(10)); kto_loss([10.0], [False], z0=0.0, beta=1.0) в пределах 1e-4 от 0.99995; kto_loss([2.0], [True], z0=2.0, beta=1.0) в пределах 1e-9 от 0.5 (награда равна референсной точке); kto_loss([1.0], [True], z0=0.0, beta=1.0, lam_d=2.0) в пределах 1e-6 от 2.0 − 2.0·σ(1.0) = 0.537883; reference_point([1.0, -3.0]) == 0.0; reference_point([2.0, 4.0]) == 3.0; reference_point([]) == 0.0.",
+      "starter": "import math\n\ndef sigmoid(x: float) -> float:\n    return 1.0 / (1.0 + math.exp(-x))\n\ndef reference_point(logratios_mismatched):\n    ...\n\ndef kto_loss(logratios, desirable, z0, beta=0.1, lam_d=1.0, lam_u=1.0):\n    ...\n",
+      "task": "Напиши kto_loss(logratios, desirable, z0, beta=0.1, lam_d=1.0, lam_u=1.0), где logratios — список float log π(y|x) − log π_ref(y|x), desirable — список булевых, а z0 — референсная точка. Для желательного примера лосс равен lam_d − lam_d·σ(β·logratio − β·z0); для нежелательного — lam_u − lam_u·σ(β·z0 − β·logratio). Верни среднее по примерам. Также напиши reference_point(logratios_mismatched), возвращающую max(0.0, среднее списка), — так KTO оценивает z0 по несовпадающим парам промпт/ответ (для пустого списка верни 0.0).",
+      "title": "Лосс KTO с референсной точкой"
+    },
+    {
+      "checks": "pair_score('A', 'B') == 1.0; pair_score('B', 'A') == 0.0; pair_score('A', 'A') == 0.5; pair_score('B', 'B') == 0.5; win_rate([1.0]*60 + [0.0]*30 + [0.5]*10) == (0.65, 0.565, 0.73) точно при seed 0; win_rate([1.0, 1.0, 1.0])[0] == 1.0 и lower == upper == 1.0; win_rate([]) вызывает ValueError; mean должно вычисляться на исходных scores, а не на ресэмпле.",
+      "starter": "import random\n\ndef pair_score(first_pick: str, second_pick: str) -> float:\n    ...\n\ndef win_rate(scores, n_boot=1000, seed=0):\n    ...\n    return mean, lower, upper\n",
+      "task": "Напиши pair_score(first_pick, second_pick), которая принимает выбор судьи ('A' или 'B'), когда кандидат показан как A, и его выбор, когда кандидат показан как B (порядок переставлен). Верни 1.0, если судья предпочёл кандидата оба раза ('A', затем 'B'), 0.0, если оба раза предпочёл бейзлайн ('B', затем 'A'), и 0.5 иначе. Затем напиши win_rate(scores), возвращающую (mean, lower, upper) с 95% бутстрап-интервалом через random.Random(0), 1000 ресэмплов через rng.choices(scores, k=len(scores)), процентили берутся как sorted_means[25] и sorted_means[975]. Вызови ValueError на пустом списке.",
+      "title": "Доля побед без позиционного смещения"
+    }
+  ]
+}

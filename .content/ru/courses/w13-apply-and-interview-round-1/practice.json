@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "two_sum([2,7,11,15], 9) == (0,1); two_sum([3,3], 6) == (0,1); two_sum([3,4], 6) is None (нельзя образовать пару элемента с самим собой); two_sum([], 1) is None; group_anagrams(['eat','tea','tan','ate','nat','bat']) == [['eat','tea','ate'],['tan','nat'],['bat']]; group_anagrams([]) == []; two_sum должна быть O(n): без вложенных циклов.",
+      "starter": "def two_sum(nums: list[int], target: int) -> tuple[int, int] | None:\n    ...\n\ndef group_anagrams(words: list[str]) -> list[list[str]]:\n    ...\n",
+      "task": "Напиши two_sum(nums, target), возвращающую кортеж из двух индексов (i, j), где i < j и nums[i] + nums[j] == target, или None, за один проход с dict. Затем напиши group_anagrams(words), которая возвращает список групп (списков) слов, являющихся анаграммами друг друга; группы в порядке первого появления, слова в исходном порядке.",
+      "title": "Two Sum и группировка анаграмм"
+    },
+    {
+      "checks": "longest_unique('abcabcbb') == 3; longest_unique('bbbbb') == 1; longest_unique('pwwkew') == 3; longest_unique('') == 0; longest_unique('abba') == 2; longest_unique_sub('pwwkew') == 'wke'; longest_unique_sub('abcabcbb') == 'abc'; longest_unique_sub('') == ''; нельзя использовать вложенные циклы по всем подстрокам.",
+      "starter": "def longest_unique(s: str) -> int:\n    ...\n\ndef longest_unique_sub(s: str) -> str:\n    ...\n",
+      "task": "Напиши longest_unique(s), которая возвращает длину самой длинной подстроки без повторяющихся символов, используя скользящее окно с dict последних индексов (O(n)). Также верни саму подстроку из longest_unique_sub(s) (первую, если несколько имеют максимальную длину).",
+      "title": "Самая длинная подстрока без повторов"
+    },
+    {
+      "checks": "max_sum_k([2,1,5,1,3,2], 3) == 9; max_sum_k([-1,-2,-3], 2) == -3; max_sum_k([5], 1) == 5; count_subarrays_with_sum([1,1,1], 2) == 2; count_subarrays_with_sum([1,2,3,-3,3], 3) == 5; count_subarrays_with_sum([], 0) == 0; count_subarrays_with_sum([0,0], 0) == 3.",
+      "starter": "def max_sum_k(nums: list[int], k: int) -> int:\n    ...\n\ndef count_subarrays_with_sum(nums: list[int], target: int) -> int:\n    ...\n",
+      "task": "Напиши max_sum_k(nums, k), возвращающую максимальную сумму любых k подряд идущих элементов (считай, что 1 <= k <= len(nums)) через скользящее окно, и count_subarrays_with_sum(nums, target), возвращающую, сколько непрерывных подмассивов дают в сумме target, через префиксные суммы и dict, за O(n). Отрицательные числа должны обрабатываться.",
+      "title": "Суммы окна и префиксные суммы"
+    },
+    {
+      "checks": "ev = [(1,'applied','2026-10-01'),(2,'applied','2026-10-02'),(3,'applied','2026-10-20'),(1,'replied','2026-10-05'),(2,'rejected','2026-10-09'),(1,'screen','2026-10-10')]; funnel(ev) == [('applied',3),('replied',1),('screen',1),('rejected',1)]; stale(ev, '2026-10-24') == [1] (заявка 2 отклонена, заявке 3 всего 4 дня); stale(ev, '2026-10-24', days=3) == [1,3]; funnel([]) == []; для арифметики дат используй date.fromisoformat.",
+      "starter": "from datetime import date\n\nORDER = [\"applied\", \"replied\", \"screen\", \"technical\", \"onsite\", \"offer\", \"rejected\"]\n\ndef funnel(events: list[tuple[int, str, str]]) -> list[tuple[str, int]]:\n    ...\n\ndef stale(events: list[tuple[int, str, str]], today: str, days: int = 7) -> list[int]:\n    ...\n",
+      "task": "Напиши funnel(events), где events — список кортежей (app_id, stage, iso_date). Верни список (stage, count), где count — число уникальных app_id, дошедших до этого этапа, в порядке пайплайна applied, replied, screen, technical, onsite, offer, rejected, включая только встречающиеся этапы. Затем напиши stale(events, today, days=7), возвращающую отсортированный список app_id, чьё последнее событие было не менее чем за days дней до today (строка с датой в формате ISO) и у которых нет события 'rejected' или 'offer'.",
+      "title": "Воронка заявок и список застоявшихся"
+    }
+  ]
+}

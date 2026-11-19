@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Выбери: transformers, TRL, vLLM, torchtitan, verl. Прочитай открытые issue с метками good-first-issue или help-wanted.",
+      "resources": [
+        [
+          "transformers CONTRIBUTING",
+          "https://github.com/huggingface/transformers/blob/main/CONTRIBUTING.md"
+        ],
+        [
+          "vLLM contributing",
+          "https://docs.vllm.ai/en/latest/contributing/"
+        ],
+        [
+          "torchtitan",
+          "https://github.com/pytorch/torchtitan"
+        ]
+      ],
+      "title": "Руководства по контрибьюции"
+    },
+    {
+      "kind": "build",
+      "note": "Fused-ядро, исправление throughput, баг корректности с регрессионным тестом или недостающая функция. Приложи бенчмарки к PR.",
+      "resources": [],
+      "title": "Сделай измеримое улучшение"
+    },
+    {
+      "kind": "ship",
+      "note": "Быстро отвечай на ревью; итерируй; общайся уважительно. Потом сделай второй.",
+      "resources": [],
+      "title": "Доведи до merge"
+    }
+  ],
+  "goal": "Принятый PR в репозиторий, которым пользуются лаборатории, — сильный сигнал для найма.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w53-project-5-open-source-contribution",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w52-jax-basics"
+  ],
+  "project": {
+    "deliverables": [
+      "Хотя бы один принятый PR в крупный ML-репозиторий",
+      "Бенчмарк или тест, приложенный к PR",
+      "Открыт второй PR"
+    ]
+  },
+  "sourceLocale": "ru",
+  "title": "Проект 5: вклад в open source",
+  "week": 53
+}

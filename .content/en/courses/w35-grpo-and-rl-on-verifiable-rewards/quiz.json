@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 2,
+      "explanation": "GRPO estimates the advantage as (r_i − mean)/std over G completions of the same prompt, so no critic has to be trained or stored.",
+      "kind": "choice",
+      "options": [
+        "The KL penalty; it is replaced by clipping",
+        "The reference model; it is replaced by a reward model",
+        "The learned value network (critic); the baseline becomes the mean reward of a group of completions sampled for the same prompt",
+        "Importance sampling; every update uses fresh samples"
+      ],
+      "question": "What does GRPO remove from PPO, and what takes its place?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Advantages are differences from the group mean; identical rewards give all zeros. DAPO's dynamic sampling filters such groups out.",
+      "kind": "choice",
+      "options": [
+        "A large positive update, since every completion was correct",
+        "Nothing: every advantage is zero. Many such groups mean the prompts are too easy for the current policy",
+        "A negative update, because the KL term dominates",
+        "An update proportional to the completion lengths"
+      ],
+      "question": "A group of 8 completions all receive reward 1.0. What does that prompt contribute to the gradient, and what does it imply about your data?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Clipping only matters when the policy has moved since the samples were drawn, which requires several updates on the same batch.",
+      "kind": "choice",
+      "options": [
+        "Nothing: the ratio π_θ/π_old is exactly 1 for every token, so the clipped and unclipped terms coincide and the gradient is A_i · ∇log π",
+        "It clips the advantages to [−1, 1]",
+        "It clips the reward to [0, 1]",
+        "It bounds the KL to the reference model"
+      ],
+      "question": "With num_iterations=1 (one gradient step per batch of samples), what does the PPO-style clipping in the GRPO objective do?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Lenient parsing becomes a behavior under RL pressure. Example 1 returns an answer only when exactly one boxed value is present.",
+      "kind": "choice",
+      "options": [
+        "The learning rate is too low",
+        "The KL penalty is too strong",
+        "The model learned to end completions with several candidate numbers, one of which the lenient parser happens to accept; a strict exactly-one-answer rule prevents this",
+        "vLLM is returning stale weights"
+      ],
+      "question": "Your parser takes the last number that appears in the completion as the answer. After 300 GRPO steps, training reward is 0.9 but greedy test accuracy is unchanged. The most likely cause is:"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "R1-Zero used no neural reward model; the paper reports that process reward models and MCTS did not work at scale.",
+      "kind": "choice",
+      "options": [
+        "A neural reward model trained on human preferences",
+        "A process reward model that scores every reasoning step",
+        "Self-evaluation by the policy",
+        "Rule-based rewards only: answer accuracy checked against the reference, plus a format reward for the think/answer tags"
+      ],
+      "question": "Which reward is used in DeepSeek-R1-Zero's RL stage?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Per-sequence normalization divides a fixed negative advantage over more tokens, so rambling dilutes the punishment. Token-level averaging removes this.",
+      "kind": "choice",
+      "options": [
+        "Each token in a long wrong completion carries 1/|o_i| of that completion's penalty, so per token a long wrong answer is punished less than a short wrong one",
+        "Longer sequences get a larger advantage",
+        "The KL estimator grows with length",
+        "It does not; the two averages are identical"
+      ],
+      "question": "Why does averaging the GRPO loss per sequence (DeepSeekMath style) rather than over all tokens in the batch (DAPO style) tend to lengthen wrong answers?"
+    },
+    {
+      "answers": [
+        "0.5 0.5\n[1.0, -1.0, -1.0, 1.0]"
+      ],
+      "code": "import statistics\nrewards = [1.0, 0.0, 0.0, 1.0]\nmean = statistics.mean(rewards)\nstd = statistics.pstdev(rewards)\nprint(mean, std)\nprint([(r - mean) / std for r in rewards])",
+      "explanation": "Mean 0.5; population standard deviation of two 1s and two 0s is 0.5; each advantage is ±0.5/0.5 = ±1.0. The sample standard deviation would give ±0.866 instead.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "[0.0, 0.0, 0.0, 0.0]\nTrue"
+      ],
+      "code": "rewards = [1.0, 1.0, 1.0, 1.0]\nmean = sum(rewards) / len(rewards)\nvar = sum((r - mean) ** 2 for r in rewards) / (len(rewards) - 1)\nadv = [(r - mean) / (var ** 0.5 + 1e-4) for r in rewards]\nprint(adv)\nprint(sum(abs(a) for a in adv) == 0)",
+      "explanation": "All rewards equal the mean, so every numerator is 0.0; the epsilon keeps the division defined. The group contributes no gradient.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "[True, False, False, False]\n1"
+      ],
+      "code": "import re\ndef extract(text):\n    boxes = re.findall(r\"\\\\boxed\\{([^{}]*)\\}\", text)\n    return boxes[0] if len(boxes) == 1 else None\nouts = [\"\\\\boxed{18}\", \"\\\\boxed{17} or \\\\boxed{18}\", \"18\", \"\\\\boxed{ 18 }\"]\nprint([extract(o) == \"18\" for o in outs])\nprint(sum(extract(o) == \"18\" for o in outs))",
+      "explanation": "Exactly one box is required: the hedged answer with two boxes and the bare number score False. The fourth has a single box but its content is ' 18 ' with spaces, which does not equal '18' without stripping.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "0.0\n0.1487\n0.1065"
+      ],
+      "code": "import math\nfor d in [0.0, 0.5, -0.5]:\n    k3 = math.exp(d) - d - 1\n    print(round(k3, 4))",
+      "explanation": "The k3 estimator exp(d) − d − 1 with d = log π_ref − log π is zero when the policies agree and positive for any disagreement in either direction.",
+      "kind": "output"
+    }
+  ],
+  "locale": "en",
+  "sourceLocale": "en"
+}

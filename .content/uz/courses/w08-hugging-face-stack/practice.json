@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "probs = torch.tensor([0.5, 0.3, 0.15, 0.05]); top_k_filter(probs, 2) is allclose to [0.625, 0.375, 0, 0]; top_p_filter(probs, 0.9) is allclose to [0.5263, 0.3158, 0.1579, 0] (atol 1e-3); top_p_filter(probs, 0.5) is allclose to [1, 0, 0, 0]; top_p_filter(probs, 1.0) equals probs; outputs sum to 1 within 1e-6; order of original positions preserved (works when probs is unsorted, e.g. [0.15, 0.5, 0.05, 0.3]).",
+      "starter": "import torch\n\ndef top_k_filter(probs, k):\n    ...\n\ndef top_p_filter(probs, p):\n    ...\n",
+      "task": "Write top_k_filter(probs, k) and top_p_filter(probs, p) for a 1-D torch tensor of probabilities summing to 1. Each returns a tensor of the same shape where the removed tokens have probability exactly 0 and the kept ones are renormalized to sum to 1. top_p keeps the smallest set of highest-probability tokens whose cumulative mass reaches p (the token that crosses the threshold is kept).",
+      "title": "Top-k and top-p filtering"
+    },
+    {
+      "checks": "to_messages({'instruction': ['Add 2 and 2.', 'Translate'], 'input': ['', 'hi'], 'output': ['4', 'salut']}) == {'messages': [[{'role': 'user', 'content': 'Add 2 and 2.'}, {'role': 'assistant', 'content': '4'}], [{'role': 'user', 'content': 'Translate\\n\\nhi'}, {'role': 'assistant', 'content': 'salut'}]]}; to_messages({'instruction': [], 'input': [], 'output': []}) == {'messages': []}; output list length equals input length.",
+      "starter": "def to_messages(batch):\n    ...\n",
+      "task": "Write to_messages(batch) in the style the datasets library expects with batched=True: batch is a dict with lists under 'instruction', 'input', 'output'. Return {'messages': [...]}, one list per row, each list being a user message followed by an assistant message. When input is non-empty, the user content is instruction, a blank line, then input; otherwise only the instruction.",
+      "title": "Alpaca rows to messages"
+    },
+    {
+      "checks": "render_chatml([{'role': 'user', 'content': 'Hi'}]) == '<|im_start|>user\\nHi<|im_end|>\\n<|im_start|>assistant\\n'; render_chatml([{'role': 'user', 'content': 'Hi'}], add_generation_prompt=False) == '<|im_start|>user\\nHi<|im_end|>\\n'; render_chatml([]) == '<|im_start|>assistant\\n'; a message with role 'tool' raises ValueError; a system + user + assistant conversation with add_generation_prompt=False contains exactly 3 '<|im_start|>' markers.",
+      "starter": "def render_chatml(messages, add_generation_prompt=True):\n    ...\n",
+      "task": "Write render_chatml(messages, add_generation_prompt=True) that renders a list of {'role', 'content'} dicts in ChatML format: each message becomes '<|im_start|>' + role + newline + content + '<|im_end|>' + newline. If add_generation_prompt is True, append '<|im_start|>assistant' + newline at the end. Raise ValueError if any role is not one of system, user, assistant.",
+      "title": "A minimal chat-template renderer"
+    },
+    {
+      "checks": "base = nn.Linear(32, 16); lora = LoRALinear(base, r=4, alpha=8); x = torch.randn(5, 32); torch.allclose(lora(x), base(x)) is True at init; sum of numel over parameters with requires_grad is 4*32 + 16*4 = 192; base.weight.requires_grad is False; after setting lora.B.data.normal_(), torch.allclose(lora.merged()(x), lora(x), atol=1e-5) is True; lora.merged() is an nn.Linear with in_features 32 and out_features 16; lora.A.shape == (4, 32) and lora.B.shape == (16, 4).",
+      "starter": "import math\nimport torch\nimport torch.nn as nn\n\nclass LoRALinear(nn.Module):\n    def __init__(self, base, r=8, alpha=16):\n        super().__init__()\n        ...\n\n    def forward(self, x):\n        ...\n\n    def merged(self):\n        ...\n",
+      "task": "Write a torch nn.Module LoRALinear(base, r, alpha) that wraps an nn.Linear: freeze the base parameters, create A of shape (r, in_features) with small random values and B of shape (out_features, r) initialized to zero, and compute base(x) + (x @ A.T @ B.T) * (alpha / r). Add a method merged() returning a plain nn.Linear whose weight equals base.weight + (B @ A) * (alpha / r) and whose bias is a copy of the base bias.",
+      "title": "LoRALinear from scratch"
+    }
+  ]
+}

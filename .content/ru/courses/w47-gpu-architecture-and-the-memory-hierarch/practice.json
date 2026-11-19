@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "r = roofline(*matmul_cost(1024, 1024, 1024), 989e12, 3.35e12): abs(r['intensity'] - 341.33) < 0.01, r['bound'] == 'compute', r['attainable'] == 989e12, abs(r['time'] - 2.1716e-6) < 1e-9; roofline(*matmul_cost(256, 256, 256), 989e12, 3.35e12)['bound'] == 'memory' и attainable в пределах 1e9 от 285.9e12; matmul_cost(16, 8192, 8192) == (2147483648, 134742016); roofline(*matmul_cost(16, 8192, 8192), 989e12, 3.35e12)['time'] в пределах 1e-7 от 134742016 / 3.35e12; roofline(1, 0, 1, 1) бросает ValueError; abs(roofline(295 * 1000, 1000, 989e12, 3.35e12)['ridge'] - 295.22) < 0.01.",
+      "starter": "def roofline(flops, nbytes, peak, bw):\n    ...\n\ndef matmul_cost(M, N, K, dtype_bytes=2):\n    ...\n",
+      "task": "Напиши roofline(flops, nbytes, peak, bw), возвращающую словарь с intensity (flops / nbytes), ridge (peak / bw), bound ('compute', если intensity >= ridge, иначе 'memory'), attainable (min(peak, intensity * bw)) и time (max(flops / peak, nbytes / bw)). Бросай ValueError, если nbytes <= 0 или flops < 0. Также напиши matmul_cost(M, N, K, dtype_bytes=2), возвращающую (flops, nbytes) с flops = 2MNK и nbytes = dtype_bytes * (MK + KN + MN).",
+      "title": "Roofline-классификатор"
+    },
+    {
+      "checks": "decode_floor(7e9, 1, 989e12, 3.35e12): time в пределах 1e-6 от 0.0041791, tokens_per_sec в пределах 1 от 239, bound 'memory'; decode_floor(7e9, 64, 989e12, 3.35e12)[0] равно времени при батче 1; decode_floor(7e9, 512, 989e12, 3.35e12): time в пределах 1e-6 от 0.0072477, bound 'compute'; min_compute_bound_batch(7e9, 989e12, 3.35e12) == 296 (округление вверх перегиба 295.22); min_compute_bound_batch(7e9, 989e12, 3.35e12, dtype_bytes=1) == 148; decode_floor(7e9, 8, 989e12, 3.35e12, kv_bytes_per_token=1e9)[0] в пределах 1e-6 от (14e9 + 8e9) / 3.35e12.",
+      "starter": "def decode_floor(n_params, batch, peak, bw, dtype_bytes=2, kv_bytes_per_token=0):\n    ...\n\ndef min_compute_bound_batch(n_params, peak, bw, dtype_bytes=2):\n    ...\n",
+      "task": "Напиши decode_floor(n_params, batch, peak, bw, dtype_bytes=2, kv_bytes_per_token=0), моделирующую один шаг декодирования: bytes = n_params * dtype_bytes + batch * kv_bytes_per_token, flops = 2 * n_params * batch, time = max(bytes / bw, flops / peak). Верни (time, tokens_per_sec, bound), где tokens_per_sec = batch / time, а bound — 'memory' или 'compute'. Затем напиши min_compute_bound_batch(n_params, peak, bw, dtype_bytes=2), возвращающую наименьший целый batch, при котором bound становится 'compute' без KV-кэша.",
+      "title": "Нижняя граница пропускной способности декодирования"
+    },
+    {
+      "checks": "tile_of(0, 300, 200, 128, 64) == (0, 0, 0, 128, 0, 64); tile_of(3, 300, 200, 128, 64) == (0, 3, 0, 128, 192, 8); tile_of(8, 300, 200, 128, 64) == (2, 0, 256, 44, 0, 64); tile_of(11, 300, 200, 128, 64) == (2, 3, 256, 44, 192, 8); tile_of(12, 300, 200, 128, 64) бросает IndexError; множество (row_start, col_start) по всем 12 pid покрывает каждый тайл ровно один раз; hbm_loads(4096, 4096, 4096, 128, 128) == (137438953472, 1073741824); hbm_loads(4096, 4096, 4096, 128, 128)[0] // hbm_loads(4096, 4096, 4096, 128, 128)[1] == 128.",
+      "starter": "def cdiv(a, b):\n    return -(-a // b)\n\ndef tile_of(pid, M, N, BM, BN):\n    ...\n\ndef hbm_loads(M, N, K, BM, BN):\n    ...\n",
+      "task": "Напиши tile_of(pid, M, N, BM, BN), возвращающую (pid_m, pid_n, row_start, n_rows, col_start, n_cols) для нумерации тайлов по строкам (row-major) с делением с округлением вверх (n_rows и n_cols — число ВАЛИДНЫХ строк и столбцов, меньше BM/BN только на краевых тайлах). Бросай IndexError, если pid вне грида. Также напиши hbm_loads(M, N, K, BM, BN), возвращающую (naive, tiled) с naive = 2MNK и tiled = cdiv(M, BM) * cdiv(N, BN) * K * (BM + BN).",
+      "title": "Арифметика индексов тайлов с масками"
+    },
+    {
+      "checks": "chain = [('mul', ['a', 'b'], 't1'), ('add', ['t1', 'c'], 't2'), ('gelu', ['t2'], 'y')], numel = 32768 * 4096, dtype_bytes = 2: traffic возвращает (2147483648, 1073741824); для одной операции [('gelu', ['x'], 'y')] unfused == fused == 2 * numel * dtype_bytes; для [('mul', ['a', 'a'], 'y')] (один вход дважды) unfused считает 3 прохода, а fused — 2 (a читается один раз, y пишется один раз); для [('mul', ['a', 'b'], 't'), ('add', ['t', 'c'], 'y'), ('exp', ['t'], 'z')] fused читает a, b, c и пишет y и z: 5 проходов, unfused 3 + 3 + 2 = 8 проходов; порядок операций в цепочке определяет, какие входы внутренние.",
+      "starter": "def traffic(chain, numel, dtype_bytes):\n    ...\n",
+      "task": "Напиши traffic(chain, numel, dtype_bytes), где chain — список операций, каждая — кортеж (name, list_of_input_names, output_name). Без слияния: каждая операция читает каждый свой вход и пишет свой выход один раз, так что bytes = сумма по операциям (len(inputs) + 1) * numel * dtype_bytes. Со слиянием: вся цепочка читает каждый РАЗЛИЧНЫЙ внешний вход один раз (вход, являющийся выходом более ранней операции цепочки, внутренний и ничего не стоит) и пишет только те выходы, которые не потребляются более поздней операцией цепочки. Верни (unfused_bytes, fused_bytes).",
+      "title": "Байтовая бухгалтерия слияния"
+    }
+  ]
+}

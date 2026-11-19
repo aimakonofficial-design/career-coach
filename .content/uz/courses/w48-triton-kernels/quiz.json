@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 3,
+      "explanation": "Triton is a blocked programming model: you write what a block does to a tile, and the compiler decides how threads, shared memory and coalesced loads realize it.",
+      "kind": "choice",
+      "options": [
+        "One GPU thread; the compiler handles the grid",
+        "One warp of 32 threads; the compiler handles the tile sizes",
+        "One SM; the compiler handles the kernel launch",
+        "One thread block working on a tile; the compiler handles the thread mapping, shared memory and memory coalescing"
+      ],
+      "question": "What does one Triton program instance correspond to, and what does the compiler take care of?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "The mask only controls which addresses are read; the padding values still take part in tl.max and tl.sum. Minus infinity is neutral for max and gives exp(-inf) = 0 for the sum.",
+      "kind": "choice",
+      "options": [
+        "0.0, because it is the neutral element of every reduction",
+        "1.0, so that exp gives e for padding",
+        "-inf, so padding positions can never become the max and exponentiate to exactly 0 in the following sum",
+        "Any value, since the mask also applies to the reduction"
+      ],
+      "question": "In a masked tl.load feeding a row max (as in fused softmax), what must the fill value other be, and why?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Earlier terms were accumulated relative to the old max, so they are rescaled by exp(m - m_new), a factor at most 1. The final m and l equal the full-row values exactly.",
+      "kind": "choice",
+      "options": [
+        "m_new = b; l = l + sum(exp(block - b))",
+        "m_new = max(m, b); l = l * exp(m - m_new) + sum(exp(block - m_new))",
+        "m_new = max(m, b); l = l + sum(exp(block - m))",
+        "m_new = (m + b) / 2; l = l * exp(m_new) + sum(exp(block))"
+      ],
+      "question": "What is the online softmax update when a new block with maximum b arrives, given running max m and running denominator l?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "The score matrix traffic dominated the time, not the arithmetic. Eliminating it with tiling plus online softmax is an IO optimization; the result is exact.",
+      "kind": "choice",
+      "options": [
+        "Standard attention is memory-bound on writing and re-reading the T x T score matrix; FlashAttention keeps score tiles in on-chip memory, moving far fewer bytes, so the operation moves toward the compute roof",
+        "It uses fp8 for the scores",
+        "It approximates the softmax with a lower-precision exponential",
+        "It skips the softmax entirely"
+      ],
+      "question": "FlashAttention performs more FLOPs than standard attention yet runs faster. Why?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "One number per query row suffices to recompute P = exp(S - L) in backward. The recomputation costs FLOPs but avoids the T x T tensor, the same trade as activation checkpointing.",
+      "kind": "choice",
+      "options": [
+        "The full P in bf16",
+        "Nothing; backward is skipped",
+        "The per-row logsumexp L = m + log(l), from which P is recomputed tile by tile",
+        "The K and V tiles only"
+      ],
+      "question": "What does FlashAttention store from the forward pass for use in backward, instead of the probability matrix P?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Edge tiles are where kernel bugs live. Always test shapes that are not multiples of the block sizes, including a single row.",
+      "kind": "choice",
+      "options": [
+        "Tensor cores require powers of two",
+        "The autotuner chose the wrong config",
+        "A missing or wrong mask (or other value) on the partial last tile, since 1000 is not a multiple of the block size while 1024 is",
+        "fp32 accumulation overflowed"
+      ],
+      "question": "Your Triton kernel passes all tests for T = 1024 but produces wrong values at T = 1000. What is the most likely cause?"
+    },
+    {
+      "answers": [
+        "3.0 1.1353\n5.0 1.2034\n5.0 1.5781\n1.0"
+      ],
+      "code": "import math\nx = [1.0, 3.0, 2.0, 5.0, 4.0, 0.0]\nm, l = -math.inf, 0.0\nfor i in range(0, len(x), 2):\n    blk = x[i:i + 2]\n    m_new = max(m, max(blk))\n    l = l * math.exp(m - m_new) + sum(math.exp(v - m_new) for v in blk)\n    m = m_new\n    print(round(m, 1), round(l, 4))\nprint(round(sum(math.exp(v - m) / l for v in x), 6))",
+      "explanation": "Blocks [1,3], [2,5], [4,0]: the max rises to 3 then 5, the old denominator is rescaled by exp(3-5) when it rises, and the final probabilities sum to 1 exactly.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "5 1024 1024\n9\n16 10"
+      ],
+      "code": "def cdiv(a, b):\n    return -(-a // b)\n\ndef next_pow2(n):\n    return 1 << (n - 1).bit_length()\n\nprint(cdiv(5000, 1024), next_pow2(1000), next_pow2(1024))\nprint(cdiv(70, 32) * cdiv(90, 32))\nT, BQ, BK = 64, 16, 16\nfull = cdiv(T, BQ) * cdiv(T, BK)\ncausal = sum(cdiv((i + 1) * BQ, BK) for i in range(cdiv(T, BQ)))\nprint(full, causal)",
+      "explanation": "5000 elements need 5 blocks of 1024; the next power of two at or above 1000 is 1024 (and 1024 stays 1024). A 70x90 output in 32x32 tiles is 3x3 = 9 programs. For causal attention query block i needs i+1 key blocks: 1+2+3+4 = 10 of the 16 tiles.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "0.0 0.0 1.553\n-inf -1.0 1.5032"
+      ],
+      "code": "import math\nrow = [-2.0, -1.0, -3.0]\nBLOCK = 4\nfor other in (0.0, -math.inf):\n    padded = row + [other] * (BLOCK - len(row))\n    m = max(padded)\n    s = sum(math.exp(v - m) for v in padded)\n    print(other, m, round(s, 4))",
+      "explanation": "With other=0 the padding element becomes the row max (0 > -1) and also adds exp(0) = 1 to the sum, so both statistics are wrong. With -inf the max is the true -1.0 and the padding contributes exp(-inf) = 0: sum e^-1 + 1 + e^-2 = 1.5032.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "1024 9\n8192 65"
+      ],
+      "code": "def attn_bytes(T, d, b=2):\n    standard = b * (3 * T * d + T * T + 2 * T * T + T * T + T * d)   # QKV in, S out, S in + P out, P in, O out\n    flash = b * (3 * T * d + T * d)                                   # QKV in, O out\n    return standard, flash\n\nfor T in (1024, 8192):\n    s, f = attn_bytes(T, 128)\n    print(T, s // f)",
+      "explanation": "Standard attention moves 4Td + 4T^2 elements (QKV and O, plus S written, read, P written, read); flash moves only 4Td. The ratio is 1 + T/d: 9 at T=1024 and 65 at T=8192 for d=128.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

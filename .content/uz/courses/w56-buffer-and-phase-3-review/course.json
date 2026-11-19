@@ -1,0 +1,45 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Especially the Triton kernel and FSDP+TP run.",
+      "resources": [],
+      "title": "Close every unchecked Phase 3 item"
+    },
+    {
+      "kind": "build",
+      "note": "Explain all-reduce, FSDP vs TP vs PP, roofline, FlashAttention, PagedAttention, in 15 minutes.",
+      "resources": [],
+      "title": "Systems whiteboard"
+    },
+    {
+      "kind": "ship",
+      "note": "One page: five projects, reproduction, PRs, paper notes, each with numbers and links.",
+      "resources": [
+        [
+          "GitHub Pages",
+          "https://pages.github.com/"
+        ]
+      ],
+      "title": "Portfolio site"
+    }
+  ],
+  "goal": "Consolidate systems knowledge; final portfolio polish.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w56-buffer-and-phase-3-review",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w55-reliability-at-scale"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Buffer and Phase 3 review",
+  "week": 56
+}

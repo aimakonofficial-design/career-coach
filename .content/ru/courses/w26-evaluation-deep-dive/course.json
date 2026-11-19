@@ -1,0 +1,55 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Log-likelihood vs генеративные задачи, форматирование few-shot, почему MMLU зависит от формата промпта.",
+      "resources": [
+        [
+          "lm-eval docs",
+          "https://github.com/EleutherAI/lm-evaluation-harness/tree/main/docs"
+        ]
+      ],
+      "title": "Внутренности lm-eval"
+    },
+    {
+      "kind": "read",
+      "note": "Как обходят evals; методы деконтаминации.",
+      "resources": [
+        [
+          "Open LLM Leaderboard notes",
+          "https://huggingface.co/spaces/open-llm-leaderboard/blog"
+        ]
+      ],
+      "title": "Контаминация и проблемы лидербордов"
+    },
+    {
+      "kind": "build",
+      "note": "Версионированный пакет: 5 задач, фиксированные промпты, сиды, доверительные интервалы, запуск одной командой с JSON-отчётом и графиком. Прогони на 4 открытых моделях.",
+      "resources": [
+        [
+          "Inspect AI framework",
+          "https://inspect.aisi.org.uk/"
+        ]
+      ],
+      "title": "Свой набор evals"
+    }
+  ],
+  "goal": "Построй инфраструктуру оценки, которую уважала бы лаборатория.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w26-evaluation-deep-dive",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w25-project-2-continued-and-write-up"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Глубокое погружение в evals",
+  "week": 26
+}

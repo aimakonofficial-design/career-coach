@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "v = vesting(400_000); len(v) == 48; abs(sum(v) - 400_000) < 1e-6; v[10] == 0.0; abs(v[11] - 100_000) < 1e-6; abs(v[12] - 400_000 / 48) < 1e-6; [round(sum(v[y*12:(y+1)*12])) for y in range(4)] == [100000, 100000, 100000, 100000]; [round(sum(vesting(400_000, schedule='backloaded')[y*12:(y+1)*12])) for y in range(4)] == [40000, 80000, 120000, 160000]; vested_by_month(400_000, 11) == 0; vested_by_month(400_000, 24) == 200000; vested_by_month(400_000, 24, schedule='backloaded') == 120000; vested_by_month(400_000, 6, cliff_months=0) == 50000; vesting(1, schedule='weird') бросает ValueError.",
+      "starter": "def vesting(grant: float, years: int = 4, cliff_months: int = 12, schedule: str = 'standard') -> list[float]:\n    ...\n\ndef vested_by_month(grant: float, months_employed: int, **kw) -> int:\n    ...\n",
+      "task": "Напиши vesting(grant, years=4, cliff_months=12, schedule='standard'), возвращающую список из years * 12 месячных сумм вестинга (индекс m — месяц m + 1). Для 'standard': ничего до месяца клиффа, удержанные месяцы выплачиваются разом в месяц клиффа, затем grant / months каждый месяц; при cliff_months=0 каждый месяц вестится поровну. Для 'backloaded': 10%, 20%, 30%, 40% гранта в конце годов с 1 по 4 (требует years == 4). Бросай ValueError для неизвестного графика. Затем напиши vested_by_month(grant, months_employed, **kw), возвращающую сумму, вестившуюся за это число месяцев, округлённую до int.",
+      "title": "График вестинга"
+    },
+    {
+      "checks": "offer_value(350_000, 250_000, 0.0, 50_000) == (400000, 2450000); offer_value(260_000, 180_000, 0.15, 30_000, col_index=0.8) == (411250, 2432500); offer_value(350_000, 250_000, 0.0, 50_000, equity_haircut=0.5) == (400000, 1950000); offers = {'A': dict(base=350_000, equity_per_year=250_000, bonus_pct=0.0, sign_on=50_000, private=True), 'B': dict(base=260_000, equity_per_year=180_000, bonus_pct=0.15, sign_on=30_000, col_index=0.8, private=False)}; rank_offers(offers, 1.0) == ['A', 'B']; rank_offers(offers, 0.5) == ['B', 'A']; rank_offers({}, 1.0) == [].",
+      "starter": "def offer_value(base: float, equity_per_year: float, bonus_pct: float, sign_on: float, equity_haircut: float = 1.0, col_index: float = 1.0, years: int = 4) -> tuple[int, int]:\n    ...\n\ndef rank_offers(offers: dict, haircut: float) -> list[str]:\n    ...\n",
+      "task": "Напиши offer_value(base, equity_per_year, bonus_pct, sign_on, equity_haircut=1.0, col_index=1.0, years=4), возвращающую (year1_cash, total), где year1_cash = (base * (1 + bonus_pct) + sign_on) / col_index, а total = (year1_cash_unadjusted + equity_per_year * equity_haircut * years + base * (1 + bonus_pct) * (years - 1)) / col_index, оба округлены до int. Затем напиши rank_offers(offers, haircut), где offers — dict name -> kwargs для offer_value плюс булево 'private'; применяй haircut только к частным офферам и верни имена, отсортированные по total по убыванию.",
+      "title": "Сравнение офферов"
+    },
+    {
+      "checks": "d = [{'round': 'coding', 'scores': {'testing': 2, 'clarity': 3}, 'questions': [{'tags': ['heaps', 'dp']}]}, {'round': 'coding', 'scores': {'testing': 3, 'clarity': 3}, 'questions': [{'tags': ['heaps']}]}, {'round': 'research', 'scores': {'depth': 4}, 'questions': [{'tags': ['attention', 'heaps']}]}]; weakest_rows(d, 'coding') == [('testing', 2.5), ('clarity', 3.0)]; weakest_rows(d, 'systems') == []; weakest_rows(d, 'research') == [('depth', 4.0)]; recurring_topics(d) == [('heaps', 3), ('attention', 1), ('dp', 1)]; recurring_topics(d, k=1) == [('heaps', 3)]; recurring_topics([]) == [].",
+      "starter": "from collections import Counter, defaultdict\n\ndef weakest_rows(debriefs: list[dict], round_type: str) -> list[tuple[str, float]]:\n    ...\n\ndef recurring_topics(debriefs: list[dict], k: int = 3) -> list[tuple[str, int]]:\n    ...\n",
+      "task": "Напиши weakest_rows(debriefs, round_type), где каждый дебриф — dict с 'round' (str), 'scores' (dict row -> int) и 'questions' (список dict с 'tags'); усредни каждую строку оценок по дебрифам заданного типа раунда и верни список (row, среднее, округлённое до 2 знаков), отсортированный по возрастанию среднего, затем по имени строки; верни [], если ни один дебриф не подходит. Напиши recurring_topics(debriefs, k=3), возвращающую k самых частых тегов по всем вопросам всех дебрифов как кортежи (tag, count), при равенстве — по алфавиту.",
+      "title": "Агрегация дебрифов"
+    },
+    {
+      "checks": "counter_ask(600_000, competing_total=650_000, band_top=720_000) == (720000, ['competing offer at 650,000', 'posted band to 720,000']); counter_ask(600_000) == (660000, []); counter_ask(600_000, competing_total=700_000) == (700000, ['competing offer at 700,000']); counter_ask(600_000, band_top=900_000) == (720000, ['posted band to 900,000']); counter_ask(600_000, current_total=560_000) == (660000, ['current comp 560,000']); counter_ask(600_000, competing_total=500_000) == (660000, []); возвращаемая цель должна быть int.",
+      "starter": "def counter_ask(offer_total: float, competing_total: float | None = None, band_top: float | None = None, current_total: float | None = None, max_bump: float = 0.20) -> tuple[int, list[str]]:\n    ...\n",
+      "task": "Напиши counter_ask(offer_total, competing_total=None, band_top=None, current_total=None, max_bump=0.20), возвращающую (target, justification). Цель — максимум из offer_total * 1.10 и любых переданных якорей (competing_total, band_top, current_total * 1.15), ограниченный сверху offer_total * (1 + max_bump), округлённый до ближайшей тысячи и возвращённый как int. Обоснование — список строк, в таком порядке и только когда соответствующий якорь превышает offer_total: f'competing offer at {competing_total:,}', f'posted band to {band_top:,}', f'current comp {current_total:,}' (последнее, когда current_total * 1.15 > offer_total).",
+      "title": "Расчёт встречного предложения"
+    }
+  ]
+}

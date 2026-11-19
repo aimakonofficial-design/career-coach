@@ -1,0 +1,45 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Проведи два-три эксперимента, которые объяснят расхождение.",
+      "resources": [],
+      "title": "Закрой разрыв или объясни его"
+    },
+    {
+      "kind": "ship",
+      "note": "Пост в блоге + репозиторий. Поделись с авторами и своей сетью.",
+      "resources": [],
+      "title": "Опубликуй"
+    },
+    {
+      "kind": "read",
+      "note": "Подход Anthropic к обратной связи от ИИ; обязательно для собеседования в Anthropic.",
+      "resources": [
+        [
+          "Constitutional AI",
+          "https://arxiv.org/abs/2212.08073"
+        ]
+      ],
+      "title": "Constitutional AI"
+    }
+  ],
+  "goal": "Заверши воспроизведение; разберись с несовпадениями.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w40-project-4-continued",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w39-project-4-reproduce-a-post-training-pape"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Проект 4: продолжение",
+  "week": 40
+}

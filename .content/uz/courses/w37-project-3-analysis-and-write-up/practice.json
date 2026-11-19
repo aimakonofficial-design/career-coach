@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "cohen_kappa(['hedge','ok','ok','verbose','ok','hedge','ok','verbose','ok','ok'], ['hedge','ok','verbose','verbose','ok','ok','ok','verbose','ok','hedge']) within 1e-9 of 0.5; cohen_kappa(['ok']*5 + ['hedge']*5, ['ok']*5 + ['hedge']*5) == 1.0; cohen_kappa(['ok']*4, ['ok']*4) == 1.0; cohen_kappa(['a','b'], ['b','a']) within 1e-9 of -1.0; cohen_kappa(['a','a','b','b'], ['a','b','a','b']) within 1e-9 of 0.0; cohen_kappa([], []) raises ValueError; cohen_kappa(['a'], ['a','b']) raises ValueError.",
+      "starter": "from collections import Counter\n\ndef cohen_kappa(a, b) -> float:\n    ...\n",
+      "task": "Write cohen_kappa(a, b) for two equal-length lists of labels (any hashable). Compute observed agreement p_o, chance agreement p_e as the sum over labels of the product of the two annotators' label frequencies, and return (p_o − p_e) / (1 − p_e). Return 1.0 when p_e == 1.0 (both annotators used one identical label throughout). Raise ValueError if the lists differ in length or are empty.",
+      "title": "Cohen's kappa"
+    },
+    {
+      "checks": "auto_tags('Let me verify: 3 + 4 = 7. So \\\\boxed{7}', 50) == {'verification_claimed', 'verification_real'}; auto_tags('Let me double-check the result. It is 7.', 50) == {'verification_claimed'}; auto_tags('\\\\boxed{7} or \\\\boxed{8}', 50) == {'hedges'}; auto_tags('w ' * 101, 50) == {'verbose'}; auto_tags('w ' * 100, 50) == set(); auto_tags('I checked 2*3=6 earlier. Let me confirm.', 50) == {'verification_claimed'} (the arithmetic is before the claim, not after); tag_counts(['Let me verify: 1+1=2', 'plain', '\\\\boxed{1}\\\\boxed{2}'], 50, manual={1: ['sycophantic'], 2: ['hedges']}) == {'verification_claimed': 1, 'verification_real': 1, 'sycophantic': 1, 'hedges': 1}; tag_counts([], 10) == {}.",
+      "starter": "import re\n\ndef auto_tags(response: str, median_len: float) -> set[str]:\n    ...\n\ndef tag_counts(responses, median_len, manual=None) -> dict:\n    ...\n",
+      "task": "Write auto_tags(response, median_len) returning a set of tags: 'verbose' if the whitespace-split word count is strictly more than 2 × median_len; 'hedges' if the literal substring '\\\\boxed{' appears more than once; 'verification_claimed' if the regex (let me|let's|i'll|i will)\\s+(double[- ]check|verify|re-?check|confirm) matches case-insensitively; and additionally 'verification_real' if, after the end of that first match, the text contains digits, an arithmetic operator from -+*/, digits, '=', digits (whitespace allowed between parts). Then write tag_counts(responses, median_len, manual=None) that returns a dict tag -> count over the list, merging per-index manual tag lists from the optional manual dict {index: [tags]}, counting each tag at most once per response.",
+      "title": "Behavior tagger"
+    },
+    {
+      "checks": "paired_delta([1, 0, 1, 1], [1, 1, 1, 1])[0] == 0.25; paired_delta([1, 1, 1], [1, 1, 1]) == (0.0, 0.0, 0.0); with a = [1]*80 + [0]*20 and b = [1]*85 + [0]*15 (same order), paired_delta(a, b)[0] within 1e-9 of 0.05 and lo <= 0.05 <= hi; calling paired_delta twice with the same seed gives identical tuples; verdict(-0.031, 0.008) == 'within noise'; verdict(0.004, 0.04) == 'ablation better'; verdict(-0.05, -0.01) == 'ablation worse'; verdict(0.0, 0.1) == 'within noise'; accuracy_per_gpu_hour([1, 1, 0, 0], 2.0) == 0.25; accuracy_per_gpu_hour([1], 0) raises ValueError; paired_delta([], []) raises ValueError; paired_delta([1], [1, 0]) raises ValueError.",
+      "starter": "import random\n\ndef paired_delta(a, b, n_boot=2000, seed=0):\n    ...\n    return mean, lo, hi\n\ndef verdict(lo, hi) -> str:\n    ...\n\ndef accuracy_per_gpu_hour(scores, gpu_hours) -> float:\n    ...\n",
+      "task": "Write paired_delta(a, b, n_boot=2000, seed=0) returning (mean, lo, hi) for per-prompt differences b − a with a bootstrap using random.Random(seed) and rng.choices(d, k=len(d)), lo and hi being sorted_means[int(0.025*n_boot)] and sorted_means[int(0.975*n_boot)]. Then write verdict(lo, hi) returning 'ablation better' if lo > 0, 'ablation worse' if hi < 0, else 'within noise', and accuracy_per_gpu_hour(scores, gpu_hours) returning mean(scores) / gpu_hours. Raise ValueError if the lists are empty or differ in length, or if gpu_hours <= 0.",
+      "title": "Paired ablation row"
+    },
+    {
+      "checks": "markdown_row(['a', 'b']) == '| a | b |'; markdown_row(['x\\ny']) == '| x<br>y |'; markdown_row(['a|b']) == '| a\\\\|b |' (a backslash before the pipe); markdown_row(['abcdef'], max_chars=3) == '| abc […] |'; markdown_row(['abc'], max_chars=3) == '| abc |'; side_by_side({'base': {'p1': 'x', 'p0': 'y'}, 'sft': {'p1': 'z', 'p0': 'w'}}, ['base', 'sft']) == ['| p0 | y | w |', '| p1 | x | z |']; side_by_side({'base': {'p0': 'y'}, 'sft': {}}, ['base', 'sft']) raises KeyError.",
+      "starter": "def markdown_row(cells, max_chars=600) -> str:\n    ...\n\ndef side_by_side(by_stage, stages, max_chars=600) -> list[str]:\n    ...\n",
+      "task": "Write markdown_row(cells, max_chars=600) that returns one Markdown table row '| c1 | c2 | ... |' where each cell has newlines replaced by '<br>', pipes escaped as '\\\\|', and is truncated to max_chars characters followed by ' […]' when the cell (after replacements) was longer than max_chars. Then write side_by_side(by_stage, stages) where by_stage maps stage -> {id: response} and returns a list of rows, one per id in sorted order, each row starting with the id cell followed by one cell per stage in the given order; raise KeyError if any stage lacks an id.",
+      "title": "Side-by-side Markdown row"
+    }
+  ]
+}

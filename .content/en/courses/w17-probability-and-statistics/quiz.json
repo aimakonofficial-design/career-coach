@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 0,
+      "explanation": "Variances of independent terms add, so the sum of n samples has variance n Var[X]; dividing by n to get the mean divides variance by n squared, leaving Var[X]/n, whose square root is std/sqrt(n).",
+      "kind": "choice",
+      "options": [
+        "Because the mean of n samples has variance Var[X]/n, and the standard deviation is its square root",
+        "Because sampling with replacement doubles the variance",
+        "Because the central limit theorem only applies to square roots",
+        "Because n is usually small"
+      ],
+      "question": "Why is the standard error of a mean std/sqrt(n) rather than std/n?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Posterior = likelihood x prior / P(positive); 0.99 x 0.01 true positives versus 0.05 x 0.99 false positives gives 0.0099 / 0.0594 = 1/6.",
+      "kind": "choice",
+      "options": [
+        "The test is actually 50% accurate",
+        "The prior is small, so the many false positives from the 99% without the condition outnumber the true positives",
+        "Bayes' rule does not apply to medical tests",
+        "Sensitivity and specificity must sum to 1"
+      ],
+      "question": "A test is 99% sensitive with a 5% false positive rate and the condition affects 1% of people. P(condition | positive) is about 1/6. Why so low?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Cross-entropy is the entropy of the truth plus the extra surprise from using q; since H(p) does not depend on the model, minimizing cross-entropy minimizes KL.",
+      "kind": "choice",
+      "options": [
+        "H(p, q) = H(p) - KL(p || q)",
+        "KL(p || q) = H(p) + H(p, q)",
+        "H(p, q) = H(p) + KL(p || q)",
+        "H(p) = H(p, q) + KL(q || p)"
+      ],
+      "question": "Which identity connects entropy H(p), cross-entropy H(p, q) and KL(p || q)?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Only the term with p(y) = 1 survives the sum, giving -log q(y); F.cross_entropy computes exactly this from logits via log-softmax.",
+      "kind": "choice",
+      "options": [
+        "the entropy of q",
+        "the sum of -log q over all tokens",
+        "1 - q(y)",
+        "-log q(y), the negative log-likelihood of the correct token"
+      ],
+      "question": "When the target distribution is one-hot on token y, the cross-entropy for that example equals"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Larger T shrinks logit differences, so probabilities move toward uniform and entropy rises toward log V; T below 1 does the opposite.",
+      "kind": "choice",
+      "options": [
+        "Sharpens it toward argmax and lowers entropy",
+        "Shifts every probability by a constant",
+        "Flattens it toward uniform and raises entropy",
+        "Removes tokens below 50% cumulative probability"
+      ],
+      "question": "Dividing the logits by a temperature T = 2 before softmax does what to the distribution?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Overlapping unpaired intervals do not settle the question; a paired bootstrap of score_tuned - score_base is the sensitive, correct comparison.",
+      "kind": "choice",
+      "options": [
+        "Conclude there is no difference",
+        "Bootstrap the per-prompt paired difference; shared prompt difficulty cancels and the test is more sensitive",
+        "Report the model with the higher mean as significantly better",
+        "Average the two intervals"
+      ],
+      "question": "Two models are evaluated on the same 200 prompts. Their separate 95% confidence intervals overlap. What is the right next step?"
+    },
+    {
+      "answers": [
+        "1/6\nFalse"
+      ],
+      "code": "from fractions import Fraction as F\nprior = F(1, 100)\nsens = F(99, 100)\nfpr = F(5, 100)\np_pos = sens * prior + fpr * (1 - prior)\npost = sens * prior / p_pos\nprint(post)\nprint(post > F(1, 2))",
+      "explanation": "P(positive) = 0.0099 + 0.0495 = 0.0594 = 297/5000; posterior = 0.0099 / 0.0594 = 1/6, which is below one half.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "1.5\n2.0\n0.0"
+      ],
+      "code": "import math\np = [0.5, 0.25, 0.25]\nH_bits = -sum(x * math.log2(x) for x in p)\nH_uniform = -sum(0.25 * math.log2(0.25) for _ in range(4))\nprint(H_bits)\nprint(H_uniform)\nprint(round(-math.log2(0.25) - 2.0, 6))",
+      "explanation": "In bits: 0.5*1 + 0.25*2 + 0.25*2 = 1.5. A uniform distribution over 4 outcomes has log2(4) = 2.0 bits. The surprise of a 1/4 event is exactly 2 bits, so the last difference is 0.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "[0.25, 0.25, 0.25, 0.25]\n1.3863\n4.0"
+      ],
+      "code": "import math\nz = [0.0, 0.0, 0.0, 0.0]\nq = [math.exp(v) / sum(math.exp(u) for u in z) for v in z]\nprint(q)\nprint(round(-math.log(q[2]), 4))\nprint(round(math.exp(-math.log(q[2])), 1))",
+      "explanation": "Equal logits give a uniform softmax of 0.25 each. The loss on any target is -ln 0.25 = ln 4 = 1.3863 nats, and the perplexity exp(loss) is 4.0: as uncertain as a fair 4-way choice.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "[0, 1, 2]\n[0.53, 0.32, 0.16]"
+      ],
+      "code": "probs = [0.5, 0.3, 0.15, 0.05]\ncum, kept = 0.0, []\nfor i, p in enumerate(probs):\n    if cum >= 0.9:\n        break\n    kept.append(i)\n    cum += p\ntotal = sum(probs[i] for i in kept)\nprint(kept)\nprint([round(probs[i] / total, 2) for i in kept])",
+      "explanation": "Top-p with p = 0.9: cumulative mass before each token is 0, 0.5, 0.8, 0.95; the first three are kept (the third crosses 0.9), the fourth is cut. Renormalizing by 0.95 gives 0.53, 0.32, 0.16.",
+      "kind": "output"
+    }
+  ],
+  "locale": "en",
+  "sourceLocale": "en"
+}

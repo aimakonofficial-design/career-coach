@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Gradients, Jacobians, chain rule; gradient descent, convexity.",
+      "resources": [
+        [
+          "MML book",
+          "https://mml-book.github.io/"
+        ]
+      ],
+      "title": "MML ch. 5 and 7"
+    },
+    {
+      "kind": "read",
+      "note": "Understand moments, bias correction, why weight decay is decoupled in AdamW.",
+      "resources": [
+        [
+          "Adam",
+          "https://arxiv.org/abs/1412.6980"
+        ],
+        [
+          "AdamW",
+          "https://arxiv.org/abs/1711.05101"
+        ]
+      ],
+      "title": "Adam paper"
+    },
+    {
+      "kind": "build",
+      "note": "Implement SGD+momentum, Adam, AdamW; match `torch.optim` on a small net. Add warmup + cosine schedule.",
+      "resources": [
+        [
+          "LR schedulers",
+          "https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate"
+        ]
+      ],
+      "title": "Optimizers from scratch"
+    }
+  ],
+  "goal": "Backprop as the chain rule; optimizers as the knobs you will tune for years.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w18-calculus-and-optimization",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w17-probability-and-statistics"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Calculus and optimization",
+  "week": 18
+}

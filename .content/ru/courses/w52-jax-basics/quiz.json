@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 2,
+      "explanation": "Python выполняется только во время трассировки. Форма (3,) трассируется один раз, форма (4,) — ещё один, а последний вызов переиспользует закэшированную программу для (3,). Значения никогда не вызывают ретрассировку.",
+      "kind": "choice",
+      "options": [
+        "4",
+        "1",
+        "2",
+        "0"
+      ],
+      "question": "Jit-функция содержит print('hi'). Ты вызываешь её четыре раза с массивами форм (3,), (3,), (4,), (3,). Сколько раз напечатается 'hi'?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Неизменяемость плюс чистые функции — то, что позволяет jit, grad, vmap и шардированию компоноваться. Функциональное обновление бесплатно после компиляции, когда старое значение не нужно.",
+      "kind": "choice",
+      "options": [
+        "Массивы JAX неизменяемы, чтобы преобразуемые функции оставались чистыми и компилятор мог о них рассуждать; .at возвращает новый массив (XLA под jit всё равно может обновить на месте)",
+        "Потому что индексация numpy слишком медленная",
+        "Потому что массивы JAX живут только на GPU",
+        "Это только синтаксис; x[0] = 5.0 тоже работает"
+      ],
+      "question": "Почему в JAX существует x.at[0].set(5.0) вместо x[0] = 5.0?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "grad даёт градиент для одного примера; vmap по аргументам данных (params общие через None) складывает по одному градиенту на пример вдоль новой ведущей оси.",
+      "kind": "choice",
+      "options": [
+        "Один градиент формы (3, 1), усреднённый по батчу",
+        "Скалярный loss",
+        "Pytree пообъектных градиентов, где 'w' имеет форму (4, 3, 1)",
+        "Ошибку, потому что grad нельзя обернуть в vmap"
+      ],
+      "question": "Что возвращает jax.vmap(jax.grad(loss), in_axes=(None, 0, 0))(params, X, Y) для params['w'] формы (3, 1) и X с 4 строками?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Разрезаем выходные столбцы w1 и входные строки w2 по 'model'. Скрытая активация между ними остаётся шардированной; компилятор вставляет один all-reduce после второго matmul (свёртка по шардированному измерению).",
+      "kind": "choice",
+      "options": [
+        "w1: P('model', None), w2: P('model', None)",
+        "w1: P(None, 'model'), w2: P('model', None)",
+        "w1: P('data', None), w2: P(None, 'data')",
+        "w1: P(), w2: P()"
+      ],
+      "question": "При mesh с осями ('data', 'model') и MLP y = relu(x @ w1) @ w2 какие PartitionSpec дают тензорный параллелизм в стиле Megatron?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "У трейсера есть форма и dtype, но нет значения, так что Python не может привести его к булеву (TracerBoolConversionError). Формы статичны; where и cond выражают ветвление внутри графа.",
+      "kind": "choice",
+      "options": [
+        "if x.shape[0] > 8: (ветвление по форме)",
+        "jnp.where(x > 0, x, 0.0)",
+        "if x.sum() > 0: (ветвление по трассируемому значению)",
+        "jax.lax.cond(x.sum() > 0, f_true, f_false, x)"
+      ],
+      "question": "Что из перечисленного падает внутри jit-функции?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Автоматическое шардирование позволяет компилятору размещать коллективные операции; shard_map (наследник pmap) — для написания программы для одного устройства и её коммуникации самостоятельно.",
+      "kind": "choice",
+      "options": [
+        "Более быструю компиляцию",
+        "Автоматическую вставку all-reduce",
+        "Поддержку более чем 8 устройств",
+        "Вид вычисления с точки зрения одного устройства, где ты видишь локальные формы шардов и явно вызываешь коллективные операции вроде psum и pmean по имени оси mesh"
+      ],
+      "question": "Что даёт jax.shard_map, чего не даёт автоматическое шардирование (device_put плюс jit)?"
+    },
+    {
+      "answers": [
+        "2\n[ 3. 12.]"
+      ],
+      "code": "import jax, jax.numpy as jnp\n\nn = {\"traces\": 0}\n@jax.jit\ndef f(x):\n    n[\"traces\"] += 1\n    return x * 2\n\nf(jnp.ones(3)); f(jnp.ones(3) * 5); f(jnp.ones(4)); f(jnp.zeros(3))\nprint(n[\"traces\"])\nprint(jax.grad(lambda x: (x ** 3).sum())(jnp.array([1.0, 2.0])))",
+      "explanation": "Форма (3,) трассируется один раз, (4,) — ещё один; остальные вызовы попадают в кэш, так что счётчик равен 2. Градиент sum(x^3) — это 3x^2: 3 и 12.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "{'b': (1,), 'w': (3, 1)}\n[6.]\n(4, 3, 1)"
+      ],
+      "code": "import jax, jax.numpy as jnp\np = {\"w\": jnp.ones((3, 1)), \"b\": jnp.zeros(1)}\nx, y = jnp.ones((4, 3)), jnp.zeros((4, 1))\ndef loss(p, x, y):\n    return jnp.mean((x @ p[\"w\"] + p[\"b\"] - y) ** 2)\n\ng = jax.grad(loss)(p, x, y)\nprint(jax.tree.map(jnp.shape, g))\nprint(g[\"b\"])\nper_ex = jax.vmap(jax.grad(loss), in_axes=(None, 0, 0))(p, x[:, None], y[:, None])\nprint(per_ex[\"w\"].shape)",
+      "explanation": "grad возвращает pytree той же формы, что параметры. Каждое предсказание равно 3 против цели 0, так что d/db среднеквадратичной ошибки — 2 * 3 = 6. vmap по 4 примерам складывает градиент (3, 1) на каждый пример.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "(16, 16)\n(16, 4)\n(16, 16)\n(16, 4)"
+      ],
+      "code": "import numpy as np\n\ndef shard_shape(shape, spec, mesh):\n    return tuple(d if ax is None else d // mesh[ax] for d, ax in zip(shape, spec))\n\nmesh = {\"data\": 2, \"model\": 4}\nprint(shard_shape((16, 64), (None, \"model\"), mesh))\nprint(shard_shape((64, 4), (\"model\", None), mesh))\nprint(shard_shape((32, 16), (\"data\", None), mesh))\nprint(shard_shape((32, 16), (\"data\", \"model\"), mesh))",
+      "explanation": "PartitionSpec именует для каждого измерения ось mesh, по которой оно разрезано. Измерение 64 по 4 устройствам 'model' — 16 на устройство; измерение с None реплицировано и сохраняет полный размер.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "(5,) (5,) 3.0"
+      ],
+      "code": "import numpy as np\ndef f(a, b):\n    return a @ b\n\ndef vmap_like(f, in_axes):\n    def batched(*args):\n        n = next(a.shape[ax] for a, ax in zip(args, in_axes) if ax is not None)\n        return np.stack([f(*[a if ax is None else np.take(a, i, axis=ax) for a, ax in zip(args, in_axes)]) for i in range(n)])\n    return batched\n\nA, B, v = np.ones((5, 3)), np.ones((5, 3)), np.ones(3)\nprint(vmap_like(f, (0, 0))(A, B).shape, vmap_like(f, (0, None))(A, v).shape, vmap_like(f, (0, None))(A, v)[0])",
+      "explanation": "vmap отображает функцию для одного примера по оси батча: при in_axes (0, 0) индексируются оба входа, при (0, None) второй общий. Каждый вызов скалярно умножает два вектора единиц длины 3, давая 3.0, а результаты складываются в форму (5,).",
+      "kind": "output"
+    }
+  ],
+  "locale": "ru",
+  "sourceLocale": "ru"
+}

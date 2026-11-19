@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "lint_pr('Fix rotary cache indexing for odd sequence lengths', '## Motivation\\nFixes #12345\\n## Changes\\nx\\n## Test plan\\ny\\nNo performance change expected.') == []; lint_pr('Fixed a bug.', '## Changes\\nMuch faster now.') == ['title ends with period', 'title not imperative', 'missing section: ## Motivation', 'missing section: ## Test plan', 'no issue link', 'performance claim without table']; lint_pr('Add fused RMSNorm kernel', '## Motivation\\nCloses #7\\n## Changes\\n2x speedup\\n|---|\\n## Test plan\\nz') == []; lint_pr('A' * 73, '## Motivation\\n## Changes\\n## Test plan\\nFixes #1\\nno performance change') == ['title too long']; a body mentioning 'Latency' (capitalized) counts as a performance claim; 'throughputs' (not a whole word) does not.",
+      "starter": "import re\n\ndef lint_pr(title, body, required=('## Motivation', '## Changes', '## Test plan')):\n    ...\n",
+      "task": "Write lint_pr(title, body, required=('## Motivation', '## Changes', '## Test plan')) returning a list of problem strings, in this order of checks: 'title too long' if len(title) > 72; 'title ends with period' if it ends with '.'; 'title not imperative' if the first word, lowercased, is one of fixed, fixes, fixing, added, adding, updated, updating; 'missing section: X' for each required heading not present in body (in the given order); 'no issue link' if body has no match for (Fixes|Closes|Resolves) #<digits>; 'performance claim without table' if body mentions faster, speedup, throughput or latency (case-insensitive, whole words) and contains neither '|---|' nor '| speedup |'; 'no performance statement' if there is no such mention and 'no performance change' does not appear (case-insensitive). Return [] for a clean PR.",
+      "title": "PR description linter"
+    },
+    {
+      "checks": "report = {'hardware': 'H100 80GB', 'torch': '2.5.1', 'dtype': 'torch.bfloat16', 'rows': [{'n': 16384, 'old_us': 910.0, 'new_us': 870.0, 'max_abs_err': 0.0078}, {'n': 256, 'old_us': 42.0, 'new_us': 14.0, 'max_abs_err': 0.0078}]}: bench_table(report).splitlines() == ['Hardware: H100 80GB, torch 2.5.1, torch.bfloat16', '', '| n | old (us) | new (us) | speedup | max abs err |', '|---|---|---|---|---|', '| 256 | 42.0 | 14.0 | 3.00x | 7.80e-03 |', '| 16384 | 910.0 | 870.0 | 1.05x | 7.80e-03 |']; a report with no rows returns just the four header lines; a row with new_us 0 raises ValueError; a row where new is slower prints a speedup below 1.00x (e.g. old 10, new 20 gives '0.50x').",
+      "starter": "def bench_table(report):\n    ...\n",
+      "task": "Write bench_table(report) where report is a dict with 'hardware', 'torch', 'dtype' and 'rows' (each row a dict with 'n', 'old_us', 'new_us', 'max_abs_err'). Return a string: first line 'Hardware: <hardware>, torch <torch>, <dtype>', then an empty line, then '| n | old (us) | new (us) | speedup | max abs err |', then '|---|---|---|---|---|', then one line per row '| n | old:.1f | new:.1f | speedup:.2fx | err:.2e |' with speedup = old_us / new_us. Rows must be sorted by n ascending regardless of input order. Raise ValueError if any new_us <= 0.",
+      "title": "Benchmark table formatter"
+    },
+    {
+      "checks": "today = dt.datetime(2026, 10, 29, tzinfo=dt.timezone.utc); a = {'number': 1, 'assignees': [], 'comments': 3, 'createdAt': '2026-10-19T00:00:00Z', 'labels': ['bug', 'Good First Issue']}: score_issue(a, today) == 9; b = dict(a, number=2, assignees=['alice']): score_issue(b, today) == 1; c = {'number': 3, 'assignees': [], 'comments': 0, 'createdAt': '2026-04-01T00:00:00Z', 'labels': []}: score_issue(c, today) == 2; d = dict(a, number=0): rank([a, b, c, d], today, 2) == [d, a] (tie at 9 broken by number); rank([], today, 3) == []; an issue created exactly 90 days ago gets -1, not +2.",
+      "starter": "import datetime as dt\n\ndef score_issue(issue, today):\n    ...\n\ndef rank(issues, today, k):\n    ...\n",
+      "task": "Write score_issue(issue, today) where issue is a dict with keys 'assignees' (list), 'comments' (int), 'createdAt' (ISO 8601 string ending in 'Z') and 'labels' (list of strings), and today is a timezone-aware datetime. Score: +3 if no assignees else -5; +2 if 1 <= comments <= 6; +2 if the issue is younger than 90 days else -1; +2 if any label, lowercased, starts with 'good first'. Also write rank(issues, today, k) returning the top k issues by score (descending), ties broken by lower 'number' first.",
+      "title": "Issue triage scorer"
+    },
+    {
+      "checks": "d = 'diff --git a/src/cache.py b/src/cache.py\\n--- a/src/cache.py\\n+++ b/src/cache.py\\n@@ -1,2 +1,2 @@\\n-n = seq // 2\\n+n = (seq + 1) // 2\\ndiff --git a/tests/test_cache.py b/tests/test_cache.py\\n--- a/tests/test_cache.py\\n+++ b/tests/test_cache.py\\n@@ -0,0 +1,3 @@\\n+def test_odd():\\n+    assert size(5) == 3\\n+    assert size(4) == 2\\n': diff_stats(d) == {'files': 2, 'added': 4, 'removed': 1, 'total': 5, 'ok': True}; test_ratio(d) == 0.75; diff_stats('') == {'files': 0, 'added': 0, 'removed': 0, 'total': 0, 'ok': True}; test_ratio('') == 0.0; a diff with 301 added lines in one file has ok False.",
+      "starter": "def diff_stats(diff_text):\n    ...\n\ndef test_ratio(diff_text):\n    ...\n",
+      "task": "Write diff_stats(diff_text) that parses unified diff text and returns a dict with 'files' (number of 'diff --git' headers), 'added' (lines starting with '+' but not '+++'), 'removed' (lines starting with '-' but not '---'), 'total' (added + removed) and 'ok' (True when total <= 300 and files <= 10). Also write test_ratio(diff_text) returning added lines in files whose path contains 'test' divided by total added lines (0.0 when nothing was added); a file's path is taken from the 'diff --git a/<path> b/<path>' header.",
+      "title": "Diff size gate"
+    }
+  ]
+}

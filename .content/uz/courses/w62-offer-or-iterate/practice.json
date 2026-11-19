@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "W = {'problem': 0.5, 'mentor': 0.3, 'comp': 0.2}; S = {'A': {'problem': 5, 'mentor': 3, 'comp': 4}, 'B': {'problem': 3, 'mentor': 5, 'comp': 4}}; rank_offers(S, W) == ['A', 'B']; sensitivity(S, W) == {}; W2 = {'problem': 0.25, 'mentor': 0.25, 'compute': 0.15, 'scope': 0.15, 'people': 0.10, 'comp_logistics': 0.10}; S2 = {'Lab A': {'problem': 5, 'mentor': 4, 'compute': 4, 'scope': 3, 'people': 4, 'comp_logistics': 4}, 'Lab B': {'problem': 3, 'mentor': 5, 'compute': 5, 'scope': 5, 'people': 4, 'comp_logistics': 3}}; rank_offers(S2, W2) == ['Lab B', 'Lab A']; sensitivity(S2, W2) == {('problem', 1): 'Lab A'}; rank_offers({'X': {'a': 3}, 'Y': {'a': 3}}, {'a': 1.0}) == ['X', 'Y'].",
+      "starter": "def rank_offers(scores: dict[str, dict[str, int]], weights: dict[str, float]) -> list[str]:\n    ...\n\ndef sensitivity(scores: dict[str, dict[str, int]], weights: dict[str, float], delta: float = 0.2) -> dict:\n    ...\n",
+      "task": "Write rank_offers(scores, weights) where scores maps offer name -> {factor: 1..5} and weights maps factor -> weight; return the list of names sorted by weighted total descending, ties broken alphabetically. Write sensitivity(scores, weights, delta=0.2) that, for each factor and each sign in (-1, +1), multiplies that factor's weight by (1 + sign * delta), renormalizes all weights to sum to 1, and records the winner; return the dict {(factor, sign): winner} containing only the perturbations whose winner differs from the unperturbed winner (empty dict means robust).",
+      "title": "decision matrix with sensitivity"
+    },
+    {
+      "checks": "order = ['applied', 'screen', 'coding', 'research', 'onsite']; reached = {'applied': 24, 'screen': 9, 'coding': 7, 'research': 2, 'onsite': 0}; rows = conversion(reached, order); rows[0] == ('applied', 'screen', 24, 9, 0.375); rows[3] == ('research', 'onsite', 2, 0, 0.0); conversion({'applied': 0, 'screen': 0}, ['applied', 'screen'])[0][4] is None; weakest_stage(rows) == ('coding', 'research', 7, 2, 2 / 7); weakest_stage(rows, min_n=10) == ('applied', 'screen', 24, 9, 0.375); weakest_stage([], 4) is None; weakest_stage([('a', 'b', 5, 1, 0.2), ('b', 'c', 5, 1, 0.2)]) == ('a', 'b', 5, 1, 0.2).",
+      "starter": "def conversion(reached: dict[str, int], order: list[str]) -> list[tuple]:\n    ...\n\ndef weakest_stage(rows: list[tuple], min_n: int = 4):\n    ...\n",
+      "task": "Write conversion(reached, order) where reached maps stage -> number of distinct applications that reached it and order is the ordered list of stages; return a list of (stage_a, stage_b, n_a, n_b, rate) for consecutive pairs, with rate = n_b / n_a or None when n_a is 0. Write weakest_stage(rows, min_n=4) returning the row with the lowest non-None rate among rows with n_a >= min_n, or None if there is no such row; break ties by the earlier row.",
+      "title": "funnel conversion and diagnosis"
+    },
+    {
+      "checks": "A = {'coding': ('drills', 8), 'research': ('experiment', 16), 'short': ('x', 3)}; p = plan('coding', date(2027, 1, 11), A); p['artifact'] == 'drills'; p['done_by'] == date(2027, 3, 8); p['reapply_from'] == date(2027, 7, 10); p['milestones'] == [(date(2027, 1, 25), 'checkpoint 1'), (date(2027, 2, 8), 'checkpoint 2'), (date(2027, 2, 22), 'checkpoint 3')]; q = plan('research', date(2027, 1, 11), A, reapply_months=3); q['done_by'] == date(2027, 5, 3); q['reapply_from'] == date(2027, 5, 3) (artifact finishes after the window opens); len(q['milestones']) == 3; plan('systems', date(2027, 1, 11), A) raises KeyError; plan('short', date(2027, 1, 11), A) raises ValueError.",
+      "starter": "from datetime import date, timedelta\n\ndef plan(stage: str, start: date, artifacts: dict[str, tuple[str, int]], reapply_months: int = 6) -> dict:\n    ...\n",
+      "task": "Write plan(stage, start, artifacts, reapply_months=6) where artifacts maps stage -> (description, weeks). Return a dict with 'artifact' (the description), 'done_by' (start + weeks weeks), 'reapply_from' (the later of done_by and start + 30 * reapply_months days) and 'milestones': a list of (date, 'checkpoint i') for i starting at 1 at every weeks // 4 weeks from start, excluding start itself and the final week (so for 8 weeks: weeks 2, 4, 6). Raise KeyError for an unknown stage and ValueError if weeks < 4.",
+      "title": "artifact plan dates"
+    },
+    {
+      "checks": "cur = {'phases': [{'id': 'p0', 'name': 'Phase 0'}, {'id': 'p1', 'name': 'Phase 1'}], 'weeks': [{'week': 1, 'phase': 'p0', 'title': 'a', 'project': None}, {'week': 2, 'phase': 'p0', 'title': 'b', 'project': {'deliverables': ['model card', 'eval table']}}, {'week': 3, 'phase': 'p1', 'title': 'c', 'project': None}]}; r = phase_summary(cur, {2: 3}); r[0] == {'name': 'Phase 0', 'planned': 2, 'actual': 4, 'deliverables': ['Week 2: model card', 'Week 2: eval table']}; r[1] == {'name': 'Phase 1', 'planned': 1, 'actual': 1, 'deliverables': []}; phase_summary({'phases': [], 'weeks': []}, {}) == []; count_numbers('24 applications, 3 offers, 58% win rate') == 3; count_numbers('no numbers here') == 0.",
+      "starter": "import re\n\ndef phase_summary(curriculum: dict, actual_weeks: dict[int, int]) -> list[dict]:\n    ...\n\ndef count_numbers(text: str) -> int:\n    ...\n",
+      "task": "Write phase_summary(curriculum, actual_weeks) where curriculum is a dict with 'phases' (list of {'id', 'name'}) and 'weeks' (list of {'week', 'phase', 'title', 'project'}; project is None or {'deliverables': [...]}) and actual_weeks maps week number -> weeks it actually took (default 1). Return a list of dicts, one per phase in order, with 'name', 'planned' (number of weeks), 'actual' (sum of actual durations) and 'deliverables' (a flat list of 'Week N: deliverable' strings for every project week in the phase, in week order). Write count_numbers(text) returning how many maximal digit runs a string contains (re.findall(r'\\d+', text)).",
+      "title": "guide skeleton from curriculum data"
+    }
+  ]
+}

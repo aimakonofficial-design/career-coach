@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "lr_at(0, 100, 1000, 1e-3) == 1e-5 (within 1e-12); lr_at(99, 100, 1000, 1e-3) == 1e-3; lr_at(100, 100, 1000, 1e-3) == 1e-3; abs(lr_at(549, 100, 1000, 1e-3) - 5e-4) < 1e-5 (approximately the midpoint of decay); lr_at(999, 100, 1000, 1e-3) == 0.0 (within 1e-12); lr_at(1500, 100, 1000, 1e-3) == 0.0; lr must be non-increasing from step warmup onwards.",
+      "starter": "import math\n\ndef lr_at(step, warmup, total, peak):\n    ...\n",
+      "task": "Write lr_at(step, warmup, total, peak) that returns the learning rate for a given optimizer step: linear warm-up from peak/warmup at step 0 up to peak at step warmup-1, then cosine decay from peak at step warmup to 0.0 at step total-1 using 0.5 * (1 + cos(pi * progress)) where progress = (step - warmup) / (total - 1 - warmup). Steps at or beyond total return 0.0. Pure Python (math module only).",
+      "title": "warmup + cosine schedule"
+    },
+    {
+      "checks": "grad_norm([[3.0], [4.0]]) == 5.0; grad_norm([[0.0, 0.0]]) == 0.0; grad_norm([]) == 0.0; clip_grads([[6.0, 8.0]], 1.0) == [[0.6, 0.8]] (within 1e-9); clip_grads([[0.3, 0.4]], 1.0) == [[0.3, 0.4]]; input list is unchanged after clip_grads; clip_grads with norm 0 returns the input values unchanged (no division by zero).",
+      "starter": "import math\n\ndef grad_norm(grads):\n    ...\n\ndef clip_grads(grads, max_norm):\n    ...\n",
+      "task": "Write grad_norm(grads) that takes a list of lists of floats (one list per parameter tensor) and returns the global L2 norm: the square root of the sum of squares of every value. Then write clip_grads(grads, max_norm) that returns a new nested list where, if the global norm exceeds max_norm, every value is multiplied by max_norm / norm; otherwise values are returned unchanged. Do not modify the input.",
+      "title": "gradient norm and clipping"
+    },
+    {
+      "checks": "records=[{'step':100,'val_acc':0.80,'path':'a'},{'step':200,'val_acc':0.91,'path':'b'},{'step':300,'val_acc':0.85,'path':'c'},{'step':400,'val_acc':0.86,'path':'d'}]: keep_checkpoints(records, 2) == {'c','d','b'}; keep_checkpoints(records, 1) == {'d','b'}; keep_checkpoints(records, 10) == {'a','b','c','d'}; keep_checkpoints([], 2) == set(); with two records tied at val_acc 0.9 at steps 10 and 20 and keep_last=0, the result is {'<path of step 20>'}.",
+      "starter": "def keep_checkpoints(records, keep_last=2):\n    ...\n",
+      "task": "Write keep_checkpoints(records, keep_last) where records is a list of dicts {\"step\": int, \"val_acc\": float, \"path\": str} in arbitrary order. Return the set of paths to KEEP: the keep_last checkpoints with the highest step values plus the single checkpoint with the highest val_acc (ties on val_acc go to the higher step). All others are to be deleted. Return an empty set for an empty list.",
+      "title": "checkpoint selection"
+    },
+    {
+      "checks": "diagnose([2.3, 1.8, 1.2, 0.7]) == 'learning'; diagnose([2.3, 2.31, 2.29, 2.3]) == 'stuck'; diagnose([2.3, 5.0, 40.0, float('nan')]) == 'diverged'; diagnose([2.3, 10.0, 30.0]) == 'diverged' (30 > 23); diagnose([2.3, 20.0]) == 'learning' (20 is not more than 10x of 2.3 and not within 1%); diagnose([1.0, float('inf')]) == 'diverged'.",
+      "starter": "import math\n\ndef diagnose(losses):\n    ...\n",
+      "task": "Write diagnose(losses) that takes a list of per-step training loss floats (at least 2 values) and returns one string: 'diverged' if any value is NaN or infinite or the last value is more than 10 times the first; 'stuck' if the last value is within 1% of the first (abs(last - first) <= 0.01 * first) and nothing diverged; otherwise 'learning'. Use math.isnan and math.isinf.",
+      "title": "diagnose the loss curve"
+    }
+  ]
+}

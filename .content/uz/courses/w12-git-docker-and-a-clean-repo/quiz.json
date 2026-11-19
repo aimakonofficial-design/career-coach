@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 3,
+      "explanation": "Rebase rewrites commit history; rewriting commits others already have forces them to reconcile diverged histories. Your own unpushed or personal-branch commits are safe to rewrite.",
+      "kind": "choice",
+      "options": [
+        "Always rebase onto main at least once a day",
+        "Only rebase with --force",
+        "Rebase only on Fridays",
+        "Never rebase commits that other people have already pulled"
+      ],
+      "question": "What is the one rule that makes rebasing safe?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "fixup combines the commit with the one above it, keeping only the earlier message; squash is similar but keeps both messages; reword edits the message; edit pauses.",
+      "kind": "choice",
+      "options": [
+        "Melds the commit into the previous one and discards its message",
+        "Deletes the commit",
+        "Lets you edit the commit message",
+        "Pauses the rebase so you can edit files"
+      ],
+      "question": "In an interactive rebase todo list, what does 'fixup' do?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Exit code 125 means 'skip this commit'; 0 means good and other codes 1-127 mean bad.",
+      "kind": "choice",
+      "options": [
+        "The commit is good",
+        "The commit is bad",
+        "The commit cannot be tested (for example, training itself crashes), so bisect should skip it",
+        "You want bisect to stop"
+      ],
+      "question": "Your bisect check script should exit with 125 when:"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "pyproject.toml declares ranges you need; the lockfile freezes the exact resolution so uv sync reproduces the environment byte for byte.",
+      "kind": "choice",
+      "options": [
+        "The project name and version",
+        "The ruff configuration",
+        "The exact resolved version of every dependency including transitive ones, with hashes",
+        "The CUDA version"
+      ],
+      "question": "What does uv.lock record that pyproject.toml does not?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Docker caches layers in order; putting the slow, rarely changing install before the fast, often changing source copy means rebuilds take seconds.",
+      "kind": "choice",
+      "options": [
+        "Because Docker requires lockfiles to be copied first",
+        "So the dependency-install layer is cached and a source edit does not trigger a reinstall",
+        "So the image is smaller",
+        "Because uv cannot see files copied later"
+      ],
+      "question": "Why does the Dockerfile copy pyproject.toml and uv.lock and run uv sync before copying the rest of the source?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Shape bugs, config typos and broken imports appear at any size; a 2-layer toy model trains in seconds and catches them.",
+      "kind": "choice",
+      "options": [
+        "Run the real training loop on a tiny model with tiny tensors on CPU and assert that loss is finite and decreases",
+        "Skip all training tests in CI",
+        "Mock torch entirely",
+        "Use a free GPU action"
+      ],
+      "question": "CI runners have no GPU. How does the lesson keep tests meaningful?"
+    },
+    {
+      "answers": [
+        "[True, False, False]"
+      ],
+      "code": "def ok(subject):\n    return len(subject) <= 50 and subject[0].isupper() and not subject.endswith(\".\")\n\nmsgs = [\"Add LoRA config loader\", \"fixed stuff.\", \"Refactor eval runner to write JSON per seed and per run name\"]\nprint([ok(m) for m in msgs])",
+      "explanation": "The first subject is short, capitalized and has no period. The second is lowercase and ends with a period. The third is capitalized but 60 characters long, over the 50 limit.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "8 3\n100 7\n1000 10"
+      ],
+      "code": "import math\nfor n in (8, 100, 1000):\n    print(n, math.ceil(math.log2(n)))",
+      "explanation": "Bisect halves the range each step, so it needs about log2(n) tests: 8 commits need 3, 100 need 7 (2**7 = 128), 1000 need 10 (2**10 = 1024).",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "3 0.0002"
+      ],
+      "code": "import os\nos.environ[\"EPOCHS\"] = \"3\"\nepochs = int(os.environ.get(\"EPOCHS\", \"1\"))\nlr = float(os.environ.get(\"LR\", \"2e-4\"))\nprint(epochs, lr)",
+      "explanation": "EPOCHS is set so its value '3' is used and converted to int; LR is not set so the default string '2e-4' is used and float() prints it as 0.0002. This is how docker run -e passes settings into a container.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "['scripts', 'Makefile']\nFalse"
+      ],
+      "code": "required = [\"configs\", \"scripts\", \"tests\", \"Makefile\", \"uv.lock\"]\npresent = {\"configs\", \"tests\", \"README.md\", \"uv.lock\"}\nmissing = [r for r in required if r not in present]\nprint(missing)\nprint(len(missing) == 0)",
+      "explanation": "The comprehension keeps required entries absent from the present set, in the original order: scripts and Makefile. Two are missing so the check is False.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "A = np.array([[2.,1.],[1.,2.]]): собственное значение отличается от 3.0 не более чем на 1e-6, и abs(v) отличается от [0.7071, 0.7071] не более чем на 1e-4; A = np.diag([5., 1., 2.]): собственное значение отличается от 5.0 не более чем на 1e-6, abs(v) близко к [1, 0, 0]; возвращённый вектор имеет норму 1 с точностью 1e-9; np.linalg.eig/eigh использовать нельзя.",
+      "starter": "import numpy as np\n\ndef power_iteration(A, steps=200):\n    v = np.ones(A.shape[0])\n    ...\n    return lam, v\n",
+      "task": "Напиши power_iteration(A, steps=200) для симметричной numpy-матрицы A. Начни с фиксированного вектора из единиц, многократно умножай на A и перенормируй до единичной длины, и верни (eigenvalue, eigenvector), где собственное значение — отношение Рэлея v @ A @ v, а собственный вектор имеет единичную норму. Не вызывай np.linalg.eig или eigh.",
+      "title": "Степенной метод"
+    },
+    {
+      "checks": "M = np.diag([3., 2., 1.]): low_rank(M, 2)[0] allclose к diag([3, 2, 0]), и err отличается от 1.0 не более чем на 1e-9; low_rank(M, 3)[1] < 1e-9; predicted_error(np.array([10., 5., 1., 1.]), 2) отличается от sqrt(2) не более чем на 1e-9; для случайной матрицы (30, 20) с сидом 0 и каждого k из 1..20 low_rank(M, k)[1] совпадает с predicted_error(S, k) с точностью 1e-8; M_k имеет ту же форму, что и M, и np.linalg.matrix_rank(M_k) == k при k <= rank(M).",
+      "starter": "import numpy as np\n\ndef low_rank(M, k):\n    U, S, Vt = np.linalg.svd(M, full_matrices=False)\n    ...\n    return M_k, err\n\ndef predicted_error(S, k):\n    ...\n",
+      "task": "Напиши low_rank(M, k), которая возвращает (M_k, err): лучшее приближение ранга k numpy-матрицы M через усечённое SVD (full_matrices=False) и норму Фробениуса M - M_k. Также напиши predicted_error(S, k), которая возвращает корень из суммы квадратов сингулярных чисел начиная с индекса k, чтобы две ошибки можно было сравнить.",
+      "title": "Приближение ранга k и его ошибка"
+    },
+    {
+      "checks": "X = np.array([[1., 0.], [2., 0.], [3., 0.], [4., 0.]]): pca(X, 1) даёт Z allclose к [[-1.5], [-0.5], [0.5], [1.5]] с точностью до общего знака, components allclose к [[1, 0]] с точностью до знака, explained == [1.0]; для случайной X формы (100, 5), сид 0: Z.shape == (100, 3) при k=3, components.shape == (3, 5), explained убывает и в сумме не превышает 1 (равна 1 при k=5); строки components единичной длины; Z.mean(axis=0) отличается от 0 не более чем на 1e-9 (данные были центрированы).",
+      "starter": "import numpy as np\n\ndef pca(X, k):\n    Xc = ...\n    U, S, Vt = np.linalg.svd(Xc, full_matrices=False)\n    ...\n    return Z, components, explained\n",
+      "task": "Напиши pca(X, k) для матрицы данных X формы (n_samples, n_features). Центрируй столбцы, вычисли тонкое SVD и верни (Z, components, explained), где Z — проекция (n_samples, k) на первые k главных компонент, components имеет форму (k, n_features), а explained — массив длины k с долей общей дисперсии, которую объясняет каждая компонента.",
+      "title": "PCA через SVD"
+    },
+    {
+      "checks": "X = np.stack([np.ones(5), np.arange(5.)], axis=1), y = 2 + 3*np.arange(5.): w allclose к [2, 3]; для случайных X (50, 3) и y (50,) с сидом 0 w allclose к np.linalg.lstsq(X, y, rcond=None)[0]; X с нулевым столбцом (неполного ранга) возвращает конечный w (без inf и nan), потому что нулевое сингулярное число пропускается; cond(np.eye(3)) == 1.0; cond(np.diag([4., 2.])) == 2.0; np.linalg.lstsq и np.linalg.pinv внутри lstsq_svd использовать нельзя.",
+      "starter": "import numpy as np\n\ndef lstsq_svd(X, y):\n    U, S, Vt = np.linalg.svd(X, full_matrices=False)\n    ...\n    return w\n\ndef cond(X):\n    ...\n",
+      "task": "Напиши lstsq_svd(X, y), которая решает задачу наименьших квадратов X @ w = y через SVD: вычисли U, S, Vt с full_matrices=False, обрати только сингулярные числа больше 1e-10 от наибольшего (остальные обнули) и верни w = V @ diag(1/S) @ U.T @ y. Также напиши cond(X), возвращающую отношение наибольшего сингулярного числа к наименьшему.",
+      "title": "Наименьшие квадраты через псевдообратную матрицу"
+    }
+  ]
+}

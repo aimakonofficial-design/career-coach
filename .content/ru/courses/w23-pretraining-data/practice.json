@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "shingles('a b c d e f', 5) == {'a b c d e', 'b c d e f'}; shingles('a b', 5) == set(); jaccard({1,2,3}, {2,3,4}) == 0.5; jaccard(set(), set()) == 1.0; для doc_a = 'the quick brown fox jumps over the lazy dog and runs into the forest' и doc_b, где 'forest' заменено на 'woods': round(jaccard(shingles(doc_a), shingles(doc_b)), 3) == 0.818 и abs(estimate_jaccard(minhash(shingles(doc_a)), minhash(shingles(doc_b))) - 0.83) < 0.01; estimate_jaccard(sig, sig) == 1.0; len(minhash(shingles(doc_a), 16)) == 16; minhash должна бросать ValueError на пустом множестве.",
+      "starter": "import hashlib\n\ndef shingles(text, n=5):\n    ...\n\ndef jaccard(a, b):\n    ...\n\ndef minhash(shingle_set, num_perm=112):\n    ...\n\ndef estimate_jaccard(sig_a, sig_b):\n    ...\n",
+      "task": "Напиши shingles(text, n=5), возвращающую множество словесных n-грамм в нижнем регистре (соединённых одиночными пробелами), jaccard(a, b), возвращающую |a & b| / |a | b| (1.0, если оба множества пусты), и minhash(shingle_set, num_perm=112), возвращающую список из num_perm int, где элемент i — минимум по шинглам s от int.from_bytes(hashlib.sha1(f\"{i}:{s}\".encode()).digest()[:8], \"big\"). Затем estimate_jaccard(sig_a, sig_b) возвращает долю совпавших позиций.",
+      "title": "Шинглы, Жаккар и MinHash"
+    },
+    {
+      "checks": "gopher_quality('The committee met on Tuesday to review the budget. ' * 10) == (True, 'ok'); gopher_quality('buy now ' * 40) == (False, 'stop_words'); gopher_quality('the of and ' * 20 + '#' * 30) == (False, 'symbol_ratio'); gopher_quality('short text') == (False, 'word_count'); gopher_quality(' '.join(['12345'] * 60)) == (False, 'non_alpha'); gopher_quality(' '.join(['ab'] * 60)) == (False, 'mean_word_length'); причины должны проверяться в указанном порядке.",
+      "starter": "STOP = {\"the\", \"be\", \"to\", \"of\", \"and\", \"that\", \"have\", \"with\"}\n\ndef gopher_quality(text):\n    ...\n",
+      "task": "Напиши gopher_quality(text), возвращающую (True, 'ok') или (False, reason), проверяя в таком порядке: число слов вне [50, 100000] -> 'word_count'; средняя длина слова вне [3, 10] -> 'mean_word_length'; (число '#' + число '...') / слов > 0.1 -> 'symbol_ratio'; доля слов хотя бы с одной буквой < 0.8 -> 'non_alpha'; меньше 2 слов (в нижнем регистре) из множества стоп-слов {the, be, to, of, and, that, have, with} -> 'stop_words'.",
+      "title": "Фильтр качества Gopher с причинами"
+    },
+    {
+      "checks": "shard_tokens([[1, 2, 3], [4], [5, 6]], 4, 9) == ([[1, 2, 3, 9], [4, 9, 5, 6], [9]], [0, 4, 6, 9]); shard_tokens([], 4, 9) == ([], [0]); shard_tokens([[7] * 10], 4, 9)[0] == [[7, 7, 7, 7], [7, 7, 7, 7], [7, 7, 9]]; для игрушечного примера из урока (4 документа, закодированных как ord(c) % 256, с eot 50256 и shard_size 16) длины шардов равны [16, 16, 12] и offsets == [0, 12, 25, 42, 44]; каждый шард, кроме последнего, содержит ровно shard_size токенов; должна принимать генератор в качестве docs_ids.",
+      "starter": "def shard_tokens(docs_ids, shard_size, eot):\n    ...\n    return shards, offsets\n",
+      "task": "Напиши shard_tokens(docs_ids, shard_size, eot), где docs_ids — итерируемый объект из списков id токенов. Припиши eot к каждому документу, соедини всё в один поток, нарежь его на последовательные шарды ровно по shard_size токенов (последний может быть короче) и верни (shards, offsets), где shards — список списков int, а offsets — список стартовых позиций документов в потоке, начинающийся с 0 и заканчивающийся общей длиной. Документы могут пересекать границы шардов. Обрабатывай вход лениво: не вызывай list() на docs_ids.",
+      "title": "Запись шардов токенов с индексом документов"
+    },
+    {
+      "checks": "toks = np.arange(100, dtype=np.uint16): x, y = get_batch(toks, 4, 8, np.random.default_rng(0)); x.shape == (4, 8) и x.dtype == np.int64 и y.dtype == np.int64; (y == x + 1).all(); x.max() <= 98; get_batch с B=1, T=99 возвращает x == arange(99) (единственный допустимый старт); stream = np.array([1,2,3,9,4,9,5,6,9], dtype=np.uint16), offsets = [0,4,6,9]: doc_at(stream, offsets, 0) == [1,2,3], doc_at(stream, offsets, 1) == [4], doc_at(stream, offsets, 2) == [5,6].",
+      "starter": "import numpy as np\n\ndef get_batch(toks, B, T, rng):\n    ...\n\ndef doc_at(toks, offsets, i):\n    ...\n",
+      "task": "Напиши get_batch(toks, B, T, rng), где toks — одномерный numpy-массив uint16 id токенов, а rng — numpy Generator. Сэмплируй B стартовых позиций равномерно из range(0, len(toks) - T) через rng.integers и верни (x, y) как int64-массивы формы (B, T), где x[b] = toks[i:i+T] и y[b] = toks[i+1:i+1+T]. Также напиши doc_at(toks, offsets, i), возвращающую id токенов документа i (без его EOT) как список Python, используя массив offsets из шага шардирования.",
+      "title": "Случайные батчи из потока токенов"
+    }
+  ]
+}

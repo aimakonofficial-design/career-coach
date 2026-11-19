@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "x = np.array([1.0, 3.0, 2.0, 5.0, 4.0, 0.0]): y, m, l = online_softmax(x, 2) даёт m == 5.0, abs(l - 1.5781) < 1e-4, np.allclose(y, np.exp(x - 5) / np.exp(x - 5).sum()) и abs(y.sum() - 1) < 1e-12; результаты идентичны (allclose) для block из (1, 2, 3, 4, 100); для x = np.array([1000.0, 1000.0]) y == [0.5, 0.5] без переполнения; для случайного массива длины 1001 и block 128 allclose с двухпроходным softmax в стиле scipy; цикл не должен вызывать x.max() по полному массиву.",
+      "starter": "import numpy as np\n\ndef online_softmax(x, block):\n    m, l = -np.inf, 0.0\n    ...\n    return y, m, l\n",
+      "task": "Напиши online_softmax(x, block), которая проходит по одномерному массиву numpy блоками заданного размера, неся бегущий максимум m и бегущий знаменатель l с правилом перемасштабирования l = l * exp(m - m_new) + sum(exp(block - m_new)). Верни (y, m, l), где y = exp(x - m) / l. Функция должна смотреть на каждый блок только один раз во время накопления (никакого x.max() по всему массиву до цикла) и должна обрабатывать размер блока больше массива.",
+      "title": "Онлайн-softmax на numpy"
+    },
+    {
+      "checks": "При rng = np.random.default_rng(0); Q, K, V = rng.standard_normal((3, 37, 16)): O allclose (atol 1e-8) к материализованному softmax(Q K^T / 4, нижнетреугольная маска) V для (BQ, BK) из [(8, 8), (5, 8), (8, 5), (37, 37), (1, 1)]; некаузальный совпадает с softmax(Q K^T / 4) V; для T = 64, BQ = BK = 16 число тайлов равно 10 при causal и 16 без; блок запросов, у которого тайл оценок полностью замаскирован для некоторых строк, всё равно даёт конечный выход (без NaN), потому что первый блок ключей всегда содержит ключ 0.",
+      "starter": "import numpy as np\n\ndef tiled_attention(Q, K, V, BQ, BK, causal=True):\n    T, D = Q.shape\n    O = np.zeros_like(Q)\n    tiles = 0\n    ...\n    return O, tiles\n",
+      "task": "Напиши tiled_attention(Q, K, V, BQ, BK, causal=True) для одной головы: Q, K, V — массивы numpy (T, D). Для каждого блока из BQ запросов держи бегущие статистики m (BQ,), l (BQ,) и acc (BQ, D), циклись по блокам ключей размера BK (только до конца блока запросов, если causal), вычисляй тайл оценок BQ x BK, умноженный на 1/sqrt(D), ставь замаскированным элементам (индекс ключа > индекса запроса при causal) -inf, применяй онлайн-обновление и записывай acc / l в выход. Никогда не формируй массив T x T. Также верни число вычисленных тайлов оценок вторым значением.",
+      "title": "Тайловое каузальное внимание на numpy"
+    },
+    {
+      "checks": "load([10, 20, 30], [0, 1, 2, 3, 4], other=-math.inf) == [10, 20, 30, -inf, -inf]; load([10, 20, 30], [-1, 0], 0.0) == [0.0, 10]; block_softmax_row([-2.0, -1.0, -3.0], 4) allclose к [0.2447, 0.6652, 0.0900] (с округлением) и суммируется в 1 в пределах 1e-12; block_softmax_row([5.0], 1) == [1.0]; block_softmax_row([1.0, 2.0], 1) бросает ValueError; использовать other=0.0 внутри block_softmax_row НЕЛЬЗЯ (проверяющий тестирует строку [-2, -1, -3], где заполнитель 0 изменил бы максимум).",
+      "starter": "import math\n\ndef load(arr, offs, other):\n    ...\n\ndef block_softmax_row(row, BLOCK):\n    ...\n",
+      "task": "Смоделируй загрузку с маской из Triton. Напиши load(arr, offs, other), возвращающую список, где позиция i — это arr[offs[i]], если 0 <= offs[i] < len(arr), иначе other. Затем напиши block_softmax_row(row, BLOCK), которая дополняет строку до BLOCK правильным значением-заполнителем, вычисляет максимум и сумму экспонент по дополненному блоку за один проход по блоку и возвращает softmax ИСХОДНОЙ строки (длины len(row)) списком. Бросай ValueError, если BLOCK < len(row).",
+      "title": "Загрузка тайла с маской и редукция"
+    },
+    {
+      "checks": "attention_io(1024, 128)['ratio'] == 9.0; attention_io(8192, 128)['ratio'] == 65.0; attention_io(8192, 128)['flash_bytes'] == 8388608; attention_io(8192, 128)['intensity_standard'] в пределах 1e-9 от 4*8192*8192*128 / (2*(4*8192*128 + 4*8192*8192)) (около 63.0), а intensity_flash равна 4096.0; causal_tiles(64, 16, 16) == 10; causal_tiles(64, 16, 32) == 6; causal_tiles(40, 16, 16) == 6 (блокам запросов нужно 1, 2 и 3 тайла, третий ограничен cdiv(40,16) = 3); causal_tiles(16, 16, 16) == 1.",
+      "starter": "def cdiv(a, b):\n    return -(-a // b)\n\ndef attention_io(T, d, bytes_per_el=2):\n    ...\n\ndef causal_tiles(T, BQ, BK):\n    ...\n",
+      "task": "Напиши attention_io(T, d, bytes_per_el=2), возвращающую словарь с standard_bytes = bytes_per_el * (4*T*d + 4*T*T) (чтение Q, K, V и запись O; запись S, чтение S, запись P, чтение P), flash_bytes = bytes_per_el * 4*T*d, ratio = standard_bytes / flash_bytes, flops = 4*T*T*d, а также intensity_standard и intensity_flash (flops, делённые на соответствующее число байт). Затем напиши causal_tiles(T, BQ, BK), возвращающую число тайлов оценок BQ x BK, которые вычисляет каузальное ядро: сумма по блокам запросов i от cdiv((i+1)*BQ, BK), ограниченная cdiv(T, BK) на блок запросов.",
+      "title": "Калькулятор IO внимания"
+    }
+  ]
+}

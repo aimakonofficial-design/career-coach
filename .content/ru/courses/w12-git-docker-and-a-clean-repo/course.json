@@ -1,0 +1,63 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Rebase, interactive rebase, bisect, хорошие сообщения коммитов, этикет PR.",
+      "resources": [
+        [
+          "GitHub docs",
+          "https://docs.github.com/en/get-started"
+        ],
+        [
+          "Pro Git book",
+          "https://git-scm.com/book/en/v2"
+        ]
+      ],
+      "title": "Git за пределами основ"
+    },
+    {
+      "kind": "learn",
+      "note": "Воспроизводимые CUDA-окружения, `uv` для зависимостей, Makefile.",
+      "resources": [
+        [
+          "Docker get started",
+          "https://docs.docker.com/get-started/"
+        ],
+        [
+          "uv",
+          "https://docs.astral.sh/uv/"
+        ]
+      ],
+      "title": "Docker для ML"
+    },
+    {
+      "kind": "build",
+      "note": "Твоя стандартная структура: `configs/`, `scripts/`, тесты, CI с линтером и тестами, обучение одной командой. Используй для всех следующих проектов.",
+      "resources": [
+        [
+          "GitHub Actions",
+          "https://docs.github.com/en/actions"
+        ]
+      ],
+      "title": "Шаблон репозитория"
+    }
+  ],
+  "goal": "Гигиена, которая делает твою работу убедительной и воспроизводимой.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w12-git-docker-and-a-clean-repo",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w11-project-1-fine-tune-evaluate-publish"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Git, Docker и чистый репозиторий",
+  "week": 12
+}

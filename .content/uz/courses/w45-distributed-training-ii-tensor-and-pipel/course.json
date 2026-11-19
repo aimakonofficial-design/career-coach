@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Tensor parallel matmul splitting; optimizer-state sharding.",
+      "resources": [
+        [
+          "Megatron-LM",
+          "https://arxiv.org/abs/1909.08053"
+        ],
+        [
+          "ZeRO",
+          "https://arxiv.org/abs/1910.02054"
+        ]
+      ],
+      "title": "Megatron-LM and ZeRO"
+    },
+    {
+      "kind": "read",
+      "note": "TP, PP, sequence/context parallel, and how they combine (3D/4D).",
+      "resources": [
+        [
+          "Ultrascale Playbook",
+          "https://huggingface.co/spaces/nanotron/ultrascale-playbook"
+        ]
+      ],
+      "title": "Ultrascale Playbook, parallelism sections"
+    },
+    {
+      "kind": "build",
+      "note": "Train a 1B config with FSDP + TP on 8 GPUs with torchtitan; vary TP degree and chart throughput.",
+      "resources": [
+        [
+          "torchtitan",
+          "https://github.com/pytorch/torchtitan"
+        ]
+      ],
+      "title": "torchtitan run"
+    }
+  ],
+  "goal": "Models that do not fit on one GPU.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w45-distributed-training-ii-tensor-and-pipel",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w44-distributed-training-i-ddp-and-fsdp"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Distributed training II: tensor and pipeline parallel",
+  "week": 45
+}

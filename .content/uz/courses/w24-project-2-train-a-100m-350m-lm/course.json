@@ -1,0 +1,70 @@
+{
+  "deliverables": [
+    {
+      "kind": "watch",
+      "note": "Karpathy's 4-hour walkthrough of a real run with all the engineering.",
+      "resources": [
+        [
+          "GPT-2 reproduction",
+          "https://www.youtube.com/watch?v=l8pRSuU81PU"
+        ],
+        [
+          "build-nanogpt",
+          "https://github.com/karpathy/build-nanogpt"
+        ]
+      ],
+      "title": "Let's reproduce GPT-2 (124M)"
+    },
+    {
+      "kind": "build",
+      "note": "Rent 1–8 GPUs. Use your Llama-style model, your data shards, bf16, cosine LR, gradient accumulation, periodic evals and checkpoints. Log MFU.",
+      "resources": [
+        [
+          "Lambda",
+          "https://lambda.ai/"
+        ],
+        [
+          "RunPod",
+          "https://www.runpod.io/"
+        ]
+      ],
+      "title": "Launch the run"
+    },
+    {
+      "kind": "build",
+      "note": "Match or beat GPT-2 124M on HellaSwag at equal tokens. If not, debug until you know why.",
+      "resources": [
+        [
+          "HellaSwag",
+          "https://arxiv.org/abs/1905.07830"
+        ]
+      ],
+      "title": "Hit the baseline"
+    }
+  ],
+  "goal": "Your first real training run. Compare to a known baseline.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w24-project-2-train-a-100m-350m-lm",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w23-pretraining-data"
+  ],
+  "project": {
+    "deliverables": [
+      "Trained 100M+ model with config, loss curve and MFU numbers",
+      "HellaSwag / lm-eval comparison against GPT-2 124M",
+      "Write-up: what you would change for a 1B run",
+      "Code in your repo template, one-command reproducible"
+    ]
+  },
+  "sourceLocale": "en",
+  "title": "Project 2: train a 100M–350M LM",
+  "week": 24
+}

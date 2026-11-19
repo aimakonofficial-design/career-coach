@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "mesh = {'data': 2, 'model': 4}: shard_shape((16, 64), (None, 'model'), mesh) == (16, 16); shard_shape((64, 4), ('model', None), mesh) == (16, 4); shard_shape((32, 16), ('data',), mesh) == (16, 16); shard_shape((32, 16), (('data', 'model'), None), mesh) == (4, 16); shard_shape((8, 8), (), mesh) == (8, 8); shard_shape((10, 4), ('model', None), mesh) raises ValueError; shard_shape((8,), ('tensor',), mesh) raises ValueError.",
+      "starter": "def shard_shape(shape, spec, mesh):\n    ...\n",
+      "task": "Write shard_shape(shape, spec, mesh) where shape is a tuple of ints, spec is a tuple with one entry per dimension (a mesh axis name, None, or a tuple of axis names meaning that dimension is split over the product of those axes) and mesh is a dict mapping axis names to sizes. Return the per-device shard shape as a tuple. Raise ValueError if a dimension is not divisible by its axis size (or product) or if a spec names an unknown axis. A spec shorter than shape means the trailing dimensions are replicated.",
+      "title": "Shard shapes from a PartitionSpec"
+    },
+    {
+      "checks": "tree_map(lambda a, b: a + b, {'w': np.ones(2), 'l': [np.zeros(1), np.ones(1)]}, {'w': np.ones(2), 'l': [np.ones(1), np.ones(1)]}) == {'w': [2, 2], 'l': [[1], [2]]} (compare with np.array_equal leaf by leaf); p = {'w': np.array([1.0, 1.0])}, g = {'w': np.array([2.0, 4.0])}, m = {'w': np.zeros(2)}: sgd_momentum(p, g, m, 0.5, 0.9) == ({'w': [0.9, 0.8]}, {'w': [0.2, 0.4]}); after the call p['w'] is still [1.0, 1.0]; tree_map(lambda a: a.shape, {'a': np.zeros((2, 3)), 'b': (np.zeros(1),)}) == {'a': (2, 3), 'b': ((1,),)}; tuples stay tuples and lists stay lists.",
+      "starter": "import numpy as np\n\ndef tree_map(fn, *trees):\n    ...\n\ndef sgd_momentum(params, grads, moments, lr, beta):\n    ...\n",
+      "task": "Write tree_map(fn, *trees) that applies fn leaf-wise to nested dicts/lists/tuples of numpy arrays with identical structure (dict keys processed in the same order, structure preserved). Then write sgd_momentum(params, grads, moments, lr, beta) returning (new_params, new_moments) with moments = beta * moments + (1 - beta) * grads and params = params - lr * moments, implemented only with tree_map (no explicit loops over leaves in sgd_momentum). Inputs must not be mutated.",
+      "title": "Pytree SGD with momentum, numpy"
+    },
+    {
+      "checks": "c = TraceCache(); [c.call((3,), 'float32'), c.call((3,), 'float32'), c.call((4,), 'float32'), c.call([3], 'float32')] == ['trace', 'cached', 'trace', 'cached']; c.n_traces == 2; c.call((3,), 'int32') == 'trace'; c.call((3,), 'float32', static_args=(4,)) == 'trace' and c.call((3,), 'float32', static_args=(4,)) == 'cached'; c.n_traces == 4.",
+      "starter": "class TraceCache:\n    def __init__(self):\n        ...\n\n    def call(self, shape, dtype, static_args=()):\n        ...\n\n    @property\n    def n_traces(self):\n        ...\n",
+      "task": "Write class TraceCache with method call(shape, dtype, static_args=()) that models jit's retrace rule: it returns 'trace' the first time a given (shape, dtype, static_args) key is seen and 'cached' afterwards. Add property n_traces. Values never matter, only shape, dtype and static arguments. Shapes are tuples; a shape given as a list must be treated the same as the equivalent tuple.",
+      "title": "Trace cache simulator"
+    },
+    {
+      "checks": "With q = k = v = np.eye(3)[None] (1 head, T = 3, hd = 3): attention(q, k, v)[0, 0].tolist() == [1.0, 0.0, 0.0] (position 0 attends only to itself); attention(q, k, v)[0, 1] is approximately [0.3595, 0.6405, 0.0] (softmax of [0, 1/sqrt(3)] over the two allowed positions); every row of the implicit probabilities sums to 1 and probabilities above the diagonal are exactly 0; batched_attention on shape (2, 1, 3, 3) returns shape (2, 1, 3, 3) and equals attention applied per example; no NaN appears for T = 1.",
+      "starter": "import numpy as np\n\ndef attention(q, k, v):\n    ...\n\ndef batched_attention(q, k, v):\n    ...\n",
+      "task": "Write attention(q, k, v) for a single sequence with arrays of shape (heads, T, hd): scores = q @ k^T / sqrt(hd), causal mask (position t attends to positions <= t) applied by setting masked scores to -inf before a numerically stable softmax over the last axis, output = probs @ v with shape (heads, T, hd). Then write batched_attention(q, k, v) that handles a leading batch dimension (B, heads, T, hd) by applying attention per example (a Python loop or np.vectorize is fine), mirroring what jax.vmap would do.",
+      "title": "Causal attention for one sequence, numpy"
+    }
+  ]
+}

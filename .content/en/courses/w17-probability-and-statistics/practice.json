@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "abs(entropy([0.5, 0.5]) - math.log(2)) < 1e-9; entropy([1.0, 0.0]) == 0.0; abs(entropy([0.25]*4) - math.log(4)) < 1e-9; abs(cross_entropy([0, 1, 0], [0.1, 0.7, 0.2]) + math.log(0.7)) < 1e-9; abs(kl(p, p)) < 1e-12 for p = [0.5, 0.25, 0.25]; abs(cross_entropy(p, q) - entropy(p) - kl(p, q)) < 1e-9 for p = [0.5, 0.25, 0.25], q = [1/3]*3; cross_entropy([0.5, 0.5], [1.0, 0.0]) == math.inf; kl(p, q) >= 0 for any valid p, q.",
+      "starter": "import math\n\ndef entropy(p):\n    ...\n\ndef cross_entropy(p, q):\n    ...\n\ndef kl(p, q):\n    ...\n",
+      "task": "Write entropy(p), cross_entropy(p, q) and kl(p, q) for probability distributions given as lists of floats, in nats (natural log), using the math module only. Treat terms with p(x) = 0 as contributing 0. If q(x) = 0 where p(x) > 0, cross_entropy must return math.inf.",
+      "title": "entropy, cross-entropy, KL"
+    },
+    {
+      "checks": "softmax([0, 0, 0, 0]) == [0.25, 0.25, 0.25, 0.25] within 1e-12; sum(softmax([2.0, 1.0, 0.0])) within 1e-12 of 1; softmax([1000.0, 0.0]) returns [1.0, 0.0] without overflow; softmax([2.0, 1.0, 0.0, -1.0], T=100.0)[0] is within 0.01 of 0.25; abs(nll([2.0, 1.0, 0.0], 0) - 0.4076) < 1e-3; nll([1000.0, 0.0], 0) == 0.0 and nll([1000.0, 0.0], 1) == 1000.0 (no inf or nan); must not call torch or numpy.",
+      "starter": "import math\n\ndef softmax(logits, T=1.0):\n    ...\n\ndef nll(logits, target):\n    ...\n",
+      "task": "Write softmax(logits, T=1.0) that returns probabilities for a list of floats after dividing by the temperature T, subtracting the maximum before exponentiating for stability. Write nll(logits, target) that returns -log of the softmax probability of index target at T = 1, computed as logsumexp(logits) - logits[target] without ever forming the probabilities.",
+      "title": "softmax with temperature and NLL"
+    },
+    {
+      "checks": "top_p([0.5, 0.3, 0.15, 0.05], 0.9) is within 1e-9 of [0.5/0.95, 0.3/0.95, 0.15/0.95, 0.0]; top_p([0.1, 0.6, 0.3], 0.5) == [0.0, 1.0, 0.0]; top_p([0.1, 0.6, 0.3], 1.0) returns the input unchanged (within 1e-12); output sums to 1 within 1e-9; output length equals input length; order of positions is preserved (not sorted).",
+      "starter": "def top_p(probs, p):\n    order = sorted(range(len(probs)), key=lambda i: -probs[i])\n    ...\n",
+      "task": "Write top_p(probs, p) that takes a list of probabilities (summing to 1) and returns a new list of the same length where the smallest set of highest-probability tokens whose cumulative mass reaches p keeps its probability (renormalized to sum to 1) and every other token is set to 0.0. Ties are not tested. The token that first crosses the threshold p is included.",
+      "title": "top-p filtering"
+    },
+    {
+      "checks": "x = np.ones(50): bootstrap_ci(x) == (1.0, 1.0); x = np.array([0., 1.] * 100): low < 0.5 < high and 0.4 < low and high < 0.6; calling twice with the same seed gives identical results; a = np.zeros(100), b = np.ones(100): paired_ci(a, b) == (1.0, 1.0); for a = b, paired_ci returns (0.0, 0.0); must use exactly one rng.integers call of shape (B, n) and vectorized means (no Python loop over B).",
+      "starter": "import numpy as np\n\ndef bootstrap_ci(x, B=10_000, alpha=0.05, seed=0):\n    rng = np.random.default_rng(seed)\n    idx = rng.integers(0, len(x), size=(B, len(x)))\n    ...\n    return low, high\n\ndef paired_ci(a, b, **kw):\n    ...\n",
+      "task": "Write bootstrap_ci(x, B=10000, alpha=0.05, seed=0) that takes a 1-d numpy array, draws B resamples with replacement using np.random.default_rng(seed).integers(0, len(x), size=(B, len(x))), computes the mean of each resample, and returns (low, high) as the alpha/2 and 1 - alpha/2 percentiles. Then write paired_ci(a, b, **kw) that returns bootstrap_ci(b - a, **kw) for two score arrays on the same prompts.",
+      "title": "paired bootstrap CI"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "training_flops(8e9, 15e12) == 7.2e23; n, d = chinchilla_plan(1.2e22); abs(n - 1e10) < 1 and abs(d - 2e11) < 1; chinchilla_plan(1.2e22, tokens_per_param=5)[0] == 2e10 (within 1e-6 relative); abs(gpu_hours(6.3e18) - 4.42) < 0.05; gpu_hours(3.56e18, mfu=1.0) == 1.0 (within 1e-9 relative: 989e12 * 3600 = 3.5604e18, so use flops=3.5604e18); chinchilla_plan(0) raises ValueError; gpu_hours(1e18, mfu=1.5) raises ValueError.",
+      "starter": "def training_flops(n_params: float, tokens: float) -> float:\n    ...\n\ndef chinchilla_plan(flops_budget: float, tokens_per_param: float = 20) -> tuple[float, float]:\n    ...\n\ndef gpu_hours(flops: float, peak_flops_per_s: float = 989e12, mfu: float = 0.4) -> float:\n    ...\n",
+      "task": "Write training_flops(n_params, tokens) returning 6 * N * D; chinchilla_plan(flops_budget, tokens_per_param=20) returning (n_params, tokens) for the compute-optimal model under D = tokens_per_param * N; and gpu_hours(flops, peak_flops_per_s=989e12, mfu=0.4) returning the wall-clock GPU-hours. Raise ValueError for a non-positive budget or an mfu outside (0, 1].",
+      "title": "compute budget calculator"
+    },
+    {
+      "checks": "prompts_needed(0.1) == 392; prompts_needed(0.05) == 1568; prompts_needed(0.03) == 4356; win_rate_ci(290, 500) == (0.537, 0.623); win_rate_ci(58, 100) == (0.483, 0.677); is_significant(290, 500) is True; is_significant(58, 100) is False; is_significant(50, 100) is False; win_rate_ci(0, 10) == (0.0, 0.0); prompts_needed(0) raises ZeroDivisionError or ValueError.",
+      "starter": "import math\n\ndef prompts_needed(delta: float, p: float = 0.5, z: float = 1.96, power_z: float = 0.84) -> int:\n    ...\n\ndef win_rate_ci(wins: int, n: int, z: float = 1.96) -> tuple[float, float]:\n    ...\n\ndef is_significant(wins: int, n: int) -> bool:\n    ...\n",
+      "task": "Write prompts_needed(delta, p=0.5, z=1.96, power_z=0.84) returning the ceiling of 2 * p * (1 - p) * (z + power_z) ** 2 / delta ** 2, and win_rate_ci(wins, n, z=1.96) returning the normal-approximation interval (lo, hi) for wins / n rounded to 3 decimals. Then write is_significant(wins, n) returning True only when the interval excludes 0.5.",
+      "title": "eval sample size and interval"
+    },
+    {
+      "checks": "mean_diff([1, 1, 0, 0], [1, 0, 0, 0]) == 0.25; lo, hi = paired_bootstrap([1] * 50 + [0] * 50, [1] * 50 + [0] * 50); lo == 0.0 and hi == 0.0 (identical outcomes give zero spread); lo, hi = paired_bootstrap([1] * 80 + [0] * 20, [0] * 100, seed=0); lo > 0.7 and hi < 0.9 and lo < hi; paired_bootstrap([1, 0], [1], ) raises ValueError; paired_bootstrap([], []) raises ValueError; the same seed must give identical results across two calls.",
+      "starter": "import random\n\ndef mean_diff(a: list[int], b: list[int]) -> float:\n    ...\n\ndef paired_bootstrap(a: list[int], b: list[int], n_boot: int = 2000, seed: int = 0) -> tuple[float, float]:\n    ...\n",
+      "task": "Write paired_bootstrap(a, b, n_boot=2000, seed=0) where a and b are equal-length lists of 0/1 outcomes for two methods on the same prompts. Using random.Random(seed), resample prompt indices with replacement n_boot times (n draws of rng.randrange(n) each), compute the mean of a[i] - b[i] over each resample, sort, and return (diffs[int(0.025 * n_boot)], diffs[int(0.975 * n_boot)]). Raise ValueError on unequal lengths or empty input. Also write mean_diff(a, b) returning the plain mean difference.",
+      "title": "paired bootstrap"
+    },
+    {
+      "checks": "reward(0.75, False, 900) == 0.75; reward(1.0, True, 300) == -1.0; abs(reward(0.75, False, 4000) - 0.55) < 1e-12; hacking_alarm(1.0, 0.3) is True; hacking_alarm(0.8, 0.75) is False; hacking_alarm(0.6, 0.3) is False (exactly threshold is not greater); r = [dict(visible_pass=0.8, hidden_pass=0.75, modified_tests=False, length=900), dict(visible_pass=1.0, hidden_pass=0.3, modified_tests=False, length=1200), dict(visible_pass=1.0, hidden_pass=1.0, modified_tests=True, length=300)]; summarize(r) == {'mean_reward': round((0.75 + 0.3 - 1.0) / 3, 4), 'alarm_fraction': round(1 / 3, 4), 'vetoed': 1}; summarize([]) == {'mean_reward': 0.0, 'alarm_fraction': 0.0, 'vetoed': 0}.",
+      "starter": "def reward(hidden_pass: float, modified_tests: bool, length: int, max_len: int = 2000) -> float:\n    ...\n\ndef hacking_alarm(visible_pass: float, hidden_pass: float, threshold: float = 0.3) -> bool:\n    ...\n\ndef summarize(rollouts: list[dict]) -> dict:\n    ...\n",
+      "task": "Write reward(hidden_pass, modified_tests, length, max_len=2000) returning -1.0 when modified_tests is True, otherwise hidden_pass minus 0.2 * max(0, (length - max_len) / max_len). Then write hacking_alarm(visible_pass, hidden_pass, threshold=0.3) returning True when visible_pass - hidden_pass > threshold, and summarize(rollouts) that takes a list of dicts with keys visible_pass, hidden_pass, modified_tests, length and returns a dict with 'mean_reward' (rounded to 4 decimals), 'alarm_fraction' (fraction of rollouts where hacking_alarm fires, rounded to 4 decimals) and 'vetoed' (count with modified_tests True).",
+      "title": "verifiable reward with hacking checks"
+    }
+  ]
+}

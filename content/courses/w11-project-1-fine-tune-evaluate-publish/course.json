@@ -89,7 +89,14 @@
     "Public write-up including failures and cost"
    ]
   },
-  "ru": null
+  "ru": {
+   "deliverables": [
+    "Датасет на Hub с datasheet",
+    "Дообученная модель на Hub с model card",
+    "Таблица evals: база vs дообученная, 3 сида, свои + стандартные тесты",
+    "Публичный отчёт с неудачами и стоимостью"
+   ]
+  }
  },
  "prerequisites": [
   "w10-evaluation-harness"

@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 0,
+      "explanation": "Gradients accumulate by design (useful for gradient accumulation over micro-batches). Without zeroing, step 2 would use the sum of steps 1 and 2 and training diverges.",
+      "kind": "choice",
+      "options": [
+        "Because backward() adds new gradients onto the existing .grad values instead of replacing them",
+        "Because PyTorch frees the graph only when gradients are zero",
+        "To reset the learning rate",
+        "Because parameters cannot be updated while .grad is non-zero"
+      ],
+      "question": "Why does every training loop call zero_grad() once per step?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Autograd would otherwise try to track the update as part of the graph. no_grad turns recording off for that block, which is exactly what optimizer.step() does internally.",
+      "kind": "choice",
+      "options": [
+        "To make the update run on the GPU",
+        "Because the update is plain bookkeeping that must not be recorded in the autograd graph; without it PyTorch refuses the in-place change to a leaf that requires grad",
+        "To save the gradient for the next step",
+        "Because lr is not a tensor"
+      ],
+      "question": "Why is the parameter update w -= lr * w.grad wrapped in with torch.no_grad()?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "backward() needs a single starting gradient of 1. A non-scalar needs an explicit gradient argument, so losses are reduced to one number first.",
+      "kind": "choice",
+      "options": [
+        "Any tensor with requires_grad",
+        "Only tensors on the CPU",
+        "Only a scalar (a single number), which is why a loss is a mean or sum over the batch",
+        "Only integer tensors"
+      ],
+      "question": "Which tensors can you call .backward() on without extra arguments?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Applying softmax yourself first makes the loss compute softmax of a softmax: training still runs but is slow and wrong. Labels are integers of shape (128,).",
+      "kind": "choice",
+      "options": [
+        "Probabilities after softmax",
+        "Raw scores (logits); the loss applies log-softmax internally",
+        "Integer class predictions from argmax",
+        "One-hot encoded labels"
+      ],
+      "question": "nn.CrossEntropyLoss is given model outputs of shape (128, 10). What should those outputs be?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "A step that is too large jumps past the minimum to a point with an even larger gradient, so the next step is larger still. Divergence to nan is the signature of a learning rate that is too high.",
+      "kind": "choice",
+      "options": [
+        "Training converges ten times faster",
+        "Loss decreases but w and b land on different values",
+        "Nothing changes, because the loop still zeroes gradients",
+        "Loss grows each step, becomes inf and then nan: the step overshoots the minimum further each time"
+      ],
+      "question": "In Example 4 the learning rate is changed from 0.5 to 5.0. What do you observe?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "If a node passed gradient to its children while its own .grad was still partial, the children would get a wrong (too small) value. Reverse topological order guarantees all consumers of a node ran first.",
+      "kind": "choice",
+      "options": [
+        "It is faster than any other order",
+        "Python closures require it",
+        "A node must have received its complete gradient from every consumer before it passes gradient on to its own inputs",
+        "So that leaf nodes are processed first"
+      ],
+      "question": "In micrograd, backward() calls each node's _backward in reverse topological order. Why that order?"
+    },
+    {
+      "answers": [
+        "torch.Size([3, 4])\n24.0"
+      ],
+      "code": "import torch\n\na = torch.ones(3, 1)\nb = torch.ones(1, 4)\nprint((a + b).shape)\nprint((a + b).sum().item())",
+      "explanation": "(3,1) + (1,4) broadcasts to (3,4), every element is 1 + 1 = 2, and 12 elements sum to 24. .item() returns a Python float, printed as 24.0.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "18.0"
+      ],
+      "code": "import torch\n\nx = torch.tensor(3.0, requires_grad=True)\nfor _ in range(3):\n    y = x * x\n    y.backward()\nprint(x.grad.item())",
+      "explanation": "d(x*x)/dx = 2x = 6 at x = 3. Nothing zeroes the gradient between iterations, so three backward passes accumulate 6 + 6 + 6 = 18.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "12.0 12.0"
+      ],
+      "code": "def f(x):\n    return (2 * x + 1) ** 2\n\ndef df(x):\n    return 2 * (2 * x + 1) * 2\n\neps = 1e-4\nx = 1.0\nnum = (f(x + eps) - f(x - eps)) / (2 * eps)\nprint(df(x), round(num, 3))",
+      "explanation": "By the chain rule, the derivative of (2x+1)^2 is 2(2x+1) times the inner derivative 2, which is 12 at x = 1. The central finite difference agrees to three decimals; this is the numerical gradient check.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "torch.Size([256, 784]) torch.Size([256])\ntorch.Size([32, 256])\n200960"
+      ],
+      "code": "import torch\n\nm = torch.nn.Linear(784, 256)\nx = torch.zeros(32, 784)\nprint(m.weight.shape, m.bias.shape)\nprint(m(x).shape)\nprint(sum(p.numel() for p in m.parameters()))",
+      "explanation": "nn.Linear(in, out) stores weight as (out, in) and bias as (out,), and computes x @ weight.T + bias, so a batch of 32 gives (32, 256). Parameters: 784*256 + 256 = 200960.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}

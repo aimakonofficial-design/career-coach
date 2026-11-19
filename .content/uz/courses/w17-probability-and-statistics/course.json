@@ -1,0 +1,55 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Random variables, Bayes, Gaussian, expectation and variance.",
+      "resources": [
+        [
+          "MML book",
+          "https://mml-book.github.io/"
+        ]
+      ],
+      "title": "MML ch. 6"
+    },
+    {
+      "kind": "learn",
+      "note": "Derive why next-token prediction minimizes cross-entropy; what KL penalty in RLHF measures.",
+      "resources": [
+        [
+          "Visual information theory",
+          "https://colah.github.io/posts/2015-09-Visual-Information/"
+        ]
+      ],
+      "title": "Entropy, cross-entropy, KL divergence"
+    },
+    {
+      "kind": "build",
+      "note": "Bootstrap CIs for your Project 1 eval scores. Decide if your improvement was significant.",
+      "resources": [
+        [
+          "scipy.stats.bootstrap",
+          "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html"
+        ]
+      ],
+      "title": "Confidence intervals for evals"
+    }
+  ],
+  "goal": "Cross-entropy, likelihood, and the sampling math behind generation.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w17-probability-and-statistics",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w16-linear-algebra-ii"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Probability and statistics",
+  "week": 17
+}

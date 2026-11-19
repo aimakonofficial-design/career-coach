@@ -1,0 +1,63 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Rebase, interactive rebase, bisect, good commit messages, PR etiquette.",
+      "resources": [
+        [
+          "GitHub docs",
+          "https://docs.github.com/en/get-started"
+        ],
+        [
+          "Pro Git book",
+          "https://git-scm.com/book/en/v2"
+        ]
+      ],
+      "title": "Git beyond basics"
+    },
+    {
+      "kind": "learn",
+      "note": "Reproducible CUDA environments, `uv` for dependencies, Makefiles.",
+      "resources": [
+        [
+          "Docker get started",
+          "https://docs.docker.com/get-started/"
+        ],
+        [
+          "uv",
+          "https://docs.astral.sh/uv/"
+        ]
+      ],
+      "title": "Docker for ML"
+    },
+    {
+      "kind": "build",
+      "note": "Your standard layout: `configs/`, `scripts/`, tests, CI running lint + tests, one-command training. Use it for every project after this.",
+      "resources": [
+        [
+          "GitHub Actions",
+          "https://docs.github.com/en/actions"
+        ]
+      ],
+      "title": "Repo template"
+    }
+  ],
+  "goal": "The hygiene that makes your work credible and reproducible.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w12-git-docker-and-a-clean-repo",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w11-project-1-fine-tune-evaluate-publish"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Git, Docker, and a clean repo",
+  "week": 12
+}

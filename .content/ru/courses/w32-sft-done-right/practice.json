@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "build_labels([('user', [11, 12]), ('assistant', [21])], 2) == ([11, 12, 21, 2], [-100, -100, 21, 2]); build_labels([('system', [5]), ('user', [11]), ('assistant', [21, 22]), ('user', [13]), ('assistant', [23])], 2) == ([5, 11, 21, 22, 2, 13, 23, 2], [-100, -100, 21, 22, 2, -100, 23, 2]); всегда len(input_ids) == len(labels); build_labels([('user', [11])], 2) == ([11], [-100]) (нет реплики ассистента, ничего не обучается, eos не добавляется); число меток != -100 равно числу токенов ассистента плюс числу реплик ассистента.",
+      "starter": "def build_labels(turns, eos_id):\n    ...\n    return input_ids, labels\n",
+      "task": "Напиши build_labels(turns, eos_id), где turns — список кортежей (role, token_ids) по порядку (роли: 'system', 'user' или 'assistant'). Верни (input_ids, labels): input_ids — конкатенация всех списков токенов с eos_id, добавленным после каждой реплики ассистента; labels равны input_ids, за исключением того, что каждый токен не-ассистентской реплики заменён на -100. Токены ассистента и их eos_id сохраняют метки.",
+      "title": "Многоходовые метки с лоссом только на ассистенте"
+    },
+    {
+      "checks": "pack_first_fit([700, 300, 1200, 900, 600, 100, 2000, 400], 2048) == [[0, 1, 3, 5], [2, 4], [6], [7]]; pack_first_fit([], 10) == []; pack_first_fit([5, 5, 5], 10) == [[0, 1], [2]]; pack_first_fit([11], 10) вызывает ValueError; каждый индекс встречается ровно один раз по всем корзинам; abs(utilization([700,300,1200,900,600,100,2000,400], pack_first_fit([700,300,1200,900,600,100,2000,400], 2048), 2048) - 0.757) < 0.001.",
+      "starter": "def pack_first_fit(lengths, max_len):\n    ...\n\ndef utilization(lengths, bins, max_len):\n    ...\n",
+      "task": "Напиши pack_first_fit(lengths, max_len), возвращающую список корзин, каждая — список индексов примеров, по правилу first-fit: положи каждый пример (в порядке входа) в первую корзину, сумма которой не превысит max_len, иначе открой новую. Вызови ValueError, если какая-либо отдельная длина превышает max_len. Также напиши utilization(lengths, bins, max_len) = sum(lengths) / (len(bins) * max_len).",
+      "title": "Упаковка first-fit"
+    },
+    {
+      "checks": "position_ids([0, 0, 0, 1, 1, 2, 2, 2, 2]) == [0, 1, 2, 0, 1, 0, 1, 2, 3]; position_ids([]) == []; m = block_causal_mask([0, 0, 0, 1, 1, 2, 2, 2, 2]): m.dtype == torch.bool, m.shape == (9, 9), m.sum().item() == 19, m[3].int().tolist() == [0, 0, 0, 1, 0, 0, 0, 0, 0], m[4].int().tolist() == [0, 0, 0, 1, 1, 0, 0, 0, 0]; block_causal_mask([7, 7, 7]) равна torch.tril(torch.ones(3, 3, dtype=torch.bool)) (один пример даёт обычную каузальную маску); ни один элемент выше диагонали не равен True.",
+      "starter": "import torch\n\ndef position_ids(seq_ids):\n    ...\n\ndef block_causal_mask(seq_ids):\n    ...\n",
+      "task": "Напиши position_ids(seq_ids), которая для списка потокенных id примеров (идущих подряд блоками) возвращает список позиций, перезапускающихся с 0 для каждого блока. Напиши block_causal_mask(seq_ids), возвращающую torch.bool тензор формы (T, T), равный True в [q, k] тогда и только тогда, когда k <= q и seq_ids[q] == seq_ids[k].",
+      "title": "Position ids и блочно-каузальная маска для упакованной строки"
+    },
+    {
+      "checks": "При V=4, logits = torch.zeros(2, 3, 4) (равномерно, так что каждый обучаемый токен стоит ln 4 = 1.3863) и labels = torch.tensor([[-100, 1, 2], [-100, -100, 3]]): sft_loss(..., 'token_mean') примерно 1.3863, 'sum' примерно 3*1.3863 = 4.1589, 'example_mean' примерно 1.3863; при labels = torch.tensor([[-100, 1, 2], [-100, 3, 3]]) и logits, где строка 1 уверена и права (logits[1, 0, 3] = logits[1, 1, 3] = 10.0), 'example_mean' равно (1.3863 + ~0.0)/2 ~ 0.6932, а 'token_mean' равно (2*1.3863 + 2*~0.0)/4, тоже ~0.6932; при labels = torch.tensor([[-100, 1, -100], [-100, 3, 3]]) и той же уверенной строке 1 'example_mean' ~ 0.6932, но 'token_mean' ~ 1.3863/3 = 0.462 (две редукции теперь различаются); labels, целиком равные -100, при 'token_mean' не должны приводить к делению на ноль (верни 0.0 или вызови ValueError, укажи, что именно).",
+      "starter": "import torch\nimport torch.nn.functional as F\n\ndef sft_loss(logits, labels, reduction=\"token_mean\"):\n    ...\n",
+      "task": "Напиши sft_loss(logits, labels, reduction) на torch, где logits имеет форму (B, T, V), а labels — форму (B, T) с -100 на игнорируемых позициях. Применяй сдвиг на одну позицию (logits[:, :-1] предсказывают labels[:, 1:]). Для reduction='token_mean' верни сумму потокенных лоссов, делённую на число незамаскированных сдвинутых меток; для 'example_mean' верни среднее по примерам от среднего потокенного лосса каждого примера (примеры без незамаскированных меток пропускаются); для 'sum' верни простую сумму. Используй F.cross_entropy с ignore_index=-100 и reduction='none'.",
+      "title": "Маскированный потокенный лосс, редукции mean и sum"
+    }
+  ]
+}

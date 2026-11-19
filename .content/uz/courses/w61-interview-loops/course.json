@@ -1,0 +1,45 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Questions asked, what went well, what to fix. Adjust prep the same day.",
+      "resources": [],
+      "title": "After every interview, write it up"
+    },
+    {
+      "kind": "learn",
+      "note": "Total comp structure (base, equity, vesting), competing offers, what is negotiable.",
+      "resources": [
+        [
+          "Levels.fyi negotiation",
+          "https://www.levels.fyi/blog/"
+        ]
+      ],
+      "title": "Negotiation basics"
+    },
+    {
+      "kind": "build",
+      "note": "Do not stop public work during the search; momentum is visible.",
+      "resources": [],
+      "title": "Keep shipping"
+    }
+  ],
+  "goal": "Run the process; keep learning from every round.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w61-interview-loops",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w60-referrals-and-applications"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Interview loops",
+  "week": 61
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "compare_results([{'name':'b','paper':55.0,'mine':[54.6,55.9,54.1]}])[0] == {'name':'b','paper':55.0,'mean':54.9,'se':0.54,'n':3,'gap':-0.1,'verdict':'match'}; compare_results([{'name':'m','paper':64.0,'mine':[61.0,61.8,60.8]}])[0]['verdict'] == 'gap' and ['se'] == 0.31; a single seed [63.0] vs paper 64.0 gives se 0.0 and verdict 'gap'; a single seed [64.0] vs paper 64.0 gives verdict 'match'; compare_results([]) == []; output order must follow input order.",
+      "starter": "def compare_results(rows: list[dict]) -> list[dict]:\n    ...\n",
+      "task": "Write compare_results(rows) where rows is a list of dicts {\"name\": str, \"paper\": float, \"mine\": list[float]} (per-seed results). For each row return a dict with keys name, paper, mean (rounded to 1 decimal), se (standard error of the mean using the n-1 sample variance, rounded to 2 decimals; 0.0 when there is one seed), n, gap (mean - paper, rounded to 1 decimal) and verdict: 'match' if abs(gap) <= se, 'close' if abs(gap) <= 2*se, else 'gap'. Compute the verdict from the unrounded mean and se.",
+      "title": "Reproduction diff reporter"
+    },
+    {
+      "checks": "spec = {'lr': {'value': 1e-6, 'source': 'Table 4', 'note': ''}, 'len': {'value': 1024, 'source': 'GUESS', 'note': 'not stated'}, 'sched': {'value': 'constant', 'source': 'GUESS', 'note': 'default'}, 'group': {'value': 16, 'source': 'Sec 3.2', 'note': ''}}; ambiguity_report(spec) == ({'lr': 1e-6, 'len': 1024, 'sched': 'constant', 'group': 16}, ['len=1024: not stated', 'sched=constant: default'], 0.5); a source of 'guess' (lowercase) must NOT count as a guess; ambiguity_report({}) == ({}, [], 1.0).",
+      "starter": "def ambiguity_report(spec: dict[str, dict]) -> tuple[dict, list[str], float]:\n    ...\n",
+      "task": "Write ambiguity_report(spec) where spec is a dict mapping parameter name to a dict {\"value\": any, \"source\": str, \"note\": str}. Return a tuple (config, guesses, coverage): config is a plain dict name -> value; guesses is a list of 'name=value: note' strings for every entry whose source is exactly 'GUESS', sorted by name; coverage is the fraction of entries with a non-GUESS source, rounded to 2 decimals (1.0 for an empty spec).",
+      "title": "Ambiguity log from a sourced spec"
+    },
+    {
+      "checks": "d = config_diff({'lr': 1e-6, 'group': 16, 'len': 1024}, {'lr': 1e-6, 'group': 8, 'clip': 1.0}); d == [('clip', '<absent>', 1.0), ('group', 16, 8), ('len', 1024, '<absent>')]; diff_summary(d) == {'changed': 1, 'only_mine': 1, 'only_theirs': 1}; config_diff({'a': 1}, {'a': 1}) == []; diff_summary([]) == {'changed': 0, 'only_mine': 0, 'only_theirs': 0}; a key whose value is the literal string '<absent>' on one side and missing on the other is a corner case you may ignore.",
+      "starter": "ABSENT = \"<absent>\"\n\ndef config_diff(mine: dict, theirs: dict) -> list[tuple]:\n    ...\n\ndef diff_summary(diff: list[tuple]) -> dict[str, int]:\n    ...\n",
+      "task": "Write config_diff(mine, theirs) that returns a list of (key, mine_value, theirs_value) tuples for every key whose values differ or that exists on only one side, using the string '<absent>' for a missing value, sorted by key. Then write diff_summary(diff) that returns a dict with counts {'changed': ..., 'only_mine': ..., 'only_theirs': ...}.",
+      "title": "Config diff with absent markers"
+    },
+    {
+      "checks": "rl_cost(400, 64, 8, 1024, 2500, 6000, 2.0, 3) == (99.0, 198.06); rl_cost(1, 1, 1, 3600, 1, 1, 1.0) == (2.0, 2.0); fits_budget(200, steps=400, prompts_per_step=64, group_size=8, gen_tokens=1024, tok_per_sec_gen=2500, train_tok_per_sec=6000, gpu_hourly=2.0) == 3; fits_budget(50, steps=400, prompts_per_step=64, group_size=8, gen_tokens=1024, tok_per_sec_gen=2500, train_tok_per_sec=6000, gpu_hourly=2.0) == 0; fits_budget(10000, ...same kwargs...) == 10.",
+      "starter": "def rl_cost(steps, prompts_per_step, group_size, gen_tokens,\n            tok_per_sec_gen, train_tok_per_sec, gpu_hourly, n_seeds=1):\n    ...\n\ndef fits_budget(budget_dollars, **kwargs) -> int:\n    ...\n",
+      "task": "Write rl_cost(steps, prompts_per_step, group_size, gen_tokens, tok_per_sec_gen, train_tok_per_sec, gpu_hourly, n_seeds=1) returning (gpu_hours, dollars) rounded to 1 and 2 decimals. Total generated tokens = steps * prompts_per_step * group_size * gen_tokens; hours = (tokens / tok_per_sec_gen + tokens / train_tok_per_sec) / 3600, times n_seeds. Then write fits_budget(budget_dollars, **kwargs) that returns the largest n_seeds in 1..10 whose cost is <= budget, or 0 if even one seed does not fit.",
+      "title": "RL reproduction cost estimate"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "softmax([0.0, 0.0]) == [0.5, 0.5]; exact_pg([0.0, 0.0], [1.0, 0.0]) == [0.25, -0.25] (abs tol 1e-9); exact_pg([0.0, 0.0, 0.0], [1.0, 0.0, -1.0]) is approximately [1/3, 0, -1/3]; exact_pg([0.0, 0.0, 0.0], [11.0, 10.0, 9.0]) equals exact_pg([0.0, 0.0, 0.0], [1.0, 0.0, -1.0]) to 1e-9 (reward shifts do not change the exact gradient); exact_pg(theta, r, baseline=b) equals exact_pg(theta, r) for any b (baseline does not change the exact gradient); softmax must subtract the max before exponentiating so softmax([1000.0, 0.0]) does not overflow.",
+      "starter": "import math\n\ndef softmax(theta):\n    ...\n\ndef exact_pg(theta, rewards, baseline=0.0):\n    ...\n",
+      "task": "Write softmax(theta) returning the probability list, and exact_pg(theta, rewards, baseline=0.0) returning the exact policy gradient of expected reward for a one-step softmax bandit: sum over actions a of pi(a) * (rewards[a] - baseline) * (e_a - pi), where e_a is the one-hot vector. Pure Python with math.exp; return a list of floats the same length as theta.",
+      "title": "Exact policy gradient for a softmax bandit"
+    },
+    {
+      "checks": "td_errors([0, 0, 1], [1.0, 2.0, 3.0], [False, False, True], 0.5, 99.0) == [0.0, -0.5, -2.0]; td_errors([0, 0, 0], [1.0, 2.0, 3.0], [False, False, False], 0.5, 4.0) == [0.0, -0.5, -1.0]; td_errors([1, 1], [0.0, 5.0], [True, False], 0.9, 2.0) == [1.0, -2.2] (abs tol 1e-9: the first step is terminal so values[1] is ignored, the second bootstraps from last_value); td_errors([], [], [], 0.9, 0.0) == [].",
+      "starter": "def td_errors(rewards, values, dones, gamma, last_value):\n    ...\n",
+      "task": "Write td_errors(rewards, values, dones, gamma, last_value) returning a list of one-step TD errors delta_t = r_t + gamma * V(s_{t+1}) - V(s_t), where V(s_{t+1}) is values[t+1] for t < T-1 and last_value for the final step, and is replaced by 0.0 whenever dones[t] is True.",
+      "title": "TD errors with terminals and bootstrap"
+    },
+    {
+      "checks": "nstep_targets([1, 1, 1], [False, False, False], 0.5, 8.0) == [2.75, 3.5, 5.0]; nstep_targets([1, 1, 1], [False, True, False], 0.5, 8.0) == [1.5, 1.0, 5.0] (the done at index 1 cuts the chain: G_1 = 1, G_0 = 1 + 0.5*1); nstep_targets([0, 0, 1], [False, False, True], 1.0, 100.0) == [1.0, 1.0, 1.0]; nstep_targets([], [], 0.9, 3.0) == []; single backwards pass.",
+      "starter": "def nstep_targets(rewards, dones, gamma, last_value):\n    ...\n",
+      "task": "Write nstep_targets(rewards, dones, gamma, last_value) that walks the rollout backwards and returns the list of targets G_t = r_t + gamma * G_{t+1}, starting from G_T = last_value, where G_{t+1} is reset to 0.0 for the step after a done (i.e. if dones[t] is True then G_t = r_t). This is the target the A2C critic regresses to and the quantity the advantage is built from.",
+      "title": "n-step bootstrapped targets"
+    },
+    {
+      "checks": "logits = torch.tensor([[2.0, 0.0, 0.0], [0.0, 0.0, 0.0]], requires_grad=True); actions = torch.tensor([0, 2]); adv = torch.tensor([1.0, -1.0]); loss = pg_loss(logits, actions, adv); abs(loss.item() - (-0.4296)) < 1e-3; after loss.backward(), logits.grad[0, 0] < 0 (taken action with positive advantage is pushed up) and logits.grad[1, 2] > 0 (negative advantage pushes the taken action down); abs(logits.grad[1, 2].item() - 1/3) < 1e-4; pg_loss(logits, actions, torch.zeros(2)).item() == 0.0; if advantages has requires_grad=True no gradient must reach it (advantages.grad is None after backward); normalize(torch.tensor([1., 2., 3., 6.])).mean().abs() < 1e-6 and abs(normalize(torch.tensor([1., 2., 3., 6.])).std().item() - 1) < 1e-4.",
+      "starter": "import torch\nimport torch.nn.functional as F\n\ndef pg_loss(logits, actions, advantages):\n    ...\n\ndef normalize(adv, eps=1e-8):\n    ...\n",
+      "task": "Write pg_loss(logits, actions, advantages) that computes -mean(log pi(a_i | logits_i) * advantages_i) using torch.log_softmax and gather, treating advantages as a constant (detach it). Return a scalar tensor. Then write normalize(adv, eps=1e-8) returning (adv - adv.mean()) / (adv.std() + eps).",
+      "title": "Policy-gradient surrogate loss in PyTorch"
+    }
+  ]
+}

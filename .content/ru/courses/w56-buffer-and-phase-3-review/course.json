@@ -1,0 +1,45 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Особенно ядро Triton и запуск FSDP+TP.",
+      "resources": [],
+      "title": "Закрой все неотмеченные пункты этапа 3"
+    },
+    {
+      "kind": "build",
+      "note": "Объясни all-reduce, FSDP vs TP vs PP, roofline, FlashAttention, PagedAttention за 15 минут.",
+      "resources": [],
+      "title": "Системы на доске"
+    },
+    {
+      "kind": "ship",
+      "note": "Одна страница: пять проектов, воспроизведение, PR, заметки по статьям, у каждого числа и ссылки.",
+      "resources": [
+        [
+          "GitHub Pages",
+          "https://pages.github.com/"
+        ]
+      ],
+      "title": "Сайт-портфолио"
+    }
+  ],
+  "goal": "Закрепи системные знания; финальная полировка портфолио.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w56-buffer-and-phase-3-review",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w55-reliability-at-scale"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Буфер и повторение этапа 3",
+  "week": 56
+}

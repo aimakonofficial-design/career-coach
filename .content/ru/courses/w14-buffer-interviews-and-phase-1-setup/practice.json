@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "cur = {'weeks': [{'week': 1, 'items': [{'kind':'learn','title':'A'},{'kind':'build','title':'B'}]}, {'week': 2, 'items': [{'kind':'read','title':'C'}]}, {'week': 13, 'items': [{'kind':'build','title':'D'}]}]}; unfinished_items(cur, {'w01-0'}) == [('w01-1','build','B'), ('w02-0','read','C')]; unfinished_items(cur, set(), max_week=1) == [('w01-0','learn','A'), ('w01-1','build','B')]; unfinished_items({'weeks': []}, set()) == []; ключи должны быть дополнены нулями (w01, а не w1).",
+      "starter": "def unfinished_items(curriculum: dict, done: set[str], max_week: int = 12) -> list[tuple[str, str, str]]:\n    ...\n",
+      "task": "Напиши unfinished_items(curriculum, done, max_week=12), где curriculum — словарь со списком 'weeks' (каждая неделя — словарь с целым 'week' и списком 'items', каждый пункт — словарь с 'kind' и 'title'), а done — множество ключей вида 'w03-1' (неделя, дополненная нулями до двух цифр, дефис, индекс пункта). Верни список (key, kind, title) для каждого пункта недель 1..max_week, чей ключ отсутствует в done, в порядке учебного плана.",
+      "title": "Ревизия чеклиста"
+    },
+    {
+      "checks": "slugify('Scaling Laws for Neural Language Models') == 'scaling-laws-for-neural-language-models'; slugify('  GPT-4: Technical Report!  ') == 'gpt-4-technical-report'; slugify('???') == ''; len(slugify('word ' * 30)) <= 50 and not slugify('word ' * 30).endswith('-'); note_path('2001.08361', 'Scaling Laws for Neural Language Models') == 'papers/2020-01-scaling-laws-for-neural-language-models.md'; note_path('2203.15556', 'Chinchilla') == 'papers/2022-03-chinchilla.md'.",
+      "starter": "import re\n\ndef slugify(title: str) -> str:\n    ...\n\ndef note_path(arxiv_id: str, title: str) -> str:\n    ...\n",
+      "task": "Напиши slugify(title), которая приводит к нижнему регистру, заменяет каждую последовательность небуквенно-цифровых символов на один дефис, убирает дефисы в начале и конце и обрезает до 50 символов без дефиса на конце. Затем напиши note_path(arxiv_id, title), возвращающую 'papers/YYYY-MM-slug.md', где YYYY-MM берётся из идентификатора arXiv нового формата (первые две цифры — год после 2000, следующие две — месяц).",
+      "title": "Имя файла заметки о статье"
+    },
+    {
+      "checks": "abs(power_law_loss(1e9, 0.076, 8.8e13) - 2.376) < 0.002; pts = [(n, power_law_loss(n, 0.076, 8.8e13)) for n in (1e7, 1e8, 1e9, 1e10)]; alpha, n_c = fit_power_law(pts); abs(alpha - 0.076) < 1e-6 and abs(n_c / 8.8e13 - 1) < 1e-4; fit_power_law([(1e2, 10.0), (1e4, 1.0)]) даёт alpha == 0.5 (с точностью 1e-9) и n_c == 1e4 (с относительной точностью 1e-6); нельзя импортировать numpy.",
+      "starter": "import math\n\ndef power_law_loss(n: float, alpha: float, n_c: float) -> float:\n    ...\n\ndef fit_power_law(points: list[tuple[float, float]]) -> tuple[float, float]:\n    ...\n",
+      "task": "Напиши power_law_loss(n, alpha, n_c), возвращающую (n_c / n) ** alpha, и fit_power_law(points), которая принимает список пар (n, loss) с n > 0 и loss > 0 и возвращает (alpha, n_c) методом наименьших квадратов по значениям log10: наклон log10(loss) от log10(n) равен -alpha, а n_c = 10 ** (intercept / alpha). Используй только модуль math. Ничего не округляй внутри функции.",
+      "title": "Степенной закон для loss и подгонка"
+    },
+    {
+      "checks": "allocate(10) == (5.4, 1.9); allocate(10, 0.5, 0.5) == (3.2, 3.2); allocate(1) == (1.0, 1.0); abs(tokens_needed(1e9) / 2.3e10 - 1) < 0.05; is_data_limited(1e9, 1e9) is True; is_data_limited(1e9, 1e11) is False; is_data_limited(1e6, 1e9) is False.",
+      "starter": "def allocate(c_ratio: float, n_exp: float = 0.73, d_exp: float = 0.27) -> tuple[float, float]:\n    ...\n\ndef tokens_needed(n: float) -> float:\n    ...\n\ndef is_data_limited(n: float, d: float) -> bool:\n    ...\n",
+      "task": "Напиши allocate(c_ratio, n_exp, d_exp), возвращающую (c_ratio ** n_exp, c_ratio ** d_exp), округлённые до 1 знака, и tokens_needed(n), возвращающую правило из статьи 5e3 * n ** 0.74. Затем напиши is_data_limited(n, d), которая возвращает True, когда d < tokens_needed(n).",
+      "title": "Распределение вычислений и требование к данным"
+    }
+  ]
+}

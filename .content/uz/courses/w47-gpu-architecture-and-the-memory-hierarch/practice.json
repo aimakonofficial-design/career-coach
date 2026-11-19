@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "r = roofline(*matmul_cost(1024, 1024, 1024), 989e12, 3.35e12): abs(r['intensity'] - 341.33) < 0.01, r['bound'] == 'compute', r['attainable'] == 989e12, abs(r['time'] - 2.1716e-6) < 1e-9; roofline(*matmul_cost(256, 256, 256), 989e12, 3.35e12)['bound'] == 'memory' and attainable within 1e9 of 285.9e12; matmul_cost(16, 8192, 8192) == (2147483648, 134742016); roofline(*matmul_cost(16, 8192, 8192), 989e12, 3.35e12)['time'] is within 1e-7 of 134742016 / 3.35e12; roofline(1, 0, 1, 1) raises ValueError; abs(roofline(295 * 1000, 1000, 989e12, 3.35e12)['ridge'] - 295.22) < 0.01.",
+      "starter": "def roofline(flops, nbytes, peak, bw):\n    ...\n\ndef matmul_cost(M, N, K, dtype_bytes=2):\n    ...\n",
+      "task": "Write roofline(flops, nbytes, peak, bw) that returns a dict with intensity (flops / nbytes), ridge (peak / bw), bound ('compute' if intensity >= ridge else 'memory'), attainable (min(peak, intensity * bw)) and time (max(flops / peak, nbytes / bw)). Raise ValueError if nbytes <= 0 or flops < 0. Also write matmul_cost(M, N, K, dtype_bytes=2) returning (flops, nbytes) with flops = 2MNK and nbytes = dtype_bytes * (MK + KN + MN).",
+      "title": "Roofline classifier"
+    },
+    {
+      "checks": "decode_floor(7e9, 1, 989e12, 3.35e12): time within 1e-6 of 0.0041791, tokens_per_sec within 1 of 239, bound 'memory'; decode_floor(7e9, 64, 989e12, 3.35e12)[0] equals the batch-1 time; decode_floor(7e9, 512, 989e12, 3.35e12): time within 1e-6 of 0.0072477, bound 'compute'; min_compute_bound_batch(7e9, 989e12, 3.35e12) == 296 (the ceiling of the ridge 295.22); min_compute_bound_batch(7e9, 989e12, 3.35e12, dtype_bytes=1) == 148; decode_floor(7e9, 8, 989e12, 3.35e12, kv_bytes_per_token=1e9)[0] is within 1e-6 of (14e9 + 8e9) / 3.35e12.",
+      "starter": "def decode_floor(n_params, batch, peak, bw, dtype_bytes=2, kv_bytes_per_token=0):\n    ...\n\ndef min_compute_bound_batch(n_params, peak, bw, dtype_bytes=2):\n    ...\n",
+      "task": "Write decode_floor(n_params, batch, peak, bw, dtype_bytes=2, kv_bytes_per_token=0) that models one decoding step: bytes = n_params * dtype_bytes + batch * kv_bytes_per_token, flops = 2 * n_params * batch, time = max(bytes / bw, flops / peak). Return (time, tokens_per_sec, bound) with tokens_per_sec = batch / time and bound 'memory' or 'compute'. Then write min_compute_bound_batch(n_params, peak, bw, dtype_bytes=2) returning the smallest integer batch at which bound becomes 'compute' with no KV cache.",
+      "title": "Decode throughput floor"
+    },
+    {
+      "checks": "tile_of(0, 300, 200, 128, 64) == (0, 0, 0, 128, 0, 64); tile_of(3, 300, 200, 128, 64) == (0, 3, 0, 128, 192, 8); tile_of(8, 300, 200, 128, 64) == (2, 0, 256, 44, 0, 64); tile_of(11, 300, 200, 128, 64) == (2, 3, 256, 44, 192, 8); tile_of(12, 300, 200, 128, 64) raises IndexError; the set of (row_start, col_start) over all 12 pids covers every tile exactly once; hbm_loads(4096, 4096, 4096, 128, 128) == (137438953472, 1073741824); hbm_loads(4096, 4096, 4096, 128, 128)[0] // hbm_loads(4096, 4096, 4096, 128, 128)[1] == 128.",
+      "starter": "def cdiv(a, b):\n    return -(-a // b)\n\ndef tile_of(pid, M, N, BM, BN):\n    ...\n\ndef hbm_loads(M, N, K, BM, BN):\n    ...\n",
+      "task": "Write tile_of(pid, M, N, BM, BN) returning (pid_m, pid_n, row_start, n_rows, col_start, n_cols) for row-major tile numbering with ceiling division (n_rows and n_cols are the number of VALID rows and columns, smaller than BM/BN only on edge tiles). Raise IndexError if pid is outside the grid. Also write hbm_loads(M, N, K, BM, BN) returning (naive, tiled) with naive = 2MNK and tiled = cdiv(M, BM) * cdiv(N, BN) * K * (BM + BN).",
+      "title": "Tile index math with masks"
+    },
+    {
+      "checks": "chain = [('mul', ['a', 'b'], 't1'), ('add', ['t1', 'c'], 't2'), ('gelu', ['t2'], 'y')], numel = 32768 * 4096, dtype_bytes = 2: traffic returns (2147483648, 1073741824); for a single op [('gelu', ['x'], 'y')] unfused == fused == 2 * numel * dtype_bytes; for [('mul', ['a', 'a'], 'y')] (same input twice) unfused counts 3 passes and fused counts 2 (a is read once, y written once); for [('mul', ['a', 'b'], 't'), ('add', ['t', 'c'], 'y'), ('exp', ['t'], 'z')] fused reads a, b, c and writes y and z: 5 passes, unfused 3 + 3 + 2 = 8 passes; the order of ops in the chain decides which inputs are internal.",
+      "starter": "def traffic(chain, numel, dtype_bytes):\n    ...\n",
+      "task": "Write traffic(chain, numel, dtype_bytes) where chain is a list of ops, each a tuple (name, list_of_input_names, output_name). Unfused: every op reads each of its inputs and writes its output once, so bytes = sum over ops of (len(inputs) + 1) * numel * dtype_bytes. Fused: the whole chain reads each DISTINCT external input once (an input that is the output of an earlier op in the chain is internal and costs nothing) and writes only outputs that are not consumed by a later op in the chain. Return (unfused_bytes, fused_bytes).",
+      "title": "Fusion byte accounting"
+    }
+  ]
+}

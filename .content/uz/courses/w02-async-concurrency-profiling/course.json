@@ -1,0 +1,74 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Event loop, `async`/`await`, `asyncio.gather`, semaphores for concurrency limits.",
+      "resources": [
+        [
+          "Real Python: async IO",
+          "https://realpython.com/async-io-python/"
+        ],
+        [
+          "httpx async",
+          "https://www.python-httpx.org/async/"
+        ]
+      ],
+      "title": "asyncio and httpx"
+    },
+    {
+      "kind": "learn",
+      "note": "The GIL, when `multiprocessing` beats threads, `concurrent.futures`.",
+      "resources": [
+        [
+          "concurrent.futures",
+          "https://docs.python.org/3/library/concurrent.futures.html"
+        ]
+      ],
+      "title": "Threads vs processes vs async"
+    },
+    {
+      "kind": "learn",
+      "note": "`cProfile`, `py-spy top` on a running process, reading a flame graph.",
+      "resources": [
+        [
+          "profile docs",
+          "https://docs.python.org/3/library/profile.html"
+        ],
+        [
+          "py-spy",
+          "https://github.com/benfred/py-spy"
+        ]
+      ],
+      "title": "Profiling"
+    },
+    {
+      "kind": "build",
+      "note": "Rewrite last week's script with asyncio: 50 concurrent API calls, a semaphore, progress bar, 10× faster. Profile before and after.",
+      "resources": [
+        [
+          "tqdm",
+          "https://tqdm.github.io/"
+        ]
+      ],
+      "title": "Async batch labeler"
+    }
+  ],
+  "goal": "LLM work is API-heavy and GPU-bound; you need to know what is waiting on what.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w02-async-concurrency-profiling",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w01-python-that-runs-unattended"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Async, concurrency, profiling",
+  "week": 2
+}

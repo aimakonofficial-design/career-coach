@@ -1,0 +1,67 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Обучи малую конфигурацию на Шекспире, затем на сэмпле OpenWebText на арендованном GPU. Выйди на эталонный loss.",
+      "resources": [
+        [
+          "nanoGPT",
+          "https://github.com/karpathy/nanoGPT"
+        ],
+        [
+          "Lambda GPU cloud",
+          "https://lambda.ai/"
+        ],
+        [
+          "RunPod",
+          "https://www.runpod.io/"
+        ]
+      ],
+      "title": "Воспроизведи nanoGPT"
+    },
+    {
+      "kind": "watch",
+      "note": "Byte-pair encoding с нуля.",
+      "resources": [
+        [
+          "Видео про токенизатор",
+          "https://www.youtube.com/watch?v=zduSFxRajkE"
+        ],
+        [
+          "minbpe",
+          "https://github.com/karpathy/minbpe"
+        ]
+      ],
+      "title": "Let's build the GPT tokenizer"
+    },
+    {
+      "kind": "read",
+      "note": "Словарь, специальные токены, почему токенизация даёт странное поведение модели.",
+      "resources": [
+        [
+          "LLM course ch. 6",
+          "https://huggingface.co/learn/llm-course/chapter6/1"
+        ]
+      ],
+      "title": "Курс HF: токенизаторы"
+    }
+  ],
+  "goal": "Воспроизведи nanoGPT сам; разберись в BPE настолько, чтобы написать его.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w07-nanogpt-and-tokenizers",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w06-let-s-build-gpt-part-1"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "nanoGPT и токенизаторы",
+  "week": 7
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "For q, k, v of shape (2, 5, 8): out.shape == (2, 5, 8) and weights.shape == (2, 5, 5); weights.sum(-1) is all ones within 1e-6; with mask = torch.tril(torch.ones(5, 5, dtype=torch.bool)), weights[..., i, j] == 0 for all j > i and torch.allclose(out, F.scaled_dot_product_attention(q, k, v, is_causal=True), atol=1e-6); for k, v of shape (2, 7, 8) and q of shape (2, 5, 8) with no mask, weights.shape == (2, 5, 7); must scale by sqrt(q.shape[-1]), not by d itself.",
+      "starter": "import math\nimport torch\nimport torch.nn.functional as F\n\ndef attention(q, k, v, mask=None):\n    ...\n    return out, weights\n",
+      "task": "Write attention(q, k, v, mask=None) for tensors q of shape (..., T_q, d), k of shape (..., T_k, d), v of shape (..., T_k, d_v). Compute scores = q @ k^T / sqrt(d), set positions where mask is False to -inf (mask is boolean, True = allowed, broadcastable to the scores), apply softmax over the last dimension, and return (output, weights). Do not call F.scaled_dot_product_attention inside.",
+      "title": "Scaled dot-product attention with a boolean mask"
+    },
+    {
+      "checks": "x = torch.arange(24.).view(2, 3, 4): split_heads(x, 2).shape == (2, 2, 3, 2); split_heads(x, 2)[0, 1, 0].tolist() == [2.0, 3.0]; torch.equal(merge_heads(split_heads(x, 2)), x); split_heads(x, 3) raises ValueError; merge_heads must call .contiguous() (or reshape) before view so it works on the transposed tensor.",
+      "starter": "import torch\n\ndef split_heads(x, n_head):\n    ...\n\ndef merge_heads(y):\n    ...\n",
+      "task": "Write split_heads(x, n_head) that turns a tensor of shape (B, T, C) into (B, n_head, T, C // n_head) so that head h holds channels h*(C//n_head) to (h+1)*(C//n_head), and merge_heads(y) that reverses it, turning (B, H, T, d) back into (B, T, H*d). Use view and transpose; raise ValueError if C is not divisible by n_head.",
+      "title": "Split and merge heads"
+    },
+    {
+      "checks": "sinusoidal_pe(128, 64).shape == (128, 64); pe[0].tolist() alternates 0.0, 1.0, 0.0, 1.0, ...; abs(pe[1, 0] - math.sin(1.0)) < 1e-6; abs(pe[1, 1] - math.cos(1.0)) < 1e-6; abs(pe[3, 2] - math.sin(3 / 10000 ** (2 / 64))) < 1e-5; torch.allclose(pe[10] @ pe[12], pe[50] @ pe[52], atol=1e-3) (dot product depends only on distance); all values in [-1, 1].",
+      "starter": "import math\nimport torch\n\ndef sinusoidal_pe(T, d):\n    ...\n",
+      "task": "Write sinusoidal_pe(T, d) returning a float tensor of shape (T, d) where pe[pos, 2i] = sin(pos / 10000**(2i/d)) and pe[pos, 2i+1] = cos(pos / 10000**(2i/d)). d is even. Use no Python loops over positions.",
+      "title": "Sinusoidal positional encoding"
+    },
+    {
+      "checks": "noam_lr(0, 512, 4000) == noam_lr(1, 512, 4000); abs(noam_lr(4000, 512, 4000) - 512 ** -0.5 * 4000 ** -0.5) < 1e-12; noam_lr(2000, 512, 4000) < noam_lr(4000, 512, 4000) > noam_lr(8000, 512, 4000); abs(noam_lr(4000, 512, 4000) / noam_lr(16000, 512, 4000) - 2.0) < 1e-9; peak_step(512, 4000) == 4000 and peak_step(64, 100) == 100; no loops in peak_step.",
+      "starter": "def noam_lr(step, d_model, warmup):\n    ...\n\ndef peak_step(d_model, warmup):\n    ...\n",
+      "task": "Write noam_lr(step, d_model, warmup) implementing the schedule from Attention Is All You Need: lr = d_model ** -0.5 * min(step ** -0.5, step * warmup ** -1.5), treating step 0 as step 1. Then write peak_step(d_model, warmup) that returns the integer step at which the schedule is highest, found by reasoning rather than by searching.",
+      "title": "Noam learning-rate schedule"
+    }
+  ]
+}

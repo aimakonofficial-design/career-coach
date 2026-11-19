@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 0,
+      "explanation": "That equation is the definition: A only scales v, by the eigenvalue 3.",
+      "kind": "choice",
+      "options": [
+        "v is an eigenvector of A with eigenvalue 3",
+        "A has rank 3",
+        "v is a singular vector with singular value 1/3",
+        "A must be the matrix 3 I"
+      ],
+      "question": "A @ v = 3 v for a nonzero vector v. Which statement is correct?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Writing x as a sum of eigen-components, step n multiplies component i by lambda_i^n; the largest magnitude eigenvalue wins exponentially fast.",
+      "kind": "choice",
+      "options": [
+        "Because renormalizing rotates the vector toward the largest row of A",
+        "Because each eigen-component is multiplied by its eigenvalue every step, so the component with the largest |lambda| eventually dominates",
+        "Because A becomes symmetric after enough multiplications",
+        "Because the norm of A @ x is always 1"
+      ],
+      "question": "Why does power iteration (multiply by A, renormalize, repeat) converge to the dominant eigenvector?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "numpy returns the singular values as a 1-d array of length min(n, m) = 40; you build diag(S) yourself if you need the matrix.",
+      "kind": "choice",
+      "options": [
+        "(50, 40)",
+        "(40, 40)",
+        "(40,)",
+        "(50,)"
+      ],
+      "question": "In M = U @ diag(S) @ Vt from np.linalg.svd, what is the shape of S for a (50, 40) matrix with full_matrices=False?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "Eckart-Young: the error is sqrt of the sum of the squared discarded singular values, sqrt(1 + 1) = sqrt(2).",
+      "kind": "choice",
+      "options": [
+        "sqrt(2)",
+        "2",
+        "1",
+        "sqrt(125)"
+      ],
+      "question": "A matrix has singular values [10, 5, 1, 1]. What is the Frobenius error of its best rank-2 approximation?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Singular values are non-negative by construction and say nothing about eigenvalue signs; rank, spectral norm, Frobenius norm and condition number all follow from them.",
+      "kind": "choice",
+      "options": [
+        "Its rank (number of nonzero singular values)",
+        "Its spectral norm (the largest singular value)",
+        "Its condition number (largest over smallest)",
+        "The sign of its eigenvalues"
+      ],
+      "question": "Which quantity is NOT read directly from the singular values of a matrix?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Uncentered SVD finds the direction of the mean, not of the variance. Centering each feature column is the required first step.",
+      "kind": "choice",
+      "options": [
+        "Transpose X so features are rows",
+        "Normalize every row to unit length",
+        "Subtract the mean of each column (center the data)",
+        "Square X to form X.T @ X"
+      ],
+      "question": "Before running PCA with the SVD on a data matrix X of shape (samples, features), what must you do first?"
+    },
+    {
+      "answers": [
+        "[1. 3.]\n3 4\nTrue"
+      ],
+      "code": "import numpy as np\nA = np.array([[2., 1.], [1., 2.]])\nvals, vecs = np.linalg.eigh(A)\nprint(vals)\nprint(round(float(np.linalg.det(A))), round(float(np.trace(A))))\nprint(np.allclose(vecs @ np.diag(vals) @ vecs.T, A))",
+      "explanation": "eigh returns eigenvalues ascending: 1 and 3. Determinant is their product 3, trace their sum 4. Q diag(lambda) Q.T rebuilds a symmetric matrix exactly.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "[4. 3.]\n(2, 2) (2,) (2, 2)\n5.0"
+      ],
+      "code": "import numpy as np\nM = np.array([[3., 0.], [0., 4.]])\nU, S, Vt = np.linalg.svd(M)\nprint(S)\nprint(U.shape, S.shape, Vt.shape)\nprint(float(np.linalg.norm(M)))",
+      "explanation": "A diagonal matrix with non-negative entries has those entries as singular values, sorted descending: [4, 3]. S is 1-d. The Frobenius norm is sqrt(9 + 16) = 5.0.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "(20, 20) (20, 30)\n2\nTrue"
+      ],
+      "code": "import numpy as np\nrng = np.random.default_rng(0)\nW = rng.standard_normal((20, 2)) @ rng.standard_normal((2, 30))\nU, S, Vt = np.linalg.svd(W, full_matrices=False)\nprint(U.shape, Vt.shape)\nprint(int((S > 1e-8).sum()))\nW2 = (U[:, :2] * S[:2]) @ Vt[:2]\nprint(np.allclose(W, W2))",
+      "explanation": "Thin SVD of a (20, 30) matrix gives U (20, 20) and Vt (20, 30). A product through an inner size of 2 has rank 2, so exactly 2 singular values are nonzero, and the rank-2 reconstruction is exact.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "torch.Size([4])\n1\n4.899"
+      ],
+      "code": "import torch\nA = torch.ones(4, 1) @ torch.ones(1, 6)\nS = torch.linalg.svdvals(A)\nprint(S.shape)\nprint(int((S > 1e-5).sum()))\nprint(round(S[0].item(), 4))",
+      "explanation": "An outer product of two vectors has rank 1. svdvals returns min(4, 6) = 4 values; one is nonzero. It equals the Frobenius norm of the all-ones 4x6 matrix, sqrt(24) = 4.899.",
+      "kind": "output"
+    }
+  ],
+  "locale": "en",
+  "sourceLocale": "en"
+}

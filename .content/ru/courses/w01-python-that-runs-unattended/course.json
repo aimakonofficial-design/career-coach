@@ -1,0 +1,132 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Dunder-методы, `__iter__`/`__next__`, генераторы, `itertools`. Напиши генератор, читающий файл 2 ГБ построчно без загрузки в память.",
+      "resources": [
+        [
+          "Python docs: iterators & generators",
+          "https://docs.python.org/3/tutorial/classes.html#iterators"
+        ],
+        [
+          "itertools",
+          "https://docs.python.org/3/library/itertools.html"
+        ]
+      ],
+      "title": "Модель данных Python, итераторы, генераторы"
+    },
+    {
+      "kind": "learn",
+      "note": "Аннотируй всё, запускай `mypy`. Пиши тесты на каждую функцию, которую оставляешь.",
+      "resources": [
+        [
+          "typing docs",
+          "https://docs.python.org/3/library/typing.html"
+        ],
+        [
+          "pytest: начало",
+          "https://docs.pytest.org/en/stable/getting-started.html"
+        ]
+      ],
+      "title": "Аннотации типов и pytest"
+    },
+    {
+      "kind": "learn",
+      "note": "Структурированные логи в файл, флаги CLI, экспоненциальная задержка при повторах вызовов API.",
+      "resources": [
+        [
+          "logging HOWTO",
+          "https://docs.python.org/3/howto/logging.html"
+        ],
+        [
+          "argparse tutorial",
+          "https://docs.python.org/3/howto/argparse.html"
+        ]
+      ],
+      "title": "Логирование, argparse, повторы запросов"
+    },
+    {
+      "kind": "build",
+      "note": "CLI, который читает 10 тыс. строк из SQLite, вызывает HTTP API с повторами и лимитом частоты, пишет результаты инкрементально и продолжает после сбоя.",
+      "resources": [
+        [
+          "модуль sqlite3",
+          "https://docs.python.org/3/library/sqlite3.html"
+        ]
+      ],
+      "title": "Устойчивый пакетный скрипт"
+    }
+  ],
+  "goal": "От скриптов, которые работают один раз, к программам, которые работают часами. Всё в этом квартале — с типами, тестами и логами.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": true
+  },
+  "hours": 12,
+  "id": "w01-python-that-runs-unattended",
+  "lessons": [
+    {
+      "hasExercise": false,
+      "n": 1,
+      "title": "О чём эта неделя"
+    },
+    {
+      "hasExercise": true,
+      "n": 2,
+      "title": "Генераторы: по одному элементу"
+    },
+    {
+      "hasExercise": true,
+      "n": 3,
+      "title": "Цепочка генераторов в пайплайн"
+    },
+    {
+      "hasExercise": true,
+      "n": 4,
+      "title": "Ленивое чтение огромного файла"
+    },
+    {
+      "hasExercise": true,
+      "n": 5,
+      "title": "itertools: стандартные детали для пайплайнов"
+    },
+    {
+      "hasExercise": true,
+      "n": 6,
+      "title": "Аннотации типов: поймать ошибки до запуска"
+    },
+    {
+      "hasExercise": true,
+      "n": 7,
+      "title": "Тесты: минимальная проверка, которая поймала бы баг"
+    },
+    {
+      "hasExercise": true,
+      "n": 8,
+      "title": "Логирование и флаги командной строки"
+    },
+    {
+      "hasExercise": true,
+      "n": 9,
+      "title": "Повторы с экспоненциальной задержкой"
+    },
+    {
+      "hasExercise": true,
+      "n": 10,
+      "title": "Возобновляемость: продолжить с места остановки"
+    },
+    {
+      "hasExercise": false,
+      "n": 11,
+      "title": "Проект недели: устойчивый пакетный скрипт"
+    }
+  ],
+  "locale": "ru",
+  "prerequisites": [],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Python, который работает без присмотра",
+  "week": 1
+}

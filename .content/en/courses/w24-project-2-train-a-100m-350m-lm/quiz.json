@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 3,
+      "explanation": "bf16 trades mantissa (7 bits) for range (8 exponent bits). fp16's 5 exponent bits give a tiny range, so gradients underflow unless the loss is scaled.",
+      "kind": "choice",
+      "options": [
+        "bf16 has more mantissa bits than fp16",
+        "bf16 is only used for the loss",
+        "PyTorch scales the loss automatically for bf16",
+        "bf16 keeps float32's 8 exponent bits, so its range is the same as float32 and small gradients do not underflow to zero"
+      ],
+      "question": "Why can you train in bfloat16 without the loss scaling that float16 needs?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Autocast casts inputs of matmuls to bf16 on the fly; the parameters themselves remain float32 master weights. Updates of size 1e-4 on weights near 1 would vanish in bf16.",
+      "kind": "choice",
+      "options": [
+        "The attention matmuls, for speed",
+        "Nothing; everything becomes bf16",
+        "The model weights held by the optimizer, so that small Adam updates are not lost in bf16's 3 significant digits",
+        "Only the embedding table"
+      ],
+      "question": "Under torch.autocast with bf16, which of these stays in float32, and why does it matter?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Nice numbers matter for kernel efficiency. The model learns to push the unused logits to minus infinity.",
+      "kind": "choice",
+      "options": [
+        "To add special tokens for chat",
+        "Because 50,257 overflows uint16",
+        "50,304 is a multiple of 128, so matmuls over the vocabulary dimension run on aligned tensor-core tiles; the 47 extra logits are never targets and cost nothing",
+        "To make the embedding table symmetric"
+      ],
+      "question": "Why pad the vocabulary from 50,257 to 50,304?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "The all-reduce is the expensive part; delaying it to the last micro-step exchanges the accumulated gradient once. no_sync() or require_backward_grad_sync does this.",
+      "kind": "choice",
+      "options": [
+        "Gradients are summed locally and all-reduced once per optimizer step, cutting communication by the accumulation factor without changing the result",
+        "To make each GPU train a different model",
+        "Because NCCL cannot run more than once per step",
+        "To avoid clipping gradients twice"
+      ],
+      "question": "In gradient accumulation under DDP, why turn off gradient synchronization for all but the last micro-step?"
+    },
+    {
+      "correctIndex": 1,
+      "explanation": "Logit t predicts token t+1. Without the shift the per-ending loss is noise and the argmin is random: 25% for four choices.",
+      "kind": "choice",
+      "options": [
+        "The model is undertrained",
+        "The logits were not shifted by one position relative to the tokens (or the mask covers the context), so the loss does not measure the endings",
+        "HellaSwag has only 2 endings",
+        "You used acc_norm instead of acc"
+      ],
+      "question": "Your HellaSwag scorer returns exactly 25.0% for GPT-2 124M, which should score about 29.5%. The most likely bug is:"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Adam keeps two running averages per parameter. Resuming without them changes the effective step sizes for hundreds of steps.",
+      "kind": "choice",
+      "options": [
+        "PyTorch refuses to load a model without it",
+        "It stores the learning-rate schedule",
+        "It is needed to compute MFU",
+        "Adam's moment estimates are needed so a resumed run continues the same optimization; restarting them cold produces a visible kink in the loss curve"
+      ],
+      "question": "Why save the optimizer state in a checkpoint even though it doubles the file size?"
+    },
+    {
+      "answers": [
+        "524288\n11444\nTrue"
+      ],
+      "code": "micro_batch, seq_len, grad_accum, world = 16, 1024, 32, 1\ntps = micro_batch * seq_len * grad_accum * world\nprint(tps)\nprint(6_000_000_000 // tps)\nworld, grad_accum = 8, 4\nprint(micro_batch * seq_len * grad_accum * world == tps)",
+      "explanation": "16 * 1024 * 32 = 524288 tokens per step, GPT-3's half-million. 6B tokens is 11444 full steps. Moving to 8 GPUs with accumulation 4 keeps the tokens per step identical.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "3 2\n1056 16"
+      ],
+      "code": "import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nm = nn.Sequential(nn.Embedding(100, 8), nn.RMSNorm(8), nn.Linear(8, 16, bias=False), nn.Linear(16, 8))\ndecay = [p for p in m.parameters() if p.dim() >= 2]\nno_decay = [p for p in m.parameters() if p.dim() < 2]\nprint(len(decay), len(no_decay))\nprint(sum(p.numel() for p in decay), sum(p.numel() for p in no_decay))",
+      "explanation": "Matrices: the 100x8 embedding, the 8x16 and 16x8 linears (800 + 128 + 128 = 1056) get weight decay. The RMSNorm gain (8) and the second linear's bias (8) do not.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "torch.Size([4, 6])\n[2, 1, 3, 2]\n[2, 1, 3, 2] [0, 0, 0, 1, 1, 1]"
+      ],
+      "code": "import torch\nctx, endings = [10, 11, 12], [[20, 21], [30], [40, 41, 42], [50, 51]]\nT = max(len(ctx) + len(e) for e in endings)\nmask = torch.zeros(4, T, dtype=torch.long)\nfor i, e in enumerate(endings):\n    mask[i, len(ctx):len(ctx) + len(e)] = 1\nprint(mask.shape)\nprint(mask.sum(1).tolist())\nprint(mask[:, 1:].sum(1).tolist(), mask[2].tolist())",
+      "explanation": "The longest row is 3 context + 3 ending = 6. The mask marks only ending tokens, so its row sums are the ending lengths; shifting it right by one drops a context position, which is always 0, so the sums are unchanged.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "8.6e-07 6.0e-04 6.0e-04\n3.30e-04 6.0e-05\n0 81"
+      ],
+      "code": "import math\ndef get_lr(step, max_lr=6e-4, min_lr=6e-5, warmup=700, total=11444):\n    if step < warmup:\n        return max_lr * (step + 1) / warmup\n    if step >= total:\n        return min_lr\n    r = (step - warmup) / (total - warmup)\n    return min_lr + 0.5 * (1 + math.cos(math.pi * r)) * (max_lr - min_lr)\nprint(f\"{get_lr(0):.1e} {get_lr(699):.1e} {get_lr(700):.1e}\")\nprint(f\"{get_lr(6072):.2e} {get_lr(20000):.1e}\")\nprint(50304 % 128, 50257 % 128)",
+      "explanation": "Warmup rises linearly to the peak at step 699; step 700 begins the cosine at the same value. Step 6072 is the midpoint of the decay, where the rate is the average of max and min. Beyond total it stays at min_lr. 50304 is a clean multiple of 128; 50257 is not (remainder 81).",
+      "kind": "output"
+    }
+  ],
+  "locale": "en",
+  "sourceLocale": "en"
+}

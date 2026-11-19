@@ -1,0 +1,30 @@
+{
+  "locale": "ru",
+  "sourceLocale": "ru",
+  "tasks": [
+    {
+      "checks": "get_stats([1, 2, 1, 2, 3]) == {(1, 2): 2, (2, 1): 1, (2, 3): 1}; get_stats([7]) == {}; merge([1, 2, 1, 2, 3], (1, 2), 4) == [4, 4, 3]; merge([97, 97, 97, 98], (97, 97), 256) == [256, 97, 98]; merge([], (1, 2), 9) == []; входной список после merge не изменился.",
+      "starter": "def get_stats(ids):\n    ...\n\ndef merge(ids, pair, new_id):\n    ...\n",
+      "task": "Напиши get_stats(ids), возвращающую словарь, который отображает каждую соседнюю пару (a, b) в её счётчик, и merge(ids, pair, new_id), возвращающую новый список, где каждое неперекрывающееся вхождение pair заменено на new_id при проходе слева направо. Входной список изменять нельзя.",
+      "title": "Статистика пар и слияние"
+    },
+    {
+      "checks": "train_bpe('aaabdaaabac', 3) возвращает ids [258, 100, 258, 97, 99] и merges {(97, 97): 256, (256, 97): 257, (257, 98): 258}; train_bpe('ab', 5) выполняет только 1 слияние и возвращает ([256], {(97, 98): 256}); train_bpe('a', 3) возвращает ([97], {}); нужно использовать логику get_stats/merge, а не библиотеку.",
+      "starter": "def train_bpe(text, num_merges):\n    ids = list(text.encode(\"utf-8\"))\n    merges = {}\n    for i in range(num_merges):\n        ...\n    return ids, merges\n",
+      "task": "Напиши train_bpe(text, num_merges), которая начинает с UTF-8-байтов text и выполняет num_merges слияний, каждый раз выбирая самую частую соседнюю пару (ничьи разрешаются по порядку первой вставки, как делает max(stats, key=stats.get)) и назначая id 256, 257, ... по порядку. Верни (ids, merges), где merges — словарь, отображающий пару в новый id в порядке выучивания. Остановись раньше, если пар не осталось.",
+      "title": "Обучи байтовый BPE"
+    },
+    {
+      "checks": "При merges = {(97, 97): 256, (256, 97): 257, (257, 98): 258}: build_vocab(merges)[258] == b'aaab'; encode('aaab', merges) == [258]; encode('ab', merges) == [97, 98]; encode('aaaa', merges) == [256, 256]; encode('', merges) == []; decode(encode(s, merges), vocab) == s для s из ['aaab', 'héllo 日本', '']; decode([128], vocab) == '\\ufffd' (символ замены, без исключения).",
+      "starter": "def build_vocab(merges):\n    vocab = {i: bytes([i]) for i in range(256)}\n    ...\n    return vocab\n\ndef encode(text, merges):\n    ...\n\ndef decode(ids, vocab):\n    ...\n",
+      "task": "Даны merges (пара в id) и производный vocab (id в байты). Напиши encode(text, merges) и decode(ids, vocab). encode должна раз за разом применять слияние с наименьшим id среди пар, присутствующих в тексте, пока не останется пар, которые можно слить. decode склеивает байты и декодирует UTF-8 с errors='replace'. Также напиши build_vocab(merges), возвращающую словарь id-в-байты для id 0..255 плюс каждое слияние.",
+      "title": "Кодирование и декодирование слияниями"
+    },
+    {
+      "checks": "round(get_lr(0, 1.0, 0.1, 10, 100), 6) == 0.1; get_lr(9, 1.0, 0.1, 10, 100) == 1.0; abs(get_lr(55, 1.0, 0.1, 10, 100) - 0.55) < 1e-9; get_lr(100, 1.0, 0.1, 10, 100) == 0.1; get_lr(5000, 1.0, 0.1, 10, 100) == 0.1; расписание не возрастает при it >= warmup; tokens_per_step(12, 1024, 40) == 491520; tokens_per_step(8, 256, 4) == 8192.",
+      "starter": "import math\n\ndef get_lr(it, max_lr, min_lr, warmup, total):\n    ...\n\ndef tokens_per_step(batch_size, block_size, grad_accum):\n    ...\n",
+      "task": "Напиши get_lr(it, max_lr, min_lr, warmup, total): при it < warmup верни max_lr * (it + 1) / warmup; при it >= total верни min_lr; иначе верни min_lr плюс половина от (1 + cos(pi * ratio)), умноженная на (max_lr - min_lr), где ratio = (it - warmup) / (total - warmup). Также напиши tokens_per_step(batch_size, block_size, grad_accum), возвращающую число токенов, которое видит один шаг оптимизатора.",
+      "title": "Расписание скорости обучения: разогрев плюс косинус"
+    }
+  ]
+}

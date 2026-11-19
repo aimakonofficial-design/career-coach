@@ -1,0 +1,67 @@
+{
+  "deliverables": [
+    {
+      "kind": "ship",
+      "note": "Напиши 15 людям из целевых лабораторий, с чьей работой ты взаимодействовала (PR, статьи, issue). Конкретные технические зацепки, не просьбы о работе.",
+      "resources": [
+        [
+          "Anthropic careers",
+          "https://www.anthropic.com/careers"
+        ],
+        [
+          "OpenAI careers",
+          "https://openai.com/careers"
+        ],
+        [
+          "xAI careers",
+          "https://x.ai/careers"
+        ],
+        [
+          "Microsoft AI",
+          "https://microsoft.ai/careers/"
+        ]
+      ],
+      "title": "Выйди на связь"
+    },
+    {
+      "kind": "ship",
+      "note": "Research Engineer (post-training/RL/data/evals) в Anthropic и OpenAI; MTS Post-Training and RL в xAI; MTS ML в Microsoft AI; MSL в Meta. Плюс смежные лаборатории и inference-компании.",
+      "resources": [
+        [
+          "Meta careers",
+          "https://www.metacareers.com/"
+        ]
+      ],
+      "title": "Откликайся"
+    },
+    {
+      "kind": "learn",
+      "note": "Разберись в H-1B/O-1 и UK Global Talent; лаборатории спонсируют, но сроки важны.",
+      "resources": [
+        [
+          "O-1 overview",
+          "https://www.uscis.gov/working-in-the-united-states/temporary-workers/o-1-visa-individuals-with-extraordinary-ability-or-achievement"
+        ]
+      ],
+      "title": "Визы и релокация"
+    }
+  ],
+  "goal": "Превратить два года публичной работы в собеседования.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w60-referrals-and-applications",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w59-interview-prep-iii-systems-and-debugging"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Рекомендации и отклики",
+  "week": 60
+}

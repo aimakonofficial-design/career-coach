@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "x = torch.tensor([[3.0, 4.0]]), weight = torch.ones(2): rms_norm(x, weight, eps=0.0) is close to [[0.8485, 1.1314]] (atol 1e-4); for random x of shape (2, 5, 64) with weight ones, rms_norm(x, w).pow(2).mean(-1) is all ones within 1e-5 and the result matches torch.nn.functional.rms_norm(x, (64,), w, eps=1e-6) within 1e-5; with weight = 2 * ones the output doubles; an input x of dtype torch.bfloat16 returns dtype torch.bfloat16; an input shifted by +10 on every channel must NOT produce the same output as the unshifted input (no mean subtraction).",
+      "starter": "import torch\n\ndef rms_norm(x, weight, eps=1e-6):\n    ...\n",
+      "task": "Write rms_norm(x, weight, eps=1e-6) that normalizes the last dimension of x by its root mean square (computed in float32), multiplies by weight (shape (dim,)), and returns a tensor with the same dtype as x. Do not subtract the mean and do not use nn.LayerNorm or nn.RMSNorm.",
+      "title": "RMSNorm as a function"
+    },
+    {
+      "checks": "ffn_hidden(512) == 1536; ffn_hidden(4096) == 11008; ffn_hidden(576) == 1536; ffn_hidden(768, multiple_of=64) == 2048; swiglu_params(512, 1536) == 2359296; mlp_params(512) == 2097152; swiglu_params(4096, 11008) == 135266304; all results are Python ints.",
+      "starter": "def ffn_hidden(dim, multiple_of=256):\n    ...\n\ndef swiglu_params(dim, hidden):\n    ...\n\ndef mlp_params(dim):\n    ...\n",
+      "task": "Write ffn_hidden(dim, multiple_of=256) implementing Llama's rule: take int(2 * 4 * dim / 3) and round it up to the nearest multiple of multiple_of. Then write swiglu_params(dim, hidden) returning the number of parameters of a bias-free SwiGLU MLP with three matrices (dim->hidden, dim->hidden, hidden->dim), and mlp_params(dim) returning the parameter count of a plain bias-free 4x MLP.",
+      "title": "SwiGLU hidden width and parameter count"
+    },
+    {
+      "checks": "cos, sin = rope_cos_sin(16, 8): cos.shape == sin.shape == (16, 8); cos[0] is all ones and sin[0] all zeros; abs(sin[1, 0] - math.sin(1.0)) < 1e-6; cos[:, 0] equals cos[:, 4] (both halves share angles); for random q, k of shape (8): apply_rope(q, cos[0], sin[0]) equals q; apply_rope(q, cos[m], sin[m]).norm() equals q.norm() within 1e-5 for m in 0..15; the dot product apply_rope(q, cos[3], sin[3]) @ apply_rope(k, cos[1], sin[1]) equals the one for positions (10, 8) within 1e-5 and differs from positions (3, 2); for x of shape (2, 4, 16, 8), apply_rope(x, cos, sin).shape == (2, 4, 16, 8).",
+      "starter": "import torch\n\ndef rope_cos_sin(T, head_dim, theta=10000.0):\n    ...\n\ndef rotate_half(x):\n    ...\n\ndef apply_rope(x, cos, sin):\n    ...\n",
+      "task": "Write rope_cos_sin(T, head_dim, theta=10000.0) returning (cos, sin), each of shape (T, head_dim), where pair i (channels i and i + head_dim/2) at position m uses angle m * theta ** (-2i / head_dim). Write apply_rope(x, cos, sin) that rotates the last dimension of x (shape (..., T, head_dim)) using x * cos + rotate_half(x) * sin, where rotate_half maps (x1, x2) to (-x2, x1) for the two halves.",
+      "title": "RoPE with the rotate-half convention"
+    },
+    {
+      "checks": "k = torch.arange(16.).view(1, 2, 4, 2): expand_kv(k, 6).shape == (1, 6, 4, 2); torch.equal(expand_kv(k, 6)[0, 2], k[0, 0]) and torch.equal(expand_kv(k, 6)[0, 3], k[0, 1]); expand_kv(k, 2) equals k; expand_kv(k, 5) raises ValueError; kv_cache_bytes(32, 32, 128, 1) == 524288; kv_cache_bytes(32, 8, 128, 8192) == 2**30; kv_cache_bytes(24, 4, 64, 4096) == 100663296.",
+      "starter": "import torch\n\ndef expand_kv(k, n_head):\n    ...\n\ndef kv_cache_bytes(n_layers, n_kv_heads, head_dim, seq_len, bytes_per=2):\n    ...\n",
+      "task": "Write expand_kv(k, n_head) where k has shape (B, n_kv, T, hd) and n_head is a multiple of n_kv. Return a tensor of shape (B, n_head, T, hd) in which query head h uses KV head h // (n_head // n_kv) (contiguous groups, as in Llama). Raise ValueError if n_head is not divisible by n_kv. Also write kv_cache_bytes(n_layers, n_kv_heads, head_dim, seq_len, bytes_per=2) returning the KV cache size in bytes as an int.",
+      "title": "Expand KV heads for grouped-query attention"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "check_message('I reviewed PR #42 and reproduced the 1.3x speedup; is per-head scaling planned?') == []; check_message('Any opening on your team?') == ['no reference', 'no number', 'job word: opening']; check_message('See https://x.dev/a. Great work.') == ['no number', 'no question']; check_message('Your section 4 result (3 points) matches mine; did it hold at scale?') == []; check_message(' '.join(['word'] * 121) + ' #1 2?') == ['too long']; check_message('Position and job hiring opportunities #1 2?') == ['job word: job', 'job word: hiring', 'job word: opportunit', 'job word: position'].",
+      "starter": "import re\n\ndef check_message(text: str, max_words: int = 120) -> list[str]:\n    ...\n",
+      "task": "Write check_message(text, max_words=120) returning a list of issue strings, in this order when they apply: 'too long' when the word count exceeds max_words; 'no reference' when the text contains neither a PR/issue number like #123 nor an http(s) URL nor the phrase 'section N'; 'no number' when it contains no digit; 'no question' when it has no '?'; and 'job word: X' for each of the substrings job, opening, hiring, opportunit, position found in the lowercased text (in that order). Return [] when the message passes.",
+      "title": "outreach message checker"
+    },
+    {
+      "checks": "ev = {'pytorch': 'all projects', 'rlhf': 'Project 3', 'distributed training': 'week 44'}; pa = {'phd': 'reproduction + PRs'}; r = split_requirements(['Strong PyTorch', 'RLHF or RL fine-tuning', 'Distributed training at scale', 'PhD or equivalent', 'Rust'], ev, pa); r['have'] == [('Strong PyTorch', 'all projects'), ('RLHF or RL fine-tuning', 'Project 3'), ('Distributed training at scale', 'week 44')]; r['partial'] == [('PhD or equivalent', 'reproduction + PRs')]; r['lack'] == ['Rust']; r['coverage'] == 0.7; should_apply(r) is True; should_apply({'coverage': 0.5}) is False; split_requirements([], ev, pa)['coverage'] == 0.0.",
+      "starter": "def split_requirements(reqs: list[str], evidence: dict[str, str], partial: dict[str, str]) -> dict:\n    ...\n\ndef should_apply(result: dict, threshold: float = 0.6) -> bool:\n    ...\n",
+      "task": "Write split_requirements(reqs, evidence, partial) where reqs is a list of requirement strings, evidence maps lowercase keywords to artifact strings and partial maps lowercase keywords to equivalence arguments. For each requirement (matched case-insensitively by substring, evidence checked before partial), classify it as have, partial or lack. Return a dict {'have': [(req, artifact), ...], 'partial': [(req, argument), ...], 'lack': [req, ...], 'coverage': (len(have) + 0.5 * len(partial)) / len(reqs)}; coverage is 0.0 for an empty list. Then write should_apply(result, threshold=0.6) returning result['coverage'] >= threshold.",
+      "title": "requirement coverage"
+    },
+    {
+      "checks": "o = [{'person': 'maya', 'sent': '2026-10-25', 'replied': None, 'followed_up': None}, {'person': 'tom', 'sent': '2026-11-05', 'replied': '2026-11-06', 'followed_up': None}, {'person': 'ana', 'sent': '2026-10-20', 'replied': None, 'followed_up': None}, {'person': 'li', 'sent': '2026-10-01', 'replied': None, 'followed_up': '2026-10-12'}]; followups_due(o, '2026-11-08') == ['ana', 'maya']; followups_due(o, '2026-10-29') == ['ana']; followups_due([], '2026-11-08') == []; funnel([(1, 'applied'), (2, 'applied'), (1, 'screen'), (1, 'screen'), (3, 'applied')], ['applied', 'screen', 'offer']) == [('applied', 3), ('screen', 1), ('offer', 0)]; funnel([], ['applied']) == [('applied', 0)].",
+      "starter": "from datetime import date\n\ndef followups_due(outreach: list[dict], today: str, days: int = 10) -> list[str]:\n    ...\n\ndef funnel(events: list[tuple[int, str]], stages: list[str]) -> list[tuple[str, int]]:\n    ...\n",
+      "task": "Write followups_due(outreach, today, days=10) where outreach is a list of dicts with keys person, sent (ISO date string), replied (ISO string or None) and followed_up (ISO string or None); return the list of person names whose message was sent at least days ago, has no reply and no follow-up, ordered by sent date. Then write funnel(events, stages) where events is a list of (app_id, stage) tuples; return a list of (stage, number of distinct app_ids that reached it) for every stage in stages, in that order, with 0 for stages nobody reached.",
+      "title": "follow-ups and funnel"
+    },
+    {
+      "checks": "h1b_dates(date(2027, 2, 10)) == (date(2027, 3, 1), date(2027, 10, 1)); h1b_dates(date(2027, 3, 15)) == (date(2028, 3, 1), date(2028, 10, 1)); h1b_dates(date(2027, 3, 1)) == (date(2028, 3, 1), date(2028, 10, 1)); o1_estimate(date(2027, 2, 10)) == (date(2027, 4, 14), date(2027, 5, 19)); faster_route(date(2027, 2, 10)) == 'O-1'; faster_route(date(2027, 9, 1)) == 'O-1'; o1_estimate(date(2027, 2, 10), prep_weeks=0, premium_business_days=0, consular_weeks=0) == (date(2027, 2, 10), date(2027, 2, 10)).",
+      "starter": "from datetime import date, timedelta\n\ndef h1b_dates(offer: date) -> tuple[date, date]:\n    ...\n\ndef o1_estimate(offer: date, prep_weeks: int = 9, premium_business_days: int = 15, consular_weeks: int = 2) -> tuple[date, date]:\n    ...\n\ndef faster_route(offer: date) -> str:\n    ...\n",
+      "task": "Write h1b_dates(offer) returning (registration_date, earliest_start) where registration is March 1 of the offer year if the offer is before March 1, else March 1 of the next year, and earliest start is October 1 of the registration year. Write o1_estimate(offer, prep_weeks=9, premium_business_days=15, consular_weeks=2) returning (filed, earliest_start) where filed = offer + prep_weeks weeks and earliest_start = filed + premium_business_days * 7 / 5 days + consular_weeks weeks (use timedelta(days=...) with the float). Then write faster_route(offer) returning 'O-1' when the O-1 estimate starts earlier than the H-1B earliest start, else 'H-1B'.",
+      "title": "visa timeline estimates"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Clipped objective, почему стабилен, GAE.",
+      "resources": [
+        [
+          "PPO",
+          "https://arxiv.org/abs/1707.06347"
+        ],
+        [
+          "GAE",
+          "https://arxiv.org/abs/1506.02438"
+        ]
+      ],
+      "title": "PPO"
+    },
+    {
+      "kind": "read",
+      "note": "SFT → reward-модель → PPO с KL-штрафом. Канонический пайплайн.",
+      "resources": [
+        [
+          "InstructGPT",
+          "https://arxiv.org/abs/2203.02155"
+        ]
+      ],
+      "title": "InstructGPT"
+    },
+    {
+      "kind": "build",
+      "note": "Реализуй PPO с нуля (не stable-baselines) и выйди на бенчмарк Spinning Up.",
+      "resources": [
+        [
+          "Spinning Up PPO",
+          "https://spinningup.openai.com/en/latest/algorithms/ppo.html"
+        ]
+      ],
+      "title": "PPO на задаче непрерывного управления"
+    }
+  ],
+  "goal": "Прочитай статьи, определившие post-training.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w31-ppo-and-the-rlhf-pipeline",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w30-rl-fundamentals-ii-policy-gradients"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "PPO и пайплайн RLHF",
+  "week": 31
+}

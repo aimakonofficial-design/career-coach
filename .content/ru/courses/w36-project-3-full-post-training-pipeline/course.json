@@ -1,0 +1,57 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "Скрипты для каждого этапа из своего шаблона; один конфиг; чекпоинты на каждом этапе.",
+      "resources": [
+        [
+          "verl examples",
+          "https://github.com/volcengine/verl/tree/main/examples"
+        ]
+      ],
+      "title": "Собери пайплайн"
+    },
+    {
+      "kind": "build",
+      "note": "SFT (своя смесь) → DPO (UltraFeedback) → GRPO (GSM8K + подмножество MATH). Оцени каждый этап своим набором.",
+      "resources": [
+        [
+          "MATH dataset",
+          "https://huggingface.co/datasets/hendrycks/competition_math"
+        ]
+      ],
+      "title": "Прогони все этапы на базе 3–8B"
+    },
+    {
+      "kind": "ship",
+      "note": "Таблица evals по этапам, стоимость, провалы, что бы изменила. Опубликуй модели и отчёт.",
+      "resources": [],
+      "title": "Отчёт по этапам"
+    }
+  ],
+  "goal": "База → SFT → предпочтения → RL, всё на одной модели, всё оценено.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w36-project-3-full-post-training-pipeline",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w35-grpo-and-rl-on-verifiable-rewards"
+  ],
+  "project": {
+    "deliverables": [
+      "SFT, DPO, and GRPO checkpoints of one model, on the Hub",
+      "Per-stage eval table with CIs",
+      "Public report including cost and failures",
+      "Reusable pipeline repo"
+    ]
+  },
+  "sourceLocale": "ru",
+  "title": "Проект 3: полный пайплайн post-training",
+  "week": 36
+}

@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Страничный KV-кэш, continuous batching.",
+      "resources": [
+        [
+          "PagedAttention",
+          "https://arxiv.org/abs/2309.06180"
+        ],
+        [
+          "vLLM docs",
+          "https://docs.vllm.ai/"
+        ]
+      ],
+      "title": "PagedAttention / vLLM"
+    },
+    {
+      "kind": "read",
+      "note": "Draft-модели, доля принятия, гарантия точности.",
+      "resources": [
+        [
+          "Speculative decoding",
+          "https://arxiv.org/abs/2211.17192"
+        ]
+      ],
+      "title": "Speculative decoding"
+    },
+    {
+      "kind": "build",
+      "note": "Разверни модель Проекта 3 через vLLM и SGLang; нагрузочно протестируй реалистичной смесью промптов; измерь TTFT, throughput и стоимость за миллион токенов.",
+      "resources": [
+        [
+          "SGLang",
+          "https://docs.sglang.ai/"
+        ]
+      ],
+      "title": "Разверни свою модель"
+    }
+  ],
+  "goal": "Как модели обслуживают в масштабе: экономика индустрии.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w50-inference-engines",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w49-torch-compile-and-training-performance"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Inference-движки",
+  "week": 50
+}

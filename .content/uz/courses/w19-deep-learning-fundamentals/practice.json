@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "init_std(512, 'relu') within 1e-9 of math.sqrt(2/512) = 0.0625; init_std(100, 'linear') == 0.1; init_std(9, 'tanh') within 1e-9 of 5/9; after kaiming_init_ on nn.Sequential(nn.Linear(512, 512), nn.ReLU(), nn.Conv2d(3, 16, 3)): the linear weight std is within 10% of 0.0625, the conv weight std is within 15% of sqrt(2/27), and all biases are exactly zero; a module with no Linear/Conv2d is left unchanged; unknown nonlinearity raises ValueError.",
+      "starter": "import math\nimport torch\nimport torch.nn as nn\n\ndef init_std(fan_in, nonlinearity):\n    ...\n\n@torch.no_grad()\ndef kaiming_init_(model):\n    for m in model.modules():\n        if isinstance(m, (nn.Linear, nn.Conv2d)):\n            ...\n",
+      "task": "Write init_std(fan_in, nonlinearity) that returns the weight standard deviation that keeps the activation second moment constant through a layer: sqrt(1/fan_in) for 'linear' or 'tanh' (use gain 5/3 for tanh), sqrt(2/fan_in) for 'relu'. Then write kaiming_init_(model) that, for every nn.Linear and nn.Conv2d in model.modules(), fills the weight with N(0, init_std(fan_in, 'relu')^2) and zeros the bias if present. For a conv, fan_in = in_channels * kernel_h * kernel_w.",
+      "title": "variance-preserving init"
+    },
+    {
+      "checks": "For x = torch.randn(4, 10, 8) * 3 + 5 with torch.manual_seed(0), layer_norm(x, torch.ones(8), torch.zeros(8)) is allclose (atol 1e-5) to torch.nn.LayerNorm(8)(x); the output's per-token mean has abs max below 1e-5 and per-token biased std is within 1e-3 of 1; rms_norm(x, torch.ones(8)) has per-token root-mean-square within 1e-3 of 1; for zero-mean input (x - x.mean(-1, keepdim=True)) layer_norm and rms_norm agree within 1e-4; layer_norm([[1., 2., 3.]], ones, zeros) is allclose to [[-1.2247, 0, 1.2247]] (atol 1e-3); output shape equals input shape; must reduce over the last dimension only (works for 2-d and 3-d input).",
+      "starter": "import torch\n\ndef layer_norm(x, gamma, beta, eps=1e-5):\n    ...\n\ndef rms_norm(x, gamma, eps=1e-5):\n    ...\n",
+      "task": "Write layer_norm(x, gamma, beta, eps=1e-5) and rms_norm(x, gamma, eps=1e-5) for a torch tensor x whose last dimension is the feature dimension. layer_norm subtracts the mean and divides by the biased standard deviation over the last dimension, then applies gamma and beta. rms_norm divides by sqrt(mean(x^2) + eps) over the last dimension and multiplies by gamma, with no mean subtraction.",
+      "title": "LayerNorm and RMSNorm as functions"
+    },
+    {
+      "checks": "Block(8)(torch.zeros(2, 8)).shape == (2, 8); Block(8, residual=False, norm=False) with its linear weight and bias set to zero returns all zeros for any input, while Block(8, norm=False) with zero weights returns the input unchanged (the identity path); isinstance(Block(8, norm=False).norm, nn.Identity); first_layer_grad(50, True, True) is between 1 and 1000; first_layer_grad(50, False, False) is below 1e-10; first_layer_grad(50, True, False) is above 1e6; the function returns a Python float; the same seed gives the same result twice.",
+      "starter": "import torch\nimport torch.nn as nn\n\nclass Block(nn.Module):\n    def __init__(self, d, residual=True, norm=True):\n        super().__init__()\n        ...\n    def forward(self, x):\n        ...\n\ndef first_layer_grad(depth, residual, norm, d=64, seed=0):\n    torch.manual_seed(seed)\n    ...\n",
+      "task": "Write class Block(nn.Module) with __init__(self, d, residual=True, norm=True) holding an nn.Linear(d, d) and an nn.LayerNorm(d) (or nn.Identity when norm is False). forward computes h = relu(linear(norm(x))) and returns x + h when residual is True, else h. Then write first_layer_grad(depth, residual, norm, d=64, seed=0) that builds nn.Sequential of depth Blocks, feeds torch.randn(32, d), backpropagates the mean squared output, and returns the gradient norm of the first block's linear weight as a float.",
+      "title": "residual block with switches"
+    },
+    {
+      "checks": "dropout(torch.ones(5), 0.5, training=False) equals torch.ones(5); dropout(torch.ones(5), 0.0, training=True) equals torch.ones(5); with g = torch.Generator().manual_seed(0), dropout(torch.ones(10000), 0.5, True, g) contains only the values 0.0 and 2.0, about 50% zeros (between 45% and 55%), and a mean between 0.95 and 1.05; dropout(torch.ones(10000), 0.25, True, g) contains only 0.0 and values within 1e-6 of 4/3; dropout(x, 1.0, True) raises ValueError; output shape equals input shape.",
+      "starter": "import torch\n\ndef dropout(x, p, training, generator=None):\n    ...\n",
+      "task": "Write dropout(x, p, training, generator=None) that implements inverted dropout on a torch tensor: when training is False or p == 0 return x unchanged; otherwise draw a Bernoulli mask keeping each element with probability 1 - p (use torch.rand(x.shape, generator=generator) < 1 - p), zero the dropped elements and scale the kept ones by 1 / (1 - p). Raise ValueError if p is not in [0, 1).",
+      "title": "inverted dropout"
+    }
+  ]
+}

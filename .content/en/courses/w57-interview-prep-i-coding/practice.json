@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "torch.manual_seed(0); q, k, v = torch.randn(3, 2, 5, 32).unbind(0); out = causal_attention(q, k, v, 4); out.shape == (2, 5, 32); ref = torch.nn.functional.scaled_dot_product_attention(*(t.view(2, 5, 4, 8).transpose(1, 2) for t in (q, k, v)), is_causal=True).transpose(1, 2).reshape(2, 5, 32); torch.allclose(out, ref, atol=1e-5); for T=1 the output equals v; changing k[:, 3] must not change out[:, :3] (causality); attention_shapes(2, 5, 32, 4) == ((2, 4, 5, 8), (2, 4, 5, 5), (2, 5, 32)); a D not divisible by n_heads raises an error.",
+      "starter": "import math, torch\n\ndef causal_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, n_heads: int) -> torch.Tensor:\n    ...\n\ndef attention_shapes(B: int, T: int, D: int, n_heads: int) -> tuple[tuple, tuple, tuple]:\n    ...\n",
+      "task": "Implement causal_attention(q, k, v) for tensors of shape (B, T, D) and an integer n_heads: split D into n_heads heads of size D // n_heads, compute scaled dot-product attention with a causal mask (future positions get -inf before softmax), merge the heads back and return a (B, T, D) tensor. No output projection. Use view/transpose, not Python loops over heads or positions. Then write attention_shapes(B, T, D, n_heads) returning the tuple of shapes (q_heads, scores, output) as tuples of ints.",
+      "title": "causal multi-head attention"
+    },
+    {
+      "checks": "v = {('l','o','w'): 5, ('l','o','w','e','r'): 2, ('n','e','w'): 3}; c = pair_counts(v); c[('l','o')] == 7 and c[('o','w')] == 7 and c[('e','w')] == 3 and c[('w','e')] == 2; best_pair(c) == ('o','w'); merge_pair(v, ('o','w')) == {('l','ow'): 5, ('l','ow','e','r'): 2, ('n','e','w'): 3}; merge_pair({('a','a','a'): 1}, ('a','a')) == {('aa','a'): 1} (left-to-right, non-overlapping); pair_counts({}) == {}; best_pair({}) is None; merge_pair must not use str.replace on a joined string.",
+      "starter": "def pair_counts(vocab: dict[tuple[str, ...], int]) -> dict[tuple[str, str], int]:\n    ...\n\ndef merge_pair(vocab: dict[tuple[str, ...], int], pair: tuple[str, str]) -> dict[tuple[str, ...], int]:\n    ...\n\ndef best_pair(counts: dict[tuple[str, str], int]):\n    ...\n",
+      "task": "Write pair_counts(vocab) that takes a dict mapping word tuples of symbols to integer frequencies and returns a dict of adjacent-pair counts weighted by frequency, and merge_pair(vocab, pair) that returns a new vocab where every adjacent occurrence of the pair is replaced by the concatenated symbol, scanning left to right so occurrences do not overlap. Then write best_pair(counts) returning the pair with the highest count, ties broken by the lexicographically larger pair, or None for empty counts.",
+      "title": "BPE merge step"
+    },
+    {
+      "checks": "r = top_p_filter([0.1, 0.6, 0.25, 0.05], 0.8); [round(x, 4) for x in r] == [0.0, 0.7059, 0.2941, 0.0]; abs(sum(r) - 1) < 1e-9; top_p_filter([0.9, 0.1], 0.5) == [1.0, 0.0] (top token always kept); top_p_filter([0.5, 0.5], 1.0) == [0.5, 0.5]; [round(x, 3) for x in apply_temperature([2.0, 0.0], 1.0)] == [0.881, 0.119]; apply_temperature([1000.0, 1000.0], 1.0) == [0.5, 0.5] (no overflow); lower temperature must sharpen: apply_temperature([2.0, 0.0], 0.5)[0] > 0.881.",
+      "starter": "import math\n\ndef top_p_filter(probs: list[float], p: float) -> list[float]:\n    ...\n\ndef apply_temperature(logits: list[float], t: float) -> list[float]:\n    ...\n",
+      "task": "Write top_p_filter(probs, p) that takes a list of probabilities summing to 1 and returns a list of the same length where tokens outside the nucleus are 0.0 and the kept tokens are renormalized to sum to 1. The nucleus is the smallest set of highest-probability tokens whose mass reaches p: sort descending, keep every token whose cumulative mass BEFORE it is strictly less than p (this keeps the token that crosses the threshold), and always keep the top token. Return values in the original token order. Then write apply_temperature(logits, t) returning the softmax of logits / t as a list (use math.exp with max subtraction).",
+      "title": "top-p filter"
+    },
+    {
+      "checks": "run_accumulation(10, 4) == [(4, 1.0), (8, 1.0), (10, 0.5)]; run_accumulation(8, 4) == [(4, 1.0), (8, 1.0)]; run_accumulation(3, 1) == [(1, 1.0), (2, 1.0), (3, 1.0)]; run_accumulation(0, 4) == []; effective_lr_factor(8, True) == 1.0; effective_lr_factor(8, False) == 8; the final partial window must produce exactly one step.",
+      "starter": "def run_accumulation(n_batches: int, accum_steps: int) -> list[tuple[int, float]]:\n    ...\n\ndef effective_lr_factor(accum_steps: int, divide_loss: bool) -> float:\n    ...\n",
+      "task": "Write run_accumulation(n_batches, accum_steps) that simulates a training loop without torch: iterate i from 1 to n_batches, accumulate a 'gradient' counter by 1.0 / accum_steps per micro-batch, and whenever i % accum_steps == 0 or i == n_batches perform an 'optimizer step': record (i, round(accumulated, 6)) in a list and reset the accumulator to 0. Return the list of recorded steps. Also write effective_lr_factor(accum_steps, divide_loss) returning the multiplier applied to the effective learning rate: 1.0 when divide_loss is True, otherwise accum_steps.",
+      "title": "grad accumulation skeleton"
+    }
+  ]
+}

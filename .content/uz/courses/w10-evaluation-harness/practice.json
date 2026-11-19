@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "final_number('x\\n#### 7') == '7'; final_number('#### 1,250') == '1250'; final_number('#### -3.5') == '-3.5'; final_number('answer 7') is None; score_gsm8k('#### 7', '#### 7') is True; score_gsm8k('the answer is 7', '#### 7') is False; score_gsm8k('no marker', 'no marker') is False (None must not equal None).",
+      "starter": "import re\n\ndef final_number(text: str) -> str | None:\n    ...\n\ndef score_gsm8k(prediction: str, reference: str) -> bool:\n    ...\n",
+      "task": "Write final_number(text) that returns the number following a '####' marker as a string with commas removed (or None if there is no marker), and score_gsm8k(prediction, reference) that returns True when both extracted numbers are equal and not None. Negative numbers and decimals must be handled.",
+      "title": "GSM8K exact-match scorer"
+    },
+    {
+      "checks": "pass_at_k(10, 0, 1) == 0.0; pass_at_k(4, 2, 1) == 0.5; pass_at_k(4, 2, 3) == 1.0; pass_at_k(5, 5, 2) == 1.0; abs(mean_pass_at_k([(4, 2), (4, 0)], 1) - 0.25) < 1e-9; mean_pass_at_k([], 1) must not raise (return 0.0); must use math.comb, not loops over samples.",
+      "starter": "from math import comb\n\ndef pass_at_k(n: int, c: int, k: int) -> float:\n    ...\n\ndef mean_pass_at_k(results: list[tuple[int, int]], k: int) -> float:\n    ...\n",
+      "task": "Implement pass_at_k(n, c, k) using the unbiased estimator 1 - C(n-c, k)/C(n, k) from the HumanEval paper, returning 1.0 when n - c < k. Then write mean_pass_at_k(results, k) where results is a list of (n, c) tuples, one per problem, returning the average pass@k across problems.",
+      "title": "pass@k estimator"
+    },
+    {
+      "checks": "combine_verdicts('A','B') == 'model'; combine_verdicts('B','A') == 'base'; combine_verdicts('A','A') == 'tie'; combine_verdicts('tie','tie') == 'tie'; combine_verdicts('A','tie') == 'tie'; win_rate([('A','B'),('A','A'),('B','A'),('tie','tie')]) == {'model':1,'base':1,'tie':2,'inconsistency':0.25}; win_rate([]) returns counts of 0 and inconsistency 0.0 without dividing by zero.",
+      "starter": "def combine_verdicts(first: str, swapped: str) -> str:\n    ...\n\ndef win_rate(pairs: list[tuple[str, str]]) -> dict:\n    ...\n",
+      "task": "Write combine_verdicts(first, swapped) where first is the judge's verdict ('A', 'B' or 'tie') when the model's answer was shown as A, and swapped is the verdict when the model's answer was shown as B. Return 'model', 'base' or 'tie'. Then write win_rate(pairs) that takes a list of (first, swapped) tuples and returns a dict with keys model, base, tie (counts) and inconsistency (fraction of pairs where the two verdicts were not mirror images, i.e. not A/B, B/A or tie/tie).",
+      "title": "Swap-corrected pairwise verdicts"
+    },
+    {
+      "checks": "summarize([0.62, 0.65, 0.68], 100) == (0.65, 0.03, 0.0477); summarize([0.7], 100) == (0.7, 0.0, 0.0458); summarize([0.5, 0.5], 400) == (0.5, 0.0, 0.025); must not raise for a single seed (statistics.stdev needs 2 values, handle it).",
+      "starter": "import math, statistics\n\ndef summarize(scores: list[float], n_items: int) -> tuple[float, float, float]:\n    ...\n",
+      "task": "Write summarize(scores, n_items) where scores is a list of win rates (one per seed, floats in [0,1]) and n_items is the number of eval prompts. Return a tuple (mean, seed_std, item_se) where seed_std is the sample standard deviation across seeds (0.0 if only one seed) and item_se = sqrt(mean * (1 - mean) / n_items). Round each value to 4 decimals.",
+      "title": "Seed summary with standard error"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "deliverables": [
+    {
+      "kind": "build",
+      "note": "LoRA (or full) fine-tune of a 3–8B model on your dataset. Sweep LR and epochs; pick by eval, not loss.",
+      "resources": [
+        [
+          "Alignment handbook recipes",
+          "https://github.com/huggingface/alignment-handbook"
+        ]
+      ],
+      "title": "Train the final model"
+    },
+    {
+      "kind": "build",
+      "note": "Categorize 50 failures. Fix the top category by changing the data, retrain, show the delta.",
+      "resources": [],
+      "title": "Error analysis"
+    },
+    {
+      "kind": "ship",
+      "note": "Model card, eval table, what didn't work, cost in GPU-hours. Push model + dataset + repo + a blog post.",
+      "resources": [
+        [
+          "Model cards",
+          "https://huggingface.co/docs/hub/model-cards"
+        ],
+        [
+          "GitHub Pages",
+          "https://pages.github.com/"
+        ]
+      ],
+      "title": "Write-up with real numbers"
+    }
+  ],
+  "goal": "Your first public research artifact and your job application in one.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w11-project-1-fine-tune-evaluate-publish",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w10-evaluation-harness"
+  ],
+  "project": {
+    "deliverables": [
+      "Dataset on the Hub with datasheet",
+      "Fine-tuned model on the Hub with model card",
+      "Eval table: base vs fine-tuned, 3 seeds, custom + standard evals",
+      "Public write-up including failures and cost"
+    ]
+  },
+  "sourceLocale": "en",
+  "title": "Project 1: fine-tune, evaluate, publish",
+  "week": 11
+}

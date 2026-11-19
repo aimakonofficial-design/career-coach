@@ -1,0 +1,74 @@
+{
+  "deliverables": [
+    {
+      "kind": "learn",
+      "note": "Run MMLU, GSM8K, HumanEval subsets on your base and fine-tuned models.",
+      "resources": [
+        [
+          "lm-eval-harness",
+          "https://github.com/EleutherAI/lm-evaluation-harness"
+        ]
+      ],
+      "title": "lm-evaluation-harness"
+    },
+    {
+      "kind": "read",
+      "note": "Know what each measures and its known problems.",
+      "resources": [
+        [
+          "MMLU",
+          "https://arxiv.org/abs/2009.03300"
+        ],
+        [
+          "GSM8K",
+          "https://arxiv.org/abs/2110.14168"
+        ],
+        [
+          "HumanEval",
+          "https://arxiv.org/abs/2107.03374"
+        ]
+      ],
+      "title": "Benchmark papers"
+    },
+    {
+      "kind": "learn",
+      "note": "Pairwise judging, position bias, length bias, verbosity.",
+      "resources": [
+        [
+          "MT-Bench / judge paper",
+          "https://arxiv.org/abs/2306.05685"
+        ]
+      ],
+      "title": "LLM-as-judge and its biases"
+    },
+    {
+      "kind": "build",
+      "note": "100 held-out prompts, a rubric, an automated judge, and a human spot-check of 30. Report variance across 3 seeds.",
+      "resources": [
+        [
+          "Hamel: your AI product needs evals",
+          "https://hamel.dev/blog/posts/evals/"
+        ]
+      ],
+      "title": "Custom eval for your domain"
+    }
+  ],
+  "goal": "Labs are obsessed with evals; most candidates ignore them.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w10-evaluation-harness",
+  "lessons": [],
+  "locale": "en",
+  "prerequisites": [
+    "w09-build-your-dataset-with-sql-python"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "Evaluation harness",
+  "week": 10
+}

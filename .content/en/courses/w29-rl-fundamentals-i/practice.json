@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "returns_to_go([1, 0, 0, 8], 0.5) == [2.0, 2.0, 4.0, 8.0]; returns_to_go([-1, -1, 10], 1.0) == [8.0, 9.0, 10.0]; returns_to_go([], 0.9) == []; returns_to_go([3], 0.0) == [3]; output length equals input length; a single reversed pass (O(T)), no gamma ** k.",
+      "starter": "def returns_to_go(rewards, gamma):\n    ...\n",
+      "task": "Write returns_to_go(rewards, gamma) that takes a list of per-step rewards r1..rT and returns a list of the same length where element t is G_t = r_{t+1} + gamma*r_{t+2} + ... (the discounted sum from that step to the end). Walk the list backwards with the recursion G_t = r + gamma*G_{t+1}; do not use nested loops or explicit powers of gamma.",
+      "title": "Discounted returns-to-go"
+    },
+    {
+      "checks": "Q=[0.0,0.0]; N=[0,0]; update_q(Q,N,1,4) == 4.0 and Q == [0.0, 4.0] and N == [0, 1]; after further update_q(Q,N,1,2) Q[1] == 3.0; choose([1.0, 5.0, 5.0], 0.0, random.Random(0)) == 1 (lowest index among ties); with eps=1.0 every result of 100 calls is in range(len(Q)) and not all equal; with eps=0.0 rng.randrange is never called; must call rng.random() once to decide explore vs exploit (not the global random module); update_q must not keep a growing list of rewards.",
+      "starter": "import random\n\ndef update_q(Q, N, a, r):\n    ...\n\ndef choose(Q, eps, rng):\n    ...\n",
+      "task": "Write update_q(Q, N, a, r) that updates lists Q and N in place for arm a with reward r using the incremental mean Q[a] += (r - Q[a]) / N[a] after incrementing N[a], and returns Q[a]. Then write choose(Q, eps, rng) that returns a random index with probability eps (use rng.random() and rng.randrange(len(Q))) and otherwise the index of the largest Q with ties going to the lowest index.",
+      "title": "Incremental mean and epsilon-greedy choice"
+    },
+    {
+      "checks": "Chain MDP P = {0: {0: [(1.0, 1, 0.0, False)]}, 1: {0: [(1.0, 2, 1.0, True)]}, 2: {0: [(1.0, 2, 0.0, True)]}} with policy {s: {0: 1.0} for s in P} and gamma 0.5 gives V[0] == 0.5, V[1] == 1.0, V[2] == 0.0 (abs tol 1e-6); the 4x4 Sutton-Barto gridworld (terminals 0 and 15, reward -1 per step, uniform random policy, gamma 1.0) gives round(V[1]) == -14, round(V[2]) == -20, round(V[3]) == -22; a two-outcome stochastic transition [(0.5, 1, 0.0, False), (0.5, 2, 4.0, True)] from state 0 with V[1] fixed by a terminal self-loop must weight outcomes by prob; must use 0.0 for the next-state value when done is True.",
+      "starter": "def policy_evaluation(P, policy, gamma, theta=1e-8):\n    V = {s: 0.0 for s in P}\n    ...\n    return V\n",
+      "task": "Write policy_evaluation(P, policy, gamma, theta=1e-8) for an MDP in Gymnasium format P[s][a] = [(prob, s2, reward, done), ...] and a stochastic policy policy[s][a] = probability. Use in-place iterative Bellman expectation updates starting from V = 0, treating the continuation value as 0 when done is True, and stop when the largest change in a sweep is below theta. Return the dict V.",
+      "title": "Policy evaluation on a dict MDP"
+    },
+    {
+      "checks": "Two-state MDP P = {0: {0: [(1.0, 0, 0.0, False)], 1: [(1.0, 1, 1.0, True)]}, 1: {0: [(1.0, 1, 0.0, True)]}} with gamma 0.9: V[0] == 1.0 (tol 1e-6), V[1] == 0.0, pi[0] == 1; the 4x4 goal gridworld (only state 15 terminal, +1 for entering it, 0 otherwise, gamma 0.9) gives abs(V[0] - 0.9**5) < 1e-6 and abs(V[14] - 1.0) < 1e-6 and pi[14] == 3 (right) and pi[11] == 1 (down); must stop (not loop forever) on an MDP where the terminal state has a self-loop with done True.",
+      "starter": "def value_iteration(P, gamma, theta=1e-8):\n    V = {s: 0.0 for s in P}\n    ...\n    return V, pi\n",
+      "task": "Write value_iteration(P, gamma, theta=1e-8) for the same MDP format. Apply in-place Bellman optimality updates V[s] = max_a sum(p*(r + gamma*(0 if done else V[s2]))) until the largest change is below theta, then return (V, pi) where pi[s] is the greedy action (lowest action index among ties within 1e-9).",
+      "title": "Value iteration with greedy policy extraction"
+    }
+  ]
+}

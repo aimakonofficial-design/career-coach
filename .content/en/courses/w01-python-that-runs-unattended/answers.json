@@ -1,0 +1,47 @@
+[
+  {
+    "checks": "list(countdown(5)) == [5, 4, 3, 2, 1]; list(countdown(0)) == []; the function body contains yield and does not call list() or build a list.",
+    "n": 2,
+    "solution": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n"
+  },
+  {
+    "checks": "list(evens(countdown(10))) == [10, 8, 6, 4, 2]; list(evens([1, 3, 5])) == []; list(evens([])) == []; evens uses yield.",
+    "n": 3,
+    "solution": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n\ndef evens(numbers):\n    for x in numbers:\n        if x % 2 == 0:\n            yield x\n"
+  },
+  {
+    "checks": "list(nonempty(['  a ', '', '  ', 'b\\n'])) == ['a', 'b']; list(nonempty([])) == []; uses yield; strips both ends (leading and trailing spaces removed).",
+    "n": 4,
+    "solution": "def nonempty(lines):\n    for line in lines:\n        s = line.strip()\n        if s:\n            yield s\n"
+  },
+  {
+    "checks": "first_k_evens(3) == [2, 4, 6]; first_k_evens(0) == []; uses islice; does not hand-write a counting loop inside first_k_evens.",
+    "n": 5,
+    "solution": "from itertools import islice\n\ndef evens_forever():\n    n = 2\n    while True:\n        yield n\n        n += 2\n\ndef first_k_evens(k):\n    return list(islice(evens_forever(), k))\n"
+  },
+  {
+    "checks": "Signature annotates token_lists as Iterable[list[str]] (or equivalent such as Iterable[List[str]]), min_len as int, and the return as Iterator[list[str]] (Generator[...] also acceptable); behavior unchanged: list(drop_short([['a']*4, ['b']*5])) == [['b']*5].",
+    "n": 6,
+    "solution": "from typing import Iterable, Iterator\n\ndef drop_short(token_lists: Iterable[list[str]], min_len: int = 5) -> Iterator[list[str]]:\n    for toks in token_lists:\n        if len(toks) >= min_len:\n            yield toks\n"
+  },
+  {
+    "checks": "Both test functions exist with the exact names, each contains at least one assert comparing list(evens(...)) to the expected list; the first includes at least one even and one odd input and expects only the even values; the second asserts list(evens([])) == []. Both tests would pass against the given evens.",
+    "n": 7,
+    "solution": "def evens(numbers):\n    for x in numbers:\n        if x % 2 == 0:\n            yield x\n\ndef test_evens_keeps_even_drops_odd():\n    assert list(evens([2, 3])) == [2]\n\ndef test_evens_empty():\n    assert list(evens([])) == []\n"
+  },
+  {
+    "checks": "a = build_parser().parse_args(['--db','x.db']); a.db == 'x.db' and a.limit == 10000 and a.resume is False; build_parser().parse_args(['--db','y','--limit','5','--resume']).limit == 5 and .resume is True; parse_args([]) raises SystemExit because --db is required.",
+    "n": 8,
+    "solution": "import argparse\n\ndef build_parser():\n    p = argparse.ArgumentParser()\n    p.add_argument(\"--db\", required=True)\n    p.add_argument(\"--limit\", type=int, default=10_000)\n    p.add_argument(\"--resume\", action=\"store_true\")\n    return p\n"
+  },
+  {
+    "checks": "with_retries(lambda: 7) == 7; a fn that raises TimeoutError twice then returns 'ok' gives 'ok' and was called 3 times; a fn that always raises TimeoutError raises TimeoutError after exactly `attempts` calls; a fn raising ValueError is called exactly once and ValueError propagates.",
+    "n": 9,
+    "solution": "def with_retries(fn, attempts=5, base=0.5):\n    for i in range(attempts):\n        try:\n            return fn()\n        except TimeoutError:\n            if i == attempts - 1:\n                raise\n"
+  },
+  {
+    "checks": "todo_items([(1,'a'),(2,'b'),(4,'d')], {1,2}) == [(4,'d')]; todo_items([], set()) == []; todo_items([(3,'c'),(1,'a')], set()) == [(3,'c'),(1,'a')] (order preserved).",
+    "n": 10,
+    "solution": "def todo_items(items, done):\n    return [(i, t) for i, t in items if i not in done]\n"
+  }
+]

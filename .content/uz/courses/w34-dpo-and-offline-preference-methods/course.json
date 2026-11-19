@@ -1,0 +1,59 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Derive the DPO loss from the RLHF objective; understand the implicit reward.",
+      "resources": [
+        [
+          "DPO",
+          "https://arxiv.org/abs/2305.18290"
+        ]
+      ],
+      "title": "DPO"
+    },
+    {
+      "kind": "read",
+      "note": "KTO, SimPO, ORPO: what each changes and why.",
+      "resources": [
+        [
+          "SimPO",
+          "https://arxiv.org/abs/2405.14734"
+        ],
+        [
+          "KTO",
+          "https://arxiv.org/abs/2402.01306"
+        ]
+      ],
+      "title": "Variants"
+    },
+    {
+      "kind": "build",
+      "note": "Train with TRL's DPOTrainer on UltraFeedback; sweep β; evaluate win rate vs SFT with your judge and on AlpacaEval-style prompts.",
+      "resources": [
+        [
+          "TRL DPO",
+          "https://huggingface.co/docs/trl/dpo_trainer"
+        ]
+      ],
+      "title": "DPO on your SFT model"
+    }
+  ],
+  "goal": "Preference optimization without a separate reward model.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w34-dpo-and-offline-preference-methods",
+  "lessons": [],
+  "locale": "uz",
+  "prerequisites": [
+    "w33-reward-models-and-preference-data"
+  ],
+  "project": null,
+  "sourceLocale": "en",
+  "title": "DPO and offline preference methods",
+  "week": 34
+}

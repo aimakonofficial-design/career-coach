@@ -1,0 +1,30 @@
+{
+  "locale": "uz",
+  "sourceLocale": "en",
+  "tasks": [
+    {
+      "checks": "vs = [[10*r + i for i in range(8)] for r in range(4)]: result[k] == [60, 64, 68, 72, 76, 80, 84, 88] for every k; sent == [12, 12, 12, 12]; len(log) == 2 * (W-1) * W == 24; the reduce-scatter entries for sender 2 list chunks [2, 1, 0] in step order; works for W = 2, 3, 5 and 8 with random integer vectors (compare to the elementwise sum); raises ValueError if the length is not divisible by W; no numpy or torch.",
+      "starter": "def ring_allreduce(vectors):\n    W, n = len(vectors), len(vectors[0])\n    c = n // W\n    ...\n    return result, sent, log\n",
+      "task": "Write ring_allreduce(vectors) in pure Python, where vectors is a list of W equal-length lists of numbers (length divisible by W). Simulate the ring algorithm: W-1 reduce-scatter steps in which each rank sends one chunk to its right neighbor (rank+1 mod W) and adds the chunk it receives, then W-1 all-gather steps that forward finished chunks. Return (result, sent, log) where result is the list of W final vectors (all equal to the elementwise sum), sent is the list of elements each rank transmitted, and log is a list of (phase, step, sender, chunk_index) tuples. Every rank must send exactly one chunk per step; use a snapshot so all sends in a step use pre-step values.",
+      "title": "Ring all-reduce simulator"
+    },
+    {
+      "checks": "abs(t_ring(1e9, 8, 400e9, 10e-6) - 0.004515) < 1e-6; abs(t_tree(1e9, 8, 400e9, 10e-6) - 0.00506) < 1e-6; choose_algo(25e6, 8, 400e9, 10e-6) == 'tree'; choose_algo(1e9, 8, 400e9, 10e-6) == 'ring'; choose_algo(25e6, 1024, 400e9, 10e-6) == 'tree'; abs(crossover_bytes(8, 400e9, 10e-6) - 128e6) < 1; crossover_bytes(2, 400e9, 10e-6) == 0.0; choose_algo(crossover_bytes(8, 400e9, 10e-6), 8, 400e9, 10e-6) == 'ring' (tie goes to ring).",
+      "starter": "import math\n\ndef t_ring(S, W, B, alpha):\n    ...\n\ndef t_tree(S, W, B, alpha):\n    ...\n\ndef choose_algo(S, W, B, alpha):\n    ...\n\ndef crossover_bytes(W, B, alpha):\n    ...\n",
+      "task": "Write t_ring(S, W, B, alpha) = 2(W-1) alpha + 2(W-1)/W * S/B and t_tree(S, W, B, alpha) = 2 ceil(log2 W) alpha + 2 S/B, then choose_algo(S, W, B, alpha) returning 'ring' or 'tree' (ring on ties) and crossover_bytes(W, B, alpha) returning the S at which the two are equal, B alpha W (W - 1 - ceil(log2 W)). Return 0.0 when that quantity is negative or zero (tree never wins, e.g. W = 2).",
+      "title": "Ring versus tree time model"
+    },
+    {
+      "checks": "parse_bench([('all_reduce', 2**30, 0.004)], 8)[0]['busbw'] is within 1e-3 of 469.8e9 and 'algbw' within 1e-3 of 268.435e9; parse_bench([('all_gather', 2**30, 0.004)], 8)[0]['busbw'] is within 1e-3 of 234.9e9; parse_bench([('broadcast', 1000, 1.0)], 4)[0]['busbw'] == 1000.0; parse_bench([('all_reduce', 1e6, 1e-3), ('all_reduce', 1e9, 1e-2)], 8) has peak_busbw == 175e9; parse_bench([('alltoall', 1, 1)], 8) raises ValueError; peak_busbw([]) == 0.0.",
+      "starter": "def parse_bench(rows, W):\n    ...\n\ndef peak_busbw(table):\n    ...\n",
+      "task": "Write parse_bench(rows, W) where rows is a list of (collective_name, n_bytes, seconds) tuples. Return a list of dicts with keys name, bytes, algbw (bytes/seconds) and busbw, using the nccl-tests factors: 2(W-1)/W for 'all_reduce', (W-1)/W for 'all_gather' and 'reduce_scatter', 1 for 'broadcast'. Unknown collective names raise ValueError. Also write peak_busbw(table) returning the maximum busbw over the parsed list, or 0.0 for an empty list.",
+      "title": "busbw from a benchmark table"
+    },
+    {
+      "checks": "exposed_time([(0, 10)], [(2, 6)]) == 0; exposed_time([(0, 10)], [(8, 14)]) == 4; exposed_time([(0, 4), (6, 10)], [(2, 8), (12, 13)]) == 3; exposed_time([], [(0, 5), (3, 7)]) == 7 (overlapping comm counts once); exposed_time([(0, 1.5)], [(1.0, 2.5)]) == 1.0; exposed_time([(5, 6), (0, 2)], [(1, 7)]) == 3; exposed_time([(0, 10)], []) == 0; must run in O(n log n), not by enumerating time units.",
+      "starter": "def exposed_time(compute, comm):\n    ...\n",
+      "task": "Write exposed_time(compute, comm) where compute and comm are lists of (start, end) float intervals (possibly overlapping and unsorted). Return the total length of time during which at least one comm interval is active and no compute interval is active. Merge overlapping intervals first; do not iterate over integer time slots.",
+      "title": "Exposed communication from intervals"
+    }
+  ]
+}

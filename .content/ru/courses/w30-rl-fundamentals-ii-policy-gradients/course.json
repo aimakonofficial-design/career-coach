@@ -1,0 +1,55 @@
+{
+  "deliverables": [
+    {
+      "kind": "read",
+      "note": "Теорема policy gradient, REINFORCE, baseline, actor-critic.",
+      "resources": [
+        [
+          "Sutton & Barto",
+          "http://incompleteideas.net/book/the-book-2nd.html"
+        ]
+      ],
+      "title": "Sutton & Barto, гл. 13"
+    },
+    {
+      "kind": "read",
+      "note": "Ясный обзор от REINFORCE до PPO.",
+      "resources": [
+        [
+          "Policy gradient survey",
+          "https://lilianweng.github.io/posts/2018-04-08-policy-gradient/"
+        ]
+      ],
+      "title": "Lilian Weng: policy gradient algorithms"
+    },
+    {
+      "kind": "build",
+      "note": "С baseline и без; построй дисперсию оценки градиента.",
+      "resources": [
+        [
+          "Spinning Up",
+          "https://spinningup.openai.com/en/latest/"
+        ]
+      ],
+      "title": "REINFORCE и A2C на CartPole"
+    }
+  ],
+  "goal": "Семейство, к которому относится каждый RL-метод для LLM.",
+  "has": {
+    "practice": true,
+    "quiz": true,
+    "reference": true,
+    "screens": false
+  },
+  "hours": 12,
+  "id": "w30-rl-fundamentals-ii-policy-gradients",
+  "lessons": [],
+  "locale": "ru",
+  "prerequisites": [
+    "w29-rl-fundamentals-i"
+  ],
+  "project": null,
+  "sourceLocale": "ru",
+  "title": "Основы RL II: policy gradients",
+  "week": 30
+}

@@ -1,0 +1,110 @@
+{
+  "items": [
+    {
+      "correctIndex": 0,
+      "explanation": "MMLU is a log-likelihood task: no text is generated; the harness compares the probability the model assigns to each choice.",
+      "kind": "choice",
+      "options": [
+        "The log-likelihood of each candidate answer letter is computed and the most likely one is chosen",
+        "The model generates an answer letter and it is compared by exact match",
+        "A judge model grades the free-text answer",
+        "The model's answer is executed against unit tests"
+      ],
+      "question": "How is MMLU normally scored by lm-evaluation-harness?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "strict-match requires the #### format; flexible-extract takes the last number anywhere, so the gap is the number of format failures.",
+      "kind": "choice",
+      "options": [
+        "The model is contaminated",
+        "The few-shot examples were wrong",
+        "The batch size was too small",
+        "Many answers were correct but not in the expected #### format"
+      ],
+      "question": "lm-eval reports GSM8K under both strict-match and flexible-extract. What does a large gap between them tell you?"
+    },
+    {
+      "correctIndex": 3,
+      "explanation": "Choosing k out of the n-c failing samples gives sets with no pass; divided by all C(n, k) sets it is the probability of no pass.",
+      "kind": "choice",
+      "options": [
+        "The number of passing samples",
+        "The number of problems in HumanEval",
+        "The number of test cases",
+        "The number of ways to choose k samples that are all failures"
+      ],
+      "question": "In the pass@k estimator 1 - C(n-c, k) / C(n, k), what does C(n-c, k) count?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "Swapping positions and requiring agreement turns the judge's position preference into ties instead of wins.",
+      "kind": "choice",
+      "options": [
+        "Ask the judge to be fair",
+        "Use a longer rubric",
+        "Judge each pair twice with positions swapped and count only consistent verdicts",
+        "Lower the temperature of the model being evaluated"
+      ],
+      "question": "Which fix for position bias in an LLM judge is mechanical and done in code?"
+    },
+    {
+      "correctIndex": 2,
+      "explanation": "sqrt(p(1-p)/n) = sqrt(0.7 * 0.3 / 100) = sqrt(0.0021), about 0.046, so the 95% interval is roughly plus or minus 9 points.",
+      "kind": "choice",
+      "options": [
+        "About 0.005",
+        "About 0.21",
+        "About 0.046",
+        "Zero, because the prompts are fixed"
+      ],
+      "question": "Your custom eval has 100 prompts and the fine-tuned model wins 70%. Roughly what is the standard error of that win rate from question sampling alone?"
+    },
+    {
+      "correctIndex": 0,
+      "explanation": "A judge is only trustworthy if its agreement with human grading is high; measuring that on a sample is what makes the eval credible.",
+      "kind": "choice",
+      "options": [
+        "To measure how often the judge agrees with a human, so you know whether the judge is a usable instrument",
+        "To replace the automated judge entirely",
+        "Because the API has a rate limit",
+        "To train the judge model"
+      ],
+      "question": "Why does the lesson insist on a human spot-check of 30 judged pairs?"
+    },
+    {
+      "answers": [
+        "0.0\n0.5\n1.0"
+      ],
+      "code": "from math import comb\n\ndef pass_at_k(n, c, k):\n    if n - c < k:\n        return 1.0\n    return 1.0 - comb(n - c, k) / comb(n, k)\n\nprint(pass_at_k(10, 0, 1))\nprint(pass_at_k(4, 2, 1))\nprint(pass_at_k(4, 2, 3))",
+      "explanation": "No passes out of 10 gives 1 - 10/10 = 0.0. Two of four pass: 1 - C(2,1)/C(4,1) = 1 - 2/4 = 0.5. Only two failures but k = 3 triggers the early return of 1.0.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "7\n1250\nNone"
+      ],
+      "code": "import re\n\ndef final_number(text):\n    m = re.search(r\"####\\s*(-?[\\d,]+)\", text)\n    return m.group(1).replace(\",\", \"\") if m else None\n\nprint(final_number(\"so 3 + 4 = 7\\n#### 7\"))\nprint(final_number(\"#### 1,250\"))\nprint(final_number(\"I think it is 7\"))",
+      "explanation": "The regex finds the number after ####; commas are stripped so 1,250 becomes 1250; with no marker the function returns None, which print shows as None.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "{'model': 2, 'base': 1, 'tie': 2}"
+      ],
+      "code": "verdicts = [(\"A\", \"B\"), (\"A\", \"A\"), (\"B\", \"A\"), (\"B\", \"B\"), (\"A\", \"B\")]\nwins = {\"model\": 0, \"base\": 0, \"tie\": 0}\nfor first, swapped in verdicts:\n    if first == \"A\" and swapped == \"B\":\n        wins[\"model\"] += 1\n    elif first == \"B\" and swapped == \"A\":\n        wins[\"base\"] += 1\n    else:\n        wins[\"tie\"] += 1\nprint(wins)",
+      "explanation": "The model (shown as A first) wins only when the verdict is A then B after swapping: two pairs. B then A is a base win: one pair. The two same-letter verdicts are position bias and become ties.",
+      "kind": "output"
+    },
+    {
+      "answers": [
+        "0.046\n0.09"
+      ],
+      "code": "import math\np, n = 0.7, 100\nse = math.sqrt(p * (1 - p) / n)\nprint(round(se, 3))\nprint(round(1.96 * se, 2))",
+      "explanation": "sqrt(0.21 / 100) = 0.0458..., which rounds to 0.046; 1.96 times that is 0.0898..., which rounds to 0.09.",
+      "kind": "output"
+    }
+  ],
+  "locale": "uz",
+  "sourceLocale": "en"
+}
