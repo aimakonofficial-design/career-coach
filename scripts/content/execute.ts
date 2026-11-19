@@ -261,22 +261,24 @@ async function checkExercise(
     else context.summary.executed += 1;
   }
 
+  // Run the tests against the starter too: they must fail, or they check nothing. Running
+  // the starter also compiles it. Without runnable tests the starter is only compiled.
+  const runTests = tests !== undefined && run === "run";
   const starter = await context.runner.run({
-    parts: [
-      { name: "starter", code: exercise.starter, mode: "compile" },
-      ...(tests === undefined || run === "compile"
-        ? []
-        : ([
-            { name: "starter", code: exercise.starter, mode: "run" },
-            { name: "tests", code: tests, mode: "run" },
-          ] as const)),
-    ],
+    parts: runTests
+      ? [
+          { name: "starter", code: exercise.starter, mode: "run" },
+          { name: "tests", code: tests, mode: "run" },
+        ]
+      : [{ name: "starter", code: exercise.starter, mode: "compile" }],
   });
   if (starter.kind !== "result") return; // a starter that hangs or crashes fails its tests: fine
   const error = starter.result.error;
-  if (error?.type === "SyntaxError" && error.part === "starter") {
+  if (error?.type === HOST_IMPORT && error.part === "starter") {
+    failStarter("X9", `${hostMessage(error.module ?? "a host module")} (in starter)`);
+  } else if (error?.type === "SyntaxError" && error.part === "starter") {
     failStarter("X5", `does not compile: ${error.message} (line ${error.line ?? "?"})`);
-  } else if (!error && tests !== undefined && run === "run") {
+  } else if (!error && runTests) {
     context.findings.push({
       level: "warning",
       rule: "X6",
