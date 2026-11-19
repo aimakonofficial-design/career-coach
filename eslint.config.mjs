@@ -16,6 +16,7 @@ const eslintConfig = [
       "test-results/**",
       "src/generated/**",
       "content/**",
+      ".content/**",
       "next-env.d.ts",
     ],
   },
