@@ -81,7 +81,14 @@
     "Reusable pipeline repo"
    ]
   },
-  "ru": null
+  "ru": {
+   "deliverables": [
+    "Чекпоинты SFT, DPO и GRPO одной модели на Hub",
+    "Таблица evals по этапам с доверительными интервалами",
+    "Публичный отчёт со стоимостью и провалами",
+    "Переиспользуемый репозиторий пайплайна"
+   ]
+  }
  },
  "prerequisites": [
   "w35-grpo-and-rl-on-verifiable-rewards"

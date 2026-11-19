@@ -6,7 +6,7 @@ import { sameCodeIgnoringComments, stripPythonComments } from "@/content/python"
 import { structureRules } from "@/content/rules";
 import { isAssertionMessage, localizeTestMessage } from "@/content/test-messages";
 import { parseHostList } from "@/content/host-list";
-import { extractHrefs } from "@/content/links";
+import { checkLink, extractHrefs } from "@/content/links";
 import { countWords } from "@/content/words";
 import type { ContentTree, CourseEntry } from "@/content/tree";
 import type {
@@ -269,6 +269,17 @@ describe("course rules", () => {
     ).toEqual([
       `error C3 ${courseFile} /deliverables/ru/0: kind and resource URLs must be the same as in English`,
     ]);
+  });
+
+  it("C3: a translated project checklist must have as many items as English", () => {
+    expect(
+      errors((e) => {
+        e.course!.project = {
+          en: { deliverables: ["Repository link", "Write-up"] },
+          ru: { deliverables: ["Ссылка на репозиторий"] },
+        };
+      }),
+    ).toEqual([`error C3 ${courseFile} /project/ru/deliverables: has 1 items, English has 2`]);
   });
 
   it("C3: translated titles, notes and link labels may differ; an untranslated locale is not a finding", () => {
@@ -719,6 +730,26 @@ describe("link rules", () => {
     ]);
   });
 
+  it("a link to a host listed for example code only is an error", () => {
+    const list = parseHostList({
+      hosts: {
+        "docs.python.org": { kind: "free-resource" },
+        "httpbin.org": { kind: "code-example" },
+        localhost: { kind: "code-example" },
+        "localhost:8000": { kind: "code-example" },
+      },
+    });
+    const check = (href: string) =>
+      checkLink(href, list).map((p) => `${p.level} ${p.rule}: ${p.message}`);
+    expect(check("https://docs.python.org/3/")).toEqual([]);
+    expect(check("https://httpbin.org/get")).toEqual([
+      'error U3: "https://httpbin.org/get": host "httpbin.org" is listed as a placeholder for example code only; content must not link to it',
+    ]);
+    expect(check("https://localhost:8000/x")).toEqual([
+      'error U3: "https://localhost:8000/x": host "localhost" is listed as a placeholder for example code only; content must not link to it',
+    ]);
+  });
+
   it("a bare # is not a link target", () => {
     expect(links((e) => void (e.lessonHtml.en = '<a href="#">top</a>'))).toEqual([
       `error U1 courses/${id}/lesson.en.html: "#" is not an absolute web address; it must start with https:// (or http://)`,
@@ -784,15 +815,100 @@ describe("parseHostList", () => {
   const good = { hosts: { "a.org": { kind: "free-resource", note: "" } } };
   it("reads hosts with their kind and note, and http exceptions with their reason", () => {
     const list = parseHostList({
-      hosts: { "a.org": { kind: "provider", note: "paid" }, "b.org": { kind: "code-example" } },
+      hosts: { "a.org": { kind: "provider", note: "paid" }, "b.org": { kind: "career-resource" } },
       http_exceptions: { "b.org": "no https" },
     });
     expect([...list.hosts]).toEqual([
       ["a.org", { kind: "provider", note: "paid" }],
-      ["b.org", { kind: "code-example", note: "" }],
+      ["b.org", { kind: "career-resource", note: "" }],
     ]);
     expect([...list.httpExceptions]).toEqual([["b.org", "no https"]]);
     expect(parseHostList(good).httpExceptions.size).toBe(0);
+  });
+
+  it("accepts the reviewed file's fields, and hosts that appear only in example code", () => {
+    const list = parseHostList({
+      reviewed_by: "content team",
+      reviewed_on: "2026-11-19",
+      policy: "free material only",
+      hosts: {
+        "localhost:8000": { kind: "code-example", note: "local server in example code" },
+        localhost: { kind: "code-example", note: "" },
+        "httpbin.org": { kind: "code-example", note: "" },
+      },
+    });
+    expect([...list.hosts.keys()]).toEqual(["localhost:8000", "localhost", "httpbin.org"]);
+  });
+
+  it("a host with a port or without a dot is allowed for example code only, and says so", () => {
+    for (const host of ["localhost:8000", "localhost", "intranet", "a.org:1"]) {
+      for (const kind of ["free-resource", "career-resource", "provider"]) {
+        expect(() => parseHostList({ hosts: { [host]: { kind } } })).toThrow(
+          /is allowed only for kind "code-example"/,
+        );
+      }
+    }
+  });
+
+  it.each([
+    "a.org:0",
+    "a.org:65536",
+    "a.org:99999",
+    "a.org:",
+    ":8000",
+    "LOCALHOST:8000",
+    "a.org:80:80",
+    "[::1]:8000",
+    "localhost/path",
+    "local host",
+    "",
+  ])("the code-example host %j is rejected", (host) => {
+    expect(() => parseHostList({ hosts: { [host]: { kind: "code-example" } } })).toThrow(
+      /is not a host name/,
+    );
+  });
+
+  it("accepts ports 1 and 65535 for example code", () => {
+    const list = parseHostList({
+      hosts: { "a.org:1": { kind: "code-example" }, "a.org:65535": { kind: "code-example" } },
+    });
+    expect(list.hosts.size).toBe(2);
+  });
+
+  it("a missing or misspelled kind is reported as such, whatever the host looks like", () => {
+    expect(() => parseHostList({ hosts: { localhost: { kind: "Code-Example" } } })).toThrow(
+      /host "localhost" needs "kind"/,
+    );
+  });
+
+  it("checks the review fields", () => {
+    expect(() => parseHostList({ ...good, policy: 5 })).toThrow(/"policy" must be text/);
+    expect(() => parseHostList({ ...good, reviewed_by: ["a"] })).toThrow(
+      /"reviewed_by" must be text/,
+    );
+    expect(() => parseHostList({ ...good, reviewed_on: "19 Nov" })).toThrow(/YYYY-MM-DD/);
+  });
+
+  it("an http exception may not name a code-example host", () => {
+    expect(() =>
+      parseHostList({
+        hosts: { "api.example.test": { kind: "code-example" } },
+        http_exceptions: { "api.example.test": "x" },
+      }),
+    ).toThrow(/http exception "api\.example\.test" is a code-example host/);
+  });
+
+  it("the real host list parses, and every link host has a kind", () => {
+    const real = parseHostList(
+      JSON.parse(readFileSync(path.resolve(dir, "../../../content/validation/hosts.json"), "utf8")),
+    );
+    expect(real.hosts.size).toBeGreaterThan(90);
+    expect(real.hosts.get("localhost:8000")).toMatchObject({ kind: "code-example" });
+    expect([...real.httpExceptions.keys()].sort()).toEqual([
+      "incompleteideas.net",
+      "infolab.stanford.edu",
+      "joschu.net",
+    ]);
   });
 
   it.each([
@@ -815,7 +931,7 @@ describe("parseHostList", () => {
     [{ ...good, http_exceptions: { "B.org": "x" } }, /"B\.org" is not a host name/],
     [
       { ...good, http_exeptions: {} },
-      /unknown key "http_exeptions"; the keys are description, review, hosts, http_exceptions/,
+      /unknown key "http_exeptions"; the keys are description, review, reviewed_by, reviewed_on, policy, hosts, http_exceptions/,
     ],
   ])("rejects %j", (data, message) => {
     expect(() => parseHostList(data)).toThrow(message);

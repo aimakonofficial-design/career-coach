@@ -129,6 +129,11 @@ function deliverableParity(id: string, course: CourseSource, file: string): Find
     }
     // `undefined` means the locale is not translated at all (handled by fallback);
     // an explicit null next to an English project is a missing translation.
+    const [project, own] = [course.project.en, course.project[locale]];
+    if (project && own && own.deliverables.length !== project.deliverables.length) {
+      const message = `has ${own.deliverables.length} items, English has ${project.deliverables.length}`;
+      add("error", message, `/project/${locale}/deliverables`);
+    }
     if (course.project.en && course.project[locale] === null) {
       add("warning", "English has a project checklist; this locale has none", `/project/${locale}`);
     }

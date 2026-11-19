@@ -107,7 +107,14 @@
     "Code in your repo template, one-command reproducible"
    ]
   },
-  "ru": null
+  "ru": {
+   "deliverables": [
+    "Обученная модель 100M+ с конфигом, кривой loss и числами MFU",
+    "Сравнение HellaSwag / lm-eval с GPT-2 124M",
+    "Отчёт: что бы ты изменила для запуска на 1B",
+    "Код в своём шаблоне репозитория, воспроизводимый одной командой"
+   ]
+  }
  },
  "prerequisites": [
   "w23-pretraining-data"

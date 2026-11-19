@@ -55,3 +55,6 @@ next-env.d.ts
 # local env is ignored above (.env*); the example is committed
 !.env.example
 !.env.staging.example
+
+# compiled content (pnpm content:build, arrives with the content-build change)
+/.content/
