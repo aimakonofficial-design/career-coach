@@ -1,187 +1,644 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prototype: lesson page (awaiting owner approval)</title>
-<style>
-/* PROTOTYPE. Not application code. Tokens: see tokens.md. */
-:root{
-  /* from src/app/globals.css (:root, light theme) */
-  --background:oklch(1 0 0); --foreground:oklch(0.145 0 0);
-  --primary:oklch(0.205 0 0); --primary-foreground:oklch(0.985 0 0);
-  --muted:oklch(0.97 0 0); --muted-foreground:oklch(0.556 0 0);
-  --border:oklch(0.922 0 0); --radius:0.625rem;
-  /* PROPOSED additions (tokens.md, section 2) */
-  --subtle-foreground:oklch(0.45 0 0); --border-strong:oklch(0.556 0 0);
-  --success:oklch(0.45 0.12 150); --success-soft:oklch(0.95 0.04 150);
-  --danger:oklch(0.5 0.19 27); --danger-soft:oklch(0.96 0.02 27);
-  --console:oklch(0.205 0 0); --console-foreground:oklch(0.985 0 0);
-  --console-ok:oklch(0.8 0.15 150); --console-bad:oklch(0.8 0.11 27); --console-dim:oklch(0.708 0 0);
-  --font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:16px;line-height:1.55}
-h1,h2,p,ol,ul,pre{margin:0}
-a{color:inherit}
-:focus-visible{outline:2px solid var(--foreground);outline-offset:2px}
-code,kbd,pre{font-family:var(--font-mono)}
-code{font-size:.875em;background:var(--muted);padding:1px 5px;border-radius:4px}
-kbd{font-size:.75rem;border:1px solid var(--border-strong);border-radius:4px;padding:1px 5px;background:var(--background)}
-pre{font-size:.875rem;line-height:1.55;overflow-x:auto;tab-size:4}
-pre code{background:none;padding:0;font-size:inherit}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.anchor{position:fixed;top:0;left:0}
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: lesson page (awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Tokens: see tokens.md. */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* PROPOSED additions (tokens.md, section 2) */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --danger: oklch(0.5 0.19 27);
+        --danger-soft: oklch(0.96 0.02 27);
+        --console: oklch(0.205 0 0);
+        --console-foreground: oklch(0.985 0 0);
+        --console-ok: oklch(0.8 0.15 150);
+        --console-bad: oklch(0.8 0.11 27);
+        --console-dim: oklch(0.708 0 0);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 16px;
+        line-height: 1.55;
+      }
+      h1,
+      h2,
+      p,
+      ol,
+      ul,
+      pre {
+        margin: 0;
+      }
+      a {
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      code,
+      kbd,
+      pre {
+        font-family: var(--font-mono);
+      }
+      code {
+        font-size: 0.875em;
+        background: var(--muted);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      kbd {
+        font-size: 0.75rem;
+        border: 1px solid var(--border-strong);
+        border-radius: 4px;
+        padding: 1px 5px;
+        background: var(--background);
+      }
+      pre {
+        font-size: 0.875rem;
+        line-height: 1.55;
+        overflow-x: auto;
+        tab-size: 4;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .anchor {
+        position: fixed;
+        top: 0;
+        left: 0;
+      }
 
-/* buttons: .btn = outline, .btn-run = strong outline, .btn-primary = filled (Next only) */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;
-  border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--background);
-  color:var(--foreground);font-size:.9375rem;font-weight:500;text-decoration:none;white-space:nowrap;cursor:pointer}
-.btn:hover{background:var(--muted)}
-.btn-run{border:2px solid var(--foreground);font-weight:600}
-.btn-primary{background:var(--primary);color:var(--primary-foreground);border-color:transparent}
-.btn-primary:hover{background:oklch(0.3 0 0)}
+      /* buttons: .btn = outline, .btn-run = strong outline, .btn-primary = filled (Next only) */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-size: 0.9375rem;
+        font-weight: 500;
+        text-decoration: none;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-run {
+        border: 2px solid var(--foreground);
+        font-weight: 600;
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+      }
+      .btn-primary:hover {
+        background: oklch(0.3 0 0);
+      }
 
-/* state switching without JavaScript: #failed and #passed are fixed anchors before .app */
-#failed:not(:target) ~ .app .s-failed,
-#passed:not(:target) ~ .app .s-passed,
-#failed:target ~ .app .s-initial,
-#passed:target ~ .app .s-initial,
-#passed:target ~ .app .s-open{display:none}
+      /* state switching without JavaScript: #failed and #passed are fixed anchors before .app */
+      #failed:not(:target) ~ .app .s-failed,
+      #passed:not(:target) ~ .app .s-passed,
+      #failed:target ~ .app .s-initial,
+      #passed:target ~ .app .s-initial,
+      #passed:target ~ .app .s-open {
+        display: none;
+      }
 
-/* shell */
-.app{min-height:100%;display:flex;flex-direction:column}
-.proto{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 16px;font-size:.8125rem;
-  border-bottom:1px dashed var(--border-strong);background:var(--muted);color:var(--subtle-foreground)}
-.proto a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--foreground)}
-.topbar{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:56px;border-bottom:1px solid var(--border)}
-.brand{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:600;text-decoration:none}
-.brand i{width:14px;height:14px;border-radius:3px;background:var(--foreground)}
-.crumbs{display:flex;align-items:center;gap:6px;min-width:0;font-size:.875rem;color:var(--muted-foreground)}
-.crumbs a{display:block;min-width:0;line-height:44px;color:var(--foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cprog{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:.8125rem;color:var(--muted-foreground);white-space:nowrap}
-.bar{width:120px;height:6px;border-radius:3px;background:var(--border);overflow:hidden}
-.bar i{display:block;height:100%;width:9%;background:var(--foreground)}
-#passed:target ~ .app .bar i{width:18%;background:var(--success)}
+      /* shell */
+      .app {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+      .proto {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 12px;
+        padding: 0 16px;
+        font-size: 0.8125rem;
+        border-bottom: 1px dashed var(--border-strong);
+        background: var(--muted);
+        color: var(--subtle-foreground);
+      }
+      .proto a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 6px;
+        color: var(--foreground);
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 16px;
+        min-height: 56px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+      .crumbs a {
+        display: block;
+        min-width: 0;
+        line-height: 44px;
+        color: var(--foreground);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .cprog {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .bar {
+        width: 120px;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--border);
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 9%;
+        background: var(--foreground);
+      }
+      #passed:target ~ .app .bar i {
+        width: 18%;
+        background: var(--success);
+      }
 
-.panes{flex:1;display:grid;grid-template-columns:1fr;min-height:0}
-.pane{min-width:0;padding:20px 16px 24px}
-.left{border-bottom:1px solid var(--border)}
-.right{background:var(--muted)}
-.eyebrow{font-size:.8125rem;color:var(--muted-foreground);margin-bottom:6px}
-.hint{color:var(--subtle-foreground)}
-h1{font-size:1.5rem;line-height:1.25;letter-spacing:-.01em;margin-bottom:12px}
-h2{font-size:1rem;margin:22px 0 8px}
-.left p,.left li{max-width:62ch}
-.left p + p{margin-top:10px}
-.left ul,.left ol{padding-left:22px}
-.left li{margin:5px 0}
-.code{background:var(--muted);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
-.task{border-left:3px solid var(--foreground);padding-left:14px;margin-top:22px}
-.task h2{margin-top:0}
+      .panes {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr;
+        min-height: 0;
+      }
+      .pane {
+        min-width: 0;
+        padding: 20px 16px 24px;
+      }
+      .left {
+        border-bottom: 1px solid var(--border);
+      }
+      .right {
+        background: var(--muted);
+      }
+      .eyebrow {
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+        margin-bottom: 6px;
+      }
+      .hint {
+        color: var(--subtle-foreground);
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+        margin-bottom: 12px;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 22px 0 8px;
+      }
+      .left p,
+      .left li {
+        max-width: 62ch;
+      }
+      .left p + p {
+        margin-top: 10px;
+      }
+      .left ul,
+      .left ol {
+        padding-left: 22px;
+      }
+      .left li {
+        margin: 5px 0;
+      }
+      .code {
+        background: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 12px 14px;
+      }
+      .task {
+        border-left: 3px solid var(--foreground);
+        padding-left: 14px;
+        margin-top: 22px;
+      }
+      .task h2 {
+        margin-top: 0;
+      }
 
-.ehead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:.8125rem}
-.ehead h2{margin:0;font-family:var(--font-mono);font-size:.8125rem;font-weight:500}
-.editor{background:var(--background);border:1px solid var(--border-strong);border-radius:var(--radius);padding:12px 14px;min-height:170px}
-.runbar{display:none;align-items:center;gap:12px;margin:10px 0 0}
-.hint{font-size:.8125rem}
-.console{margin-top:6px;background:var(--console);color:var(--console-foreground);border-radius:var(--radius);
-  padding:12px 14px;min-height:96px;font-family:var(--font-mono);font-size:.875rem;line-height:1.55;white-space:pre;overflow-x:auto}
-.console .ok{color:var(--console-ok)} .console .bad{color:var(--console-bad)} .console .dim{color:var(--console-dim)}
-.card{margin-top:12px;padding:12px 14px;border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--background)}
-.card p + p{margin-top:8px}
-.card.fail{border-color:var(--danger);background:var(--danger-soft)}
-.card.pass{border-color:var(--success);background:var(--success-soft)}
-.verdict{font-weight:600}
-.fail .verdict{color:var(--danger)} .pass .verdict{color:var(--success)}
-details.explain{margin-top:12px}
-details.explain summary{list-style:none;display:inline-flex}
-details.explain summary::-webkit-details-marker{display:none}
-.tag{font-size:.75rem;font-weight:500;border:1px solid var(--border-strong);border-radius:999px;padding:1px 8px;color:var(--subtle-foreground)}
-.note{margin-top:12px;font-size:.875rem;color:var(--subtle-foreground)}
+      .ehead {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+        font-size: 0.8125rem;
+      }
+      .ehead h2 {
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: 0.8125rem;
+        font-weight: 500;
+      }
+      .editor {
+        background: var(--background);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        padding: 12px 14px;
+        min-height: 170px;
+      }
+      .runbar {
+        display: none;
+        align-items: center;
+        gap: 12px;
+        margin: 10px 0 0;
+      }
+      .hint {
+        font-size: 0.8125rem;
+      }
+      .console {
+        margin-top: 6px;
+        background: var(--console);
+        color: var(--console-foreground);
+        border-radius: var(--radius);
+        padding: 12px 14px;
+        min-height: 96px;
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
+        line-height: 1.55;
+        white-space: pre;
+        overflow-x: auto;
+      }
+      .console .ok {
+        color: var(--console-ok);
+      }
+      .console .bad {
+        color: var(--console-bad);
+      }
+      .console .dim {
+        color: var(--console-dim);
+      }
+      .card {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+      }
+      .card p + p {
+        margin-top: 8px;
+      }
+      .card.fail {
+        border-color: var(--danger);
+        background: var(--danger-soft);
+      }
+      .card.pass {
+        border-color: var(--success);
+        background: var(--success-soft);
+      }
+      .verdict {
+        font-weight: 600;
+      }
+      .fail .verdict {
+        color: var(--danger);
+      }
+      .pass .verdict {
+        color: var(--success);
+      }
+      details.explain {
+        margin-top: 12px;
+      }
+      details.explain summary {
+        list-style: none;
+        display: inline-flex;
+      }
+      details.explain summary::-webkit-details-marker {
+        display: none;
+      }
+      .tag {
+        font-size: 0.75rem;
+        font-weight: 500;
+        border: 1px solid var(--border-strong);
+        border-radius: 999px;
+        padding: 1px 8px;
+        color: var(--subtle-foreground);
+      }
+      .note {
+        margin-top: 12px;
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
 
-/* bottom bar. Phone: fixed, with Run in it. */
-.bottom{position:fixed;left:0;right:0;bottom:0;z-index:2;background:var(--background);border-top:1px solid var(--border);
-  padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px))}
-.app{padding-bottom:104px}
-.count{display:flex;align-items:center;gap:10px;font-size:.8125rem;color:var(--muted-foreground);margin-bottom:8px}
-.mini{display:flex;gap:3px;flex:1}
-.mini i{flex:1;height:6px;border-radius:3px;background:var(--border)}
-.mini .d{background:var(--success)} .mini .c{background:var(--foreground)}
-#passed:target ~ .app .mini .c{background:var(--success)}
-.nav{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px}
-.nav .prev{padding:0}
-.dots,.wide,.keys{display:none}
-.dots{list-style:none;margin:0;padding:0;gap:6px;justify-content:center;flex:1}
-.dot{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--border-strong);
-  font-size:.75rem;color:var(--subtle-foreground);text-decoration:none}
-.dot.done{background:var(--success);border-color:var(--success);color:#fff;font-weight:700}
-.dot.cur{border:2px solid var(--foreground);color:var(--foreground);font-weight:700}
-.dot .tick{display:none}
-#passed:target ~ .app .dot.cur{background:var(--success);border-color:var(--success);color:#fff}
-#passed:target ~ .app .dot.cur .tick{display:inline}
-#passed:target ~ .app .dot.cur .num{display:none}
-@media (prefers-reduced-motion:no-preference){
-  #passed:target ~ .app .dot.cur{animation:pop .35s ease-out}
-  @keyframes pop{0%{transform:scale(.6)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
-}
+      /* bottom bar. Phone: fixed, with Run in it. */
+      .bottom {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 2;
+        background: var(--background);
+        border-top: 1px solid var(--border);
+        padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+      }
+      .app {
+        padding-bottom: 104px;
+      }
+      .count {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+        margin-bottom: 8px;
+      }
+      .mini {
+        display: flex;
+        gap: 3px;
+        flex: 1;
+      }
+      .mini i {
+        flex: 1;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--border);
+      }
+      .mini .d {
+        background: var(--success);
+      }
+      .mini .c {
+        background: var(--foreground);
+      }
+      #passed:target ~ .app .mini .c {
+        background: var(--success);
+      }
+      .nav {
+        display: grid;
+        grid-template-columns: 44px 1fr 1fr;
+        gap: 8px;
+      }
+      .nav .prev {
+        padding: 0;
+      }
+      .dots,
+      .wide,
+      .keys {
+        display: none;
+      }
+      .dots {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        gap: 6px;
+        justify-content: center;
+        flex: 1;
+      }
+      .dot {
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        border: 1px solid var(--border-strong);
+        font-size: 0.75rem;
+        color: var(--subtle-foreground);
+        text-decoration: none;
+      }
+      .dot.done {
+        background: var(--success);
+        border-color: var(--success);
+        color: #fff;
+        font-weight: 700;
+      }
+      .dot.cur {
+        border: 2px solid var(--foreground);
+        color: var(--foreground);
+        font-weight: 700;
+      }
+      .dot .tick {
+        display: none;
+      }
+      #passed:target ~ .app .dot.cur {
+        background: var(--success);
+        border-color: var(--success);
+        color: #fff;
+      }
+      #passed:target ~ .app .dot.cur .tick {
+        display: inline;
+      }
+      #passed:target ~ .app .dot.cur .num {
+        display: none;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #passed:target ~ .app .dot.cur {
+          animation: pop 0.35s ease-out;
+        }
+        @keyframes pop {
+          0% {
+            transform: scale(0.6);
+          }
+          70% {
+            transform: scale(1.2);
+          }
+          100% {
+            transform: scale(1);
+          }
+        }
+      }
 
-/* desktop: two panes that scroll on their own, bar in the page flow */
-@media (min-width:900px){
-  .app{height:100%;padding-bottom:0}
-  .proto a{min-height:32px}
-  .panes{grid-template-columns:minmax(0,46fr) minmax(0,54fr);grid-template-rows:minmax(0,1fr)}
-  .pane{overflow-y:auto;padding:24px 28px 32px}
-  .left{border-bottom:0;border-right:1px solid var(--border)}
-  .editor{min-height:230px}
-  .runbar{display:flex}
-  .bottom{position:static;display:flex;align-items:center;gap:16px;padding:10px 16px}
-  .count,.narrow,.nav .run{display:none}
-  .nav{display:contents}
-  .nav .prev{padding:0 16px}
-  .dots{display:flex}
-  .wide{display:inline}
-  .keys{display:block;font-size:.8125rem;color:var(--muted-foreground);white-space:nowrap}
-  .nav .next{order:3}
-}
-@media (max-width:899px){
-  .brand span,.cprog{display:none}
-}
-</style>
-</head>
-<body>
-<span class="anchor" id="initial"></span><span class="anchor" id="failed"></span><span class="anchor" id="passed"></span>
+      /* desktop: two panes that scroll on their own, bar in the page flow */
+      @media (min-width: 900px) {
+        .app {
+          height: 100%;
+          padding-bottom: 0;
+        }
+        .proto a {
+          min-height: 32px;
+        }
+        .panes {
+          grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+          grid-template-rows: minmax(0, 1fr);
+        }
+        .pane {
+          overflow-y: auto;
+          padding: 24px 28px 32px;
+        }
+        .left {
+          border-bottom: 0;
+          border-right: 1px solid var(--border);
+        }
+        .editor {
+          min-height: 230px;
+        }
+        .runbar {
+          display: flex;
+        }
+        .bottom {
+          position: static;
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          padding: 10px 16px;
+        }
+        .count,
+        .narrow,
+        .nav .run {
+          display: none;
+        }
+        .nav {
+          display: contents;
+        }
+        .nav .prev {
+          padding: 0 16px;
+        }
+        .dots {
+          display: flex;
+        }
+        .wide {
+          display: inline;
+        }
+        .keys {
+          display: block;
+          font-size: 0.8125rem;
+          color: var(--muted-foreground);
+          white-space: nowrap;
+        }
+        .nav .next {
+          order: 3;
+        }
+      }
+      @media (max-width: 899px) {
+        .brand span,
+        .cprog {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <span class="anchor" id="initial"></span><span class="anchor" id="failed"></span
+    ><span class="anchor" id="passed"></span>
 
-<div class="app">
-  <nav class="proto" aria-label="Prototype states (not part of the design)">
-    <span>Prototype, not built. States:</span>
-    <a href="#initial">Not yet run</a><a href="#failed">Failing test</a><a href="#passed">All tests pass</a>
-  </nav>
+    <div class="app">
+      <nav class="proto" aria-label="Prototype states (not part of the design)">
+        <span>Prototype, not built. States:</span>
+        <a href="#initial">Not yet run</a><a href="#failed">Failing test</a
+        ><a href="#passed">All tests pass</a>
+      </nav>
 
-  <header class="topbar">
-    <a class="brand" href="prototype-path.html" aria-label="Product name (placeholder): your path"><i></i><span>Product name (placeholder)</span></a>
-    <nav class="crumbs" aria-label="Breadcrumb">
-      <span aria-hidden="true">/</span>
-      <a href="prototype-course.html">Course 1: Python that runs unattended</a>
-    </nav>
-    <div class="cprog">
-      <span class="s-open">1 of 11 lessons done</span><span class="s-passed">2 of 11 lessons done</span>
-      <span class="bar" aria-hidden="true"><i></i></span>
-    </div>
-  </header>
+      <header class="topbar">
+        <a
+          class="brand"
+          href="prototype-path.html"
+          aria-label="Product name (placeholder): your path"
+          ><i></i><span>Product name (placeholder)</span></a
+        >
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <span aria-hidden="true">/</span>
+          <a href="prototype-course.html">Course 1: Python that runs unattended</a>
+        </nav>
+        <div class="cprog">
+          <span class="s-open">1 of 11 lessons done</span
+          ><span class="s-passed">2 of 11 lessons done</span>
+          <span class="bar" aria-hidden="true"><i></i></span>
+        </div>
+      </header>
 
-  <main class="panes">
-    <article class="pane left">
-      <p class="eyebrow">Lesson 2 of 11</p>
-      <h1>Generators: one item at a time</h1>
-      <p>Suppose you have a 2 GB text file and 8 GB of memory. <code>open(path).readlines()</code> tries to build a list of every line at once; with Python's per-string overhead that can need 6–10 GB, and the program dies.</p>
-      <p>You almost never need every line at once. You need them one after another. A <strong>generator</strong> is a function that hands out items on request and forgets each one after you take it. Memory stays tiny no matter how big the input is.</p>
-      <p>A function becomes a generator when it contains <code>yield</code> instead of <code>return</code>. <code>return</code> gives one value and ends. <code>yield</code> gives one value, <em>pauses</em>, and waits to be asked for the next.</p>
+      <main class="panes">
+        <article class="pane left">
+          <p class="eyebrow">Lesson 2 of 11</p>
+          <h1>Generators: one item at a time</h1>
+          <p>
+            Suppose you have a 2 GB text file and 8 GB of memory.
+            <code>open(path).readlines()</code> tries to build a list of every line at once; with
+            Python's per-string overhead that can need 6–10 GB, and the program dies.
+          </p>
+          <p>
+            You almost never need every line at once. You need them one after another. A
+            <strong>generator</strong> is a function that hands out items on request and forgets
+            each one after you take it. Memory stays tiny no matter how big the input is.
+          </p>
+          <p>
+            A function becomes a generator when it contains <code>yield</code> instead of
+            <code>return</code>. <code>return</code> gives one value and ends.
+            <code>yield</code> gives one value, <em>pauses</em>, and waits to be asked for the next.
+          </p>
 
-      <h2>Worked example</h2>
-<pre class="code" tabindex="0" aria-label="Example code"><code>def first_n(n):
+          <h2>Worked example</h2>
+          <pre class="code" tabindex="0" aria-label="Example code"><code>def first_n(n):
     i = 0
     while i &lt; n:
         yield i
@@ -191,134 +648,290 @@ g = first_n(3)      # creates a generator; NOTHING runs yet
 print(next(g))      # runs until the first yield -&gt; 0
 print(next(g))      # resumes, runs to the next yield -&gt; 1
 print(list(g))      # pulls whatever is left -&gt; [2]</code></pre>
-      <ul>
-        <li><code>yield i</code> hands out one value and pauses the function right there.</li>
-        <li><code>g = first_n(3)</code> does not run the body. It creates a generator object. This is the fact most beginners get wrong.</li>
-        <li><code>next(g)</code> resumes the function until it reaches the next <code>yield</code>.</li>
-        <li><code>list(g)</code> drains the rest. A generator can be consumed only once; after that it is empty.</li>
-      </ul>
+          <ul>
+            <li><code>yield i</code> hands out one value and pauses the function right there.</li>
+            <li>
+              <code>g = first_n(3)</code> does not run the body. It creates a generator object. This
+              is the fact most beginners get wrong.
+            </li>
+            <li>
+              <code>next(g)</code> resumes the function until it reaches the next
+              <code>yield</code>.
+            </li>
+            <li>
+              <code>list(g)</code> drains the rest. A generator can be consumed only once; after
+              that it is empty.
+            </li>
+          </ul>
 
-      <h2>Expected output</h2>
-<pre class="code"><code>0
+          <h2>Expected output</h2>
+          <pre class="code"><code>0
 1
 [2]</code></pre>
 
-      <section class="task" aria-labelledby="task-h">
-        <h2 id="task-h">Your task</h2>
-        <ol>
-          <li>Write a generator function <code>countdown(n)</code> that yields <code>n, n-1, ..., 1</code>.</li>
-          <li>It must use <code>yield</code>, not build a list.</li>
-          <li>For <code>n = 0</code> it should yield nothing.</li>
-        </ol>
-      </section>
-    </article>
+          <section class="task" aria-labelledby="task-h">
+            <h2 id="task-h">Your task</h2>
+            <ol>
+              <li>
+                Write a generator function <code>countdown(n)</code> that yields
+                <code>n, n-1, ..., 1</code>.
+              </li>
+              <li>It must use <code>yield</code>, not build a list.</li>
+              <li>For <code>n = 0</code> it should yield nothing.</li>
+            </ol>
+          </section>
+        </article>
 
-    <section class="pane right" aria-label="Editor and console">
-      <div class="ehead">
-        <h2>exercise.py</h2>
-        <span class="hint">Mock editor. Your code is saved as you type.</span>
-      </div>
-<pre class="editor s-initial" tabindex="0" aria-label="Code editor (mock), starter code"><code>def countdown(n):
+        <section class="pane right" aria-label="Editor and console">
+          <div class="ehead">
+            <h2>exercise.py</h2>
+            <span class="hint">Mock editor. Your code is saved as you type.</span>
+          </div>
+          <pre
+            class="editor s-initial"
+            tabindex="0"
+            aria-label="Code editor (mock), starter code"
+          ><code>def countdown(n):
     # your code here
     ...
 </code></pre>
-<pre class="editor s-failed" tabindex="0" aria-label="Code editor (mock), first attempt"><code>def countdown(n):
+          <pre
+            class="editor s-failed"
+            tabindex="0"
+            aria-label="Code editor (mock), first attempt"
+          ><code>def countdown(n):
     while n &gt;= 0:
         yield n
         n -= 1
 </code></pre>
-<pre class="editor s-passed" tabindex="0" aria-label="Code editor (mock), passing code"><code>def countdown(n):
+          <pre
+            class="editor s-passed"
+            tabindex="0"
+            aria-label="Code editor (mock), passing code"
+          ><code>def countdown(n):
     while n &gt; 0:
         yield n
         n -= 1
 </code></pre>
 
-      <div class="runbar">
-        <a class="btn btn-run s-initial" href="#failed" data-key="run">Run</a>
-        <a class="btn btn-run s-failed" href="#passed" data-key="run">Run again</a>
-        <a class="btn btn-run s-passed" href="#passed" data-key="run">Run again</a>
-        <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs your code against 5 tests</span>
-      </div>
-
-      <h2>Console</h2>
-<div class="console s-initial" role="log"><span class="dim">Nothing has run yet. Press Run to check your code.</span></div>
-<div class="console s-failed" role="log"><span class="bad">✗ Test 1 of 5 failed</span>
-  assert list(countdown(5)) == [5, 4, 3, 2, 1]
-  expected  [5, 4, 3, 2, 1]
-  got       [5, 4, 3, 2, 1, 0]
-<span class="dim">Stopped at the first failing test. 4 tests not run.
-Ran in 0.4 s (placeholder)</span></div>
-<div class="console s-passed" role="log"><span class="ok">✓ 5 of 5 tests passed</span>
-  list(countdown(5)) == [5, 4, 3, 2, 1]
-  list(countdown(1)) == [1]
-  list(countdown(0)) == []
-  countdown(3) is a generator
-  the function uses yield
-<span class="dim">Ran in 0.4 s (placeholder)</span></div>
-
-      <div class="s-failed">
-        <details class="explain" open>
-          <summary class="btn">Explain my result <span class="tag">Paid plan</span></summary>
-          <div class="card fail">
-            <p class="verdict">Not yet: one extra value at the end</p>
-            <p>(placeholder for the model's answer) Your generator yields <code>0</code> after <code>1</code>, because the loop runs one more time than the task asks for.</p>
-            <p><strong>Hint 1 of 3.</strong> Look at the condition that keeps the <code>while</code> loop going. What is <code>n</code> on the last pass?</p>
-            <p class="hint">Hints get stronger with each attempt. The full solution appears after three attempts.</p>
+          <div class="runbar">
+            <a class="btn btn-run s-initial" href="#failed" data-key="run">Run</a>
+            <a class="btn btn-run s-failed" href="#passed" data-key="run">Run again</a>
+            <a class="btn btn-run s-passed" href="#passed" data-key="run">Run again</a>
+            <span class="hint"
+              ><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs your code against 5 tests</span
+            >
           </div>
-        </details>
-      </div>
 
-      <div class="card pass s-passed">
-        <p class="verdict">✓ Lesson 2 done. That is 2 of 11 lessons in this course.</p>
-        <p><strong>Next: Chaining generators into a pipeline.</strong> Each step takes items from the previous one and hands them to the next, one at a time. (placeholder hook, adapted from the next lesson's text)</p>
-      </div>
-      <p class="note s-passed">Good place to pause: you are 9 lessons from finishing this course. (Shown as a line like this about every 25 minutes; never a popup.)</p>
-    </section>
-  </main>
+          <h2>Console</h2>
+          <div class="console s-initial" role="log">
+            <span class="dim">Nothing has run yet. Press Run to check your code.</span>
+          </div>
+          <div class="console s-failed" role="log">
+            <span class="bad">✗ Test 1 of 5 failed</span>
+            assert list(countdown(5)) == [5, 4, 3, 2, 1] expected [5, 4, 3, 2, 1] got [5, 4, 3, 2,
+            1, 0]
+            <span class="dim"
+              >Stopped at the first failing test. 4 tests not run. Ran in 0.4 s (placeholder)</span
+            >
+          </div>
+          <div class="console s-passed" role="log">
+            <span class="ok">✓ 5 of 5 tests passed</span>
+            list(countdown(5)) == [5, 4, 3, 2, 1] list(countdown(1)) == [1] list(countdown(0)) == []
+            countdown(3) is a generator the function uses yield
+            <span class="dim">Ran in 0.4 s (placeholder)</span>
+          </div>
 
-  <footer class="bottom">
-    <p class="count"><span>Lesson 2 of 11</span>
-      <span class="mini" aria-hidden="true"><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
-    <nav class="nav" aria-label="Lesson navigation">
-      <a class="btn prev" href="#" data-stub aria-label="Previous lesson: What this week is about"><span aria-hidden="true">←</span><span class="wide">&nbsp;Previous</span></a>
-      <a class="btn btn-run run s-initial" href="#failed" data-key="run">Run</a>
-      <a class="btn btn-run run s-failed" href="#passed" data-key="run">Run again</a>
-      <a class="btn btn-run run s-passed" href="#passed" data-key="run">Run again</a>
-      <a class="btn next s-open" href="#" data-stub data-key="next">Next<span class="wide">&nbsp;lesson</span>&nbsp;<span aria-hidden="true">→</span></a>
-      <a class="btn btn-primary next s-passed" href="#" data-stub data-key="next">Next<span class="wide">: Chaining generators into a pipeline</span>&nbsp;<span aria-hidden="true">→</span></a>
-    </nav>
-    <ol class="dots" aria-label="Lessons in this course">
-      <li><a class="dot done" href="#" data-stub aria-label="Lesson 1, done: What this week is about">✓</a></li>
-      <li><a class="dot cur" href="#" data-stub aria-current="page" aria-label="Lesson 2, current: Generators: one item at a time"><span class="num">2</span><span class="tick">✓</span></a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 3, not done: Chaining generators into a pipeline">3</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 4, not done: Reading a huge file lazily">4</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 5, not done: itertools: standard pieces for pipelines">5</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 6, not done: Type hints: catch mistakes before running">6</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 7, not done: Tests: the smallest check that would catch the bug">7</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 8, not done: Logging and command-line flags">8</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 9, not done: Retries with exponential backoff">9</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 10, not done: Resumability: continue where you stopped">10</a></li>
-      <li><a class="dot" href="#" data-stub aria-label="Lesson 11, not done: Guided project: the resilient batch script">11</a></li>
-    </ol>
-    <p class="keys"><kbd>Ctrl</kbd> + <kbd>→</kbd> next lesson</p>
-  </footer>
-</div>
+          <div class="s-failed">
+            <details class="explain" open>
+              <summary class="btn">Explain my result <span class="tag">Paid plan</span></summary>
+              <div class="card fail">
+                <p class="verdict">Not yet: one extra value at the end</p>
+                <p>
+                  (placeholder for the model's answer) Your generator yields <code>0</code> after
+                  <code>1</code>, because the loop runs one more time than the task asks for.
+                </p>
+                <p>
+                  <strong>Hint 1 of 3.</strong> Look at the condition that keeps the
+                  <code>while</code> loop going. What is <code>n</code> on the last pass?
+                </p>
+                <p class="hint">
+                  Hints get stronger with each attempt. The full solution appears after three
+                  attempts.
+                </p>
+              </div>
+            </details>
+          </div>
 
-<script>
-/* Prototype only: Ctrl+Enter follows the visible Run link, Ctrl+Right the visible Next link.
+          <div class="card pass s-passed">
+            <p class="verdict">✓ Lesson 2 done. That is 2 of 11 lessons in this course.</p>
+            <p>
+              <strong>Next: Chaining generators into a pipeline.</strong> Each step takes items from
+              the previous one and hands them to the next, one at a time. (placeholder hook, adapted
+              from the next lesson's text)
+            </p>
+          </div>
+          <p class="note s-passed">
+            Good place to pause: you are 9 lessons from finishing this course. (Shown as a line like
+            this about every 25 minutes; never a popup.)
+          </p>
+        </section>
+      </main>
+
+      <footer class="bottom">
+        <p class="count">
+          <span>Lesson 2 of 11</span>
+          <span class="mini" aria-hidden="true"
+            ><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+            ><i></i><i></i
+          ></span>
+        </p>
+        <nav class="nav" aria-label="Lesson navigation">
+          <a
+            class="btn prev"
+            href="#"
+            data-stub
+            aria-label="Previous lesson: What this week is about"
+            ><span aria-hidden="true">←</span><span class="wide">&nbsp;Previous</span></a
+          >
+          <a class="btn btn-run run s-initial" href="#failed" data-key="run">Run</a>
+          <a class="btn btn-run run s-failed" href="#passed" data-key="run">Run again</a>
+          <a class="btn btn-run run s-passed" href="#passed" data-key="run">Run again</a>
+          <a class="btn next s-open" href="#" data-stub data-key="next"
+            >Next<span class="wide">&nbsp;lesson</span>&nbsp;<span aria-hidden="true">→</span></a
+          >
+          <a class="btn btn-primary next s-passed" href="#" data-stub data-key="next"
+            >Next<span class="wide">: Chaining generators into a pipeline</span>&nbsp;<span
+              aria-hidden="true"
+              >→</span
+            ></a
+          >
+        </nav>
+        <ol class="dots" aria-label="Lessons in this course">
+          <li>
+            <a
+              class="dot done"
+              href="#"
+              data-stub
+              aria-label="Lesson 1, done: What this week is about"
+              >✓</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot cur"
+              href="#"
+              data-stub
+              aria-current="page"
+              aria-label="Lesson 2, current: Generators: one item at a time"
+              ><span class="num">2</span><span class="tick">✓</span></a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 3, not done: Chaining generators into a pipeline"
+              >3</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 4, not done: Reading a huge file lazily"
+              >4</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 5, not done: itertools: standard pieces for pipelines"
+              >5</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 6, not done: Type hints: catch mistakes before running"
+              >6</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 7, not done: Tests: the smallest check that would catch the bug"
+              >7</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 8, not done: Logging and command-line flags"
+              >8</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 9, not done: Retries with exponential backoff"
+              >9</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 10, not done: Resumability: continue where you stopped"
+              >10</a
+            >
+          </li>
+          <li>
+            <a
+              class="dot"
+              href="#"
+              data-stub
+              aria-label="Lesson 11, not done: Guided project: the resilient batch script"
+              >11</a
+            >
+          </li>
+        </ol>
+        <p class="keys"><kbd>Ctrl</kbd> + <kbd>→</kbd> next lesson</p>
+      </footer>
+    </div>
+
+    <script>
+      /* Prototype only: Ctrl+Enter follows the visible Run link, Ctrl+Right the visible Next link.
    Links marked data-stub lead to pages that are not prototyped and do nothing. */
-document.addEventListener("keydown", function (e) {
-  if (!e.ctrlKey && !e.metaKey) return;
-  var key = e.key === "Enter" ? "run" : e.key === "ArrowRight" ? "next" : null;
-  if (!key) return;
-  var links = document.querySelectorAll('[data-key="' + key + '"]');
-  for (var i = 0; i < links.length; i++) {
-    if (links[i].getClientRects().length) { e.preventDefault(); links[i].click(); return; }
-  }
-});
-document.addEventListener("click", function (e) {
-  if (e.target.closest && e.target.closest("[data-stub]")) e.preventDefault();
-});
-</script>
-</body>
+      document.addEventListener("keydown", function (e) {
+        if (!e.ctrlKey && !e.metaKey) return;
+        var key = e.key === "Enter" ? "run" : e.key === "ArrowRight" ? "next" : null;
+        if (!key) return;
+        var links = document.querySelectorAll('[data-key="' + key + '"]');
+        for (var i = 0; i < links.length; i++) {
+          if (links[i].getClientRects().length) {
+            e.preventDefault();
+            links[i].click();
+            return;
+          }
+        }
+      });
+      document.addEventListener("click", function (e) {
+        if (e.target.closest && e.target.closest("[data-stub]")) e.preventDefault();
+      });
+    </script>
+  </body>
 </html>

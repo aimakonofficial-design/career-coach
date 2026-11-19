@@ -1,237 +1,741 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prototype: path page (awaiting owner approval)</title>
-<style>
-/* PROTOTYPE. Not application code. Tokens: see tokens.md. */
-:root{
-  /* from src/app/globals.css (:root, light theme) */
-  --background:oklch(1 0 0); --foreground:oklch(0.145 0 0);
-  --primary:oklch(0.205 0 0); --primary-foreground:oklch(0.985 0 0);
-  --muted:oklch(0.97 0 0); --muted-foreground:oklch(0.556 0 0);
-  --border:oklch(0.922 0 0); --radius:0.625rem;
-  /* PROPOSED additions (tokens.md, section 2) */
-  --subtle-foreground:oklch(0.45 0 0); --border-strong:oklch(0.556 0 0);
-  --success:oklch(0.45 0.12 150); --success-soft:oklch(0.95 0.04 150);
-  --font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-}
-*{box-sizing:border-box}
-html,body{margin:0}
-body{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:16px;line-height:1.55}
-h1,h2,h3,p,ol,ul{margin:0}
-a{color:inherit}
-:focus-visible{outline:2px solid var(--foreground);outline-offset:2px}
-.anchor{position:fixed;top:0;left:0}
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: path page (awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Tokens: see tokens.md. */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* PROPOSED additions (tokens.md, section 2) */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 16px;
+        line-height: 1.55;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol,
+      ul {
+        margin: 0;
+      }
+      a {
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      .anchor {
+        position: fixed;
+        top: 0;
+        left: 0;
+      }
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;
-  border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--background);
-  color:var(--foreground);font-size:.9375rem;font-weight:500;text-decoration:none}
-.btn:hover{background:var(--muted)}
-.btn-primary{background:var(--primary);color:var(--primary-foreground);border-color:transparent}
-.btn-primary:hover{background:oklch(0.3 0 0)}
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-size: 0.9375rem;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+      }
+      .btn-primary:hover {
+        background: oklch(0.3 0 0);
+      }
 
-/* states without JavaScript. .f = free plan, week 1 (default) · .l = later, paid plan · .r = just rescheduled */
-#later:not(:target) ~ .app .l,
-#later:target ~ .app .f,
-#rescheduled:not(:target) ~ .app .r,
-#rescheduled:target ~ .app .nr{display:none}
+      /* states without JavaScript. .f = free plan, week 1 (default) · .l = later, paid plan · .r = just rescheduled */
+      #later:not(:target) ~ .app .l,
+      #later:target ~ .app .f,
+      #rescheduled:not(:target) ~ .app .r,
+      #rescheduled:target ~ .app .nr {
+        display: none;
+      }
 
-.proto{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:0 16px;font-size:.8125rem;
-  border-bottom:1px dashed var(--border-strong);background:var(--muted);color:var(--subtle-foreground)}
-.proto a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--foreground)}
-.topbar{display:flex;align-items:center;gap:8px 16px;padding:0 16px;min-height:56px;border-bottom:1px solid var(--border)}
-.brand{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:600;text-decoration:none}
-.brand i{width:14px;height:14px;border-radius:3px;background:var(--foreground)}
-.topbar nav{margin-left:auto;display:flex;gap:4px 16px;font-size:.9375rem}
-.topbar nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
-.topbar nav a[aria-current]{font-weight:600;text-decoration-thickness:2px}
+      .proto {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        padding: 0 16px;
+        font-size: 0.8125rem;
+        border-bottom: 1px dashed var(--border-strong);
+        background: var(--muted);
+        color: var(--subtle-foreground);
+      }
+      .proto a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 6px;
+        color: var(--foreground);
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 8px 16px;
+        padding: 0 16px;
+        min-height: 56px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .topbar nav {
+        margin-left: auto;
+        display: flex;
+        gap: 4px 16px;
+        font-size: 0.9375rem;
+      }
+      .topbar nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 4px;
+      }
+      .topbar nav a[aria-current] {
+        font-weight: 600;
+        text-decoration-thickness: 2px;
+      }
 
-main{max-width:1000px;margin:0 auto;padding:24px 16px 64px}
-.eyebrow{font-size:.8125rem;color:var(--muted-foreground)}
-h1{font-size:1.75rem;line-height:1.2;letter-spacing:-.01em;margin:4px 0 6px}
-h2{font-size:1.125rem}
-.lead{color:var(--subtle-foreground)}
-.muted{font-size:.875rem;color:var(--muted-foreground)}
-.top{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-top:20px}
-.box{border:1px solid var(--border);border-radius:var(--radius);padding:16px}
-.box h2{margin-bottom:8px}
-.box p + p{margin-top:8px}
-.now{border-color:var(--border-strong)}
-.ahead{color:var(--success);font-weight:600}
-.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:14px}
-.miles{list-style:none;padding:0}
-.miles li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border)}
-.miles li:first-child{border-top:0;padding-top:0}
-.miles span + span{white-space:nowrap;color:var(--subtle-foreground)}
-.reality{margin-top:16px;background:var(--muted);border-color:transparent}
-.reality p{max-width:76ch;color:var(--subtle-foreground)}
+      main {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 24px 16px 64px;
+      }
+      .eyebrow {
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+      }
+      h1 {
+        font-size: 1.75rem;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        margin: 4px 0 6px;
+      }
+      h2 {
+        font-size: 1.125rem;
+      }
+      .lead {
+        color: var(--subtle-foreground);
+      }
+      .muted {
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+      .top {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        gap: 16px;
+        margin-top: 20px;
+      }
+      .box {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+      }
+      .box h2 {
+        margin-bottom: 8px;
+      }
+      .box p + p {
+        margin-top: 8px;
+      }
+      .now {
+        border-color: var(--border-strong);
+      }
+      .ahead {
+        color: var(--success);
+        font-weight: 600;
+      }
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 12px;
+        margin-top: 14px;
+      }
+      .miles {
+        list-style: none;
+        padding: 0;
+      }
+      .miles li {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-top: 1px solid var(--border);
+      }
+      .miles li:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+      .miles span + span {
+        white-space: nowrap;
+        color: var(--subtle-foreground);
+      }
+      .reality {
+        margin-top: 16px;
+        background: var(--muted);
+        border-color: transparent;
+      }
+      .reality p {
+        max-width: 76ch;
+        color: var(--subtle-foreground);
+      }
 
-/* timeline */
-.phase{margin-top:36px}
-.phase header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;padding-bottom:8px;border-bottom:1px solid var(--border)}
-.tl{list-style:none;margin:12px 0 0 7px;padding:0 0 0 22px;border-left:2px solid var(--border)}
-.row{position:relative;display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:6px 16px;align-items:center;
-  min-height:60px;padding:10px 14px;margin-top:8px;border:1px solid var(--border);border-radius:var(--radius)}
-.row::before{content:"";position:absolute;left:-30px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;
-  background:var(--background);border:2px solid var(--border-strong)}
-.dates{font-size:.8125rem;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
-.row h3{font-size:1rem;font-weight:600}
-.row .g{font-size:.875rem;color:var(--muted-foreground)}
-.end{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
-.chip{display:inline-flex;align-items:center;gap:5px;font-size:.8125rem;font-weight:500;padding:2px 10px;border-radius:999px;
-  border:1px solid var(--border-strong);color:var(--subtle-foreground);white-space:nowrap}
-.chip.done{background:var(--success-soft);border-color:var(--success);color:var(--success)}
-.chip.active{border:2px solid var(--foreground);color:var(--foreground);font-weight:700}
-.chip.tested{border-style:dashed}
-.chip.locked{background:var(--muted);border-color:transparent}
-.chip svg{width:12px;height:12px}
-.ms{background:none;border:0;min-height:0;padding:6px 0;grid-template-columns:150px minmax(0,1fr)}
-.ms::before{border-radius:0;transform:rotate(45deg);background:var(--foreground);border-color:var(--foreground)}
-.ms strong{font-weight:600}
-.gate{margin:12px 0 4px;padding:12px 14px;border:1px dashed var(--border-strong);border-radius:var(--radius);
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
-.gate a{display:inline-flex;align-items:center;min-height:44px}
+      /* timeline */
+      .phase {
+        margin-top: 36px;
+      }
+      .phase header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 4px 16px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .tl {
+        list-style: none;
+        margin: 12px 0 0 7px;
+        padding: 0 0 0 22px;
+        border-left: 2px solid var(--border);
+      }
+      .row {
+        position: relative;
+        display: grid;
+        grid-template-columns: 150px minmax(0, 1fr) auto;
+        gap: 6px 16px;
+        align-items: center;
+        min-height: 60px;
+        padding: 10px 14px;
+        margin-top: 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .row::before {
+        content: "";
+        position: absolute;
+        left: -30px;
+        top: 50%;
+        width: 12px;
+        height: 12px;
+        margin-top: -6px;
+        border-radius: 50%;
+        background: var(--background);
+        border: 2px solid var(--border-strong);
+      }
+      .dates {
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      .row h3 {
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .row .g {
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+      .end {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        padding: 2px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border-strong);
+        color: var(--subtle-foreground);
+        white-space: nowrap;
+      }
+      .chip.done {
+        background: var(--success-soft);
+        border-color: var(--success);
+        color: var(--success);
+      }
+      .chip.active {
+        border: 2px solid var(--foreground);
+        color: var(--foreground);
+        font-weight: 700;
+      }
+      .chip.tested {
+        border-style: dashed;
+      }
+      .chip.locked {
+        background: var(--muted);
+        border-color: transparent;
+      }
+      .chip svg {
+        width: 12px;
+        height: 12px;
+      }
+      .ms {
+        background: none;
+        border: 0;
+        min-height: 0;
+        padding: 6px 0;
+        grid-template-columns: 150px minmax(0, 1fr);
+      }
+      .ms::before {
+        border-radius: 0;
+        transform: rotate(45deg);
+        background: var(--foreground);
+        border-color: var(--foreground);
+      }
+      .ms strong {
+        font-weight: 600;
+      }
+      .gate {
+        margin: 12px 0 4px;
+        padding: 12px 14px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+      }
+      .gate a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
 
-@media (max-width:719px){
-  .brand span{display:none}
-  h1{font-size:1.5rem}
-  .top{grid-template-columns:1fr}
-  .row,.ms{grid-template-columns:minmax(0,1fr)}
-  .end{justify-content:flex-start}
-  .acts .btn{width:100%}
-}
-</style>
-</head>
-<body>
-<span class="anchor" id="free"></span><span class="anchor" id="later"></span><span class="anchor" id="rescheduled"></span>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lock" viewBox="0 0 12 12"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol></svg>
+      @media (max-width: 719px) {
+        .brand span {
+          display: none;
+        }
+        h1 {
+          font-size: 1.5rem;
+        }
+        .top {
+          grid-template-columns: 1fr;
+        }
+        .row,
+        .ms {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .end {
+          justify-content: flex-start;
+        }
+        .acts .btn {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <span class="anchor" id="free"></span><span class="anchor" id="later"></span
+    ><span class="anchor" id="rescheduled"></span>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="lock" viewBox="0 0 12 12">
+        <rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor" />
+        <path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+      </symbol>
+    </svg>
 
-<div class="app">
-<nav class="proto" aria-label="Prototype states (not part of the design)">
-  <span>Prototype, not built. All dates and the learner are placeholders. States:</span>
-  <a href="#free">Free plan, week 1, behind</a><a href="#rescheduled">After one-click reschedule</a><a href="#later">Paid plan, week 4, ahead</a>
-</nav>
+    <div class="app">
+      <nav class="proto" aria-label="Prototype states (not part of the design)">
+        <span>Prototype, not built. All dates and the learner are placeholders. States:</span>
+        <a href="#free">Free plan, week 1, behind</a
+        ><a href="#rescheduled">After one-click reschedule</a
+        ><a href="#later">Paid plan, week 4, ahead</a>
+      </nav>
 
-<header class="topbar">
-  <a class="brand" href="prototype-path.html" aria-label="Product name (placeholder): your path"><i></i><span>Product name (placeholder)</span></a>
-  <nav aria-label="Main">
-    <a href="prototype-path.html" aria-current="page">Path</a>
-    <a href="prototype-course.html">Course</a>
-    <a href="prototype-lesson.html">Continue lesson</a>
-  </nav>
-</header>
+      <header class="topbar">
+        <a
+          class="brand"
+          href="prototype-path.html"
+          aria-label="Product name (placeholder): your path"
+          ><i></i><span>Product name (placeholder)</span></a
+        >
+        <nav aria-label="Main">
+          <a href="prototype-path.html" aria-current="page">Path</a>
+          <a href="prototype-course.html">Course</a>
+          <a href="prototype-lesson.html">Continue lesson</a>
+        </nav>
+      </header>
 
-<main>
-  <p class="eyebrow">Learner name (placeholder) · 12 hours a week (placeholder) · target date Sun 23 Jan 2028 (placeholder)</p>
-  <h1>Your path: Frontier Research Engineer</h1>
-  <p class="lead">62 courses in 5 phases, one course a week. Every course has a start and an end date; the plan moves when your week does.</p>
+      <main>
+        <p class="eyebrow">
+          Learner name (placeholder) · 12 hours a week (placeholder) · target date Sun 23 Jan 2028
+          (placeholder)
+        </p>
+        <h1>Your path: Frontier Research Engineer</h1>
+        <p class="lead">
+          62 courses in 5 phases, one course a week. Every course has a start and an end date; the
+          plan moves when your week does.
+        </p>
 
-  <div class="top">
-    <section class="box now" aria-labelledby="now-h">
-      <h2 id="now-h">Where you are</h2>
-      <div class="f">
-        <p class="nr">Today is Thu 19 Nov 2026 (placeholder). You have done 3 of 11 lessons in Course 1. At this pace Course 1 ends on <strong>Tue 24 Nov, 2 days behind</strong> the planned Sun 22 Nov.</p>
-        <p class="r"><strong>Plan recomputed from today.</strong> Course 1 now ends Tue 24 Nov and every later date moved by 2 days. You are on plan. (Prototype: the dates in the cards below are not recomputed.)</p>
-        <div class="acts">
-          <a class="btn btn-primary" href="prototype-lesson.html">Continue: Lesson 4 · Reading a huge file lazily</a>
-          <a class="btn nr" href="#rescheduled">Reschedule from today</a>
-          <a class="btn r" href="#free">Undo reschedule</a>
+        <div class="top">
+          <section class="box now" aria-labelledby="now-h">
+            <h2 id="now-h">Where you are</h2>
+            <div class="f">
+              <p class="nr">
+                Today is Thu 19 Nov 2026 (placeholder). You have done 3 of 11 lessons in Course 1.
+                At this pace Course 1 ends on <strong>Tue 24 Nov, 2 days behind</strong> the planned
+                Sun 22 Nov.
+              </p>
+              <p class="r">
+                <strong>Plan recomputed from today.</strong> Course 1 now ends Tue 24 Nov and every
+                later date moved by 2 days. You are on plan. (Prototype: the dates in the cards
+                below are not recomputed.)
+              </p>
+              <div class="acts">
+                <a class="btn btn-primary" href="prototype-lesson.html"
+                  >Continue: Lesson 4 · Reading a huge file lazily</a
+                >
+                <a class="btn nr" href="#rescheduled">Reschedule from today</a>
+                <a class="btn r" href="#free">Undo reschedule</a>
+              </div>
+              <p class="muted nr">
+                Rescheduling is one click, with no confirmation, and can be undone.
+              </p>
+            </div>
+            <div class="l">
+              <p>
+                Today is Thu 10 Dec 2026 (placeholder). You started Course 4 on Thu 3 Dec; the plan
+                said Mon 7 Dec. <span class="ahead">You are 4 days ahead.</span>
+              </p>
+              <div class="acts">
+                <a class="btn btn-primary" href="prototype-lesson.html"
+                  >Continue: Course 4, Lesson 6 (placeholder)</a
+                >
+                <a class="btn" href="#rescheduled">Reschedule from today</a>
+              </div>
+            </div>
+          </section>
+
+          <section class="box" aria-labelledby="ms-h">
+            <h2 id="ms-h">Milestones</h2>
+            <ul class="miles">
+              <li><span>First portfolio project public</span><span>Sun 31 Jan 2027</span></li>
+              <li><span>Start applying</span><span>Mon 8 Feb 2027</span></li>
+              <li><span>Interview prep begins</span><span>Mon 13 Dec 2027</span></li>
+            </ul>
+            <p class="muted">
+              (placeholder dates, taken from where courses 11, 13 and 57 fall in this sample plan)
+            </p>
+          </section>
         </div>
-        <p class="muted nr">Rescheduling is one click, with no confirmation, and can be undone.</p>
-      </div>
-      <div class="l">
-        <p>Today is Thu 10 Dec 2026 (placeholder). You started Course 4 on Thu 3 Dec; the plan said Mon 7 Dec. <span class="ahead">You are 4 days ahead.</span></p>
-        <div class="acts">
-          <a class="btn btn-primary" href="prototype-lesson.html">Continue: Course 4, Lesson 6 (placeholder)</a>
-          <a class="btn" href="#rescheduled">Reschedule from today</a>
-        </div>
-      </div>
-    </section>
 
-    <section class="box" aria-labelledby="ms-h">
-      <h2 id="ms-h">Milestones</h2>
-      <ul class="miles">
-        <li><span>First portfolio project public</span><span>Sun 31 Jan 2027</span></li>
-        <li><span>Start applying</span><span>Mon 8 Feb 2027</span></li>
-        <li><span>Interview prep begins</span><span>Mon 13 Dec 2027</span></li>
-      </ul>
-      <p class="muted">(placeholder dates, taken from where courses 11, 13 and 57 fall in this sample plan)</p>
-    </section>
-  </div>
+        <section class="box reality" aria-labelledby="rc-h">
+          <h2 id="rc-h">Reality check</h2>
+          <p>
+            (placeholder) This paragraph will be written for each learner from their questionnaire
+            answers. It will say what is achievable by the target date and what would have to
+            change. No assessment is shown in this prototype, so that no claim is invented.
+          </p>
+        </section>
 
-  <section class="box reality" aria-labelledby="rc-h">
-    <h2 id="rc-h">Reality check</h2>
-    <p>(placeholder) This paragraph will be written for each learner from their questionnaire answers. It will say what is achievable by the target date and what would have to change. No assessment is shown in this prototype, so that no claim is invented.</p>
-  </section>
+        <section class="phase" aria-labelledby="p0">
+          <header>
+            <h2 id="p0">Phase 0 · Foundations &amp; the stepping-stone job</h2>
+            <p class="dates">Mon 16 Nov 2026 to Sun 21 Feb 2027 · 14 courses</p>
+          </header>
+          <ol class="tl">
+            <li class="row">
+              <p class="dates">16 Nov to 22 Nov 2026</p>
+              <div>
+                <h3>1 · Python that runs unattended</h3>
+                <p class="g f">3 of 11 lessons done</p>
+                <p class="g l">Finished Sat 21 Nov, 1 day early</p>
+              </div>
+              <div class="end">
+                <span class="chip active f">Active</span
+                ><a class="btn f" href="prototype-course.html">Open course</a
+                ><span class="chip done l">✓ Done</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">23 Nov to 29 Nov 2026</p>
+              <div>
+                <h3>2 · Async, concurrency, profiling</h3>
+                <p class="g f">Free on every plan</p>
+                <p class="g l">Finished Sat 28 Nov, 1 day early</p>
+              </div>
+              <div class="end">
+                <span class="chip f">Planned</span><span class="chip done l">✓ Done</span>
+              </div>
+            </li>
+          </ol>
+          <p class="gate f">
+            <span
+              >Courses 1 and 2 are free. The rest of the path opens with a paid plan; your dates and
+              progress stay as they are.</span
+            ><a href="#">See plans</a>
+          </p>
+          <ol class="tl" start="3">
+            <li class="row">
+              <p class="dates">30 Nov to 6 Dec 2026</p>
+              <div>
+                <h3>3 · Data tooling: pandas, polars, DuckDB</h3>
+                <p class="g">Cleared by your skill check. You can still take it.</p>
+              </div>
+              <div class="end"><span class="chip tested">Tested out</span></div>
+            </li>
+            <li class="row">
+              <p class="dates">7 Dec to 13 Dec 2026</p>
+              <div>
+                <h3>4 · PyTorch from zero</h3>
+                <p class="g l">5 of 12 lessons done (placeholder)</p>
+              </div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip active l">Active</span
+                ><a class="btn l" href="prototype-course.html">Open course</a>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">14 Dec to 20 Dec 2026</p>
+              <div><h3>5 · Train, debug, measure</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">21 Dec to 27 Dec 2026</p>
+              <div><h3>6 · Let's build GPT, part 1</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">28 Dec 2026 to 3 Jan 2027</p>
+              <div><h3>7 · nanoGPT and tokenizers</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">4 Jan to 10 Jan 2027</p>
+              <div><h3>8 · Hugging Face stack</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">11 Jan to 17 Jan 2027</p>
+              <div><h3>9 · Build your dataset with SQL + Python</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">18 Jan to 24 Jan 2027</p>
+              <div><h3>10 · Evaluation harness</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">25 Jan to 31 Jan 2027</p>
+              <div><h3>11 · Project 1: fine-tune, evaluate, publish</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row ms">
+              <p class="dates">Sun 31 Jan 2027</p>
+              <p><strong>Milestone: first portfolio project public</strong></p>
+            </li>
+            <li class="row">
+              <p class="dates">1 Feb to 7 Feb 2027</p>
+              <div><h3>12 · Git, Docker, and a clean repo</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row ms">
+              <p class="dates">Mon 8 Feb 2027</p>
+              <p><strong>Milestone: start applying</strong></p>
+            </li>
+            <li class="row">
+              <p class="dates">8 Feb to 14 Feb 2027</p>
+              <div><h3>13 · Apply and interview, round 1</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+            <li class="row">
+              <p class="dates">15 Feb to 21 Feb 2027</p>
+              <div><h3>14 · Buffer, interviews, and Phase 1 setup</h3></div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+          </ol>
+        </section>
 
-  <section class="phase" aria-labelledby="p0">
-    <header><h2 id="p0">Phase 0 · Foundations &amp; the stepping-stone job</h2><p class="dates">Mon 16 Nov 2026 to Sun 21 Feb 2027 · 14 courses</p></header>
-    <ol class="tl">
-      <li class="row"><p class="dates">16 Nov to 22 Nov 2026</p>
-        <div><h3>1 · Python that runs unattended</h3><p class="g f">3 of 11 lessons done</p><p class="g l">Finished Sat 21 Nov, 1 day early</p></div>
-        <div class="end"><span class="chip active f">Active</span><a class="btn f" href="prototype-course.html">Open course</a><span class="chip done l">✓ Done</span></div></li>
-      <li class="row"><p class="dates">23 Nov to 29 Nov 2026</p>
-        <div><h3>2 · Async, concurrency, profiling</h3><p class="g f">Free on every plan</p><p class="g l">Finished Sat 28 Nov, 1 day early</p></div>
-        <div class="end"><span class="chip f">Planned</span><span class="chip done l">✓ Done</span></div></li>
-    </ol>
-    <p class="gate f"><span>Courses 1 and 2 are free. The rest of the path opens with a paid plan; your dates and progress stay as they are.</span><a href="#">See plans</a></p>
-    <ol class="tl" start="3">
-      <li class="row"><p class="dates">30 Nov to 6 Dec 2026</p>
-        <div><h3>3 · Data tooling: pandas, polars, DuckDB</h3><p class="g">Cleared by your skill check. You can still take it.</p></div>
-        <div class="end"><span class="chip tested">Tested out</span></div></li>
-      <li class="row"><p class="dates">7 Dec to 13 Dec 2026</p>
-        <div><h3>4 · PyTorch from zero</h3><p class="g l">5 of 12 lessons done (placeholder)</p></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip active l">Active</span><a class="btn l" href="prototype-course.html">Open course</a></div></li>
-      <li class="row"><p class="dates">14 Dec to 20 Dec 2026</p><div><h3>5 · Train, debug, measure</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row"><p class="dates">21 Dec to 27 Dec 2026</p><div><h3>6 · Let's build GPT, part 1</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row"><p class="dates">28 Dec 2026 to 3 Jan 2027</p><div><h3>7 · nanoGPT and tokenizers</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row"><p class="dates">4 Jan to 10 Jan 2027</p><div><h3>8 · Hugging Face stack</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row"><p class="dates">11 Jan to 17 Jan 2027</p><div><h3>9 · Build your dataset with SQL + Python</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row"><p class="dates">18 Jan to 24 Jan 2027</p><div><h3>10 · Evaluation harness</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row"><p class="dates">25 Jan to 31 Jan 2027</p><div><h3>11 · Project 1: fine-tune, evaluate, publish</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row ms"><p class="dates">Sun 31 Jan 2027</p><p><strong>Milestone: first portfolio project public</strong></p></li>
-      <li class="row"><p class="dates">1 Feb to 7 Feb 2027</p><div><h3>12 · Git, Docker, and a clean repo</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row ms"><p class="dates">Mon 8 Feb 2027</p><p><strong>Milestone: start applying</strong></p></li>
-      <li class="row"><p class="dates">8 Feb to 14 Feb 2027</p><div><h3>13 · Apply and interview, round 1</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-      <li class="row"><p class="dates">15 Feb to 21 Feb 2027</p><div><h3>14 · Buffer, interviews, and Phase 1 setup</h3></div>
-        <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li>
-    </ol>
-  </section>
-
-  <section class="phase" aria-labelledby="p1">
-    <header><h2 id="p1">Phase 1 · Math, deep learning, train from scratch</h2><p class="dates">Mon 22 Feb to Sun 30 May 2027</p></header>
-    <ol class="tl"><li class="row"><p class="dates">14 weeks</p><div><h3>14 courses</h3><p class="g">Course cards as in Phase 0 (left out of this prototype)</p></div>
-      <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li></ol>
-  </section>
-  <section class="phase" aria-labelledby="p2">
-    <header><h2 id="p2">Phase 2 · Post-training &amp; RL</h2><p class="dates">Mon 31 May to Sun 12 Sep 2027</p></header>
-    <ol class="tl"><li class="row"><p class="dates">15 weeks</p><div><h3>15 courses</h3><p class="g">Course cards as in Phase 0 (left out of this prototype)</p></div>
-      <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li></ol>
-  </section>
-  <section class="phase" aria-labelledby="p3">
-    <header><h2 id="p3">Phase 3 · Scale &amp; systems</h2><p class="dates">Mon 13 Sep to Sun 12 Dec 2027</p></header>
-    <ol class="tl"><li class="row"><p class="dates">13 weeks</p><div><h3>13 courses</h3><p class="g">Course cards as in Phase 0 (left out of this prototype)</p></div>
-      <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li></ol>
-  </section>
-  <section class="phase" aria-labelledby="p4">
-    <header><h2 id="p4">Phase 4 · Interview &amp; land it</h2><p class="dates">Mon 13 Dec 2027 to Sun 23 Jan 2028</p></header>
-    <ol class="tl">
-      <li class="row ms"><p class="dates">Mon 13 Dec 2027</p><p><strong>Milestone: interview prep begins</strong></p></li>
-      <li class="row"><p class="dates">6 weeks</p><div><h3>6 courses</h3><p class="g">Course cards as in Phase 0 (left out of this prototype)</p></div>
-      <div class="end"><span class="chip locked f"><svg aria-hidden="true"><use href="#lock"/></svg>Locked · paid plan</span><span class="chip l">Planned</span></div></li></ol>
-  </section>
-</main>
-</div>
-</body>
+        <section class="phase" aria-labelledby="p1">
+          <header>
+            <h2 id="p1">Phase 1 · Math, deep learning, train from scratch</h2>
+            <p class="dates">Mon 22 Feb to Sun 30 May 2027</p>
+          </header>
+          <ol class="tl">
+            <li class="row">
+              <p class="dates">14 weeks</p>
+              <div>
+                <h3>14 courses</h3>
+                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
+              </div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section class="phase" aria-labelledby="p2">
+          <header>
+            <h2 id="p2">Phase 2 · Post-training &amp; RL</h2>
+            <p class="dates">Mon 31 May to Sun 12 Sep 2027</p>
+          </header>
+          <ol class="tl">
+            <li class="row">
+              <p class="dates">15 weeks</p>
+              <div>
+                <h3>15 courses</h3>
+                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
+              </div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section class="phase" aria-labelledby="p3">
+          <header>
+            <h2 id="p3">Phase 3 · Scale &amp; systems</h2>
+            <p class="dates">Mon 13 Sep to Sun 12 Dec 2027</p>
+          </header>
+          <ol class="tl">
+            <li class="row">
+              <p class="dates">13 weeks</p>
+              <div>
+                <h3>13 courses</h3>
+                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
+              </div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section class="phase" aria-labelledby="p4">
+          <header>
+            <h2 id="p4">Phase 4 · Interview &amp; land it</h2>
+            <p class="dates">Mon 13 Dec 2027 to Sun 23 Jan 2028</p>
+          </header>
+          <ol class="tl">
+            <li class="row ms">
+              <p class="dates">Mon 13 Dec 2027</p>
+              <p><strong>Milestone: interview prep begins</strong></p>
+            </li>
+            <li class="row">
+              <p class="dates">6 weeks</p>
+              <div>
+                <h3>6 courses</h3>
+                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
+              </div>
+              <div class="end">
+                <span class="chip locked f"
+                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
+                ><span class="chip l">Planned</span>
+              </div>
+            </li>
+          </ol>
+        </section>
+      </main>
+    </div>
+  </body>
 </html>

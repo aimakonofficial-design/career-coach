@@ -1,178 +1,560 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prototype: course page (awaiting owner approval)</title>
-<style>
-/* PROTOTYPE. Not application code. Tokens: see tokens.md. */
-:root{
-  /* from src/app/globals.css (:root, light theme) */
-  --background:oklch(1 0 0); --foreground:oklch(0.145 0 0);
-  --primary:oklch(0.205 0 0); --primary-foreground:oklch(0.985 0 0);
-  --muted:oklch(0.97 0 0); --muted-foreground:oklch(0.556 0 0);
-  --border:oklch(0.922 0 0); --radius:0.625rem;
-  /* PROPOSED additions (tokens.md, section 2) */
-  --subtle-foreground:oklch(0.45 0 0); --border-strong:oklch(0.556 0 0);
-  --success:oklch(0.45 0.12 150); --success-soft:oklch(0.95 0.04 150);
-  --font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-}
-*{box-sizing:border-box}
-html,body{margin:0}
-body{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:16px;line-height:1.55}
-h1,h2,h3,p,ol,ul{margin:0}
-a{color:inherit}
-:focus-visible{outline:2px solid var(--foreground);outline-offset:2px}
-code{font-family:var(--font-mono);font-size:.875em;background:var(--muted);padding:1px 5px;border-radius:4px}
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: course page (awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Tokens: see tokens.md. */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* PROPOSED additions (tokens.md, section 2) */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 16px;
+        line-height: 1.55;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol,
+      ul {
+        margin: 0;
+      }
+      a {
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.875em;
+        background: var(--muted);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;
-  border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--background);
-  color:var(--foreground);font:inherit;font-size:.9375rem;font-weight:500;text-decoration:none;cursor:pointer}
-.btn:hover{background:var(--muted)}
-.btn-primary{background:var(--primary);color:var(--primary-foreground);border-color:transparent}
-.btn-primary:hover{background:oklch(0.3 0 0)}
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font: inherit;
+        font-size: 0.9375rem;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+      }
+      .btn-primary:hover {
+        background: oklch(0.3 0 0);
+      }
 
-.proto{padding:8px 16px;font-size:.8125rem;border-bottom:1px dashed var(--border-strong);background:var(--muted);color:var(--subtle-foreground)}
-.topbar{display:flex;align-items:center;gap:8px 16px;padding:0 16px;min-height:56px;border-bottom:1px solid var(--border)}
-.brand{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:600;text-decoration:none}
-.brand i{width:14px;height:14px;border-radius:3px;background:var(--foreground)}
-.topbar nav{margin-left:auto;display:flex;gap:4px 16px;font-size:.9375rem}
-.topbar nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
-.topbar nav a[aria-current]{font-weight:600;text-decoration-thickness:2px}
+      .proto {
+        padding: 8px 16px;
+        font-size: 0.8125rem;
+        border-bottom: 1px dashed var(--border-strong);
+        background: var(--muted);
+        color: var(--subtle-foreground);
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 8px 16px;
+        padding: 0 16px;
+        min-height: 56px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .topbar nav {
+        margin-left: auto;
+        display: flex;
+        gap: 4px 16px;
+        font-size: 0.9375rem;
+      }
+      .topbar nav a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 4px;
+      }
+      .topbar nav a[aria-current] {
+        font-weight: 600;
+        text-decoration-thickness: 2px;
+      }
 
-main{max-width:860px;margin:0 auto;padding:24px 16px 64px}
-.eyebrow{font-size:.8125rem;color:var(--muted-foreground)}
-h1{font-size:1.75rem;line-height:1.2;letter-spacing:-.01em;margin:4px 0 8px}
-.goal{color:var(--subtle-foreground);max-width:66ch}
-h2{font-size:1.125rem;margin:32px 0 10px}
-.muted{color:var(--muted-foreground);font-size:.875rem}
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 24px 16px 64px;
+      }
+      .eyebrow {
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+      }
+      h1 {
+        font-size: 1.75rem;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        margin: 4px 0 8px;
+      }
+      .goal {
+        color: var(--subtle-foreground);
+        max-width: 66ch;
+      }
+      h2 {
+        font-size: 1.125rem;
+        margin: 32px 0 10px;
+      }
+      .muted {
+        color: var(--muted-foreground);
+        font-size: 0.875rem;
+      }
 
-/* progress card: the learner's own terms, no points */
-.progress{margin-top:20px;padding:16px;border:1px solid var(--border-strong);border-radius:var(--radius)}
-.progress .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;font-weight:600}
-.progress .line span + span{font-weight:400;color:var(--subtle-foreground)}
-.bar{height:8px;border-radius:4px;background:var(--border);overflow:hidden;margin:10px 0 14px}
-.bar i{display:block;height:100%;width:27.3%;background:var(--success)}
-.cont{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
-.cont p{flex:1 1 240px;font-size:.875rem;color:var(--subtle-foreground)}
+      /* progress card: the learner's own terms, no points */
+      .progress {
+        margin-top: 20px;
+        padding: 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+      }
+      .progress .line {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 4px 16px;
+        font-weight: 600;
+      }
+      .progress .line span + span {
+        font-weight: 400;
+        color: var(--subtle-foreground);
+      }
+      .bar {
+        height: 8px;
+        border-radius: 4px;
+        background: var(--border);
+        overflow: hidden;
+        margin: 10px 0 14px;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 27.3%;
+        background: var(--success);
+      }
+      .cont {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+      }
+      .cont p {
+        flex: 1 1 240px;
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
 
-/* steps: every lesson, the project and the quiz are one list of steps with a mark */
-.steps{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
-.step{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:8px 14px;
-  border:1px solid var(--border);border-radius:var(--radius);text-decoration:none}
-a.step:hover{border-color:var(--border-strong)}
-.mark{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--border-strong);
-  font-size:.75rem;color:var(--subtle-foreground)}
-.done .mark{background:var(--success);border-color:var(--success);color:#fff;font-weight:700}
-.cur{border:2px solid var(--foreground)}
-.cur .mark{border:2px solid var(--foreground);color:var(--foreground);font-weight:700}
-.step .t{font-weight:500}
-.step .st{font-size:.8125rem;color:var(--muted-foreground);white-space:nowrap}
-.done .st{color:var(--success)}
-.cur .st{color:var(--foreground);font-weight:600}
+      /* steps: every lesson, the project and the quiz are one list of steps with a mark */
+      .steps {
+        list-style: none;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .step {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        min-height: 56px;
+        padding: 8px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        text-decoration: none;
+      }
+      a.step:hover {
+        border-color: var(--border-strong);
+      }
+      .mark {
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        border: 1px solid var(--border-strong);
+        font-size: 0.75rem;
+        color: var(--subtle-foreground);
+      }
+      .done .mark {
+        background: var(--success);
+        border-color: var(--success);
+        color: #fff;
+        font-weight: 700;
+      }
+      .cur {
+        border: 2px solid var(--foreground);
+      }
+      .cur .mark {
+        border: 2px solid var(--foreground);
+        color: var(--foreground);
+        font-weight: 700;
+      }
+      .step .t {
+        font-weight: 500;
+      }
+      .step .st {
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .done .st {
+        color: var(--success);
+      }
+      .cur .st {
+        color: var(--foreground);
+        font-weight: 600;
+      }
 
-.block{border:1px solid var(--border);border-radius:var(--radius);padding:16px}
-.block .head{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start}
-.block h3{font-size:1rem}
-.block p{max-width:66ch}
-.items{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:12px}
-.item{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start}
-.item label{display:block;font-weight:500}
-.item input{width:100%;min-height:44px;margin-top:6px;padding:0 12px;border:1px solid var(--border-strong);border-radius:var(--radius);
-  background:var(--background);color:var(--foreground);font:inherit;font-size:.9375rem}
-.item input::placeholder{color:var(--muted-foreground)}
-.actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:16px}
+      .block {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+      }
+      .block .head {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+      }
+      .block h3 {
+        font-size: 1rem;
+      }
+      .block p {
+        max-width: 66ch;
+      }
+      .items {
+        list-style: none;
+        padding: 0;
+        margin: 14px 0 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .item {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+      }
+      .item label {
+        display: block;
+        font-weight: 500;
+      }
+      .item input {
+        width: 100%;
+        min-height: 44px;
+        margin-top: 6px;
+        padding: 0 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font: inherit;
+        font-size: 0.9375rem;
+      }
+      .item input::placeholder {
+        color: var(--muted-foreground);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+        margin-top: 16px;
+      }
 
-@media (max-width:599px){
-  .brand span{display:none}
-  h1{font-size:1.5rem}
-  .step{grid-template-columns:32px minmax(0,1fr)}
-  .step .st{grid-column:2}
-  .cont .btn{width:100%}
-}
-</style>
-</head>
-<body>
-<p class="proto">Prototype, not built. One state: 3 lessons done, lesson 4 current, the rest not started. Dates and time estimates are placeholders.</p>
+      @media (max-width: 599px) {
+        .brand span {
+          display: none;
+        }
+        h1 {
+          font-size: 1.5rem;
+        }
+        .step {
+          grid-template-columns: 32px minmax(0, 1fr);
+        }
+        .step .st {
+          grid-column: 2;
+        }
+        .cont .btn {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <p class="proto">
+      Prototype, not built. One state: 3 lessons done, lesson 4 current, the rest not started. Dates
+      and time estimates are placeholders.
+    </p>
 
-<header class="topbar">
-  <a class="brand" href="prototype-path.html" aria-label="Product name (placeholder): your path"><i></i><span>Product name (placeholder)</span></a>
-  <nav aria-label="Main">
-    <a href="prototype-path.html">Path</a>
-    <a href="prototype-course.html" aria-current="page">Course</a>
-    <a href="prototype-lesson.html">Continue lesson</a>
-  </nav>
-</header>
+    <header class="topbar">
+      <a class="brand" href="prototype-path.html" aria-label="Product name (placeholder): your path"
+        ><i></i><span>Product name (placeholder)</span></a
+      >
+      <nav aria-label="Main">
+        <a href="prototype-path.html">Path</a>
+        <a href="prototype-course.html" aria-current="page">Course</a>
+        <a href="prototype-lesson.html">Continue lesson</a>
+      </nav>
+    </header>
 
-<main>
-  <p class="eyebrow">Phase 0 · Course 1 of 62 · Mon 16 Nov to Sun 22 Nov 2026 (placeholder dates)</p>
-  <h1>Python that runs unattended</h1>
-  <p class="goal">Move from scripts that work once to programs that run for hours. Everything this quarter is typed, tested, and logged.</p>
+    <main>
+      <p class="eyebrow">
+        Phase 0 · Course 1 of 62 · Mon 16 Nov to Sun 22 Nov 2026 (placeholder dates)
+      </p>
+      <h1>Python that runs unattended</h1>
+      <p class="goal">
+        Move from scripts that work once to programs that run for hours. Everything this quarter is
+        typed, tested, and logged.
+      </p>
 
-  <section class="progress" aria-label="Your progress in this course">
-    <p class="line"><span>3 of 11 lessons done</span><span>about 20 minutes to finish the next one (placeholder estimate)</span></p>
-    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="11" aria-valuenow="3" aria-label="Lessons done"><i></i></div>
-    <div class="cont">
-      <a class="btn btn-primary" href="prototype-lesson.html">Continue: Lesson 4 · Reading a huge file lazily</a>
-      <p>(placeholder context line) You were reading a file line by line; your code has not been run yet.</p>
-    </div>
-  </section>
+      <section class="progress" aria-label="Your progress in this course">
+        <p class="line">
+          <span>3 of 11 lessons done</span
+          ><span>about 20 minutes to finish the next one (placeholder estimate)</span>
+        </p>
+        <div
+          class="bar"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="11"
+          aria-valuenow="3"
+          aria-label="Lessons done"
+        >
+          <i></i>
+        </div>
+        <div class="cont">
+          <a class="btn btn-primary" href="prototype-lesson.html"
+            >Continue: Lesson 4 · Reading a huge file lazily</a
+          >
+          <p>
+            (placeholder context line) You were reading a file line by line; your code has not been
+            run yet.
+          </p>
+        </div>
+      </section>
 
-  <h2 id="lessons">Lessons</h2>
-  <ol class="steps" aria-labelledby="lessons">
-    <li><a class="step done" href="#"><span class="mark" aria-hidden="true">✓</span><span class="t">What this week is about</span><span class="st">Done</span></a></li>
-    <li><a class="step done" href="#"><span class="mark" aria-hidden="true">✓</span><span class="t">Generators: one item at a time</span><span class="st">Done</span></a></li>
-    <li><a class="step done" href="#"><span class="mark" aria-hidden="true">✓</span><span class="t">Chaining generators into a pipeline</span><span class="st">Done</span></a></li>
-    <li><a class="step cur" href="prototype-lesson.html" aria-current="step"><span class="mark" aria-hidden="true">4</span><span class="t">Reading a huge file lazily</span><span class="st">Current · continue →</span></a></li>
-    <li><a class="step" href="#"><span class="mark" aria-hidden="true">5</span><span class="t">itertools: standard pieces for pipelines</span><span class="st">Not started</span></a></li>
-    <li><a class="step" href="#"><span class="mark" aria-hidden="true">6</span><span class="t">Type hints: catch mistakes before running</span><span class="st">Not started</span></a></li>
-    <li><a class="step" href="#"><span class="mark" aria-hidden="true">7</span><span class="t">Tests: the smallest check that would catch the bug</span><span class="st">Not started</span></a></li>
-    <li><a class="step" href="#"><span class="mark" aria-hidden="true">8</span><span class="t">Logging and command-line flags</span><span class="st">Not started</span></a></li>
-    <li><a class="step" href="#"><span class="mark" aria-hidden="true">9</span><span class="t">Retries with exponential backoff</span><span class="st">Not started</span></a></li>
-    <li><a class="step" href="#"><span class="mark" aria-hidden="true">10</span><span class="t">Resumability: continue where you stopped</span><span class="st">Not started</span></a></li>
-    <li><a class="step" href="#"><span class="mark" aria-hidden="true">11</span><span class="t">Guided project: the resilient batch script</span><span class="st">Not started</span></a></li>
-  </ol>
+      <h2 id="lessons">Lessons</h2>
+      <ol class="steps" aria-labelledby="lessons">
+        <li>
+          <a class="step done" href="#"
+            ><span class="mark" aria-hidden="true">✓</span
+            ><span class="t">What this week is about</span><span class="st">Done</span></a
+          >
+        </li>
+        <li>
+          <a class="step done" href="#"
+            ><span class="mark" aria-hidden="true">✓</span
+            ><span class="t">Generators: one item at a time</span><span class="st">Done</span></a
+          >
+        </li>
+        <li>
+          <a class="step done" href="#"
+            ><span class="mark" aria-hidden="true">✓</span
+            ><span class="t">Chaining generators into a pipeline</span
+            ><span class="st">Done</span></a
+          >
+        </li>
+        <li>
+          <a class="step cur" href="prototype-lesson.html" aria-current="step"
+            ><span class="mark" aria-hidden="true">4</span
+            ><span class="t">Reading a huge file lazily</span
+            ><span class="st">Current · continue →</span></a
+          >
+        </li>
+        <li>
+          <a class="step" href="#"
+            ><span class="mark" aria-hidden="true">5</span
+            ><span class="t">itertools: standard pieces for pipelines</span
+            ><span class="st">Not started</span></a
+          >
+        </li>
+        <li>
+          <a class="step" href="#"
+            ><span class="mark" aria-hidden="true">6</span
+            ><span class="t">Type hints: catch mistakes before running</span
+            ><span class="st">Not started</span></a
+          >
+        </li>
+        <li>
+          <a class="step" href="#"
+            ><span class="mark" aria-hidden="true">7</span
+            ><span class="t">Tests: the smallest check that would catch the bug</span
+            ><span class="st">Not started</span></a
+          >
+        </li>
+        <li>
+          <a class="step" href="#"
+            ><span class="mark" aria-hidden="true">8</span
+            ><span class="t">Logging and command-line flags</span
+            ><span class="st">Not started</span></a
+          >
+        </li>
+        <li>
+          <a class="step" href="#"
+            ><span class="mark" aria-hidden="true">9</span
+            ><span class="t">Retries with exponential backoff</span
+            ><span class="st">Not started</span></a
+          >
+        </li>
+        <li>
+          <a class="step" href="#"
+            ><span class="mark" aria-hidden="true">10</span
+            ><span class="t">Resumability: continue where you stopped</span
+            ><span class="st">Not started</span></a
+          >
+        </li>
+        <li>
+          <a class="step" href="#"
+            ><span class="mark" aria-hidden="true">11</span
+            ><span class="t">Guided project: the resilient batch script</span
+            ><span class="st">Not started</span></a
+          >
+        </li>
+      </ol>
 
-  <h2 id="project">Guided project</h2>
-  <section class="block" aria-labelledby="project-t">
-    <div class="head">
-      <span class="mark" aria-hidden="true">P</span>
-      <div>
-        <h3 id="project-t">Resilient batch script</h3>
-        <p>A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a rate limit, writes results incrementally, and resumes after a crash.</p>
-        <p class="muted">Not started · 0 of 3 links added. Paste a public link for each item; the mark turns green when the link is saved.</p>
-      </div>
-    </div>
-    <ul class="items">
-      <li class="item"><span class="mark" aria-hidden="true">1</span>
-        <div><label for="d1">Public repository (placeholder item)</label>
-        <input id="d1" type="url" inputmode="url" placeholder="https://github.com/you/label-script"></div></li>
-      <li class="item"><span class="mark" aria-hidden="true">2</span>
-        <div><label for="d2">README with how to run it and what it survives (placeholder item)</label>
-        <input id="d2" type="url" inputmode="url" placeholder="https://github.com/you/label-script#readme"></div></li>
-      <li class="item"><span class="mark" aria-hidden="true">3</span>
-        <div><label for="d3">Short write-up of one crash and the resume (placeholder item)</label>
-        <input id="d3" type="url" inputmode="url" placeholder="https://"></div></li>
-    </ul>
-    <div class="actions">
-      <button class="btn" type="button">Send for review</button>
-      <p class="muted">Checked against a rubric; comments appear here. One click, no second confirmation; you can resend after changes.</p>
-    </div>
-  </section>
+      <h2 id="project">Guided project</h2>
+      <section class="block" aria-labelledby="project-t">
+        <div class="head">
+          <span class="mark" aria-hidden="true">P</span>
+          <div>
+            <h3 id="project-t">Resilient batch script</h3>
+            <p>
+              A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a rate
+              limit, writes results incrementally, and resumes after a crash.
+            </p>
+            <p class="muted">
+              Not started · 0 of 3 links added. Paste a public link for each item; the mark turns
+              green when the link is saved.
+            </p>
+          </div>
+        </div>
+        <ul class="items">
+          <li class="item">
+            <span class="mark" aria-hidden="true">1</span>
+            <div>
+              <label for="d1">Public repository (placeholder item)</label>
+              <input
+                id="d1"
+                type="url"
+                inputmode="url"
+                placeholder="https://github.com/you/label-script"
+              />
+            </div>
+          </li>
+          <li class="item">
+            <span class="mark" aria-hidden="true">2</span>
+            <div>
+              <label for="d2"
+                >README with how to run it and what it survives (placeholder item)</label
+              >
+              <input
+                id="d2"
+                type="url"
+                inputmode="url"
+                placeholder="https://github.com/you/label-script#readme"
+              />
+            </div>
+          </li>
+          <li class="item">
+            <span class="mark" aria-hidden="true">3</span>
+            <div>
+              <label for="d3">Short write-up of one crash and the resume (placeholder item)</label>
+              <input id="d3" type="url" inputmode="url" placeholder="https://" />
+            </div>
+          </li>
+        </ul>
+        <div class="actions">
+          <button class="btn" type="button">Send for review</button>
+          <p class="muted">
+            Checked against a rubric; comments appear here. One click, no second confirmation; you
+            can resend after changes.
+          </p>
+        </div>
+      </section>
 
-  <h2 id="quiz">Quiz</h2>
-  <section class="block" aria-labelledby="quiz-t">
-    <div class="head">
-      <span class="mark" aria-hidden="true">Q</span>
-      <div>
-        <h3 id="quiz-t">Course 1 quiz: 10 questions, 7 to pass</h3>
-        <p>Six multiple-choice questions and four "what does this code print". Passing opens Course 2: Async, concurrency, profiling.</p>
-        <p class="muted">Not taken yet. Already know this material? You can pass the course by quiz alone.</p>
-      </div>
-    </div>
-    <div class="actions"><a class="btn" href="#">Take the quiz</a></div>
-  </section>
-</main>
-</body>
+      <h2 id="quiz">Quiz</h2>
+      <section class="block" aria-labelledby="quiz-t">
+        <div class="head">
+          <span class="mark" aria-hidden="true">Q</span>
+          <div>
+            <h3 id="quiz-t">Course 1 quiz: 10 questions, 7 to pass</h3>
+            <p>
+              Six multiple-choice questions and four "what does this code print". Passing opens
+              Course 2: Async, concurrency, profiling.
+            </p>
+            <p class="muted">
+              Not taken yet. Already know this material? You can pass the course by quiz alone.
+            </p>
+          </div>
+        </div>
+        <div class="actions"><a class="btn" href="#">Take the quiz</a></div>
+      </section>
+    </main>
+  </body>
 </html>

@@ -10,22 +10,22 @@ Section 1 records what exists in `src/app/globals.css` and `src/components/ui/bu
 
 ### 1.1 Colour tokens (`:root` is light, `.dark` is dark)
 
-| Token | Light | Dark | Use |
-| --- | --- | --- | --- |
-| `--background` | `oklch(1 0 0)` | `oklch(0.145 0 0)` | Page background |
-| `--foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Body text |
-| `--card` / `--card-foreground` | `oklch(1 0 0)` / `oklch(0.145 0 0)` | `oklch(0.205 0 0)` / `oklch(0.985 0 0)` | Cards |
-| `--popover` / `--popover-foreground` | `oklch(1 0 0)` / `oklch(0.145 0 0)` | `oklch(0.205 0 0)` / `oklch(0.985 0 0)` | Menus, popovers |
-| `--primary` / `--primary-foreground` | `oklch(0.205 0 0)` / `oklch(0.985 0 0)` | `oklch(0.922 0 0)` / `oklch(0.205 0 0)` | The one filled button on a screen |
-| `--secondary` / `--secondary-foreground` | `oklch(0.97 0 0)` / `oklch(0.205 0 0)` | `oklch(0.269 0 0)` / `oklch(0.985 0 0)` | Secondary button fill |
-| `--muted` / `--muted-foreground` | `oklch(0.97 0 0)` / `oklch(0.556 0 0)` | `oklch(0.269 0 0)` / `oklch(0.708 0 0)` | Quiet surface / secondary text |
-| `--accent` / `--accent-foreground` | `oklch(0.97 0 0)` / `oklch(0.205 0 0)` | `oklch(0.269 0 0)` / `oklch(0.985 0 0)` | Hover surface |
-| `--destructive` | `oklch(0.577 0.245 27.325)` | `oklch(0.704 0.191 22.216)` | Errors, destructive actions |
-| `--border` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 10%)` | Dividers, card outlines |
-| `--input` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 15%)` | Input outlines |
-| `--ring` | `oklch(0.708 0 0)` | `oklch(0.556 0 0)` | Focus ring |
-| `--chart-1` to `--chart-5` | `0.87`, `0.556`, `0.439`, `0.371`, `0.269` lightness, no chroma | same | Charts (not used by the prototypes) |
-| `--sidebar-*` | as in `globals.css` | as in `globals.css` | Sidebar (not used by the prototypes) |
+| Token                                    | Light                                                           | Dark                                    | Use                                  |
+| ---------------------------------------- | --------------------------------------------------------------- | --------------------------------------- | ------------------------------------ |
+| `--background`                           | `oklch(1 0 0)`                                                  | `oklch(0.145 0 0)`                      | Page background                      |
+| `--foreground`                           | `oklch(0.145 0 0)`                                              | `oklch(0.985 0 0)`                      | Body text                            |
+| `--card` / `--card-foreground`           | `oklch(1 0 0)` / `oklch(0.145 0 0)`                             | `oklch(0.205 0 0)` / `oklch(0.985 0 0)` | Cards                                |
+| `--popover` / `--popover-foreground`     | `oklch(1 0 0)` / `oklch(0.145 0 0)`                             | `oklch(0.205 0 0)` / `oklch(0.985 0 0)` | Menus, popovers                      |
+| `--primary` / `--primary-foreground`     | `oklch(0.205 0 0)` / `oklch(0.985 0 0)`                         | `oklch(0.922 0 0)` / `oklch(0.205 0 0)` | The one filled button on a screen    |
+| `--secondary` / `--secondary-foreground` | `oklch(0.97 0 0)` / `oklch(0.205 0 0)`                          | `oklch(0.269 0 0)` / `oklch(0.985 0 0)` | Secondary button fill                |
+| `--muted` / `--muted-foreground`         | `oklch(0.97 0 0)` / `oklch(0.556 0 0)`                          | `oklch(0.269 0 0)` / `oklch(0.708 0 0)` | Quiet surface / secondary text       |
+| `--accent` / `--accent-foreground`       | `oklch(0.97 0 0)` / `oklch(0.205 0 0)`                          | `oklch(0.269 0 0)` / `oklch(0.985 0 0)` | Hover surface                        |
+| `--destructive`                          | `oklch(0.577 0.245 27.325)`                                     | `oklch(0.704 0.191 22.216)`             | Errors, destructive actions          |
+| `--border`                               | `oklch(0.922 0 0)`                                              | `oklch(1 0 0 / 10%)`                    | Dividers, card outlines              |
+| `--input`                                | `oklch(0.922 0 0)`                                              | `oklch(1 0 0 / 15%)`                    | Input outlines                       |
+| `--ring`                                 | `oklch(0.708 0 0)`                                              | `oklch(0.556 0 0)`                      | Focus ring                           |
+| `--chart-1` to `--chart-5`               | `0.87`, `0.556`, `0.439`, `0.371`, `0.269` lightness, no chroma | same                                    | Charts (not used by the prototypes)  |
+| `--sidebar-*`                            | as in `globals.css`                                             | as in `globals.css`                     | Sidebar (not used by the prototypes) |
 
 ### 1.2 Radius
 
@@ -49,34 +49,34 @@ Every row here is a proposal. Contrast ratios are computed (oklch to linear sRGB
 
 ### 2.1 Colours
 
-| Token (PROPOSED) | Light | Dark | Use | Why |
-| --- | --- | --- | --- | --- |
-| `--success` | `oklch(0.45 0.12 150)` (about `#09672e`) | not defined yet | "Passed", done marks, "ahead" | 7.04:1 on white, so it works as text and as a fill under white text |
-| `--success-soft` | `oklch(0.95 0.04 150)` (about `#dcf7e1`) | not defined yet | Background of the pass card and the Done chip | `--success` on it is 6.16:1 |
-| `--danger` | `oklch(0.5 0.19 27)` (about `#b7191c`) | not defined yet | "Failed" verdict text and border | 6.62:1 on white. The existing `--destructive` lies slightly outside sRGB and computes to about 4.76:1 on white after clipping, too close to the 4.5 limit to rely on for small text |
-| `--danger-soft` | `oklch(0.96 0.02 27)` (about `#ffedeb`) | not defined yet | Background of the failed-result card | `--danger` on it is 5.86:1 |
-| `--subtle-foreground` | `oklch(0.45 0 0)` (about `#555555`) | not defined yet | Secondary text on `--muted` and tinted surfaces | `--muted-foreground` on `--muted` is 4.34:1 and fails AA; this is 6.82:1 |
-| `--border-strong` | `oklch(0.556 0 0)` (same value as `--muted-foreground`) | not defined yet | Outline of inputs, the editor, outline buttons, not-done dots | `--border` on white is 1.26:1; a control's boundary needs 3:1 (WCAG 1.4.11). This is 4.73:1 |
-| `--console` / `--console-foreground` | `oklch(0.205 0 0)` / `oklch(0.985 0 0)` | same in both themes (proposed) | Console surface and text | 17.16:1 |
-| `--console-ok` | `oklch(0.8 0.15 150)` | same | Passing line in the console | 10.14:1 on `--console` |
-| `--console-bad` | `oklch(0.8 0.11 27)` | same | Failing line in the console | 9.19:1 on `--console` |
-| `--console-dim` | `oklch(0.708 0 0)` | same | Secondary console text | 6.91:1 on `--console` |
+| Token (PROPOSED)                     | Light                                                   | Dark                           | Use                                                           | Why                                                                                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--success`                          | `oklch(0.45 0.12 150)` (about `#09672e`)                | not defined yet                | "Passed", done marks, "ahead"                                 | 7.04:1 on white, so it works as text and as a fill under white text                                                                                                                 |
+| `--success-soft`                     | `oklch(0.95 0.04 150)` (about `#dcf7e1`)                | not defined yet                | Background of the pass card and the Done chip                 | `--success` on it is 6.16:1                                                                                                                                                         |
+| `--danger`                           | `oklch(0.5 0.19 27)` (about `#b7191c`)                  | not defined yet                | "Failed" verdict text and border                              | 6.62:1 on white. The existing `--destructive` lies slightly outside sRGB and computes to about 4.76:1 on white after clipping, too close to the 4.5 limit to rely on for small text |
+| `--danger-soft`                      | `oklch(0.96 0.02 27)` (about `#ffedeb`)                 | not defined yet                | Background of the failed-result card                          | `--danger` on it is 5.86:1                                                                                                                                                          |
+| `--subtle-foreground`                | `oklch(0.45 0 0)` (about `#555555`)                     | not defined yet                | Secondary text on `--muted` and tinted surfaces               | `--muted-foreground` on `--muted` is 4.34:1 and fails AA; this is 6.82:1                                                                                                            |
+| `--border-strong`                    | `oklch(0.556 0 0)` (same value as `--muted-foreground`) | not defined yet                | Outline of inputs, the editor, outline buttons, not-done dots | `--border` on white is 1.26:1; a control's boundary needs 3:1 (WCAG 1.4.11). This is 4.73:1                                                                                         |
+| `--console` / `--console-foreground` | `oklch(0.205 0 0)` / `oklch(0.985 0 0)`                 | same in both themes (proposed) | Console surface and text                                      | 17.16:1                                                                                                                                                                             |
+| `--console-ok`                       | `oklch(0.8 0.15 150)`                                   | same                           | Passing line in the console                                   | 10.14:1 on `--console`                                                                                                                                                              |
+| `--console-bad`                      | `oklch(0.8 0.11 27)`                                    | same                           | Failing line in the console                                   | 9.19:1 on `--console`                                                                                                                                                               |
+| `--console-dim`                      | `oklch(0.708 0 0)`                                      | same                           | Secondary console text                                        | 6.91:1 on `--console`                                                                                                                                                               |
 
 "Current" has no colour of its own (PROPOSED): the current lesson is a 2px `--foreground` outline with a bold number. Reason: with no brand colour chosen, a third hue would be a brand decision by the back door. State is never carried by colour alone: done is a check mark, current is a bold number in a heavy ring, not done is a plain number.
 
 ### 2.2 Type scale (PROPOSED, as used in the prototypes)
 
-| Role | Size / line height | Weight |
-| --- | --- | --- |
-| Page title (`h1`) | 28px / 1.2 on course and path; 24px / 1.25 on the lesson and on phones | 700 |
-| Section title (`h2`) | 18px on course and path; 16px inside the lesson panes | 700 |
-| Card title (`h3`) | 16px | 600 |
-| Body | 16px / 1.55, line length capped at 62 to 66 characters | 400 |
-| Secondary text | 14px | 400 |
-| Small (eyebrow, status, hints) | 13px | 400 to 500 |
-| Button | 15px | 500 (Run: 600) |
-| **Code, editor and console (monospace)** | 14px / 1.55, tab size 4 | 400 |
-| Key hint (`kbd`) | 12px | 400 |
+| Role                                     | Size / line height                                                     | Weight         |
+| ---------------------------------------- | ---------------------------------------------------------------------- | -------------- |
+| Page title (`h1`)                        | 28px / 1.2 on course and path; 24px / 1.25 on the lesson and on phones | 700            |
+| Section title (`h2`)                     | 18px on course and path; 16px inside the lesson panes                  | 700            |
+| Card title (`h3`)                        | 16px                                                                   | 600            |
+| Body                                     | 16px / 1.55, line length capped at 62 to 66 characters                 | 400            |
+| Secondary text                           | 14px                                                                   | 400            |
+| Small (eyebrow, status, hints)           | 13px                                                                   | 400 to 500     |
+| Button                                   | 15px                                                                   | 500 (Run: 600) |
+| **Code, editor and console (monospace)** | 14px / 1.55, tab size 4                                                | 400            |
+| Key hint (`kbd`)                         | 12px                                                                   | 400            |
 
 ### 2.3 Spacing scale (PROPOSED: the Tailwind unit, restricted to these steps)
 
