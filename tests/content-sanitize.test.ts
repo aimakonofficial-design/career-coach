@@ -187,5 +187,6 @@ describe("sanitizeHtml on the real lessons", () => {
       expect(lesson(out), file).toBe(out);
       expect(normal(out).replace(/&amp;/g, "&"), file).toBe(normal(html).replace(/&amp;/g, "&"));
     }
-  });
+    // 124 files, about 150 ms on an idle machine; the limit allows for a loaded one.
+  }, 60_000);
 });
