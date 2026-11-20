@@ -46,11 +46,16 @@ export function checkLink(href: string, list: HostList): LinkProblem[] {
   if (url.username || url.password) {
     problems.push(problem("error", "U1", `"${href}" must not contain a user name or password`));
   }
-  const listed = list.hosts.has(url.hostname);
+  const listed = list.hosts.get(url.hostname);
   if (!listed) {
     const message =
       `"${href}": host "${url.hostname}" is not on the host list. ` +
       "Confirm the resource is free, then add the host to validation/hosts.json";
+    problems.push(problem("error", "U3", message));
+  } else if (listed.kind === "code-example") {
+    const message =
+      `"${href}": host "${url.hostname}" is listed as a placeholder for example code only; ` +
+      "content must not link to it";
     problems.push(problem("error", "U3", message));
   }
   if (url.protocol === "http:") {

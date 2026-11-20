@@ -12,11 +12,14 @@ export default defineConfig({
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: isCI,
-  retries: isCI ? 1 : 0,
+  // Never retry in CI: a test that fails there must fail the run. Locally one retry (two
+  // attempts) is allowed while the intermittent dev-server failure is traced (issue #11);
+  // the first failure keeps its screenshot and trace, and the list reporter names the test.
+  retries: isCI ? 0 : 1,
   reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
   // The dev server compiles routes on first hit, so allow for cold starts.
   expect: { timeout: 15_000 },
-  use: { baseURL, trace: "on-first-retry" },
+  use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
   // SPEC section 14: journeys must pass on desktop and on a phone in portrait.
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

@@ -81,7 +81,14 @@
     "Author contacted"
    ]
   },
-  "ru": null
+  "ru": {
+   "deliverables": [
+    "Код и отчёт воспроизведения",
+    "Таблица сравнения со статьёй",
+    "Документированные расхождения и гипотезы",
+    "Контакт с авторами"
+   ]
+  }
  },
  "prerequisites": [
   "w38-synthetic-data-and-data-curation-at-scal"
