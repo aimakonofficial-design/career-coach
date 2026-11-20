@@ -69,6 +69,19 @@ describe("sanitizeHtml", () => {
     expect(sanitizeHtml(html, screenProfile)).toBe('<a href="#x">1</a>T<code>a &lt; b</code>');
   });
 
+  it("strips from an href only what a browser strips; a no-break space makes it unusable", () => {
+    expect(sanitizeHtml('<a href=" \n https://docs.python.org/3/ ">x</a>', lessonProfile)).toBe(
+      '<a href="https://docs.python.org/3/" target="_blank" rel="noopener noreferrer">x</a>',
+    );
+    // A browser keeps U+00A0, which makes this a relative link: it is left out.
+    expect(sanitizeHtml('<a href="\u00a0https://docs.python.org/3/">x</a>', lessonProfile)).toBe(
+      "<a>x</a>",
+    );
+    expect(sanitizeHtml('<a href="&nbsp;https://docs.python.org/3/">x</a>', lessonProfile)).toBe(
+      "<a>x</a>",
+    );
+  });
+
   it("is stable: sanitising its own output changes nothing", () => {
     const once = sanitizeHtml(
       '<p>a &amp; b <a href="https://a.org/">c</a> &lt;tag&gt;</p>',

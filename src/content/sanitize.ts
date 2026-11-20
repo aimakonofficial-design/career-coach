@@ -16,10 +16,15 @@ const escapeText = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeAttribute = (text: string) => escapeText(text).replace(/"/g, "&quot;");
 /** Entities are decoded and escaped again, so the output never depends on how the source spelled them. */
-const reencode = (text: string) => escapeText(decodeEntities(text));
+/** The word counter's decoder turns `&nbsp;` into a plain space; a browser does not. */
+const decode = (text: string) => decodeEntities(text.replace(/&nbsp;/g, "\u00a0"));
+const reencode = (text: string) => escapeText(decode(text));
 
 const isSafeHref = (href: string) => /^https?:\/\//i.test(href) || /^#[\w-]+$/.test(href);
 const tokenLists = new Set(["class", "rel"]);
+/** C0 controls and space, at either end (the URL standard's leading and trailing strip). */
+const edges = /^[\u0000-\u0020]+|[\u0000-\u0020]+$/g;
+const htmlSpace = /[ \t\n\f\r]+/;
 
 export function sanitizeHtml(html: string, profile: HtmlProfile): SanitizedHtml {
   let out = "";
@@ -41,13 +46,15 @@ export function sanitizeHtml(html: string, profile: HtmlProfile): SanitizedHtml 
       let external = false;
       for (const [name, raw] of token.attributes) {
         if (!allowed.includes(name) || name === "target" || name === "rel") continue;
-        const value = decodeEntities(raw).trim();
+        // Strip what a browser strips from a URL or a token list and nothing more: a
+        // no-break space stays, so such an href fails the check below and is left out.
+        const value = decode(raw).replace(edges, "");
         if (name === "href") {
           if (!isSafeHref(value)) continue;
           external = !value.startsWith("#");
         }
         const values = profile.values[`${token.name}.${name}`];
-        const parts = tokenLists.has(name) ? value.split(/\s+/) : [value];
+        const parts = tokenLists.has(name) ? value.split(htmlSpace) : [value];
         if (values && parts.some((part) => !values.includes(part))) continue;
         attributes.push([name, value]);
       }
