@@ -12,16 +12,19 @@ export type Report = {
   findings: Finding[];
   /** Courses with no screens yet (rule F4), listed so they are never mistaken for passing. */
   lessonsPending: string[];
-  /** Whether snippets were executed. A run that executed nothing must say so. */
-  execution: "not implemented" | "skipped";
+  /** What happened to code. A run that executed nothing must say so. */
+  execution: Execution;
 };
+
+export type Execution =
+  { status: "skipped" } | { status: "ran"; executed: number; notExecuted: number; failed: number };
 
 const isPending = (f: Finding) => f.rule === "F4" && f.level === "warning";
 
 export function buildReport(
   courses: number,
   findings: readonly Finding[],
-  execution: Report["execution"],
+  execution: Execution,
 ): Report {
   const sorted = sortFindings(findings);
   const counts = countFindings(sorted);
@@ -75,9 +78,11 @@ export function formatReport(report: Report): string {
   const { counts } = report;
   lines.push(
     "",
-    report.execution === "skipped"
-      ? "Code execution: skipped (--no-exec)."
-      : "Code execution: NOT RUN. Execution rules are not implemented yet; no snippet was verified.",
+    report.execution.status === "skipped"
+      ? "Code execution: skipped (--no-exec). No code was verified."
+      : `Code execution: ${report.execution.executed} executed · ` +
+          `${report.execution.notExecuted} not executed (needs runner) · ` +
+          `${report.execution.failed} failed`,
     `${plural(report.courses, "course")} checked · ${plural(counts.error, "error")} · ` +
       `${plural(counts.warning, "warning")} · ${counts.info} info`,
     report.ok ? "OK: no errors." : "FAILED: fix the errors above.",

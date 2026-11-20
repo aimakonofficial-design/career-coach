@@ -1,0 +1,101 @@
+# 0006: How the validator runs content code
+
+Date: 2026-11-19 · Status: accepted
+
+## Context
+
+SPEC section 6 says every quiz snippet is executed and its output must equal the stored answer.
+Phase 2 runs learners' code in the browser with Pyodide, so the validator should judge code
+with the same interpreter. Plan section 5.3 left several points "to be confirmed".
+
+## Decision
+
+- **Interpreter:** the `pyodide` npm package, version 314.0.8, which is Python 3.14.2. Course 1
+  needs 3.12 or later (`itertools.batched`); confirmed to work.
+- **One worker thread and one fresh interpreter per job**
+  (`scripts/content/pyodide-pool.ts`, `pyodide-worker.mjs`). A job cannot depend on what an
+  earlier one imported or changed, and nothing a job schedules for later can touch the next
+  job or the validator: review of the first version showed both happening with reused
+  workers. Up to 4 jobs run at once. Python runs synchronously inside Pyodide, so code that
+  never ends is stopped by terminating its thread; the 10-second limit counts from the moment
+  Pyodide is ready, and start-up has its own 60-second limit.
+- **One harness for Node and the browser:** `src/content/py-harness.ts`. A job is a list of
+  parts run in order in one real `__main__` module (a solution, then its tests), so pickle,
+  doctest and type hints behave as in ordinary Python; output is captured in Python; the
+  source is registered in `linecache` so `inspect.getsource` works on functions. Everything the
+  harness uses is bound before content runs, so content cannot forge a result by replacing
+  `json.dumps`, `compile` and the like.
+- **Packages:** `loadPackagesFromImports`, per part that will run, fetches what the code
+  imports. numpy 2.4.6 and sqlite3 come from the Pyodide CDN on first use and are kept in
+  `node_modules/pyodide`.
+- **What cannot run** is listed in `content/schemas/not-executed.json` (the location the owner
+  chose), tied to the exact code by SHA-256 within its course (the `file` and `item` fields are
+  for the reader and are not checked; one entry covers every item of that course with the same
+  code). Listed code is run as well and has to fail: a listed snippet that runs here is an
+  error (X8), so the list cannot switch the check off for code that works. A listed snippet
+  that fails is counted as "not executed (needs runner)", never as passed, and its stored
+  answer is not verified by anything until the Phase 4 runner exists. Code that needs a
+  missing module and is not listed is an error; so is a list entry that no longer matches any
+  code. The plan (5.4) said listed code is "compiled only" while its X8 row said "listed but
+  does run: error"; the X8 row is what is built.
+- **The list is wider than the owner's wording** ("torch and jax snippets"): of its 34
+  entries, 30 need torch or jax, three use `asyncio.run` and one starts a thread, neither of
+  which works in Pyodide under Node. The owner confirms or narrows this at the Phase 1 status
+  note.
+- Only what a snippet prints to stdout is compared; output on stderr is ignored.
+
+## Running content code is not sandboxed
+
+Pyodide in Node gives Python a way to the host. What the validator does about it:
+
+- Rule X9: the harness parses each part and refuses code that imports `js`, `pyodide`,
+  `pyodide_js` or `_pyodide` before anything runs. At run time only `js` and `pyodide_js`
+  are unavailable (`__import__("js")` fails and is reported as X9; `run_js` raises).
+  `pyodide` and `_pyodide` can still be imported at run time, for example with
+  `__import__("pyodide")`, `importlib.import_module("_pyodide")` or `exec("import pyodide")`:
+  X9 catches the import statement, not a determined author.
+- The worker is started with an empty environment (Python sees only Pyodide's own default
+  variables), and the Node functions that start processes are
+  switched off in it: `os.system()` used to run a real shell on the host; now it ends the job
+  as a crash.
+
+This stops accidents. It is not a boundary. The reviewer agent demonstrated two deliberate
+routes that still reach the JavaScript global from ordinary modules
+(`sys.modules["pyodide.ffi"].register_js_module.__self__.jsproxies["js"]` and a function
+constructor reached through `pyodide.webloop`), and from there wrote a file on the host, read
+`/etc/hosts`, and started a shell through `process.binding("spawn_sync")`. Node's permission
+model cannot be used to contain this: Pyodide 314 calls `process.binding`, which that model
+forbids, and does not start under it.
+
+So the rules are:
+
+- **Only validate content you have read.** On a developer's machine `pnpm content:validate`
+  runs course code with that person's privileges.
+- **The CI job that runs content code never holds secrets or write access.** It has
+  `permissions: contents: read` and nothing after it publishes or deploys. Its exposure is the
+  runner's filesystem and network.
+- Real isolation needs a container or a separate machine. That belongs with the Phase 4 runner
+  for torch exercises, which needs one anyway.
+
+Also known: wheels fetched by Pyodide are not checked against the hashes in `pyodide-lock.json`
+when running in Node; the CI content job (plan item 7, not built yet) will verify them itself. Output written below Python's
+`sys.stdout` (`os.write(1, ...)`) is not captured. `SystemExit` always counts as a failure,
+also with code 0. `inspect.getsource` on a class defined in an earlier part fails.
+
+## Measured on the real package (2026-11-19, 8-core laptop)
+
+All 248 quiz output snippets: **214 executed and printed exactly their stored answer, 0
+mismatches, 34 not executed**: 28 import torch, 2 import jax, 3 call `asyncio.run`, 1 starts
+threads. Full `pnpm content:validate`: about 90 seconds with one worker per job (66 seconds when workers
+were reused). Structure rules alone: under 1 second.
+
+## Consequences
+
+- The stored answers were produced on CPython; Python 3.14 in Pyodide agreed with every one
+  that could run.
+- **For Phase 2 and Course 2:** `asyncio.run` fails in Pyodide under Node ("WebAssembly stack
+  switching not supported"); it needs JSPI. Whether Course 2's async lessons can run in the
+  learner's browser depends on the browser's JSPI support and on how the lesson runner calls
+  Python. This must be settled before Course 2's screens are written. Threads do not work in
+  Pyodide at all.
+- Phase 4's server runner (real CPython with torch) removes the not-executed list.

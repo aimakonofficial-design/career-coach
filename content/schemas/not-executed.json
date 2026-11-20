@@ -1,0 +1,244 @@
+{
+  "description": "Code that the validator cannot execute in Pyodide. It is syntax-checked only and reported as \"not executed (needs runner)\", never as passed. An entry is tied to the exact code by its SHA-256: if the code changes, the entry no longer applies and the validator says so. Phase 4 removes this list once the server-side runner exists (owner decision, 2026-11-18).",
+  "review": "Generated on 2026-11-19 from an actual run of all 248 quiz output snippets in Pyodide 314.0.8 (Python 3.14): 214 printed exactly their stored answer; these 34 could not run. Not yet read by a person entry by entry.",
+  "snippets": [
+    {
+      "course": "w02-async-concurrency-profiling",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "d21c577a7a8c0ec7ad68193a0f92eed850ee0d1f5c00e4a494f44ecb537fca83",
+      "reason": "asyncio.run needs WebAssembly stack switching (JSPI), which Node does not provide to Pyodide here"
+    },
+    {
+      "course": "w02-async-concurrency-profiling",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "b8ba160f74fabe2e650d1f97f809bf11f6be9a18236457125ce22aab5e8e14c9",
+      "reason": "asyncio.run needs WebAssembly stack switching (JSPI), which Node does not provide to Pyodide here"
+    },
+    {
+      "course": "w02-async-concurrency-profiling",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "b77cd7c4ea6950f764a2451e1a4aa0962cb60e70901f670e3dfa12cfc9066786",
+      "reason": "asyncio.run needs WebAssembly stack switching (JSPI), which Node does not provide to Pyodide here"
+    },
+    {
+      "course": "w02-async-concurrency-profiling",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "6fd515b5b5a4e7638d03b760911c5bb908d4eef16311cee42a5e9f3909989f21",
+      "reason": "starts threads; Pyodide cannot start a thread"
+    },
+    {
+      "course": "w04-pytorch-from-zero",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "814d02697c40df06f9ff93f05b78b3c256f176b68978c2d31578564c66c6eb23",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w04-pytorch-from-zero",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "6244b661e90c52cbfa523c1112cf2ad7fa1dff137393f3ccb38d98e44d852f73",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w04-pytorch-from-zero",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "98c0ab6fbbc6c4b04ba85d4c8dab75bb1f30752c7c8938d2db619a3124f0811a",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w05-train-debug-measure",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "978b3a2839aacf8224942ed1fceea239d9ba2de17989d06bea5c1e180a4c4c0c",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w05-train-debug-measure",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "5a8acf2a6b537c56db2f84625fa718451849ae6bc6e4ee64ca27ef457657f599",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w05-train-debug-measure",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "cb00191f71c5a9ca7367bd1c8e2288b4a66182191bbbc7ba790cfca83047d16c",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w06-let-s-build-gpt-part-1",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "0686fcd09f9e38826d441049f5ea3e6df41d242179496a0e6c3781c33c5a4a5a",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w06-let-s-build-gpt-part-1",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "02a54639b2fcb78b8d052aae20d4cc2b1fa1e3c8eac15b4d10a4e86c896529e6",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w08-hugging-face-stack",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "74811f1f323763a71e4dc096c1d8d3f1d209ec4e574bc0012b3540bd4e8675b0",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w16-linear-algebra-ii",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "39f1a0fbf8bb1191778ea49983b140af0d3b6e7fa7407457bdb85c45370fa3f9",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w19-deep-learning-fundamentals",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "3cfc5abad53b6f4c652a58561aa45d5e09c43df14aa79d99179069f43d4bf9d4",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w19-deep-learning-fundamentals",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "c1cd4e3e66190e22625d30c9454dda7c2c5c95ef7e80a1d7df597ef4515a6393",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w20-sequence-models-and-attention-properly",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "44b26eb4899e8f4c8eab387c3dafacb4ddcb9b1b111454671009b7dbeb4f42b4",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w20-sequence-models-and-attention-properly",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "1bf8578660df4541206b636719e3d1560f94fff4d955454de59c08369d96d8f1",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w20-sequence-models-and-attention-properly",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "32324e382f59794dde5cb94ed7784a3b0323655d6aafed578de205151b5d6b59",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w21-modern-decoder-architecture",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "6e98228db0a24df44834d9ebc4966f39128402d48e7ed18ad4e83f3de470fb8e",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w21-modern-decoder-architecture",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "b6699fc2caace82315ae29327dd07f3a4d078471897a4c68766d8b37c72e7edb",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w24-project-2-train-a-100m-350m-lm",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "a140dc6523ac56cd277ffb347421df5c473404d63e3572810505f754377bbd77",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w24-project-2-train-a-100m-350m-lm",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "f08b68c7bc1444d468e704ad5160643f2d019ebc96062b903b780c364a181794",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w41-interpretability-basics",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "3e0dfd2229ab452b7afb15b6f0ce9efa29e9629281f176ca241c256b1f1d5d13",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w41-interpretability-basics",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "6a571d9ae8498dd6181f5680652d6d518503a3fe7e44472b4a231e77edf2f1b7",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w41-interpretability-basics",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "e76d5a359647e98f208e452870a3883d31ba98a42ffb3aede3ea5035d1e0219b",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w44-distributed-training-i-ddp-and-fsdp",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "97c34c763c209a8f0f40d99f84723e4c123685ec2fd219cbe2d3c2a06bfdc9b1",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w49-torch-compile-and-training-performance",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "65b22047aab859a00b4bf9b80749113d05076c16030d807b51de5c1252e43498",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w49-torch-compile-and-training-performance",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "e8fbcc68cc8d9fa210548559c2c5ad875231ddfae13c07810171d45150bae0d5",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w51-quantization-and-efficient-inference",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "a10a2f26e23156c714afa21ea7dc8473e4dd9b7c5e7d710b19e05be0097cc477",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w52-jax-basics",
+      "file": "quiz",
+      "item": 6,
+      "sha256": "45e6754ac17d5075ac59876938b3ef1b2dd4209410a7335d0073c837f55f2090",
+      "reason": "imports jax, which Pyodide does not have"
+    },
+    {
+      "course": "w52-jax-basics",
+      "file": "quiz",
+      "item": 7,
+      "sha256": "3f578bb70f44a92af6bd79165f0285a94581329d0ffeb1f35bf89175f3a9994a",
+      "reason": "imports jax, which Pyodide does not have"
+    },
+    {
+      "course": "w55-reliability-at-scale",
+      "file": "quiz",
+      "item": 8,
+      "sha256": "81ca0e127bf8dbe45a57758a2d29631e8e875fa1ed2554681d7e2f44a62f2a35",
+      "reason": "imports torch, which Pyodide does not have"
+    },
+    {
+      "course": "w57-interview-prep-i-coding",
+      "file": "quiz",
+      "item": 9,
+      "sha256": "d92db1242ca83b37e3211d3e0e32bf322f38d60a41f2d0df8f766eaa4eafc3fd",
+      "reason": "imports torch, which Pyodide does not have"
+    }
+  ]
+}

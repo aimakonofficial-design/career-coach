@@ -27,6 +27,9 @@ function tree(change?: (dir: string) => void): string {
   temps.push(root);
   cpSync(path.join(repo, "tests/fixtures/content"), root, { recursive: true });
   cpSync(path.join(repo, "content/schemas"), path.join(root, "schemas"), { recursive: true });
+  // The real list of code that cannot run belongs to the real content, not to the fixture.
+  rmSync(path.join(root, "schemas", "not-executed.json"), { force: true });
+  rmSync(path.join(root, "html-cases"), { recursive: true, force: true });
   change?.(path.join(root, "courses", course));
   return root;
 }
@@ -131,7 +134,7 @@ describe("discover", () => {
     expect(loaded.courses[0]?.practice.en).toBeUndefined();
   });
 
-  it("F1: a repeated key in a track file is one finding, with no follow-on findings", () => {
+  it("F1: a repeated key in a track file is one finding, with no follow-on findings", async () => {
     const root = tree();
     writeFileSync(
       path.join(root, "tracks", "fixture.json"),
@@ -142,7 +145,9 @@ describe("discover", () => {
       "error F1 tracks/fixture.json /id: this key appears more than once in the same object",
     ]);
     expect(loaded).toMatchObject({ tracks: [], brokenTracks: 1 });
-    expect(run(["--root", root, "--no-exec"]).output).not.toContain("not listed in any track");
+    expect((await run(["--root", root, "--no-exec"])).output).not.toContain(
+      "not listed in any track",
+    );
   });
 
   it("F1: JSON nested too deeply to check is a finding on that file, not a crash", () => {
@@ -339,7 +344,7 @@ describe("report", () => {
           message: "an F4 error is listed",
         }),
       ],
-      "skipped",
+      { status: "skipped" },
     );
     expect(report).toMatchObject({ ok: false, counts: { error: 4, warning: 2, info: 1 } });
     expect(formatReport(report)).toBe(
@@ -360,7 +365,7 @@ describe("report", () => {
         "Lessons pending (no screens yet): 1 course",
         "  w03-c",
         "",
-        "Code execution: skipped (--no-exec).",
+        "Code execution: skipped (--no-exec). No code was verified.",
         "3 courses checked · 4 errors · 2 warnings · 1 info",
         "FAILED: fix the errors above.",
       ].join("\n"),
@@ -375,7 +380,7 @@ describe("report", () => {
           finding({ file: "courses/w02-b/quiz.en.json ", message: "unknown file" }),
           finding({ file: "courses/w02-b/a\u001b[31m\nb", message: "line one\nline two\u0000" }),
         ],
-        "skipped",
+        { status: "skipped" },
       ),
     );
     expect(text.split("\n").slice(0, 3)).toEqual([
@@ -387,18 +392,20 @@ describe("report", () => {
 
   it("orders locations by number, and identical findings stay together", () => {
     const at = (value: string) => finding({ at: value });
-    const report = buildReport(
-      1,
-      [at("/10/code"), at("/2/code"), at("/2/code"), at("/9")],
-      "skipped",
-    );
+    const report = buildReport(1, [at("/10/code"), at("/2/code"), at("/2/code"), at("/9")], {
+      status: "skipped",
+    });
     expect(report.findings.map((f) => f.at)).toEqual(["/2/code", "/2/code", "/9", "/10/code"]);
   });
 
   it("says OK when there are no errors", () => {
-    expect(formatReport(buildReport(1, [], "not implemented"))).toBe(
+    expect(
+      formatReport(
+        buildReport(1, [], { status: "ran", executed: 214, notExecuted: 34, failed: 0 }),
+      ),
+    ).toBe(
       [
-        "Code execution: NOT RUN. Execution rules are not implemented yet; no snippet was verified.",
+        "Code execution: 214 executed · 34 not executed (needs runner) · 0 failed",
         "1 course checked · 0 errors · 0 warnings · 0 info",
         "OK: no errors.",
       ].join("\n"),
@@ -407,43 +414,43 @@ describe("report", () => {
 });
 
 describe("validateContent and the command line", () => {
-  it("the real content package has no file-level errors", () => {
-    const report = validateContent({ root: path.join(repo, "content"), exec: false });
+  it("the real content package has no file-level errors", async () => {
+    const report = await validateContent({ root: path.join(repo, "content"), exec: false });
     expect(brief(report.findings, "error")).toEqual([]);
   });
 
-  it("exit 0 with warnings only; --json carries the same counts and every finding", () => {
+  it("exit 0 with warnings only; --json carries the same counts and every finding", async () => {
     const root = tree();
-    const text = run(["--root", root, "--no-exec"]);
+    const text = await run(["--root", root, "--no-exec"]);
     expect(text.exitCode).toBe(0);
     expect(text.output).toMatch(
       /1 course checked · 0 errors · 5 warnings · 4 info\nOK: no errors\.$/,
     );
-    const json = run(["--root", root, "--no-exec", "--json"]);
+    const json = await run(["--root", root, "--no-exec", "--json"]);
     expect(json.exitCode).toBe(0);
     expect(JSON.parse(json.output)).toMatchObject({
       ok: true,
       courses: 1,
       counts: { error: 0, warning: 5, info: 4 },
-      execution: "skipped",
+      execution: { status: "skipped" },
     });
     expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(9);
   });
 
-  it("exit 1 when content has an error", () => {
+  it("exit 1 when content has an error", async () => {
     const root = tree((dir) => rmSync(path.join(dir, "course.json")));
-    const result = run(["--root", root]);
+    const result = await run(["--root", root, "--no-exec"]);
     expect(result.exitCode).toBe(1);
     expect(result.output).toContain(
       "ERROR   · F3 · courses/w01-fixture-course/course.json · missing",
     );
-    expect(result.output).toContain("Code execution: NOT RUN");
+    expect(result.output).toContain("Code execution: skipped (--no-exec). No code was verified.");
     expect(result.output).toMatch(/FAILED: fix the errors above\.$/);
   });
 
-  it("--course limits the run; an unknown course is an error", () => {
-    expect(run(["--root", tree(), "--course", course]).exitCode).toBe(0);
-    expect(run(["--root", tree(), "--course", "../tracks"]).exitCode).toBe(1);
+  it("--course limits the run; an unknown course is an error", async () => {
+    expect((await run(["--root", tree(), "--course", course, "--no-exec"])).exitCode).toBe(0);
+    expect((await run(["--root", tree(), "--course", "../tracks", "--no-exec"])).exitCode).toBe(1);
   });
 
   it.each([
@@ -452,23 +459,23 @@ describe("validateContent and the command line", () => {
     [["--root", "/nonexistent-content-root"], /could not run: no content tree at \/nonexistent/],
     [["--root", ""], /could not run: --root needs a folder/],
     [["stray"], /could not run: .*stray/],
-  ])("exit 2 with one clear line for %j", (argv, message) => {
-    const result = run(argv);
+  ])("exit 2 with one clear line for %j", async (argv, message) => {
+    const result = await run(argv);
     expect(result.exitCode).toBe(2);
     expect(result.output).toMatch(message);
     expect(result.output.split("\n")).toHaveLength(1);
   });
 
-  it("names a broken schema file in one line", () => {
+  it("names a broken schema file in one line", async () => {
     const root = tree();
     writeFileSync(path.join(root, "schemas", "quiz.schema.json"), "{ nope");
-    const result = run(["--root", root]);
+    const result = await run(["--root", root]);
     expect(result.exitCode).toBe(2);
     expect(result.output).toMatch(/could not run: cannot load schema .*quiz\.schema\.json: /);
     expect(result.output.split("\n")).toHaveLength(1);
   });
 
-  it("explains a missing or malformed host list in one line", () => {
+  it("explains a missing or malformed host list in one line", async () => {
     const root = tree();
     const hostsFile = path.join(root, "validation", "hosts.json");
     for (const [content, message] of [
@@ -481,32 +488,34 @@ describe("validateContent and the command line", () => {
       ["{", /cannot load the host list .*hosts\.json: /],
     ] as const) {
       writeFileSync(hostsFile, content);
-      const result = run(["--root", root]);
+      const result = await run(["--root", root]);
       expect(result.exitCode).toBe(2);
       expect(result.output).toMatch(message);
       expect(result.output.split("\n")).toHaveLength(1);
     }
     rmSync(path.join(root, "validation"), { recursive: true });
-    expect(run(["--root", root]).output).toMatch(/could not run: cannot load the host list /);
+    expect((await run(["--root", root])).output).toMatch(
+      /could not run: cannot load the host list /,
+    );
   });
 
-  it("a link to a host that is not on the list fails the run", () => {
+  it("a link to a host that is not on the list fails the run", async () => {
     const root = tree((dir) =>
       writeFileSync(
         path.join(dir, "lesson.en.html"),
         '<p><a href="https://example.org/x">x</a></p>',
       ),
     );
-    const result = run(["--root", root, "--no-exec"]);
+    const result = await run(["--root", root, "--no-exec"]);
     expect(result.exitCode).toBe(1);
     expect(result.output).toContain(
       'ERROR   · U3 · courses/w01-fixture-course/lesson.en.html · "https://example.org/x": host "example.org" is not on the host list',
     );
   });
 
-  it("--help prints usage and exits 0", () => {
-    expect(run(["--help"])).toMatchObject({ exitCode: 0 });
-    expect(run(["-h"]).output).toContain("Usage: pnpm content:validate");
+  it("--help prints usage and exits 0", async () => {
+    expect(await run(["--help"])).toMatchObject({ exitCode: 0 });
+    expect((await run(["-h"])).output).toContain("Usage: pnpm content:validate");
   });
 
   it("works as a real process, also through a symlinked path", () => {
