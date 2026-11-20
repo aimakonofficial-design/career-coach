@@ -464,11 +464,33 @@ describe("screen rules", () => {
     run((e) => {
       e.screens = { en: screens(), ru: screens() };
       change(e.screens.ru!, e.screens.en!, e);
-    }).filter((line) => line.includes("/screens."));
+    }).filter(
+      (line) => line.includes("/screens.") && !line.endsWith("/3: has an example but no exercise"),
+    );
   const words = (n: number) => `<p>${Array.from({ length: n }, (_, i) => `w${i}`).join(" ")}</p>`;
 
-  it("the fixture screens and an identical translation have no findings", () => {
-    expect(withScreens(() => {})).toEqual([]);
+  it("the fixture screens and an identical translation have one finding: a screen with an example only", () => {
+    expect(
+      run((e) => void (e.screens = { en: screens(), ru: screens() })).filter((line) =>
+        line.includes("/screens."),
+      ),
+    ).toEqual([`warning S4 ${en} /3: has an example but no exercise`]);
+  });
+
+  it("S3: every exercise needs tests and every example must say whether it is runnable", () => {
+    expect(
+      withScreens((ruScreens, enScreens) => {
+        for (const all of [ruScreens, enScreens]) {
+          delete all[1]!.exercise!.tests;
+          delete all[1]!.example!.runnable;
+          all[2]!.example = null;
+        }
+      }),
+    ).toEqual([
+      `error S3 ${en} /1/exercise: has no tests; every exercise needs tests that pass against its solution`,
+      `error S3 ${en} /1/example: does not say whether it is runnable; add runnable: true with its output, or runnable: false with why_not_runnable`,
+      `warning S4 ${en} /2: has an exercise but no example`,
+    ]);
   });
 
   it("S1: 250 words pass, 251 fail, in any language file", () => {
@@ -585,6 +607,7 @@ describe("screen rules", () => {
       `error S2 ${ru} /1/exercise/tests: is missing in this translation; English has it`,
     ]);
     expect(withScreens((_ru, enScreens) => void delete enScreens[1]!.exercise!.tests)).toEqual([
+      `error S3 ${en} /1/exercise: has no tests; every exercise needs tests that pass against its solution`,
       `error S2 ${ru} /1/exercise/tests: is not in the English file, so it must not be here either`,
     ]);
   });

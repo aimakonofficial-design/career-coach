@@ -24,6 +24,22 @@ afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+type Screens = {
+  example: Record<string, unknown> | null;
+  exercise: Record<string, unknown> | null;
+}[];
+const screensFile = `courses/${course}/screens.en.json`;
+
+/** A copy of the fixture tree whose screens a test can change. */
+function treeWithScreens(change: (screens: Screens) => void): string {
+  const root = tree();
+  const file = path.join(root, screensFile);
+  const screens = JSON.parse(readFileSync(file, "utf8")) as Screens;
+  change(screens);
+  writeFileSync(file, JSON.stringify(screens));
+  return root;
+}
+
 type Quiz = (unknown[] | { t: "out"; code: string; answers: string[]; expl: string })[];
 
 /** A copy of the fixture tree whose four output snippets (items 6 to 9) a test can replace. */
@@ -55,7 +71,8 @@ describe("execution rules", () => {
   it("the fixture's four snippets print exactly their stored answers", async () => {
     expect(await execute(tree())).toEqual({
       lines: [],
-      summary: { executed: 4, notExecuted: 0, failed: 0 },
+      // 4 quiz snippets, 2 runnable examples, 2 exercises; 1 example marked not runnable.
+      summary: { executed: 8, notExecuted: 1, failed: 0 },
     });
   });
 
@@ -75,7 +92,7 @@ describe("execution rules", () => {
         new RegExp(`^error X1 ${quizFile} /8/code: raised SyntaxError: .* \\(line 1\\)$`),
       ),
     ]);
-    expect(summary).toEqual({ executed: 1, notExecuted: 0, failed: 3 });
+    expect(summary).toEqual({ executed: 5, notExecuted: 1, failed: 3 });
   });
 
   it("X1: only one final line break is forgiven", async () => {
@@ -99,7 +116,7 @@ describe("execution rules", () => {
     expect(lines).toEqual([
       `error X7 ${quizFile} /6/code: ran longer than 5 seconds and was stopped`,
     ]);
-    expect(summary).toEqual({ executed: 3, notExecuted: 0, failed: 1 });
+    expect(summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
   });
 
   it("X8: a module Pyodide lacks is an error until the snippet is on the reviewed list", async () => {
@@ -111,7 +128,7 @@ describe("execution rules", () => {
     ]);
 
     const listed = await execute(root, [{ course, sha256: sha256(code), reason: "imports torch" }]);
-    expect(listed).toEqual({ lines: [], summary: { executed: 3, notExecuted: 1, failed: 0 } });
+    expect(listed).toEqual({ lines: [], summary: { executed: 7, notExecuted: 2, failed: 0 } });
   });
 
   it("X8: a listed snippet that runs here is an error, whatever its answer", async () => {
@@ -122,7 +139,7 @@ describe("execution rules", () => {
       expect(lines).toEqual([
         `error X8 ${quizFile} /6/code: is on the not-executed list (content/schemas/not-executed.json) but runs here. Delete the entry, so that its output is checked`,
       ]);
-      expect(summary).toEqual({ executed: 3, notExecuted: 0, failed: 1 });
+      expect(summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
     }
   });
 
@@ -133,7 +150,7 @@ describe("execution rules", () => {
     ]);
     expect({ lines, summary }).toEqual({
       lines: [],
-      summary: { executed: 3, notExecuted: 1, failed: 0 },
+      summary: { executed: 7, notExecuted: 2, failed: 0 },
     });
   });
 
@@ -161,7 +178,7 @@ describe("execution rules", () => {
     ]);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^error X1 .* \/6\/code: raised SyntaxError: /);
-    expect(summary).toEqual({ executed: 3, notExecuted: 0, failed: 1 });
+    expect(summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
   });
 
   it("X8: a list entry that matches no code is an error on a complete run only", async () => {
@@ -184,7 +201,191 @@ describe("execution rules", () => {
       `error X9 ${quizFile} /6/code: imports "js", which reaches the host environment; content code must not`,
       `error X9 ${quizFile} /7/code: imports "pyodide", which reaches the host environment; content code must not`,
     ]);
-    expect(summary).toEqual({ executed: 2, notExecuted: 0, failed: 2 });
+    expect(summary).toEqual({ executed: 6, notExecuted: 1, failed: 2 });
+  });
+});
+
+describe("screen execution", () => {
+  const at = (path: string) => `${screensFile} ${path}`;
+
+  it("X2: a runnable example must print its stored output, on the stated stream", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.example!.output = "9";
+        screens[2]!.example!.output_stream = "stdout";
+      }),
+    );
+    expect(lines).toEqual([
+      `error X2 ${at("/1/example/code")}: stdout is "8", which is not the stored output "9"`,
+      `error X2 ${at("/2/example/code")}: stdout is "", which does not end with the stored output "disk almost full"`,
+    ]);
+  });
+
+  it("X2: endswith accepts a varying prefix; exact does not", async () => {
+    const root = treeWithScreens((screens) => void delete screens[2]!.example!.output_match);
+    const { lines } = await execute(root);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(
+      /^error X2 .* \/2\/example\/code: stderr is ".* disk almost full", which is not the stored output "disk almost full"$/,
+    );
+  });
+
+  it("X2 and X3: a runnable example that raises; a non-runnable one that does not compile", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.example!.code = "print(1 / 0)";
+        screens[3]!.example!.code = "rows = db.query('select 1'";
+      }),
+    );
+    expect(lines).toEqual([
+      `error X2 ${at("/1/example/code")}: raised ZeroDivisionError: division by zero (line 1)`,
+      expect.stringMatching(/^error X3 .* \/3\/example\/code: raised SyntaxError: .*\(line 1\)$/),
+    ]);
+  });
+
+  it("an example marked not runnable is never executed, whatever it would do", async () => {
+    const root = treeWithScreens(
+      (screens) => void (screens[3]!.example!.code = "while True:\n    pass"),
+    );
+    expect(await execute(root)).toEqual({
+      lines: [],
+      summary: { executed: 8, notExecuted: 1, failed: 0 },
+    });
+  });
+
+  it("X4: the tests must pass against the solution; the message names the part and the assertion", async () => {
+    const { lines, summary } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.exercise!.solution = "def triple(n):\n    return n * 2";
+        screens[1]!.exercise!.tests =
+          "assert triple(0) == 0\nassert triple(2) == 6, 'triple(2) must be 6'";
+        screens[2]!.exercise!.solution = "result = undefined_name";
+      }),
+    );
+    expect(lines).toEqual([
+      `error X4 ${at("/1/exercise/solution")}: tests raised AssertionError: triple(2) must be 6 (line 2)`,
+      `error X4 ${at("/2/exercise/solution")}: solution raised NameError: name 'undefined_name' is not defined (line 1)`,
+    ]);
+    expect(summary).toEqual({ executed: 6, notExecuted: 1, failed: 2 });
+  });
+
+  it("X4: an assertion without a message is still reported clearly", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => void (screens[1]!.exercise!.tests = "assert triple(2) == 7")),
+    );
+    expect(lines).toEqual([
+      `error X4 ${at("/1/exercise/solution")}: tests raised AssertionError (line 1)`,
+    ]);
+  });
+
+  it("X5: a starter that does not compile; X6: tests that pass against the starter", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.exercise!.starter = "def triple(n):\n    return (";
+        screens[2]!.exercise!.tests = "assert True";
+      }),
+    );
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^error X5 .* \/1\/exercise\/starter: does not compile: .* \(line \d+\)$/,
+      ),
+      `warning X6 ${at("/2/exercise/tests")}: the tests pass against the starter code, so they do not check the exercise`,
+    ]);
+  });
+
+  it("X5: an indentation or tab error in a starter is a compile error too, also when it is only compiled", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.exercise!.starter = "def triple(n):\nreturn n";
+        screens[2]!.exercise!.starter = "def f():\n\tx = 1\n        return x";
+        screens[2]!.exercise!.runtime = "torch";
+      }),
+    );
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^error X5 .* \/1\/exercise\/starter: does not compile: .* \(line 2\)$/,
+      ),
+      expect.stringMatching(
+        /^error X5 .* \/2\/exercise\/starter: does not compile: .* \(line 3\)$/,
+      ),
+    ]);
+  });
+
+  it("X8 and X7 for screen code: a missing module names the part; a solution that never ends is stopped", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.example!.code = "import torch\nprint(8)";
+        screens[1]!.exercise!.tests = "import jax\n" + screens[1]!.exercise!.tests!;
+        screens[2]!.exercise!.solution = "while True:\n    pass";
+      }),
+    );
+    const marked =
+      'Check the name first. Only code that needs a package which cannot be installed in Pyodide (torch, jax) is marked instead of run: an example with "runnable": false, an exercise with "runtime": "torch"';
+    expect(lines).toEqual([
+      `error X7 ${at("/2/exercise/solution")}: ran longer than 5 seconds and was stopped`,
+      `error X8 ${at("/1/example/code")}: cannot import "torch". ${marked}`,
+      `error X8 ${at("/1/exercise/solution")}: cannot import "jax". ${marked} (in tests)`,
+    ]);
+  });
+
+  it("an exercise is counted once, whether its solution, its starter or both fail", async () => {
+    const both = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.exercise!.solution = "result = undefined_name";
+        screens[1]!.exercise!.starter = "def triple(n):\n    return (";
+      }),
+    );
+    expect(both.lines).toHaveLength(2);
+    expect(both.summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
+    const starterOnly = await execute(
+      treeWithScreens(
+        (screens) => void (screens[1]!.exercise!.starter = "def triple(n):\n    return ("),
+      ),
+    );
+    expect(starterOnly.lines).toHaveLength(1);
+    expect(starterOnly.summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
+  });
+
+  it("a starter that never ends does not hang the run or count as a failure", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => void (screens[1]!.exercise!.starter = "while True:\n    pass")),
+    );
+    expect(lines).toEqual([]);
+  });
+
+  it("a torch exercise is syntax-checked and counted as not executed", async () => {
+    const { lines, summary } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.exercise!.runtime = "torch";
+        screens[1]!.exercise!.solution =
+          "import torch\ndef triple(n):\n    return torch.tensor(n) * 3";
+      }),
+    );
+    expect(lines).toEqual([]);
+    expect(summary).toEqual({ executed: 7, notExecuted: 2, failed: 0 });
+  });
+
+  it("an exercise without tests runs its solution only and is not counted as verified", async () => {
+    const { lines, summary } = await execute(
+      treeWithScreens((screens) => void delete screens[1]!.exercise!.tests),
+    );
+    expect(lines).toEqual([]);
+    expect(summary).toEqual({ executed: 7, notExecuted: 2, failed: 0 });
+  });
+
+  it("X9 applies to examples, solutions, starters and tests", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.example!.code = "import js";
+        screens[1]!.exercise!.tests = "import pyodide\nassert triple(2) == 6";
+        screens[2]!.exercise!.starter = "from js import fetch";
+      }),
+    );
+    expect(lines).toEqual([
+      `error X9 ${at("/1/example/code")}: imports "js", which reaches the host environment; content code must not`,
+      `error X9 ${at("/1/exercise/solution")}: imports "pyodide", which reaches the host environment; content code must not (in tests)`,
+      `error X9 ${at("/2/exercise/starter")}: imports "js", which reaches the host environment; content code must not (in starter)`,
+    ]);
   });
 });
 
@@ -209,7 +410,7 @@ describe("the command with execution on", () => {
     const result = await run(["--root", tree()]);
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain(
-      "Code execution: 4 executed · 0 not executed (needs runner) · 0 failed",
+      "Code execution: 8 executed · 1 not executed (needs runner, or marked not runnable) · 0 failed",
     );
   });
 
@@ -218,7 +419,7 @@ describe("the command with execution on", () => {
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.output)).toMatchObject({
       ok: false,
-      execution: { status: "ran", executed: 3, notExecuted: 0, failed: 1 },
+      execution: { status: "ran", executed: 7, notExecuted: 1, failed: 1 },
     });
   });
 });

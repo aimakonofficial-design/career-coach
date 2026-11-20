@@ -171,6 +171,8 @@ Rules the schema and validator enforce: a multiple-choice item is `[question: st
 
 An authoring CLI in the repo validates a course: JSON parses, 10 quiz items, every example and test runs green against the solution, no lesson over 250 words, every URL responds and is free. Content cannot be published to the site unless the validator passes.
 
+Where code runs, and the rule that never changes: the validator and build execute course code from the repository in a Node-hosted Pyodide pool that prevents accidents but is not a security sandbox; it runs only content that passed review in a pull request. Code written by a learner runs in exactly two places: Pyodide inside the learner's own browser, and the isolated container runner for torch exercises. Learner code never runs in the validator, the build, or any server process of the web app.
+
 ## 7. Architecture and stack
 
 &#91;embedded content: system architecture · browser, server, four services, content repo\]

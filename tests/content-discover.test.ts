@@ -405,7 +405,7 @@ describe("report", () => {
       ),
     ).toBe(
       [
-        "Code execution: 214 executed · 34 not executed (needs runner) · 0 failed",
+        "Code execution: 214 executed · 34 not executed (needs runner, or marked not runnable) · 0 failed",
         "1 course checked · 0 errors · 0 warnings · 0 info",
         "OK: no errors.",
       ].join("\n"),
@@ -424,17 +424,17 @@ describe("validateContent and the command line", () => {
     const text = await run(["--root", root, "--no-exec"]);
     expect(text.exitCode).toBe(0);
     expect(text.output).toMatch(
-      /1 course checked · 0 errors · 5 warnings · 4 info\nOK: no errors\.$/,
+      /1 course checked · 0 errors · 6 warnings · 4 info\nOK: no errors\.$/,
     );
     const json = await run(["--root", root, "--no-exec", "--json"]);
     expect(json.exitCode).toBe(0);
     expect(JSON.parse(json.output)).toMatchObject({
       ok: true,
       courses: 1,
-      counts: { error: 0, warning: 5, info: 4 },
+      counts: { error: 0, warning: 6, info: 4 },
       execution: { status: "skipped" },
     });
-    expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(9);
+    expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(10);
   });
 
   it("exit 1 when content has an error", async () => {
