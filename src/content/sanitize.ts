@@ -1,70 +1,89 @@
 /**
  * Second layer after the validator (which rejects anything outside the
- * allowlist): builds the HTML that pages render, from tokens, so that only
- * allowlisted tags and attributes can ever appear in it. Text and attribute
- * values are always escaped; a tag or attribute that is not allowed is left
- * out; every external link opens in a new tab without access to the opener.
+ * allowlist): the build passes every piece of content HTML through the
+ * `sanitize-html` library with the same allowlist (plan section 8.3). The
+ * library has its own parser (htmlparser2), independent of the validator's
+ * tokenizer, and writes the HTML out again itself: tags are balanced, text and
+ * attribute values are escaped, and only allowlisted tags and attributes can
+ * appear. A tag that is not allowed is removed and its text kept, except
+ * `script`, `style`, `textarea` and `option`, whose content is removed too.
+ *
+ * On top of the allowlist: a link keeps its `href` only when it is an absolute
+ * http(s) address or an in-page `#id`; every external link opens in a new tab
+ * without access to the opener, whatever the source said; an `id` must have
+ * the shape the validator requires.
  */
-import type { HtmlProfile } from "./html-rules";
-import { scanHtml } from "./html-scan";
-import { decodeEntities } from "./words";
+import sanitize from "sanitize-html";
+import { idPattern, type HtmlProfile } from "./html-rules";
 
 /** HTML produced by `sanitizeHtml`. The only type the rendering component accepts. */
 export type SanitizedHtml = string & { readonly __sanitized: unique symbol };
 
-const escapeText = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const escapeAttribute = (text: string) => escapeText(text).replace(/"/g, "&quot;");
-/** Entities are decoded and escaped again, so the output never depends on how the source spelled them. */
-/** The word counter's decoder turns `&nbsp;` into a plain space; a browser does not. */
-const decode = (text: string) => decodeEntities(text.replace(/&nbsp;/g, "\u00a0"));
-const reencode = (text: string) => escapeText(decode(text));
+/** C0 controls and space at either end: what a browser strips from a URL, and nothing more. */
+const edges = /^[\u0000- ]+|[\u0000- ]+$/g;
 
-const isSafeHref = (href: string) => /^https?:\/\//i.test(href) || /^#[\w-]+$/.test(href);
-const tokenLists = new Set(["class", "rel"]);
-/** C0 controls and space, at either end (the URL standard's leading and trailing strip). */
-const edges = /^[\u0000-\u0020]+|[\u0000-\u0020]+$/g;
-const htmlSpace = /[ \t\n\f\r]+/;
+function safeHref(raw: string | undefined): { href: string; external: boolean } | null {
+  const href = (raw ?? "").replace(edges, "");
+  if (href.startsWith("#")) {
+    return idPattern.test(href.slice(1)) ? { href, external: false } : null;
+  }
+  if (!/^https?:\/\//i.test(href)) return null;
+  try {
+    const url = new URL(href);
+    const web = url.protocol === "http:" || url.protocol === "https:";
+    return web && url.hostname !== "" ? { href, external: true } : null;
+  } catch {
+    return null;
+  }
+}
+
+const options = new Map<HtmlProfile, sanitize.IOptions>();
+
+function optionsFor(profile: HtmlProfile): sanitize.IOptions {
+  const known = options.get(profile);
+  if (known) return known;
+  const tags = Object.keys(profile.tags);
+  const classes: Record<string, string[]> = {};
+  for (const [key, values] of Object.entries(profile.values)) {
+    const [tag, attribute] = key.split(".");
+    if (tag && attribute === "class") classes[tag] = [...values];
+  }
+  const withId = tags.filter((tag) => profile.tags[tag]!.includes("id"));
+  const built: sanitize.IOptions = {
+    allowedTags: tags,
+    // `class` is governed by allowedClasses; listing it here would allow every class.
+    allowedAttributes: Object.fromEntries(
+      tags.map((tag) => [tag, profile.tags[tag]!.filter((name) => name !== "class")]),
+    ),
+    allowedClasses: classes,
+    allowedSchemes: ["http", "https"],
+    allowedSchemesAppliedToAttributes: ["href"],
+    allowProtocolRelative: false,
+    disallowedTagsMode: "discard",
+    transformTags: {
+      a: (tagName, attribs): sanitize.Tag => {
+        const link = safeHref(attribs.href);
+        if (!link) return { tagName, attribs: {} };
+        const opens: sanitize.Attributes = link.external
+          ? { target: "_blank", rel: "noopener noreferrer" }
+          : {};
+        return { tagName, attribs: { href: link.href, ...opens } };
+      },
+      ...Object.fromEntries(
+        withId.map((tag) => [
+          tag,
+          (tagName: string, attribs: sanitize.Attributes): sanitize.Tag => {
+            const { id, ...rest } = attribs;
+            return { tagName, attribs: id !== undefined && idPattern.test(id) ? attribs : rest };
+          },
+        ]),
+      ),
+    },
+  };
+  options.set(profile, built);
+  return built;
+}
 
 export function sanitizeHtml(html: string, profile: HtmlProfile): SanitizedHtml {
-  let out = "";
-  for (const token of scanHtml(html)) {
-    if (token.type === "text") {
-      out += reencode(token.text);
-    } else if (token.type === "stray") {
-      out += "&lt;";
-    } else if (token.type === "tag") {
-      const allowed = Object.hasOwn(profile.tags, token.name)
-        ? profile.tags[token.name]
-        : undefined;
-      if (!allowed) continue;
-      if (token.closing) {
-        out += `</${token.name}>`;
-        continue;
-      }
-      const attributes: [string, string][] = [];
-      let external = false;
-      for (const [name, raw] of token.attributes) {
-        if (!allowed.includes(name) || name === "target" || name === "rel") continue;
-        // Strip what a browser strips from a URL or a token list and nothing more: a
-        // no-break space stays, so such an href fails the check below and is left out.
-        const value = decode(raw).replace(edges, "");
-        if (name === "href") {
-          if (!isSafeHref(value)) continue;
-          external = !value.startsWith("#");
-        }
-        const values = profile.values[`${token.name}.${name}`];
-        const parts = tokenLists.has(name) ? value.split(htmlSpace) : [value];
-        if (values && parts.some((part) => !values.includes(part))) continue;
-        attributes.push([name, value]);
-      }
-      if (token.name === "a" && external) {
-        attributes.push(["target", "_blank"], ["rel", "noopener noreferrer"]);
-      }
-      const rendered = attributes.map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`);
-      out += `<${token.name}${rendered.join("")}>`;
-    }
-    // Comments are dropped.
-  }
-  return out as SanitizedHtml;
+  return sanitize(html, optionsFor(profile)) as SanitizedHtml;
 }

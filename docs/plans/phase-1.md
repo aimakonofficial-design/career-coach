@@ -418,7 +418,7 @@ Content HTML is first-party and reviewed in PRs, but it is produced by writer an
 - (Amended 2026-11-19, as built in `src/content/html-rules.ts`: screen text may also contain `a`, since owner decision 0008 applies the link rule to screen text; `a` may carry `target="_blank"` and `rel` with `noopener`/`noreferrer` besides `href`, because the 850 real lesson links do. The build-time sanitiser still forces both.)
 - One allowlist, defined once in `src/content/html.ts`: tags `p, code, em, strong, ol, ul, li, pre, h3, h4, a, div, blockquote, table, tr, th, td, sub, sup`; attributes `href` on `a`; `id` on `h3`, `h4`; `class` on `div` and `td/th` limited to the values `lesson-nav` and `num`. `concept`, `explain` and `instructions` use the narrower set `p, code, em, strong, ol, ul, li`.
 - The validator (H1) **fails** on anything outside the allowlist instead of silently stripping it, so content is never altered without the author knowing.
-- The build then runs `sanitize-html` with the same allowlist as a second layer, forces `target="_blank" rel="noopener noreferrer"` on external links and drops any other `target`/`rel`.
+- The build then runs `sanitize-html` (as built: `src/content/sanitize.ts`, decision 0009) with the same allowlist as a second layer, forces `target="_blank" rel="noopener noreferrer"` on external links and drops any other `target`/`rel`.
 - The app renders sanitised HTML through exactly one component, `ContentHtml`, which is the only place `dangerouslySetInnerHTML` is allowed (ESLint `react/no-danger` as an error elsewhere; the plugin is already installed through `eslint-config-next`, rule wiring to be confirmed). `ContentHtml` only accepts a branded `SanitizedHtml` type that the loader produces, so raw strings cannot reach it by accident.
 - Code (`example.code`, `starter`, quiz `code`) is always rendered as text inside `<pre><code>`; no syntax highlighting in Phase 1.
 
@@ -449,7 +449,7 @@ Content HTML is first-party and reviewed in PRs, but it is produced by writer an
 - Schemas: every fixture passes; one negative fixture per rule (9 quiz items, 5 + 5 split, 3 options, `correctIndex` 4, unknown key, missing `tests`, bad course id).
 - `quiz.ts`: tuple to object; answer-alternative whitespace rule.
 - `parity.ts`: changed code, changed answer, comment-only change allowed, different screen count.
-- `html.ts`: `<script>`, `onclick`, `javascript:` href, `style` attribute, unknown class all rejected by H1 and removed by the sanitiser; allowed markup survives byte-for-byte; external links get `rel` and `target`.
+- `html.ts`: `<script>`, `onclick`, `javascript:` href, `style` attribute, unknown class all rejected by H1 and removed by the sanitiser; allowed markup survives with nothing a reader can see changed (amended 2026-11-20, decision 0009: the library re-serialises, so the bytes differ in `rel`, `&gt;`, `&amp;` and character references); external links get `rel` and `target`.
 - Build: deterministic output; fallback resolution for ru and uz; `answers.json` separated from `screens.json`.
 - `src/server/content.ts`: unknown id, lesson out of range, fallback metadata, path-traversal-shaped ids return `null`.
 - Pyodide harness (runs real Pyodide, in the `content` job's test step so the ordinary unit job stays fast): stdout captured exactly, exception reported, timeout kills an infinite loop, `inspect.getsource` works, `tests` failing against a wrong solution is reported, native-only listing and hash mismatch.
