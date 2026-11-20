@@ -1,4 +1,12 @@
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,14 +21,15 @@ afterEach(() => {
 });
 
 function tree(change?: (courseDir: string, root: string) => void): { root: string; out: string } {
-  const root = mkdtempSync(path.join(tmpdir(), "content-build-"));
-  temps.push(root);
+  const base = mkdtempSync(path.join(tmpdir(), "content-store-"));
+  temps.push(base);
+  const root = path.join(base, "content");
   cpSync(path.join(repo, "tests/fixtures/content"), root, { recursive: true });
   cpSync(path.join(repo, "content/schemas"), path.join(root, "schemas"), { recursive: true });
   rmSync(path.join(root, "schemas", "not-executed.json"), { force: true });
   rmSync(path.join(root, "html-cases"), { recursive: true });
   change?.(path.join(root, "courses", course), root);
-  return { root, out: path.join(root, ".content") };
+  return { root, out: path.join(base, ".content") };
 }
 
 describe("content store", () => {
@@ -34,11 +43,47 @@ describe("content store", () => {
     const content = store();
     expect(content.listCourses("en").map((c) => c.id)).toEqual([course]);
     expect(content.getCourse("ru", course)?.title).toBe("Тестовый курс");
-    expect(content.getTrack("fixture")).toMatchObject({
+    // The fixture track is internal: it is not handed out unless asked for.
+    expect(content.getTrack("fixture")).toBeNull();
+    expect(content.getTrack("fixture", { internal: true })).toMatchObject({
       visibility: "internal",
       assumes: [],
       phases: [{ id: "p0", courses: [course] }],
     });
+  });
+
+  it("hands out a public track without being asked", () => {
+    const { root, out } = tree((_dir, base) => {
+      const file = path.join(base, "tracks", "fixture.json");
+      const track = JSON.parse(readFileSync(file, "utf8")) as { visibility: string };
+      track.visibility = "public";
+      writeFileSync(file, JSON.stringify(track));
+    });
+    expect(buildContent(root, out).ok).toBe(true);
+    expect(createContentStore(out).getTrack("fixture")).toMatchObject({ visibility: "public" });
+  });
+
+  it("picks up a rebuild, and does not remember a miss from the instant a build swaps the folder", () => {
+    const { root, out } = tree();
+    buildContent(root, out);
+    const content = createContentStore(out);
+    expect(content.getCourse("en", course)?.title).toBe("Fixture course");
+    // A course without screens is an ordinary miss.
+    rmSync(path.join(root, "courses", course, "screens.en.json"));
+    utimesSync(path.join(root, "courses", course), new Date(), new Date());
+    const next = new Date(Date.now() + 5000);
+    buildContent(root, out);
+    utimesSync(path.join(out, "manifest.json"), next, next);
+    expect(content.getScreens("en", course)).toBeNull();
+    expect(content.getCourse("en", course)?.has.screens).toBe(false);
+    // While a build swaps the folder there is none for an instant. A store that finds
+    // nothing says what to run; once the folder is back the same store reads on, and
+    // the miss was not remembered.
+    const aside = `${out}.aside`;
+    renameSync(out, aside);
+    expect(() => content.getCourse("en", course)).toThrow(/Run "pnpm content:build" first/);
+    renameSync(aside, out);
+    expect(content.getCourse("en", course)?.title).toBe("Fixture course");
   });
 
   it("returns a lesson by its 1-based number, with the total and the language it is in", () => {

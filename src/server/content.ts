@@ -1,5 +1,5 @@
 import "server-only";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type {
   CompiledCourse,
@@ -18,6 +18,12 @@ import type { ContentLocale } from "@/content/types";
  *
  * Ids come from URLs. They are never joined into a path until they have been
  * found in the manifest, so a crafted id cannot reach outside `.content/`.
+ *
+ * A build replaces `.content/` as a whole, and for an instant in between the
+ * folder does not exist. A read that lands there is tried again; a file that is
+ * simply not part of the content (a course without screens) is a normal miss.
+ * What was read is kept until the manifest changes, so a rebuild during
+ * `pnpm dev` is picked up and a running server never mixes two builds for long.
  */
 export type ContentStore = {
   listCourses(locale: ContentLocale): CompiledCourse[];
@@ -29,23 +35,56 @@ export type ContentStore = {
     id: string,
     n: string | number,
   ): { screen: CompiledScreen; total: number; sourceLocale: ContentLocale } | null;
-  getTrack(id: string): CompiledTrack | null;
+  /**
+   * A track by id. An `internal` track is for the team only: it is returned
+   * only when the caller asks for it by passing `{ internal: true }`.
+   */
+  getTrack(id: string, options?: { internal?: boolean }): CompiledTrack | null;
 };
+
+const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 
 export function createContentStore(dir: string): ContentStore {
   const cache = new Map<string, unknown>();
+  const manifestFile = path.join(dir, "manifest.json");
+  let stamp = -1;
+
+  /** The manifest's modification time, waiting out the instant in which a build swaps the folder. */
+  const built = (): number => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return statSync(manifestFile).mtimeMs;
+      } catch (error) {
+        if (!missing(error) || attempt === 5) {
+          throw new Error(`No compiled content in ${dir}. Run "pnpm content:build" first.`, {
+            cause: error,
+          });
+        }
+        pause(20);
+      }
+    }
+  };
   const read = <T>(file: string): T | null => {
+    const now = built();
+    if (now !== stamp) cache.clear();
+    stamp = now;
     if (cache.has(file)) return cache.get(file) as T | null;
-    const target = path.join(dir, file);
-    const value = existsSync(target) ? (JSON.parse(readFileSync(target, "utf8")) as T) : null;
+    let value: T | null = null;
+    try {
+      value = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as T;
+    } catch (error) {
+      if (!missing(error)) throw error;
+      // Not there: either not part of this build, or the folder was swapped under us.
+      // Only a miss seen by an unchanged build is remembered.
+      if (built() !== now) return read<T>(file);
+    }
     cache.set(file, value);
     return value;
   };
   const manifest = (): ContentManifest => {
     const found = read<ContentManifest>("manifest.json");
-    if (!found) {
-      throw new Error(`No compiled content in ${dir}. Run "pnpm content:build" first.`);
-    }
+    if (!found) throw new Error(`No compiled content in ${dir}. Run "pnpm content:build" first.`);
     return found;
   };
   const known = (locale: ContentLocale, id: string) =>
@@ -71,8 +110,12 @@ export function createContentStore(dir: string): ContentStore {
       if (!compiled || !screen) return null;
       return { screen, total: compiled.screens.length, sourceLocale: compiled.sourceLocale };
     },
-    getTrack: (id) =>
-      manifest().tracks.includes(id) ? read<CompiledTrack>(`tracks/${id}.json`) : null,
+    getTrack(id, options) {
+      const track = manifest().tracks.includes(id)
+        ? read<CompiledTrack>(`tracks/${id}.json`)
+        : null;
+      return track && (track.visibility === "public" || options?.internal) ? track : null;
+    },
   };
 }
 
