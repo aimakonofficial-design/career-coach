@@ -1,0 +1,146 @@
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { buildContent, stableJson } from "../scripts/content/build";
+import type { CompiledCourse, CompiledScreens } from "@/content/compiled";
+
+const repo = path.resolve(import.meta.dirname, "..");
+const course = "w01-fixture-course";
+const temps: string[] = [];
+afterEach(() => {
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function tree(change?: (courseDir: string, root: string) => void): { root: string; out: string } {
+  const root = mkdtempSync(path.join(tmpdir(), "content-build-"));
+  temps.push(root);
+  cpSync(path.join(repo, "tests/fixtures/content"), root, { recursive: true });
+  cpSync(path.join(repo, "content/schemas"), path.join(root, "schemas"), { recursive: true });
+  rmSync(path.join(root, "schemas", "not-executed.json"), { force: true });
+  rmSync(path.join(root, "html-cases"), { recursive: true });
+  change?.(path.join(root, "courses", course), root);
+  return { root, out: path.join(root, ".content") };
+}
+const readJson = <T>(file: string) => JSON.parse(readFileSync(file, "utf8")) as T;
+const allFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+    .sort();
+
+describe("content:build", () => {
+  it("writes the same bytes every time, and nothing a learner must not get in screens.json", () => {
+    const { root, out } = tree();
+    const first = buildContent(root, out);
+    expect(first).toMatchObject({ ok: true });
+    const files = allFiles(out);
+    const snapshot = files.map((file) => readFileSync(path.join(out, file), "utf8"));
+    expect(buildContent(root, out).files).toBe(first.files);
+    expect(allFiles(out).map((file) => readFileSync(path.join(out, file), "utf8"))).toEqual(
+      snapshot,
+    );
+
+    expect(files).toContain("manifest.json");
+    expect(files).toContain("tracks/fixture.json");
+    for (const locale of ["en", "ru", "uz"]) {
+      for (const name of ["course", "screens", "answers", "quiz", "practice", "reference"]) {
+        expect(files).toContain(`${locale}/courses/${course}/${name}.json`);
+      }
+      const screens = readFileSync(
+        path.join(out, locale, "courses", course, "screens.json"),
+        "utf8",
+      );
+      expect(screens).not.toContain("return n * 3"); // the solution
+      expect(screens).not.toContain("solution");
+      expect(screens).not.toContain("triple(2) is 6"); // the tutor's notes
+      expect(screens).toContain("assert triple(2) == 6"); // hidden tests do reach the browser
+    }
+    const answers = readFileSync(path.join(out, "en", "courses", course, "answers.json"), "utf8");
+    expect(answers).toContain("return n * 3");
+  });
+
+  it("falls back to English per file and per field, and says which language the text is in", () => {
+    const { root, out } = tree();
+    buildContent(root, out);
+    const read = <T>(locale: string, name: string) =>
+      readJson<T>(path.join(out, locale, "courses", course, `${name}.json`));
+
+    const ru = read<CompiledCourse>("ru", "course");
+    expect(ru).toMatchObject({
+      locale: "ru",
+      sourceLocale: "ru",
+      title: "Тестовый курс",
+      // The Russian project checklist is missing (null), so the English one is shown.
+      project: { deliverables: ["Repository link"] },
+      has: { screens: true, quiz: true, practice: true, reference: true },
+    });
+    expect(ru.lessons).toHaveLength(4);
+    expect(read<CompiledCourse>("uz", "course")).toMatchObject({
+      locale: "uz",
+      sourceLocale: "en",
+      title: "Fixture course",
+      project: { deliverables: ["Repository link"] },
+    });
+    expect(read<CompiledScreens>("ru", "screens")).toMatchObject({
+      locale: "ru",
+      sourceLocale: "en",
+    });
+    expect(read<CompiledScreens>("en", "screens")).toMatchObject({
+      locale: "en",
+      sourceLocale: "en",
+    });
+  });
+
+  it("uses a translation when it is valid; tests still come from English; test messages are carried", () => {
+    const { root, out } = tree((dir) => {
+      const screens = readJson<{ title: string; exercise: Record<string, unknown> | null }[]>(
+        path.join(dir, "screens.en.json"),
+      );
+      screens[1]!.title = "Удвоение числа";
+      screens[1]!.exercise!.test_messages = { never: "x" };
+      delete screens[1]!.exercise!.test_messages;
+      writeFileSync(path.join(dir, "screens.ru.json"), JSON.stringify(screens));
+    });
+    expect(buildContent(root, out).ok).toBe(true);
+    const ru = readJson<CompiledScreens>(path.join(out, "ru", "courses", course, "screens.json"));
+    expect(ru).toMatchObject({ sourceLocale: "ru" });
+    expect(ru.screens[1]).toMatchObject({
+      n: 2,
+      title: "Удвоение числа",
+      exercise: {
+        tests: "assert triple(2) == 6\nassert triple(0) == 0",
+        testMessages: {},
+        runtime: "pyodide",
+      },
+    });
+  });
+
+  it("a translated file with an error is left out, with a note; English is shown instead", () => {
+    const { root, out } = tree((dir) => writeFileSync(path.join(dir, "screens.ru.json"), "[]"));
+    const result = buildContent(root, out);
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain(
+      `not used, has errors (English is shown instead): courses/${course}/screens.ru.json`,
+    );
+    expect(
+      readJson<CompiledScreens>(path.join(out, "ru", "courses", course, "screens.json"))
+        .sourceLocale,
+    ).toBe("en");
+  });
+
+  it("an error in an English file stops the build and writes nothing", () => {
+    const { root, out } = tree((dir) => writeFileSync(path.join(dir, "quiz.en.json"), "[]"));
+    const result = buildContent(root, out);
+    expect(result).toMatchObject({ ok: false, files: 0 });
+    expect(result.output).toMatch(/^content:build stopped: \d+ error\(s\)\./);
+    expect(result.output).toContain(`F2 · courses/${course}/quiz.en.json`);
+    expect(() => allFiles(out)).toThrow();
+  });
+
+  it("stableJson sorts keys at every level and ends with a newline", () => {
+    expect(stableJson({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(
+      '{\n  "a": [\n    {\n      "c": 2,\n      "d": 1\n    }\n  ],\n  "b": 1\n}\n',
+    );
+  });
+});

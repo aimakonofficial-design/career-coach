@@ -20,7 +20,8 @@
     "db:backup": "bash scripts/backup.sh",
     "db:restore": "bash scripts/restore.sh",
     "postinstall": "prisma generate",
-    "content:validate": "tsx scripts/content/validate.ts"
+    "content:validate": "tsx scripts/content/validate.ts",
+    "content:build": "tsx scripts/content/build.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
