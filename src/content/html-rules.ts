@@ -52,16 +52,20 @@ export const idPattern = /^[a-z][a-z0-9-]*$/;
 const tokenLists = new Set(["class", "rel"]);
 
 /**
- * A browser moves anything that is misplaced in a table out of it, which can close the
- * elements around the content. So: a table holds rows, a row holds cells, and rows and
- * cells appear nowhere else. (A table inside a cell is fine.)
+ * Where a browser would restructure the content, which can close the elements around it.
+ * A misplaced table part is moved out of the table, so: a table holds rows, a row holds
+ * cells, and rows and cells appear nowhere else (a table inside a cell is fine). A list
+ * item closes an open list item further up, so: `<li>` only directly inside a list.
  */
-function tableProblem(name: string, parent: string | undefined): string | null {
+function placementProblem(name: string, parent: string | undefined): string | null {
   const cell = name === "td" || name === "th";
   if (parent === "table" && name !== "tr") return `<table> may contain only <tr>, not <${name}>`;
   if (parent === "tr" && !cell) return `<tr> may contain only <td> and <th>, not <${name}>`;
   if (name === "tr" && parent !== "table") return "<tr> must be directly inside <table>";
   if (cell && parent !== "tr") return `<${name}> must be directly inside <tr>`;
+  if (name === "li" && parent !== "ul" && parent !== "ol") {
+    return "<li> must be directly inside <ul> or <ol>";
+  }
   return null;
 }
 
@@ -100,7 +104,7 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
           );
         continue;
       }
-      const misplaced = tableProblem(token.name, open.at(-1));
+      const misplaced = placementProblem(token.name, open.at(-1));
       if (misplaced) problems.add(misplaced);
       open.push(token.name);
       for (const [attribute, value] of token.attributes) {

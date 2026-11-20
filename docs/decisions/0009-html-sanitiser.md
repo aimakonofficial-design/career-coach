@@ -52,7 +52,12 @@ sanitising happens at build time, nothing is added to the app's runtime), as the
   the Kelvin sign is read as `blockquote` by both layers.
 - Corrected 2026-11-20 after review: the library, like the validator, splits `class` on any
   whitespace including a no-break space, so such a class list is kept, not dropped.
-- The sanitiser balances tags but does not know the table content model. A table nested in a
-  non-cell child of a table would be moved by a browser and could close the elements around
-  the content. The validator rejects that (rule H1: a table holds rows, a row holds cells,
-  text and other tags only inside cells), and the build stops on it.
+- The sanitiser balances tags but does not know where a browser restructures content. Two
+  cases were found in review where content the sanitiser leaves unchanged makes a browser
+  close the elements around it: a table part outside its place (a table nested in a non-cell
+  child of a table), and a list item nested in another element inside a list item. The
+  validator rejects both (rule H1: a table holds rows, a row holds cells, text and other tags
+  only inside cells; `<li>` only directly inside `<ul>` or `<ol>`). Containment therefore
+  holds only for HTML the validator accepts: the build must never sanitise or emit a file
+  that has an H1 error, in any locale, and the component that renders content must put it in
+  a `div` with no `p`, `a` or `li` above it.
