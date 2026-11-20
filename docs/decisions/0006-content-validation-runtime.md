@@ -67,7 +67,7 @@ constructor reached through `pyodide.webloop`), and from there wrote a file on t
 model cannot be used to contain this: Pyodide 314 calls `process.binding`, which that model
 forbids, and does not start under it.
 
-The owner settled the rule in SPEC section 7 on 2026-11-20: "the validator and build execute
+The owner settled the rule in SPEC section 6 on 2026-11-20: "the validator and build execute
 course code from the repository in a Node-hosted Pyodide pool that prevents accidents but is not
 a security sandbox; it runs only content that passed review in a pull request. Code written by a
 learner runs in exactly two places: Pyodide inside the learner's own browser, and the isolated

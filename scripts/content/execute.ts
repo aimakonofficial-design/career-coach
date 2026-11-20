@@ -204,9 +204,15 @@ type Fail = (rule: string, message: string) => void;
 const hostMessage = (host: string) =>
   `imports "${host}", which reaches the host environment; content code must not`;
 
-function failer(context: Context, course: string, file: string, at: string): Fail {
+function failer(
+  context: Context,
+  course: string,
+  file: string,
+  at: string,
+  count: () => void = () => void (context.summary.failed += 1),
+): Fail {
   return (rule, message) => {
-    context.summary.failed += 1;
+    count();
     context.findings.push({ level: "error", rule, course, file, at, message });
   };
 }
@@ -234,10 +240,11 @@ async function attempt(
       const where = parts.length > 1 ? ` (in ${part})` : "";
       fail("X9", `${hostMessage(module ?? "a host module")}${where}`);
     } else if (missing) {
+      const where = parts.length > 1 ? ` (in ${part})` : "";
       fail(
         "X8",
         `${missingMessage(missing)} is marked instead of run: an example with "runnable": false, ` +
-          `an exercise with "runtime": "torch"`,
+          `an exercise with "runtime": "torch"${where}`,
       );
     } else {
       const where = parts.length > 1 ? `${part} ` : "";
@@ -287,8 +294,16 @@ async function checkExercise(
   exercise: ExerciseSource,
 ): Promise<void> {
   const at = (field: string) => `/${index}/exercise/${field}`;
-  const failSolution = failer(context, course, file, at("solution"));
-  const failStarter = failer(context, course, file, at("starter"));
+  // One exercise is one unit in the summary, however many of its parts fail.
+  let counted: keyof ExecutionSummary | null = null;
+  const count = (as: keyof ExecutionSummary) => {
+    if (counted === "failed") return;
+    if (counted) context.summary[counted] -= 1;
+    context.summary[as] += 1;
+    counted = as;
+  };
+  const failSolution = failer(context, course, file, at("solution"), () => count("failed"));
+  const failStarter = failer(context, course, file, at("starter"), () => count("failed"));
   const tests = exercise.tests;
 
   // The Phase 4 runner executes torch exercises; until then they are syntax-checked.
@@ -298,8 +313,7 @@ async function checkExercise(
     ...(tests === undefined ? [] : [{ name: "tests", code: tests, mode: run } as const]),
   ]);
   if (solved) {
-    if (run === "compile" || tests === undefined) context.summary.notExecuted += 1;
-    else context.summary.executed += 1;
+    count(run === "compile" || tests === undefined ? "notExecuted" : "executed");
   }
 
   // Run the tests against the starter too: they must fail, or they check nothing. Running
@@ -317,7 +331,7 @@ async function checkExercise(
   const error = starter.result.error;
   if (error?.type === HOST_IMPORT && error.part === "starter") {
     failStarter("X9", `${hostMessage(error.module ?? "a host module")} (in starter)`);
-  } else if (error?.type === "SyntaxError" && error.part === "starter") {
+  } else if (error && syntaxErrors.has(error.type) && error.part === "starter") {
     failStarter("X5", `does not compile: ${error.message} (line ${error.line ?? "?"})`);
   } else if (!error && runTests) {
     context.findings.push({

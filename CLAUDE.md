@@ -134,7 +134,7 @@ high-severity findings · migrations up/down/up on a fresh database and no schem
 - **Sentry v11**: `withSentryConfig` is imported from `@sentry/nextjs/config`.
 - **Local Postgres**: `.env` decides which one you use. `pg_dump` must be at least the
   server's major version.
-- **Where code runs** (SPEC section 7; `docs/decisions/0006`). The validator and the build
+- **Where code runs** (SPEC section 6; `docs/decisions/0006`). The validator and the build
   run course code from the repository in Pyodide under Node. That prevents accidents and is
   not a sandbox, so it runs only content that passed review in a pull request, and the CI job
   that runs it never holds secrets or write access. Code written by a learner runs in exactly
