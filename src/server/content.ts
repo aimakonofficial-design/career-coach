@@ -50,13 +50,17 @@ export function createContentStore(dir: string): ContentStore {
   const manifestFile = path.join(dir, "manifest.json");
   let stamp = -1;
 
-  /** The manifest's modification time, waiting out the instant in which a build swaps the folder. */
+  /**
+   * The manifest's modification time. Once this store has seen a build, a missing
+   * manifest is waited for briefly: that is the instant in which a build swaps the
+   * folder. A store that has never seen one fails at once.
+   */
   const built = (): number => {
     for (let attempt = 0; ; attempt += 1) {
       try {
         return statSync(manifestFile).mtimeMs;
       } catch (error) {
-        if (!missing(error) || attempt === 5) {
+        if (!missing(error) || stamp === -1 || attempt === 5) {
           throw new Error(`No compiled content in ${dir}. Run "pnpm content:build" first.`, {
             cause: error,
           });
@@ -71,13 +75,26 @@ export function createContentStore(dir: string): ContentStore {
     stamp = now;
     if (cache.has(file)) return cache.get(file) as T | null;
     let value: T | null = null;
-    try {
-      value = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as T;
-    } catch (error) {
-      if (!missing(error)) throw error;
-      // Not there: either not part of this build, or the folder was swapped under us.
-      // Only a miss seen by an unchanged build is remembered.
-      if (built() !== now) return read<T>(file);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let text: string;
+      try {
+        text = readFileSync(path.join(dir, file), "utf8");
+      } catch (error) {
+        if (!missing(error)) throw error;
+        // Not there. If a build finished meanwhile, start again with it. Otherwise look
+        // once more (the folder may have been away for an instant) before taking the
+        // file as not part of this build; only then is the miss remembered.
+        if (built() !== now) return read<T>(file);
+        continue;
+      }
+      try {
+        value = JSON.parse(text) as T;
+      } catch (error) {
+        throw new Error(`Compiled content file ${file} in ${dir} is not valid JSON`, {
+          cause: error,
+        });
+      }
+      break;
     }
     cache.set(file, value);
     return value;
@@ -104,7 +121,8 @@ export function createContentStore(dir: string): ContentStore {
         return course ? [course] : [];
       }),
     getScreen(locale, id, n) {
-      const number = typeof n === "number" ? n : /^[1-9][0-9]{0,3}$/.test(n) ? Number(n) : NaN;
+      const text = typeof n === "string" && /^[1-9][0-9]{0,3}$/.test(n);
+      const number = typeof n === "number" ? n : text ? Number(n) : NaN;
       const compiled = getScreens(locale, id);
       const screen = Number.isInteger(number) ? compiled?.screens[number - 1] : undefined;
       if (!compiled || !screen) return null;
