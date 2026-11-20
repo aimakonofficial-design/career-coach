@@ -1,10 +1,8 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Button } from "@/components/ui/button";
-import { isLocale } from "@/i18n/locales";
-import { Link, redirect } from "@/i18n/navigation";
+import { redirect } from "@/i18n/navigation";
 import { auth, signOut } from "@/server/auth";
-import { content } from "@/server/content";
 import { db } from "@/server/db";
 import { subscriptionsRepo } from "@/server/repositories/subscriptions";
 
@@ -41,21 +39,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           {t("home.plan", { plan: t(`plans.${subscription.plan}`) })}
         </p>
         <p>{t("home.placeholder")}</p>
-        <ul className="flex flex-col">
-          {content()
-            .listCourses(isLocale(locale) ? locale : "en")
-            .filter((course) => course.has.screens)
-            .map((course) => (
-              <li key={course.id}>
-                <Link
-                  href={`/courses/${course.id}`}
-                  className="inline-flex min-h-11 items-center underline underline-offset-4"
-                >
-                  {course.title}
-                </Link>
-              </li>
-            ))}
-        </ul>
         <form action={signOutAction}>
           <Button type="submit" variant="outline" size="lg" className="min-h-11">
             {t("home.signOut")}

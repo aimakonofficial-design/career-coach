@@ -28,9 +28,8 @@ test("the course page shows lessons, project and quiz in three languages", async
 }, testInfo) => {
   await signedIn(page, testInfo.project.name);
 
-  // The home page lists the course; one click away.
-  await page.getByRole("link", { name: "Python that runs unattended" }).click();
-  await expect(page).toHaveURL(new RegExp(`${coursePath("en")}$`));
+  // Courses are opened by their address for now: whether a course of an internal track
+  // may be listed is an open question for the owner (issue #27).
 
   for (const [locale, lessons, project, quiz] of [
     ["en", "Lessons", "Project", "10 questions, pass mark 7"],
