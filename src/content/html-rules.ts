@@ -46,6 +46,8 @@ export const lessonProfile: HtmlProfile = {
   },
 };
 
+const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
 /** What an `id` may be: also the only shape an in-page link can point at. */
 export const idPattern = /^[a-z][a-z0-9-]*$/;
 
@@ -55,9 +57,14 @@ const tokenLists = new Set(["class", "rel"]);
  * Where a browser would restructure the content, which can close the elements around it.
  * A misplaced table part is moved out of the table, so: a table holds rows, a row holds
  * cells, and rows and cells appear nowhere else (a table inside a cell is fine). A list
- * item closes an open list item further up, so: `<li>` only directly inside a list.
+ * item closes an open list item further up, so: `<li>` only directly inside a list. A
+ * heading's end tag closes whichever heading is open, so: no heading inside a heading.
  */
-function placementProblem(name: string, parent: string | undefined): string | null {
+function placementProblem(name: string, open: readonly string[]): string | null {
+  const parent = open.at(-1);
+  if (headings.has(name) && open.some((above) => headings.has(above))) {
+    return `<${name}> may not be inside another heading`;
+  }
   const cell = name === "td" || name === "th";
   if (parent === "table" && name !== "tr") return `<table> may contain only <tr>, not <${name}>`;
   if (parent === "tr" && !cell) return `<tr> may contain only <td> and <th>, not <${name}>`;
@@ -104,7 +111,7 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
           );
         continue;
       }
-      const misplaced = placementProblem(token.name, open.at(-1));
+      const misplaced = placementProblem(token.name, open);
       if (misplaced) problems.add(misplaced);
       open.push(token.name);
       for (const [attribute, value] of token.attributes) {

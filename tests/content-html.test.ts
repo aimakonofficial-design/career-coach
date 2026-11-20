@@ -210,6 +210,23 @@ describe("checkHtml (H1)", () => {
     );
   });
 
+  it("a heading is never inside another heading, so its end tag closes only itself", () => {
+    const ok =
+      '<h3 id="a">A</h3><div><h4>B <code>c</code></h4><blockquote><h3>D</h3></blockquote></div>';
+    expect(checkHtml(ok, lessonProfile)).toEqual([]);
+    // In a browser the inner <h4> ends the <p> and the <h3>; </h3> then closes the outer
+    // <h4> and its <div>, and </div> closes whatever is around the content.
+    expect(
+      checkHtml("<h4><div><h3><p><sub><h4>x</h4></sub></p></h3></div></h4>", lessonProfile),
+    ).toEqual(["<h3> may not be inside another heading", "<h4> may not be inside another heading"]);
+    expect(checkHtml("<h3><h4>x</h4></h3>", lessonProfile)).toEqual([
+      "<h4> may not be inside another heading",
+    ]);
+    expect(
+      checkHtml("<h3><div><p><strong><h3>x</h3></strong></p></div></h3>", lessonProfile),
+    ).toEqual(["<h3> may not be inside another heading"]);
+  });
+
   it("a list item sits directly in a list, so it cannot close a list item further up", () => {
     const ok = "<ul><li>a<ol><li>b <div><ul><li>c</li></ul></div></li></ol></li></ul>";
     expect(checkHtml(ok, lessonProfile)).toEqual([]);
