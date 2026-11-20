@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -231,7 +232,7 @@ describe("replaceOutDir", () => {
     const { project, out, where, build } = layout();
     build("a.json", "1");
     // A build killed while deleting the previous one: already renamed, half deleted.
-    renameSync(out, path.join(project, ".content.tmp-KILLED.old.gone"));
+    renameSync(out, path.join(project, ".content.tmp-KILLED.old.abc123.gone"));
     // A build killed before it wrote its marker.
     mkdirSync(path.join(project, ".content.tmp-EMPTY"));
     expect(() =>
@@ -240,6 +241,66 @@ describe("replaceOutDir", () => {
       }),
     ).toThrow("disk full");
     expect(beside(out)).toEqual(["content"]);
+  });
+
+  it("never follows a link when clearing leftovers; clears a work directory with an empty marker", () => {
+    const { base, project, out, build } = layout();
+    build("a.json", "1");
+    // Another build's output elsewhere, and a link to it that is named like a work directory.
+    const elsewhere = path.join(base, "elsewhere-build");
+    mkdirSync(elsewhere);
+    writeFileSync(path.join(elsewhere, MARKER), readFileSync(path.join(out, MARKER)));
+    writeFileSync(path.join(elsewhere, "manifest.json"), "{}");
+    symlinkSync(elsewhere, path.join(project, ".content.tmp-link"));
+    // A build killed after creating its marker and before writing the marker's text.
+    mkdirSync(path.join(project, ".content.tmp-HALF"));
+    writeFileSync(path.join(project, ".content.tmp-HALF", MARKER), "");
+    build("b.json", "2");
+    expect(readdirSync(elsewhere).sort()).toEqual([MARKER, "manifest.json"]);
+    expect(beside(out)).toEqual([".content", ".content.tmp-link", "content"]);
+  });
+
+  it("a lock that is a link or a file stops the build at once; an unreadable leftover is skipped", () => {
+    const { base, project, out, where, build } = layout();
+    build("a.json", "1");
+    for (const make of [
+      () => symlinkSync(path.join(base, "nowhere"), `${out}.lock`),
+      () => symlinkSync(base, `${out}.lock`),
+      () => writeFileSync(`${out}.lock`, "mine"),
+    ]) {
+      make();
+      expect(() => replaceOutDir(out, { ...where, waitMs: 150 }, () => undefined)).toThrow(
+        /\.content\.lock is not a lock made by a build/,
+      );
+      rmSync(`${out}.lock`);
+    }
+    const closed = path.join(project, ".content.tmp-closed");
+    mkdirSync(closed);
+    chmodSync(closed, 0o000);
+    try {
+      build("b.json", "2");
+      expect(readdirSync(out).sort()).toEqual([MARKER, "b.json"]);
+      expect(beside(out)).toEqual([".content", ".content.tmp-closed", "content"]);
+    } finally {
+      chmodSync(closed, 0o755);
+    }
+  });
+
+  it("a folder that cannot be read is refused with a sentence, not an exception", () => {
+    const { base, project, root } = layout();
+    const closed = path.join(base, "closed");
+    mkdirSync(path.join(closed, "inner"), { recursive: true });
+    chmodSync(closed, 0o000);
+    try {
+      expect(refuseOutDir(path.join(closed, "inner"), root, project)).toMatch(
+        /^it cannot be examined \(E[A-Z]+\)$/,
+      );
+      expect(refuseOutDir(path.join(base, "x".repeat(300)), root, project)).toMatch(
+        /^it cannot be examined \(ENAMETOOLONG\)$/,
+      );
+    } finally {
+      chmodSync(closed, 0o755);
+    }
   });
 
   it("does not take a lock folder whose file is not empty for a dead build's lock", () => {
