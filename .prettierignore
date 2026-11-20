@@ -8,6 +8,8 @@ src/generated
 prisma/migrations
 docs/SPEC.md
 .lighthouseci
+.content
+.content.*
 .tmp
 # Course content is byte-exact (code and answers must match across locales).
 # Schemas are ordinary JSON and are formatted. The host list is the content team's

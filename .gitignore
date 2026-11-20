@@ -56,5 +56,7 @@ next-env.d.ts
 !.env.example
 !.env.staging.example
 
-# compiled content (pnpm content:build, arrives with the content-build change)
+# compiled content (pnpm content:build)
 /.content/
+/.content.lock/
+/.content.tmp-*/

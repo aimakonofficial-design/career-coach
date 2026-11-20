@@ -1,0 +1,138 @@
+/**
+ * pnpm content:build [--root <dir>] [--out <dir>]
+ * Checks the content with the structure rules (no code is run: the full
+ * validator is the CI gate) and compiles it into `.content/`, which only the
+ * server reads. Output is deterministic: the same content gives the same bytes.
+ * An error in an English or shared file stops the build; a translated file with
+ * an error is left out and English is shown for it (owner decision, 2026-11-18).
+ */
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { compileCourse, compileManifest, compileTrack } from "../../src/content/compile";
+import type { Finding } from "../../src/content/findings";
+import { structureRules } from "../../src/content/rules";
+import type { ContentTree } from "../../src/content/tree";
+import { locales } from "../../src/i18n/locales";
+import { discover, loadSchemas } from "./discover";
+import { refuseOutDir, replaceOutDir } from "./out-dir";
+import { loadHostList } from "./validate";
+
+export type BuildResult = { ok: boolean; output: string; files: number };
+const failed = (output: string): BuildResult => ({ ok: false, files: 0, output });
+
+const translationFile = /\.(ru|uz)\.(json|html)$/;
+
+/** Stable JSON: object keys sorted, two-space indent, final newline. */
+export function stableJson(value: unknown): string {
+  const sort = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(sort);
+    if (node && typeof node === "object") {
+      return Object.fromEntries(
+        Object.entries(node)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([key, child]) => [key, sort(child)]),
+      );
+    }
+    return node;
+  };
+  return `${JSON.stringify(sort(value), null, 2)}\n`;
+}
+
+/**
+ * Removes from the tree every translated file that has an error, so the build falls
+ * back to English for it. Returns one note per such file, with the first rule it broke.
+ */
+function dropBrokenTranslations(tree: ContentTree, errors: Finding[]): string[] {
+  const dropped = new Map<string, string>();
+  for (const finding of errors) {
+    if (!finding.file || dropped.has(finding.file)) continue;
+    dropped.set(finding.file, finding.rule);
+    const match = /^courses\/([^/]+)\/(quiz|practice|screens|lesson)\.(ru|uz)\./.exec(finding.file);
+    const entry = match && tree.courses.find((course) => course.id === match[1]);
+    if (!match || !entry) continue;
+    const locale = match[3] as "ru" | "uz";
+    if (match[2] === "lesson") delete entry.lessonHtml[locale];
+    else delete entry[match[2] as "quiz" | "practice" | "screens"][locale];
+  }
+  return [...dropped]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([file, rule]) => `  not used, has errors (${rule}): ${file}`);
+}
+
+export function buildContent(root: string, out: string, cwd = process.cwd()): BuildResult {
+  const refused = refuseOutDir(out, root, cwd);
+  if (refused) return failed(`content:build will not write to ${out}: ${refused}`);
+  const { tree, findings } = discover(root, loadSchemas(root));
+  const all = [...findings, ...structureRules(tree, { hostList: loadHostList(root) })];
+  const errors = all.filter((finding) => finding.level === "error");
+  const blocking = errors.filter((f) => !(f.file && translationFile.test(f.file)));
+  if (blocking.length > 0) {
+    const lines = blocking.slice(0, 20).map((f) => `  ${f.rule} · ${f.file ?? "-"} · ${f.message}`);
+    const more = blocking.length > 20 ? [`  … and ${blocking.length - 20} more`] : [];
+    const head = `content:build stopped: ${blocking.length} error(s). Run pnpm content:validate for the full report.`;
+    return failed([head, ...lines, ...more].join("\n"));
+  }
+  const notes = dropBrokenTranslations(
+    tree,
+    errors.filter((f) => !blocking.includes(f)),
+  );
+
+  const files: [string, string][] = [];
+  const write = (file: string, content: string) => void files.push([file, content]);
+  write("manifest.json", stableJson(compileManifest(tree, locales)));
+  for (const { track } of tree.tracks)
+    write(`tracks/${track.id}.json`, stableJson(compileTrack(track)));
+  for (const locale of locales) {
+    for (const entry of tree.courses) {
+      const compiled = compileCourse(entry, locale);
+      if (!compiled) continue;
+      const dir = `${locale}/courses/${entry.id}`;
+      write(`${dir}/course.json`, stableJson(compiled.course));
+      if (compiled.screens) write(`${dir}/screens.json`, stableJson(compiled.screens));
+      if (compiled.answers) write(`${dir}/answers.json`, stableJson(compiled.answers));
+      if (compiled.quiz) write(`${dir}/quiz.json`, stableJson(compiled.quiz));
+      if (compiled.practice) write(`${dir}/practice.json`, stableJson(compiled.practice));
+      if (compiled.referenceHtml)
+        write(`${dir}/reference.json`, stableJson(compiled.referenceHtml));
+    }
+  }
+  // Everything is compiled before anything is written, and the tree is put in place whole.
+  replaceOutDir(out, { root, cwd }, (fresh) => {
+    for (const [file, content] of files) {
+      const target = path.join(fresh, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, content, "utf8");
+    }
+  });
+
+  return {
+    ok: true,
+    files: files.length,
+    output: [
+      `content:build wrote ${files.length} files to ${path.relative(process.cwd(), out) || out}`,
+      ...notes,
+    ].join("\n"),
+  };
+}
+
+const entry = process.argv[1];
+if (entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.meta.url)) {
+  let result: BuildResult;
+  try {
+    const { values } = parseArgs({
+      options: {
+        root: { type: "string", default: "content" },
+        out: { type: "string", default: ".content" },
+      },
+    });
+    if (!values.root || !values.out) throw new Error("--root and --out need a value");
+    result = buildContent(path.resolve(values.root), path.resolve(values.out));
+  } catch (error) {
+    result = failed(`content:build could not run: ${(error as Error).message}`);
+  }
+  if (result.ok) console.log(result.output);
+  else console.error(result.output);
+  process.exitCode = result.ok ? 0 : 1;
+}

@@ -1,0 +1,177 @@
+import type {
+  CompiledAnswers,
+  CompiledCourse,
+  CompiledPractice,
+  CompiledQuiz,
+  CompiledScreens,
+  CompiledTrack,
+  ContentManifest,
+} from "./compiled";
+import { lessonProfile, screenProfile } from "./html-rules";
+import { sanitizeHtml, type SanitizedHtml } from "./sanitize";
+import { trackCourseIds, type ContentTree, type CourseEntry, type PerLocale } from "./tree";
+import type { ContentLocale, CourseSource, Localized } from "./types";
+
+/** The value for a locale, falling back to English, with the locale it came from. */
+function pick<T>(
+  values: PerLocale<T>,
+  locale: ContentLocale,
+): { value: T; from: ContentLocale } | null {
+  const own = values[locale];
+  if (own !== undefined) return { value: own, from: locale };
+  return values.en === undefined ? null : { value: values.en, from: "en" };
+}
+
+const field = <T>(value: Localized<T>, locale: ContentLocale): T =>
+  (locale === "en" ? undefined : value[locale]) ?? value.en;
+/** The language `field` took the text from. */
+const from = <T>(value: Localized<T>, locale: ContentLocale): ContentLocale =>
+  locale !== "en" && (value[locale] ?? null) !== null ? locale : "en";
+
+export type CompiledCourseFiles = {
+  course: CompiledCourse;
+  screens: CompiledScreens | null;
+  answers: CompiledAnswers | null;
+  quiz: CompiledQuiz | null;
+  practice: CompiledPractice | null;
+  referenceHtml: { html: SanitizedHtml; sourceLocale: ContentLocale } | null;
+};
+
+/** Compiles one course for one locale. Returns null when course.json did not load. */
+export function compileCourse(
+  entry: CourseEntry,
+  locale: ContentLocale,
+): CompiledCourseFiles | null {
+  const source = entry.course;
+  if (!source) return null;
+  const screens = pick(entry.screens, locale);
+  const quiz = pick(entry.quiz, locale);
+  const practice = pick(entry.practice, locale);
+  const reference = pick(entry.lessonHtml, locale);
+  // English always carries tests and outputs; a translation may add only test_messages.
+  const english = entry.screens.en;
+
+  return {
+    course: compileCourseInfo(source, locale, {
+      lessons: (screens?.value ?? []).map((screen, index) => ({
+        n: index + 1,
+        title: screen.title,
+        hasExercise: screen.exercise !== null,
+      })),
+      has: {
+        screens: screens !== null,
+        quiz: quiz !== null,
+        practice: practice !== null,
+        reference: reference !== null,
+      },
+    }),
+    screens: screens && {
+      locale,
+      sourceLocale: screens.from,
+      screens: screens.value.map((screen, index) => ({
+        n: index + 1,
+        title: screen.title,
+        conceptHtml: sanitizeHtml(screen.concept, screenProfile),
+        hook: screen.hook ?? null,
+        example: screen.example && {
+          code: screen.example.code,
+          explainHtml: screen.example.explain.map((html) => sanitizeHtml(html, screenProfile)),
+          output: screen.example.output,
+        },
+        exercise: screen.exercise && {
+          instructionsHtml: screen.exercise.instructions.map((html) =>
+            sanitizeHtml(html, screenProfile),
+          ),
+          starter: screen.exercise.starter,
+          tests: english?.[index]?.exercise?.tests ?? screen.exercise.tests ?? null,
+          testMessages: screen.exercise.test_messages ?? {},
+          runtime: screen.exercise.runtime ?? "pyodide",
+        },
+      })),
+    },
+    answers:
+      screens &&
+      screens.value.flatMap((screen, index) =>
+        screen.exercise
+          ? [{ n: index + 1, solution: screen.exercise.solution, checks: screen.exercise.checks }]
+          : [],
+      ),
+    quiz: quiz && {
+      locale,
+      sourceLocale: quiz.from,
+      items: quiz.value.map((item) =>
+        Array.isArray(item)
+          ? {
+              kind: "choice" as const,
+              question: item[0],
+              options: [...item[1]],
+              correctIndex: item[2],
+              explanation: item[3],
+            }
+          : {
+              kind: "output" as const,
+              code: item.code,
+              answers: [...item.answers],
+              explanation: item.expl,
+            },
+      ),
+    },
+    practice: practice && { locale, sourceLocale: practice.from, tasks: practice.value },
+    referenceHtml: reference && {
+      html: sanitizeHtml(reference.value, lessonProfile),
+      sourceLocale: reference.from,
+    },
+  };
+}
+
+function compileCourseInfo(
+  source: CourseSource,
+  locale: ContentLocale,
+  rest: Pick<CompiledCourse, "lessons" | "has">,
+): CompiledCourse {
+  return {
+    locale,
+    sourceLocale: from(source.title, locale),
+    fieldLocales: {
+      title: from(source.title, locale),
+      goal: from(source.goal, locale),
+      deliverables: from(source.deliverables, locale),
+      project: from(source.project, locale),
+    },
+    id: source.id,
+    week: source.week,
+    hours: source.hours,
+    title: field(source.title, locale),
+    goal: field(source.goal, locale),
+    deliverables: field(source.deliverables, locale),
+    project: field(source.project, locale),
+    prerequisites: source.prerequisites,
+    ...rest,
+  };
+}
+
+export function compileTrack(track: ContentTree["tracks"][number]["track"]): CompiledTrack {
+  return {
+    id: track.id,
+    name: track.name,
+    visibility: track.visibility,
+    phases: track.phases.map(({ id, name, blurb, courses }) => ({ id, name, blurb, courses })),
+    assumes: track.assumes ?? [],
+  };
+}
+
+export function compileManifest(
+  tree: ContentTree,
+  locales: readonly ContentLocale[],
+): ContentManifest {
+  const ordered = new Set(tree.tracks.flatMap(({ track }) => trackCourseIds(track)));
+  const present = new Set(tree.courses.filter((entry) => entry.course).map((entry) => entry.id));
+  return {
+    courses: [
+      ...[...ordered].filter((id) => present.has(id)),
+      ...[...present].filter((id) => !ordered.has(id)).sort(),
+    ],
+    tracks: tree.tracks.map(({ track }) => track.id).sort(),
+    locales: [...locales],
+  };
+}
