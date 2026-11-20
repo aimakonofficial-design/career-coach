@@ -29,18 +29,33 @@ with the same interpreter. Plan section 5.3 left several points "to be confirmed
   imports. numpy 2.4.6 and sqlite3 come from the Pyodide CDN on first use and are kept in
   `node_modules/pyodide`.
 - **What cannot run** is listed in `content/schemas/not-executed.json` (the location the owner
-  chose), tied to the exact code by SHA-256. Listed code is syntax-checked only and counted as
-  "not executed (needs runner)", never as passed. Code that needs a missing module and is not
-  listed is an error; so is a list entry that no longer matches any code.
+  chose), tied to the exact code by SHA-256 within its course (the `file` and `item` fields are
+  for the reader and are not checked; one entry covers every item of that course with the same
+  code). Listed code is run as well and has to fail: a listed snippet that runs here is an
+  error (X8), so the list cannot switch the check off for code that works. A listed snippet
+  that fails is counted as "not executed (needs runner)", never as passed, and its stored
+  answer is not verified by anything until the Phase 4 runner exists. Code that needs a
+  missing module and is not listed is an error; so is a list entry that no longer matches any
+  code. The plan (5.4) said listed code is "compiled only" while its X8 row said "listed but
+  does run: error"; the X8 row is what is built.
+- **The list is wider than the owner's wording** ("torch and jax snippets"): of its 34
+  entries, 30 need torch or jax, three use `asyncio.run` and one starts a thread, neither of
+  which works in Pyodide under Node. The owner confirms or narrows this at the Phase 1 status
+  note.
+- Only what a snippet prints to stdout is compared; output on stderr is ignored.
 
 ## Running content code is not sandboxed
 
 Pyodide in Node gives Python a way to the host. What the validator does about it:
 
 - Rule X9: the harness parses each part and refuses code that imports `js`, `pyodide`,
-  `pyodide_js` or `_pyodide` before anything runs, and closes the run-time routes to them
-  (`__import__`, `importlib`, `exec`, `run_js`).
-- The worker has an empty environment, and the Node functions that start processes are
+  `pyodide_js` or `_pyodide` before anything runs. At run time only `js` and `pyodide_js`
+  are unavailable (`__import__("js")` fails and is reported as X9; `run_js` raises).
+  `pyodide` and `_pyodide` can still be imported at run time, for example with
+  `__import__("pyodide")`, `importlib.import_module("_pyodide")` or `exec("import pyodide")`:
+  X9 catches the import statement, not a determined author.
+- The worker is started with an empty environment (Python sees only Pyodide's own default
+  variables), and the Node functions that start processes are
   switched off in it: `os.system()` used to run a real shell on the host; now it ends the job
   as a crash.
 
@@ -70,7 +85,7 @@ So the rules are:
   for torch exercises, which needs one anyway.
 
 Also known: wheels fetched by Pyodide are not checked against the hashes in `pyodide-lock.json`
-when running in Node; the CI content job verifies them itself. Output written below Python's
+when running in Node; the CI content job (plan item 7, not built yet) will verify them itself. Output written below Python's
 `sys.stdout` (`os.write(1, ...)`) is not captured. `SystemExit` always counts as a failure,
 also with code 0. `inspect.getsource` on a class defined in an earlier part fails.
 

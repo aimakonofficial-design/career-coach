@@ -9,16 +9,19 @@
  *   X6 the tests also pass against the starter, so they check nothing (warning)
  *   X7 a snippet that runs longer than the time limit
  *   X8 a snippet needs a module Pyodide does not have and is not on the reviewed
- *      not-executed list; or a list entry no longer matches any code
+ *      not-executed list; a listed snippet that does run; or a list entry that no
+ *      longer matches any code
  *   X9 code imports js, pyodide, pyodide_js or _pyodide (the host environment);
  *      the harness refuses it before anything runs
- * Code on the not-executed list is syntax-checked only and counted as
- * "not executed (needs runner)", never as passed.
+ * Code on the not-executed list is run too, and has to fail: the list cannot switch
+ * the check off for code that works here. A listed snippet that fails is counted as
+ * "not executed (needs runner)", never as passed; its answer is not verified.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Finding } from "../../src/content/findings";
+import { findDuplicateKeys } from "../../src/content/json";
 import {
   HOST_IMPORT,
   withoutFinalNewline,
@@ -41,10 +44,16 @@ export function loadNotExecuted(root: string): NotExecutedEntry[] {
   const file = path.join(root, listFile);
   if (!existsSync(file)) return [];
   let data: unknown;
+  let repeated: string[];
   try {
-    data = JSON.parse(readFileSync(file, "utf8"));
+    const text = readFileSync(file, "utf8");
+    data = JSON.parse(text);
+    repeated = findDuplicateKeys(text);
   } catch (error) {
     throw new Error(`cannot load ${file}: ${(error as Error).message}`);
+  }
+  if (repeated.length > 0) {
+    throw new Error(`${file} repeats the key ${repeated.map((key) => `"${key}"`).join(", ")}`);
   }
   const snippets = (data as { snippets?: unknown } | null)?.snippets;
   const valid =
@@ -83,6 +92,14 @@ function quizSnippets(tree: ContentTree): Snippet[] {
   return snippets;
 }
 
+/** The modules the harness refuses (src/content/py-harness.ts, host_modules). */
+const hostModules = new Set(["js", "pyodide", "pyodide_js", "_pyodide"]);
+const isHostModule = (module: string) => hostModules.has(module.split(".")[0]!);
+const syntaxErrors = new Set(["SyntaxError", "IndentationError", "TabError"]);
+const missingMessage = (module: string) =>
+  `cannot import "${module}". Check the name first. Only code that needs a package which ` +
+  "cannot be installed in Pyodide (torch, jax)";
+
 const shorten = (text: string) => {
   const shown = JSON.stringify(text);
   return shown.length > 120 ? `${shown.slice(0, 117)}..."` : shown;
@@ -108,14 +125,37 @@ export async function executionRules(
     const entry = listed.get(key);
     if (entry) used.add(key);
 
-    const result = await attempt(context, fail, "X1", [
-      { name: "snippet", code: snippet.code, mode: entry ? "compile" : "run" },
-    ]);
-    if (!result) return;
-    if (entry) {
-      summary.notExecuted += 1;
-    } else if (withoutFinalNewline(result.stdout) !== snippet.expected) {
-      const printed = shorten(withoutFinalNewline(result.stdout));
+    const outcome = await runner.run({
+      parts: [{ name: "snippet", code: snippet.code, mode: "run" }],
+    });
+    if (outcome.kind === "timeout") {
+      fail("X7", `ran longer than ${outcome.seconds} seconds and was stopped`);
+    } else if (outcome.kind === "crash") {
+      fail("X1", `could not be run: ${outcome.message}`);
+    } else if (outcome.result.error) {
+      const { type, message, line, module } = outcome.result.error;
+      const missing = type === "ModuleNotFoundError" && module ? module : null;
+      if (type === HOST_IMPORT || (missing && isHostModule(missing))) {
+        fail("X9", hostMessage(module ?? "a host module"));
+      } else if (entry && !syntaxErrors.has(type)) {
+        // Listed, and it does fail here: the reviewed reason stands. Nothing was verified.
+        summary.notExecuted += 1;
+      } else if (missing) {
+        fail(
+          "X8",
+          `${missingMessage(missing)} goes on the reviewed list content/${listFile}, with the reason`,
+        );
+      } else {
+        fail("X1", `raised ${type}: ${message}${line === null ? "" : ` (line ${line})`}`);
+      }
+    } else if (entry) {
+      fail(
+        "X8",
+        `is on the not-executed list (content/${listFile}) but runs here. Delete the entry, ` +
+          "so that its output is checked",
+      );
+    } else if (withoutFinalNewline(outcome.result.stdout) !== snippet.expected) {
+      const printed = shorten(withoutFinalNewline(outcome.result.stdout));
       fail("X1", `printed ${printed}, but answers[0] is ${shorten(snippet.expected)}`);
     } else {
       summary.executed += 1;
@@ -189,14 +229,15 @@ async function attempt(
     fail(rule, `could not be run: ${outcome.message}`);
   } else if (outcome.result.error) {
     const { part, type, message, line, module } = outcome.result.error;
-    if (type === HOST_IMPORT) {
+    const missing = type === "ModuleNotFoundError" && module ? module : null;
+    if (type === HOST_IMPORT || (missing && isHostModule(missing))) {
       const where = parts.length > 1 ? ` (in ${part})` : "";
       fail("X9", `${hostMessage(module ?? "a host module")}${where}`);
-    } else if (module && type === "ModuleNotFoundError") {
+    } else if (missing) {
       fail(
         "X8",
-        `needs the module "${module}", which Pyodide does not have. If this code cannot run in ` +
-          `the browser, add it to content/${listFile} with the reason (a reviewed list)`,
+        `${missingMessage(missing)} is marked instead of run: an example with "runnable": false, ` +
+          `an exercise with "runtime": "torch"`,
       );
     } else {
       const where = parts.length > 1 ? `${part} ` : "";
