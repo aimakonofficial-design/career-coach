@@ -260,6 +260,32 @@ describe("replaceOutDir", () => {
     expect(beside(out)).toEqual([".content", ".content.tmp-link", "content"]);
   });
 
+  it("a lock that is a link or a file stops the build at once; an unreadable leftover is skipped", () => {
+    const { base, project, out, where, build } = layout();
+    build("a.json", "1");
+    for (const make of [
+      () => symlinkSync(path.join(base, "nowhere"), `${out}.lock`),
+      () => symlinkSync(base, `${out}.lock`),
+      () => writeFileSync(`${out}.lock`, "mine"),
+    ]) {
+      make();
+      expect(() => replaceOutDir(out, { ...where, waitMs: 150 }, () => undefined)).toThrow(
+        /\.content\.lock is not a lock made by a build/,
+      );
+      rmSync(`${out}.lock`);
+    }
+    const closed = path.join(project, ".content.tmp-closed");
+    mkdirSync(closed);
+    chmodSync(closed, 0o000);
+    try {
+      build("b.json", "2");
+      expect(readdirSync(out).sort()).toEqual([MARKER, "b.json"]);
+      expect(beside(out)).toEqual([".content", ".content.tmp-closed", "content"]);
+    } finally {
+      chmodSync(closed, 0o755);
+    }
+  });
+
   it("a folder that cannot be read is refused with a sentence, not an exception", () => {
     const { base, project, root } = layout();
     const closed = path.join(base, "closed");
