@@ -33,8 +33,12 @@ export default async function CoursePage({ params }: Props) {
   // Each field says which language it is really in; the notice goes next to what is in English.
   const langOf = (field: keyof typeof course.fieldLocales) =>
     course.fieldLocales[field] === locale ? undefined : course.fieldLocales[field];
-  const fallbacks = Object.values(course.fieldLocales).filter((from) => from !== locale).length;
-  const total = Object.keys(course.fieldLocales).length;
+  // A course without a project has nothing to translate there, so that field does not count.
+  const shown = (["title", "goal", "deliverables", "project"] as const).filter(
+    (field) => field !== "project" || course.project !== null,
+  );
+  const fallbacks = shown.filter((field) => course.fieldLocales[field] !== locale).length;
+  const total = shown.length;
   const step = "flex min-h-11 items-center gap-3 rounded-lg px-2 py-1";
   const circle = "border-muted-foreground/40 size-5 shrink-0 rounded-full border-2";
 
