@@ -99,7 +99,7 @@ export function buildContent(root: string, out: string, cwd = process.cwd()): Bu
     }
   }
   // Everything is compiled before anything is written, and the tree is put in place whole.
-  replaceOutDir(out, (fresh) => {
+  replaceOutDir(out, { root, cwd }, (fresh) => {
     for (const [file, content] of files) {
       const target = path.join(fresh, file);
       mkdirSync(path.dirname(target), { recursive: true });

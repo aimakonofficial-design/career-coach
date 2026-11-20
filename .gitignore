@@ -58,3 +58,5 @@ next-env.d.ts
 
 # compiled content (pnpm content:build)
 /.content/
+/.content.lock/
+/.content.tmp-*/
