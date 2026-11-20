@@ -293,6 +293,59 @@ describe("screen execution", () => {
     ]);
   });
 
+  it("X5: an indentation or tab error in a starter is a compile error too, also when it is only compiled", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.exercise!.starter = "def triple(n):\nreturn n";
+        screens[2]!.exercise!.starter = "def f():\n\tx = 1\n        return x";
+        screens[2]!.exercise!.runtime = "torch";
+      }),
+    );
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^error X5 .* \/1\/exercise\/starter: does not compile: .* \(line 2\)$/,
+      ),
+      expect.stringMatching(
+        /^error X5 .* \/2\/exercise\/starter: does not compile: .* \(line 3\)$/,
+      ),
+    ]);
+  });
+
+  it("X8 and X7 for screen code: a missing module names the part; a solution that never ends is stopped", async () => {
+    const { lines } = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.example!.code = "import torch\nprint(8)";
+        screens[1]!.exercise!.tests = "import jax\n" + screens[1]!.exercise!.tests!;
+        screens[2]!.exercise!.solution = "while True:\n    pass";
+      }),
+    );
+    const marked =
+      'Check the name first. Only code that needs a package which cannot be installed in Pyodide (torch, jax) is marked instead of run: an example with "runnable": false, an exercise with "runtime": "torch"';
+    expect(lines).toEqual([
+      `error X7 ${at("/2/exercise/solution")}: ran longer than 5 seconds and was stopped`,
+      `error X8 ${at("/1/example/code")}: cannot import "torch". ${marked}`,
+      `error X8 ${at("/1/exercise/solution")}: cannot import "jax". ${marked} (in tests)`,
+    ]);
+  });
+
+  it("an exercise is counted once, whether its solution, its starter or both fail", async () => {
+    const both = await execute(
+      treeWithScreens((screens) => {
+        screens[1]!.exercise!.solution = "result = undefined_name";
+        screens[1]!.exercise!.starter = "def triple(n):\n    return (";
+      }),
+    );
+    expect(both.lines).toHaveLength(2);
+    expect(both.summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
+    const starterOnly = await execute(
+      treeWithScreens(
+        (screens) => void (screens[1]!.exercise!.starter = "def triple(n):\n    return ("),
+      ),
+    );
+    expect(starterOnly.lines).toHaveLength(1);
+    expect(starterOnly.summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
+  });
+
   it("a starter that never ends does not hang the run or count as a failure", async () => {
     const { lines } = await execute(
       treeWithScreens((screens) => void (screens[1]!.exercise!.starter = "while True:\n    pass")),
