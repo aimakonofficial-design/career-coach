@@ -1,4 +1,12 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,14 +21,15 @@ afterEach(() => {
 });
 
 function tree(change?: (courseDir: string, root: string) => void): { root: string; out: string } {
-  const root = mkdtempSync(path.join(tmpdir(), "content-build-"));
-  temps.push(root);
+  const base = mkdtempSync(path.join(tmpdir(), "content-build-"));
+  temps.push(base);
+  const root = path.join(base, "content");
   cpSync(path.join(repo, "tests/fixtures/content"), root, { recursive: true });
   cpSync(path.join(repo, "content/schemas"), path.join(root, "schemas"), { recursive: true });
   rmSync(path.join(root, "schemas", "not-executed.json"), { force: true });
   rmSync(path.join(root, "html-cases"), { recursive: true });
   change?.(path.join(root, "courses", course), root);
-  return { root, out: path.join(root, ".content") };
+  return { root, out: path.join(base, ".content") };
 }
 const readJson = <T>(file: string) => JSON.parse(readFileSync(file, "utf8")) as T;
 const allFiles = (dir: string): string[] =>
@@ -70,6 +79,8 @@ describe("content:build", () => {
     expect(ru).toMatchObject({
       locale: "ru",
       sourceLocale: "ru",
+      // Each field says which language it is in, so a page can put the notice on that field.
+      fieldLocales: { title: "ru", project: "en" },
       title: "Тестовый курс",
       // The Russian project checklist is missing (null), so the English one is shown.
       project: { deliverables: ["Repository link"] },
@@ -79,6 +90,7 @@ describe("content:build", () => {
     expect(read<CompiledCourse>("uz", "course")).toMatchObject({
       locale: "uz",
       sourceLocale: "en",
+      fieldLocales: { title: "en", goal: "en", deliverables: "en", project: "en" },
       title: "Fixture course",
       project: { deliverables: ["Repository link"] },
     });
@@ -93,24 +105,28 @@ describe("content:build", () => {
   });
 
   it("uses a translation when it is valid; tests still come from English; test messages are carried", () => {
+    type Screen = { title: string; exercise: Record<string, unknown> | null };
     const { root, out } = tree((dir) => {
-      const screens = readJson<{ title: string; exercise: Record<string, unknown> | null }[]>(
-        path.join(dir, "screens.en.json"),
-      );
+      const screens = readJson<Screen[]>(path.join(dir, "screens.en.json"));
+      screens[1]!.exercise!.tests = 'assert triple(2) == 6, "must be 6"';
+      writeFileSync(path.join(dir, "screens.en.json"), JSON.stringify(screens));
       screens[1]!.title = "Удвоение числа";
-      screens[1]!.exercise!.test_messages = { never: "x" };
-      delete screens[1]!.exercise!.test_messages;
+      // A comment is the only thing a translation may change in code (rule S2).
+      screens[1]!.exercise!.tests = `# проверка\n${String(screens[1]!.exercise!.tests)}`;
+      screens[1]!.exercise!.test_messages = { "must be 6": "должно быть 6" };
       writeFileSync(path.join(dir, "screens.ru.json"), JSON.stringify(screens));
     });
-    expect(buildContent(root, out).ok).toBe(true);
+    const result = buildContent(root, out);
+    expect(result).toMatchObject({ ok: true });
+    expect(result.output).not.toContain("not used");
     const ru = readJson<CompiledScreens>(path.join(out, "ru", "courses", course, "screens.json"));
     expect(ru).toMatchObject({ sourceLocale: "ru" });
     expect(ru.screens[1]).toMatchObject({
       n: 2,
       title: "Удвоение числа",
       exercise: {
-        tests: "assert triple(2) == 6\nassert triple(0) == 0",
-        testMessages: {},
+        tests: 'assert triple(2) == 6, "must be 6"',
+        testMessages: { "must be 6": "должно быть 6" },
         runtime: "pyodide",
       },
     });
@@ -120,8 +136,8 @@ describe("content:build", () => {
     const { root, out } = tree((dir) => writeFileSync(path.join(dir, "screens.ru.json"), "[]"));
     const result = buildContent(root, out);
     expect(result.ok).toBe(true);
-    expect(result.output).toContain(
-      `not used, has errors (English is shown instead): courses/${course}/screens.ru.json`,
+    expect(result.output).toMatch(
+      new RegExp(`not used, has errors \\([A-Z]\\d+\\): courses/${course}/screens\\.ru\\.json`),
     );
     expect(
       readJson<CompiledScreens>(path.join(out, "ru", "courses", course, "screens.json"))
@@ -129,13 +145,61 @@ describe("content:build", () => {
     ).toBe("en");
   });
 
-  it("an error in an English file stops the build and writes nothing", () => {
-    const { root, out } = tree((dir) => writeFileSync(path.join(dir, "quiz.en.json"), "[]"));
+  it("an error in an English file stops the build; a previous build stays as it was", () => {
+    const { root, out } = tree();
+    expect(buildContent(root, out).ok).toBe(true);
+    const before = allFiles(out).map((file) => readFileSync(path.join(out, file), "utf8"));
+    writeFileSync(path.join(root, "courses", course, "quiz.en.json"), "[]");
     const result = buildContent(root, out);
     expect(result).toMatchObject({ ok: false, files: 0 });
     expect(result.output).toMatch(/^content:build stopped: \d+ error\(s\)\./);
     expect(result.output).toContain(`F2 · courses/${course}/quiz.en.json`);
-    expect(() => allFiles(out)).toThrow();
+    expect(allFiles(out).map((file) => readFileSync(path.join(out, file), "utf8"))).toEqual(before);
+
+    const fresh = tree((dir) => writeFileSync(path.join(dir, "quiz.en.json"), "[]"));
+    expect(buildContent(fresh.root, fresh.out).ok).toBe(false);
+    expect(() => allFiles(fresh.out)).toThrow();
+  });
+
+  it("refuses an output folder it did not write, the content folder and the current folder", () => {
+    const { root, out } = tree();
+    mkdirSync(out);
+    writeFileSync(path.join(out, "thesis.docx"), "years of work");
+    for (const [target, cwd, why] of [
+      [out, process.cwd(), "holds files that no build wrote"],
+      [root, process.cwd(), "is the content directory"],
+      [path.dirname(root), process.cwd(), "is the content directory or contains it"],
+      [path.join(root, "built"), process.cwd(), "inside the content directory"],
+      [path.join(path.dirname(root), "x"), path.join(path.dirname(root), "x"), "current directory"],
+    ] as const) {
+      const result = buildContent(root, target, cwd);
+      expect(result, target).toMatchObject({ ok: false, files: 0 });
+      expect(result.output).toContain(`content:build will not write to ${target}: it`);
+      expect(result.output).toContain(why);
+    }
+    expect(readFileSync(path.join(out, "thesis.docx"), "utf8")).toBe("years of work");
+    expect(allFiles(root).length).toBeGreaterThan(5);
+  });
+
+  it("quiz, practice, track and manifest carry what the server needs, in track order", () => {
+    const { root, out } = tree();
+    buildContent(root, out);
+    const dir = path.join(out, "en", "courses", course);
+    const quiz = readJson<{ items: Record<string, unknown>[] }>(path.join(dir, "quiz.json"));
+    expect(quiz.items.map((item) => item.kind)).toContain("choice");
+    expect(quiz.items.find((item) => item.kind === "choice")).toHaveProperty("correctIndex");
+    expect(quiz.items.find((item) => item.kind === "output")).toHaveProperty("answers");
+    const practice = readJson<{ tasks: object[] }>(path.join(dir, "practice.json"));
+    expect(Object.keys(practice.tasks[0]!).sort()).toEqual(["checks", "starter", "task", "title"]);
+    expect(readJson(path.join(out, "manifest.json"))).toEqual({
+      courses: [course],
+      tracks: ["fixture"],
+      locales: ["en", "ru", "uz"],
+    });
+    expect(readJson(path.join(out, "tracks", "fixture.json"))).toMatchObject({
+      id: "fixture",
+      phases: [{ courses: [course] }],
+    });
   });
 
   it("stableJson sorts keys at every level and ends with a newline", () => {

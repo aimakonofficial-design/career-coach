@@ -10,7 +10,9 @@ import type { ContentLocale, Deliverable } from "./types";
 /** `sourceLocale` is the language the text really is in (English when there is no translation). */
 export type Localised<T> = T & { locale: ContentLocale; sourceLocale: ContentLocale };
 
+/** `sourceLocale` is the title's; `fieldLocales` says it for each translatable field. */
 export type CompiledCourse = Localised<{
+  fieldLocales: Record<"title" | "goal" | "deliverables" | "project", ContentLocale>;
   id: string;
   week: number;
   hours: number;
@@ -46,6 +48,7 @@ export type CompiledScreens = Localised<{ screens: CompiledScreen[] }>;
 /** Never sent to a learner's browser: the Phase 4 tutor reads it on the server. */
 export type CompiledAnswers = { n: number; solution: string; checks: string }[];
 
+/** Server only: holds the correct answers and explanations. Never send it to a browser whole. */
 export type CompiledQuizItem =
   | {
       kind: "choice";
@@ -58,10 +61,12 @@ export type CompiledQuizItem =
 
 export type CompiledQuiz = Localised<{ items: CompiledQuizItem[] }>;
 
+/** Server only: `checks` are notes for the grader, not for the learner. */
 export type CompiledPractice = Localised<{
   tasks: { title: string; task: string; starter: string; checks: string }[];
 }>;
 
+/** Server only: an `internal` track must never be shown; the loader filters by `visibility`. */
 export type CompiledTrack = {
   id: string;
   name: string;

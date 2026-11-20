@@ -24,6 +24,9 @@ function pick<T>(
 
 const field = <T>(value: Localized<T>, locale: ContentLocale): T =>
   (locale === "en" ? undefined : value[locale]) ?? value.en;
+/** The language `field` took the text from. */
+const from = <T>(value: Localized<T>, locale: ContentLocale): ContentLocale =>
+  locale !== "en" && (value[locale] ?? null) !== null ? locale : "en";
 
 export type CompiledCourseFiles = {
   course: CompiledCourse;
@@ -126,10 +129,15 @@ function compileCourseInfo(
   locale: ContentLocale,
   rest: Pick<CompiledCourse, "lessons" | "has">,
 ): CompiledCourse {
-  const translated = locale !== "en" && source.title[locale] !== undefined;
   return {
     locale,
-    sourceLocale: translated ? locale : "en",
+    sourceLocale: from(source.title, locale),
+    fieldLocales: {
+      title: from(source.title, locale),
+      goal: from(source.goal, locale),
+      deliverables: from(source.deliverables, locale),
+      project: from(source.project, locale),
+    },
     id: source.id,
     week: source.week,
     hours: source.hours,
