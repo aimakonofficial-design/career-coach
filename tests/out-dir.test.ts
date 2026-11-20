@@ -158,7 +158,7 @@ describe("replaceOutDir", () => {
       actual.renameSync(from, to);
     });
     expect(() => build("b.json", "2")).toThrow("EIO");
-    expect(calls).toBe(3); // aside, in (fails), back
+    expect(calls).toBe(4); // aside, in (fails), back, and the unused work directory to *.gone
     expect(readdirSync(out).sort()).toEqual([MARKER, "a.json"]);
     expect(beside(out)).toEqual([".content", "content"]);
   });
@@ -225,6 +225,31 @@ describe("replaceOutDir", () => {
     ).toThrow("disk full");
     expect(readdirSync(out).sort()).toEqual([MARKER, "a.json"]);
     expect(beside(out)).toEqual([".content", "content"]);
+  });
+
+  it("never puts back a build whose deletion was interrupted; clears an empty work directory", () => {
+    const { project, out, where, build } = layout();
+    build("a.json", "1");
+    // A build killed while deleting the previous one: already renamed, half deleted.
+    renameSync(out, path.join(project, ".content.tmp-KILLED.old.gone"));
+    // A build killed before it wrote its marker.
+    mkdirSync(path.join(project, ".content.tmp-EMPTY"));
+    expect(() =>
+      replaceOutDir(out, where, () => {
+        throw new Error("disk full");
+      }),
+    ).toThrow("disk full");
+    expect(beside(out)).toEqual(["content"]);
+  });
+
+  it("does not take a lock folder whose file is not empty for a dead build's lock", () => {
+    const { out, where } = layout();
+    mkdirSync(`${out}.lock`);
+    writeFileSync(path.join(`${out}.lock`, `${spawnSync("true").pid}-budget`), "mine");
+    expect(() => replaceOutDir(out, { ...where, waitMs: 150 }, () => undefined)).toThrow(
+      /another build is using/,
+    );
+    expect(readdirSync(`${out}.lock`)).toHaveLength(1);
   });
 
   it("does not use a work directory whose marker was replaced, and removes the marker last", () => {

@@ -14,7 +14,9 @@
  * directory holding one empty file named after the build that owns it. Every
  * step that takes or clears the lock is a single operation that succeeds for
  * one process only (mkdir, unlink of that one file, rmdir of an empty
- * directory), so two builds can never both hold it.
+ * directory), and a build checks that its file is the only one before it
+ * starts. Should two builds overlap all the same, the one whose work directory
+ * was touched stops without replacing anything.
  *
  * The new tree is written to a work directory beside the target and put in
  * place with two renames: the previous build moves aside, the new one moves
@@ -22,10 +24,12 @@
  * two renames the target does not exist for an instant, so a reader must
  * tolerate that. A build killed at that instant leaves the target missing; the
  * next build first puts the previous build back, then clears the work
- * directories that killed builds left.
+ * directories that killed builds left. A directory is renamed to `*.gone`
+ * before it is deleted, so a half-deleted build is never put back.
  *
- * Besides its own lock and an empty output directory, this module deletes only
- * directories named `<out>.tmp-*` that carry the marker.
+ * Besides lock directories of the shape above and an empty output directory,
+ * this module deletes only directories named `<out>.tmp-*` that carry the
+ * marker or are empty.
  */
 import {
   existsSync,
@@ -72,15 +76,18 @@ const hasMarker = (dir: string) => {
 };
 
 /**
- * Removes a directory a build made, the marker last: if this is interrupted, what is
- * left still carries the marker and the next build finishes the job. Never throws.
+ * Removes a directory a build made. It is first renamed to `*.gone`, which is never
+ * restored, and its marker goes last: if this is interrupted, what is left still
+ * carries the marker and the next build finishes the job. Never throws.
  */
 function discard(dir: string): void {
   try {
-    for (const name of readdirSync(dir)) {
-      if (name !== MARKER) rmSync(path.join(dir, name), { recursive: true, force: true });
+    const gone = dir.endsWith(".gone") ? dir : `${dir}.gone`;
+    if (gone !== dir) renameSync(dir, gone);
+    for (const name of readdirSync(gone)) {
+      if (name !== MARKER) rmSync(path.join(gone, name), { recursive: true, force: true });
     }
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(gone, { recursive: true, force: true });
   } catch {
     // Left for the next build; the output itself is already in place or untouched.
   }
@@ -133,6 +140,11 @@ function lock(out: string, waitMs: number): () => void {
     if (attempt(() => mkdirSync(dir), "EEXIST")) {
       // If the directory was cleared as abandoned before the file landed, start again.
       if (!attempt(() => writeFileSync(mine, ""), "ENOENT", "EINVAL")) continue;
+      // The directory may have been cleared and taken by another build in between.
+      if (readdirSync(dir).join() !== path.basename(mine)) {
+        attempt(() => unlinkSync(mine), "ENOENT");
+        continue;
+      }
       return () => {
         attempt(() => unlinkSync(mine), "ENOENT");
         attempt(() => rmdirSync(dir), "ENOENT", "ENOTEMPTY");
@@ -149,7 +161,9 @@ function lock(out: string, waitMs: number): () => void {
       continue;
     }
     const owner = entries.length === 1 ? /^(\d+)-[a-z0-9]+$/.exec(entries[0]!) : null;
-    if (owner && !alive(Number(owner[1]))) {
+    const empty =
+      owner && statSync(path.join(dir, entries[0]!), { throwIfNoEntry: false })?.size === 0;
+    if (owner && empty && !alive(Number(owner[1]))) {
       // unlink succeeds for one process only, and only that process removes the directory:
       // until it does, the directory exists and is empty, so nobody else can have taken it.
       if (attempt(() => unlinkSync(path.join(dir, entries[0]!)), "ENOENT")) {
@@ -189,8 +203,9 @@ export function replaceOutDir(
     // target is missing; other work directories are removed. Nothing else is touched.
     for (const name of readdirSync(parent).sort()) {
       const stale = path.join(parent, name);
-      if (!name.startsWith(prefix) || !hasMarker(stale)) continue;
-      if (name.endsWith(".old") && !existsSync(target)) renameSync(stale, target);
+      if (!name.startsWith(prefix)) continue;
+      if (!hasMarker(stale)) attempt(() => rmdirSync(stale), "ENOTEMPTY", "ENOTDIR", "ENOENT");
+      else if (name.endsWith(".old") && !existsSync(target)) renameSync(stale, target);
       else discard(stale);
     }
     const fresh = mkdtempSync(path.join(parent, prefix));
