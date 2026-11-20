@@ -107,14 +107,54 @@ describe("execution rules", () => {
     const root = tree({ 6: { code, answer: "torch.Size([2])" } });
     const unlisted = await execute(root);
     expect(unlisted.lines).toEqual([
-      `error X8 ${quizFile} /6/code: needs the module "torch", which Pyodide does not have. If this code cannot run in the browser, add it to content/schemas/not-executed.json with the reason (a reviewed list)`,
+      `error X8 ${quizFile} /6/code: cannot import "torch". Check the name first. Only code that needs a package which cannot be installed in Pyodide (torch, jax) goes on the reviewed list content/schemas/not-executed.json, with the reason`,
     ]);
 
     const listed = await execute(root, [{ course, sha256: sha256(code), reason: "imports torch" }]);
     expect(listed).toEqual({ lines: [], summary: { executed: 3, notExecuted: 1, failed: 0 } });
   });
 
-  it("a listed snippet is still syntax-checked, and never counted as executed", async () => {
+  it("X8: a listed snippet that runs here is an error, whatever its answer", async () => {
+    const code = "print(1)";
+    const list = [{ course, sha256: sha256(code), reason: "imports torch" }];
+    for (const answer of ["1", "2"]) {
+      const { lines, summary } = await execute(tree({ 6: { code, answer } }), list);
+      expect(lines).toEqual([
+        `error X8 ${quizFile} /6/code: is on the not-executed list (content/schemas/not-executed.json) but runs here. Delete the entry, so that its output is checked`,
+      ]);
+      expect(summary).toEqual({ executed: 3, notExecuted: 0, failed: 1 });
+    }
+  });
+
+  it("a listed snippet that fails for another reason than a missing module stays not executed", async () => {
+    const code = "import threading\nt = threading.Thread(target=print)\nt.start()";
+    const { lines, summary } = await execute(tree({ 6: { code, answer: "x" } }), [
+      { course, sha256: sha256(code), reason: "threads" },
+    ]);
+    expect({ lines, summary }).toEqual({
+      lines: [],
+      summary: { executed: 3, notExecuted: 1, failed: 0 },
+    });
+  });
+
+  it("X9: a host module imported at run time is a host import, not a missing package", async () => {
+    const { lines } = await execute(
+      tree({ 6: { code: "m = __import__('js')\nprint(1)", answer: "1" } }),
+    );
+    expect(lines).toEqual([
+      `error X9 ${quizFile} /6/code: imports "js", which reaches the host environment; content code must not`,
+    ]);
+  });
+
+  it("X8: a misspelt module is told to check the name", async () => {
+    const { lines } = await execute(tree({ 6: { code: "import nump\nprint(1)", answer: "1" } }));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(
+      /^error X8 .* \/6\/code: cannot import "nump"\. Check the name first\./,
+    );
+  });
+
+  it("a listed snippet with a syntax error is reported, and never counted as executed", async () => {
     const code = "import torch\nprint(torch.zeros(2).shape";
     const { lines, summary } = await execute(tree({ 6: { code, answer: "x" } }), [
       { course, sha256: sha256(code), reason: "imports torch" },
@@ -159,6 +199,8 @@ describe("pieces", () => {
     );
     writeFileSync(file, "{");
     expect(() => loadNotExecuted(root)).toThrow(/cannot load .*not-executed\.json/);
+    writeFileSync(file, '{"snippets":[],"snippets":[]}');
+    expect(() => loadNotExecuted(root)).toThrow(/repeats the key "\/snippets"/);
   });
 });
 
