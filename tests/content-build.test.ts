@@ -145,6 +145,30 @@ describe("content:build", () => {
     ).toBe("en");
   });
 
+  it("never emits HTML the validator rejects: a translated lesson with an H1 error is left out", () => {
+    // Containment of rendered HTML holds only for validator-clean input (decision 0009).
+    const { root, out } = tree((dir) => {
+      const english = readFileSync(path.join(dir, "lesson.en.html"), "utf8");
+      writeFileSync(path.join(dir, "lesson.ru.html"), `${english}<script>alert(1)</script>`);
+    });
+    const result = buildContent(root, out);
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain(`not used, has errors (H1): courses/${course}/lesson.ru.html`);
+    const read = (locale: string) =>
+      readJson<{ html: string; sourceLocale: string }>(
+        path.join(out, locale, "courses", course, "reference.json"),
+      );
+    expect(read("ru")).toEqual(read("en"));
+    expect(read("ru").sourceLocale).toBe("en");
+    // And an English lesson with an H1 error stops the build.
+    const broken = tree((dir) =>
+      writeFileSync(path.join(dir, "lesson.en.html"), "<p>a</p><script>x</script>"),
+    );
+    expect(buildContent(broken.root, broken.out).output).toMatch(
+      /H1 · courses\/.*lesson\.en\.html/,
+    );
+  });
+
   it("an error in an English file stops the build; a previous build stays as it was", () => {
     const { root, out } = tree();
     expect(buildContent(root, out).ok).toBe(true);
