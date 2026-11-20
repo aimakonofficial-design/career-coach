@@ -82,7 +82,8 @@ const hasMarker = (dir: string) => {
  */
 function discard(dir: string): void {
   try {
-    const gone = dir.endsWith(".gone") ? dir : `${dir}.gone`;
+    const tag = Math.random().toString(36).slice(2, 8);
+    const gone = dir.endsWith(".gone") ? dir : `${dir}.${tag}.gone`;
     if (gone !== dir) renameSync(dir, gone);
     for (const name of readdirSync(gone)) {
       if (name !== MARKER) rmSync(path.join(gone, name), { recursive: true, force: true });
@@ -95,6 +96,14 @@ function discard(dir: string): void {
 
 /** Returns why `out` may not be used as the output directory, or null when it may. */
 export function refuseOutDir(out: string, root: string, cwd: string): string | null {
+  try {
+    return refusal(out, root, cwd);
+  } catch (error) {
+    return `it cannot be examined (${code(error) ?? (error as Error).message})`;
+  }
+}
+
+function refusal(out: string, root: string, cwd: string): string | null {
   if (out === "" || root === "") return "the path is empty";
   const [target, content, current] = [real(out), real(root), real(cwd)];
   if (target === path.parse(target).root) return "it is the root of the filesystem";
@@ -203,7 +212,12 @@ export function replaceOutDir(
     // target is missing; other work directories are removed. Nothing else is touched.
     for (const name of readdirSync(parent).sort()) {
       const stale = path.join(parent, name);
-      if (!name.startsWith(prefix)) continue;
+      // Only real directories: a link with such a name is never followed.
+      if (!name.startsWith(prefix) || !lstatSync(stale).isDirectory()) continue;
+      const marker = path.join(stale, MARKER);
+      const only = readdirSync(stale).join() === MARKER && lstatSync(marker).isFile();
+      // Killed before its marker had its text: an empty marker and nothing else.
+      if (only && lstatSync(marker).size === 0) unlinkSync(marker);
       if (!hasMarker(stale)) attempt(() => rmdirSync(stale), "ENOTEMPTY", "ENOTDIR", "ENOENT");
       else if (name.endsWith(".old") && !existsSync(target)) renameSync(stale, target);
       else discard(stale);
