@@ -161,7 +161,7 @@ describe("checkHtml (H1)", () => {
   it("lesson HTML limits class values and still rejects scripts and styles", () => {
     expect(
       checkHtml(
-        '<div class="lesson-nav extra">a</div><td class="wide">b</td><style>p{}</style>',
+        '<div class="lesson-nav extra">a</div><table><tr><td class="wide">b</td></tr></table><style>p{}</style>',
         lessonProfile,
       ),
     ).toEqual([
@@ -169,6 +169,36 @@ describe("checkHtml (H1)", () => {
       '<td class="wide">: only num allowed',
       '<style> is not an allowed tag (if this "<" is meant as text, write &lt;)',
     ]);
+  });
+
+  it("a table holds rows and a row holds cells, so a browser has nothing to move out", () => {
+    const ok =
+      '<table><tr><th class="num">n</th><td>a <code>b</code></td></tr>\n<tr><td><table><tr><td>inner</td></tr></table></td></tr></table>';
+    expect(checkHtml(ok, lessonProfile)).toEqual([]);
+    // What a browser would re-parent, closing the elements around the content.
+    expect(
+      checkHtml(
+        "<table><div><div><div>x<table></table></div></div></div></table><p>after</p>",
+        lessonProfile,
+      ),
+    ).toEqual(["<table> may contain only <tr>, not <div>"]);
+    expect(checkHtml("<table><tr><p>x</p></tr></table>", lessonProfile)).toEqual([
+      "<tr> may contain only <td> and <th>, not <p>",
+    ]);
+    expect(checkHtml("<table>text<tr>more<td>x</td></tr></table>", lessonProfile)).toEqual([
+      "text directly inside <table> must be inside a <td> or <th>",
+      "text directly inside <tr> must be inside a <td> or <th>",
+    ]);
+    expect(checkHtml("<td>x</td>", lessonProfile)).toEqual(["<td> must be directly inside <tr>"]);
+    expect(checkHtml("<div><tr><td>x</td></tr></div>", lessonProfile)).toEqual([
+      "<tr> must be directly inside <table>",
+    ]);
+    expect(checkHtml("<table><td>x</td></table>", lessonProfile)).toEqual([
+      "<table> may contain only <tr>, not <td>",
+    ]);
+    expect(checkHtml("<table><tr><td>a &lt; b</td></tr> < </table>", lessonProfile)).toContain(
+      "text directly inside <table> must be inside a <td> or <th>",
+    );
   });
 });
 

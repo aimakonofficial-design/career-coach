@@ -51,13 +51,33 @@ export const idPattern = /^[a-z][a-z0-9-]*$/;
 
 const tokenLists = new Set(["class", "rel"]);
 
+/**
+ * A browser moves anything that is misplaced in a table out of it, which can close the
+ * elements around the content. So: a table holds rows, a row holds cells, and rows and
+ * cells appear nowhere else. (A table inside a cell is fine.)
+ */
+function tableProblem(name: string, parent: string | undefined): string | null {
+  const cell = name === "td" || name === "th";
+  if (parent === "table" && name !== "tr") return `<table> may contain only <tr>, not <${name}>`;
+  if (parent === "tr" && !cell) return `<tr> may contain only <td> and <th>, not <${name}>`;
+  if (name === "tr" && parent !== "table") return "<tr> must be directly inside <table>";
+  if (cell && parent !== "tr") return `<${name}> must be directly inside <tr>`;
+  return null;
+}
+
 /** H1: every problem in the fragment, as author-readable text. An empty list means allowed. */
 export function checkHtml(html: string, profile: HtmlProfile): string[] {
   const problems = new Set<string>();
   const open: string[] = [];
 
   for (const token of scanHtml(html)) {
-    if (token.type === "comment") {
+    if (token.type === "text" || token.type === "stray") {
+      const parent = open.at(-1);
+      const text = token.type === "stray" || /[^ \t\n\f\r]/.test(token.text);
+      if (text && (parent === "table" || parent === "tr")) {
+        problems.add(`text directly inside <${parent}> must be inside a <td> or <th>`);
+      }
+    } else if (token.type === "comment") {
       problems.add(
         token.closed
           ? "HTML comments are not allowed"
@@ -80,6 +100,8 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
           );
         continue;
       }
+      const misplaced = tableProblem(token.name, open.at(-1));
+      if (misplaced) problems.add(misplaced);
       open.push(token.name);
       for (const [attribute, value] of token.attributes) {
         if (!allowed.includes(attribute)) {

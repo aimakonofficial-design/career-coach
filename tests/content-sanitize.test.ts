@@ -32,7 +32,7 @@ describe("sanitizeHtml", () => {
     expect(screen("<iframe srcdoc='<script>x</script>'></iframe><b>b</b>")).toBe("b");
   });
 
-  it("writes balanced HTML, so content cannot wrap or leave what surrounds it", () => {
+  it("writes balanced HTML, so an unclosed or stray tag cannot wrap or leave what surrounds it", () => {
     expect(screen('<p>text</p><a href="https://evil.example/">')).toBe(
       `<p>text</p><a href="https://evil.example/" ${opens}></a>`,
     );
