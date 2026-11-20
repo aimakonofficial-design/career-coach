@@ -161,13 +161,90 @@ describe("checkHtml (H1)", () => {
   it("lesson HTML limits class values and still rejects scripts and styles", () => {
     expect(
       checkHtml(
-        '<div class="lesson-nav extra">a</div><td class="wide">b</td><style>p{}</style>',
+        '<div class="lesson-nav extra">a</div><table><tr><td class="wide">b</td></tr></table><style>p{}</style>',
         lessonProfile,
       ),
     ).toEqual([
       '<div class="lesson-nav extra">: only lesson-nav allowed',
       '<td class="wide">: only num allowed',
       '<style> is not an allowed tag (if this "<" is meant as text, write &lt;)',
+    ]);
+  });
+
+  it("a table holds rows and a row holds cells, so a browser has nothing to move out", () => {
+    const ok =
+      '<table><tr><th class="num">n</th><td>a <code>b</code></td></tr>\n<tr><td><table><tr><td>inner</td></tr></table></td></tr></table>';
+    expect(checkHtml(ok, lessonProfile)).toEqual([]);
+    // What a browser would re-parent, closing the elements around the content.
+    expect(
+      checkHtml(
+        "<table><div><div><div>x<table></table></div></div></div></table><p>after</p>",
+        lessonProfile,
+      ),
+    ).toEqual(["<table> may contain only <tr>, not <div>"]);
+    expect(checkHtml("<table><tr><p>x</p></tr></table>", lessonProfile)).toEqual([
+      "<tr> may contain only <td> and <th>, not <p>",
+    ]);
+    expect(checkHtml("<table>text<tr>more<td>x</td></tr></table>", lessonProfile)).toEqual([
+      "text directly inside <table> must be inside a <td> or <th>",
+      "text directly inside <tr> must be inside a <td> or <th>",
+    ]);
+    expect(checkHtml("<td>x</td>", lessonProfile)).toEqual(["<td> must be directly inside <tr>"]);
+    expect(checkHtml("<div><tr><td>x</td></tr></div>", lessonProfile)).toEqual([
+      "<tr> must be directly inside <table>",
+    ]);
+    expect(checkHtml("<table><td>x</td></table>", lessonProfile)).toEqual([
+      "<table> may contain only <tr>, not <td>",
+    ]);
+    expect(checkHtml("<table><tr><td>a &lt; b</td></tr> < </table>", lessonProfile)).toContain(
+      "text directly inside <table> must be inside a <td> or <th>",
+    );
+    expect(checkHtml("<table><tr><td>a</td></tr>\u00a0</table>", lessonProfile)).toEqual([
+      "text directly inside <table> must be inside a <td> or <th>",
+    ]);
+    expect(checkHtml("<p><th>x</th></p>", lessonProfile)).toEqual([
+      "<th> must be directly inside <tr>",
+    ]);
+    expect(checkHtml("<table><tr><th>x</td></tr></table>", lessonProfile)).toContain(
+      "</td> does not close the tag that is open (<th>)",
+    );
+  });
+
+  it("a heading is never inside another heading, so its end tag closes only itself", () => {
+    const ok =
+      '<h3 id="a">A</h3><div><h4>B <code>c</code></h4><blockquote><h3>D</h3></blockquote></div>';
+    expect(checkHtml(ok, lessonProfile)).toEqual([]);
+    // In a browser the inner <h4> ends the <p> and the <h3>; </h3> then closes the outer
+    // <h4> and its <div>, and </div> closes whatever is around the content.
+    expect(
+      checkHtml("<h4><div><h3><p><sub><h4>x</h4></sub></p></h3></div></h4>", lessonProfile),
+    ).toEqual(["<h3> may not be inside another heading", "<h4> may not be inside another heading"]);
+    expect(checkHtml("<h3><h4>x</h4></h3>", lessonProfile)).toEqual([
+      "<h4> may not be inside another heading",
+    ]);
+    expect(
+      checkHtml("<h3><div><p><strong><h3>x</h3></strong></p></div></h3>", lessonProfile),
+    ).toEqual(["<h3> may not be inside another heading"]);
+  });
+
+  it("a list item sits directly in a list, so it cannot close a list item further up", () => {
+    const ok = "<ul><li>a<ol><li>b <div><ul><li>c</li></ul></div></li></ol></li></ul>";
+    expect(checkHtml(ok, lessonProfile)).toEqual([]);
+    expect(checkHtml("<ol><li><p>a</p><ul><li>b</li></ul></li></ol>", screenProfile)).toEqual([]);
+    // A browser lets the inner <li> close the outer one and its <div>; the </div> then
+    // closes whatever is around the content.
+    for (const html of [
+      "<li><div><li></li></div></li>",
+      "<ul><li><div><li>x</li></div></li></ul>",
+      "<li>x</li>",
+      "<p><li>x</li></p>",
+    ]) {
+      expect(checkHtml(html, lessonProfile), html).toContain(
+        "<li> must be directly inside <ul> or <ol>",
+      );
+    }
+    expect(checkHtml("<p>a</p><li>x</li>", screenProfile)).toEqual([
+      "<li> must be directly inside <ul> or <ol>",
     ]);
   });
 });

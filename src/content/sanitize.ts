@@ -6,7 +6,7 @@
  * tokenizer, and writes the HTML out again itself: tags are balanced, text and
  * attribute values are escaped, and only allowlisted tags and attributes can
  * appear. A tag that is not allowed is removed and its text kept, except
- * `script`, `style`, `textarea` and `option`, whose content is removed too.
+ * `script`, `style`, `textarea`, `option` and `xmp`, whose content is removed too.
  *
  * On top of the allowlist: a link keeps its `href` only when it is an absolute
  * http(s) address or an in-page `#id`; every external link opens in a new tab
@@ -19,11 +19,17 @@ import { idPattern, type HtmlProfile } from "./html-rules";
 /** HTML produced by `sanitizeHtml`. The only type the rendering component accepts. */
 export type SanitizedHtml = string & { readonly __sanitized: unique symbol };
 
-/** C0 controls and space at either end: what a browser strips from a URL, and nothing more. */
-const edges = /^[\u0000- ]+|[\u0000- ]+$/g;
+/** Without C0 controls and space at either end: what a browser strips from a URL, and nothing more. */
+function trimUrl(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
+  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
+  return text.slice(start, end);
+}
 
 function safeHref(raw: string | undefined): { href: string; external: boolean } | null {
-  const href = (raw ?? "").replace(edges, "");
+  const href = trimUrl(raw ?? "");
   if (href.startsWith("#")) {
     return idPattern.test(href.slice(1)) ? { href, external: false } : null;
   }

@@ -46,10 +46,35 @@ export const lessonProfile: HtmlProfile = {
   },
 };
 
+const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
 /** What an `id` may be: also the only shape an in-page link can point at. */
 export const idPattern = /^[a-z][a-z0-9-]*$/;
 
 const tokenLists = new Set(["class", "rel"]);
+
+/**
+ * Where a browser would restructure the content, which can close the elements around it.
+ * A misplaced table part is moved out of the table, so: a table holds rows, a row holds
+ * cells, and rows and cells appear nowhere else (a table inside a cell is fine). A list
+ * item closes an open list item further up, so: `<li>` only directly inside a list. A
+ * heading's end tag closes whichever heading is open, so: no heading inside a heading.
+ */
+function placementProblem(name: string, open: readonly string[]): string | null {
+  const parent = open.at(-1);
+  if (headings.has(name) && open.some((above) => headings.has(above))) {
+    return `<${name}> may not be inside another heading`;
+  }
+  const cell = name === "td" || name === "th";
+  if (parent === "table" && name !== "tr") return `<table> may contain only <tr>, not <${name}>`;
+  if (parent === "tr" && !cell) return `<tr> may contain only <td> and <th>, not <${name}>`;
+  if (name === "tr" && parent !== "table") return "<tr> must be directly inside <table>";
+  if (cell && parent !== "tr") return `<${name}> must be directly inside <tr>`;
+  if (name === "li" && parent !== "ul" && parent !== "ol") {
+    return "<li> must be directly inside <ul> or <ol>";
+  }
+  return null;
+}
 
 /** H1: every problem in the fragment, as author-readable text. An empty list means allowed. */
 export function checkHtml(html: string, profile: HtmlProfile): string[] {
@@ -57,7 +82,13 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
   const open: string[] = [];
 
   for (const token of scanHtml(html)) {
-    if (token.type === "comment") {
+    if (token.type === "text" || token.type === "stray") {
+      const parent = open.at(-1);
+      const text = token.type === "stray" || /[^ \t\n\f\r]/.test(token.text);
+      if (text && (parent === "table" || parent === "tr")) {
+        problems.add(`text directly inside <${parent}> must be inside a <td> or <th>`);
+      }
+    } else if (token.type === "comment") {
       problems.add(
         token.closed
           ? "HTML comments are not allowed"
@@ -80,6 +111,8 @@ export function checkHtml(html: string, profile: HtmlProfile): string[] {
           );
         continue;
       }
+      const misplaced = placementProblem(token.name, open);
+      if (misplaced) problems.add(misplaced);
       open.push(token.name);
       for (const [attribute, value] of token.attributes) {
         if (!allowed.includes(attribute)) {

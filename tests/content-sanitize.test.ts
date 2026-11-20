@@ -32,7 +32,7 @@ describe("sanitizeHtml", () => {
     expect(screen("<iframe srcdoc='<script>x</script>'></iframe><b>b</b>")).toBe("b");
   });
 
-  it("writes balanced HTML, so content cannot wrap or leave what surrounds it", () => {
+  it("writes balanced HTML, so an unclosed or stray tag cannot wrap or leave what surrounds it", () => {
     expect(screen('<p>text</p><a href="https://evil.example/">')).toBe(
       `<p>text</p><a href="https://evil.example/" ${opens}></a>`,
     );
@@ -87,6 +87,12 @@ describe("sanitizeHtml", () => {
       expect(screen(`<a href="${href}">t</a>`), href).toBe("<a>t</a>");
     }
     expect(screen('<a = href="javascript:x" onclick="y">t</a>')).toBe("<a>t</a>");
+  });
+
+  it("trims a very long padded href in linear time", () => {
+    const started = Date.now();
+    expect(screen(`<a href="x${" ".repeat(300_000)}x">t</a>`)).toBe("<a>t</a>");
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("uses the first href when there are two, as a browser does", () => {
