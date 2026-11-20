@@ -89,6 +89,12 @@ describe("sanitizeHtml", () => {
     expect(screen('<a = href="javascript:x" onclick="y">t</a>')).toBe("<a>t</a>");
   });
 
+  it("trims a very long padded href in linear time", () => {
+    const started = Date.now();
+    expect(screen(`<a href="x${" ".repeat(300_000)}x">t</a>`)).toBe("<a>t</a>");
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("uses the first href when there are two, as a browser does", () => {
     expect(screen('<a href="https://a.org/" href="javascript:x">t</a>')).toBe(
       `<a href="https://a.org/" ${opens}>t</a>`,

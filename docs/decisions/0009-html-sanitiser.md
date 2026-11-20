@@ -40,12 +40,19 @@ sanitising happens at build time, nothing is added to the app's runtime), as the
   are written as the character. On all 124 real lesson files nothing a reader can see changes;
   a test pins that.
 - A tag that is not allowed is removed and its text kept; the content of `script`, `style`,
-  `textarea` and `option` is removed with the tag.
+  `textarea`, `option` and `xmp` is removed with the tag.
 - One more dependency to keep patched (`sanitize-html` and its tree: htmlparser2, postcss and
   others). `pnpm audit` covers it.
 - htmlparser2 is not a full HTML5 tree builder. The sanitiser's guarantee is about its own
   output (only allowlisted tags and attributes, balanced, escaped), which a browser then parses;
   it does not depend on the two parsers agreeing about the input.
-- Still open on the validator side (issue #9): entity names are matched case-insensitively and
-  `class` lists split on any Unicode space, so the validator can accept input the sanitiser
-  then changes (`&NBSP;` stays literal text; a class joined by a no-break space is dropped).
+- Still open on the validator side (issue #9): entity names are matched case-insensitively,
+  so the validator accepts `&NBSP;`, which the sanitiser, like a browser, leaves as literal
+  text; and tag names are lowercased with full Unicode folding, so `<blocKquote>` written with
+  the Kelvin sign is read as `blockquote` by both layers.
+- Corrected 2026-11-20 after review: the library, like the validator, splits `class` on any
+  whitespace including a no-break space, so such a class list is kept, not dropped.
+- The sanitiser balances tags but does not know the table content model. A table nested in a
+  non-cell child of a table would be moved by a browser and could close the elements around
+  the content. The validator rejects that (rule H1: a table holds rows, a row holds cells,
+  text and other tags only inside cells), and the build stops on it.
