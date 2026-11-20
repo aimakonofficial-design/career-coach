@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -20,6 +20,12 @@ vi.mock("node:fs", async (original) => {
   const actual = await original<typeof import("node:fs")>();
   return { ...actual, renameSync: vi.fn(actual.renameSync) };
 });
+
+/**
+ * A process id that is never running. (The id of a process that has just ended can be
+ * given to a new process at once on a busy machine, and the lock then looks alive.)
+ */
+const DEAD_PID = 999_999_999;
 
 const temps: string[] = [];
 afterEach(() => {
@@ -173,7 +179,7 @@ describe("replaceOutDir", () => {
     writeFileSync(path.join(killed, MARKER), readFileSync(path.join(out, MARKER)));
     writeFileSync(path.join(killed, "half.json"), "x");
     mkdirSync(`${out}.lock`);
-    writeFileSync(path.join(`${out}.lock`, `${spawnSync("true").pid}-dead`), "");
+    writeFileSync(path.join(`${out}.lock`, `${DEAD_PID}-dead`), "");
     // Somebody's own directories that happen to look like ours.
     for (const name of [".content.tmp-mine", ".content.old-123", ".content.new-123"]) {
       mkdirSync(path.join(project, name));
@@ -306,7 +312,7 @@ describe("replaceOutDir", () => {
   it("does not take a lock folder whose file is not empty for a dead build's lock", () => {
     const { out, where } = layout();
     mkdirSync(`${out}.lock`);
-    writeFileSync(path.join(`${out}.lock`, `${spawnSync("true").pid}-budget`), "mine");
+    writeFileSync(path.join(`${out}.lock`, `${DEAD_PID}-budget`), "mine");
     expect(() => replaceOutDir(out, { ...where, waitMs: 150 }, () => undefined)).toThrow(
       /another build is using/,
     );
@@ -351,7 +357,7 @@ describe("replaceOutDir", () => {
       if (round % 2 === 1) {
         // The lock of a build that was killed.
         mkdirSync(`${out}.lock`);
-        writeFileSync(path.join(`${out}.lock`, `${spawnSync("true").pid}-dead`), "");
+        writeFileSync(path.join(`${out}.lock`, `${DEAD_PID}-dead`), "");
       }
       const go = path.join(base, `go-${round}`);
       const all = Promise.all(["A", "B", "C"].map((tag) => run(tag, go)));
