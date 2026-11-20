@@ -79,6 +79,10 @@ describe("refuseOutDir", () => {
       "it is the root of the filesystem",
     );
     expect(refuseOutDir("", root, project)).toBe("the path is empty");
+    // A name that only starts with two dots is an ordinary name inside the content directory.
+    expect(refuseOutDir(path.join(root, "..built"), root, project)).toBe(
+      "it is inside the content directory",
+    );
   });
 
   it("sees through symbolic links, relative paths and `..`", () => {
@@ -98,6 +102,9 @@ describe("refuseOutDir", () => {
       /is the content directory/,
     );
     expect(refuseOutDir(`${root}${path.sep}`, root, project)).toMatch(/is the content directory/);
+    const dangling = path.join(project, ".content");
+    symlinkSync(path.join(base, "nowhere"), dangling);
+    expect(refuseOutDir(dangling, root, project)).toBe("it is a link to nothing");
   });
 });
 
@@ -165,7 +172,7 @@ describe("replaceOutDir", () => {
     writeFileSync(path.join(killed, MARKER), readFileSync(path.join(out, MARKER)));
     writeFileSync(path.join(killed, "half.json"), "x");
     mkdirSync(`${out}.lock`);
-    writeFileSync(path.join(`${out}.lock`, "pid"), String(spawnSync("true").pid));
+    writeFileSync(path.join(`${out}.lock`, `${spawnSync("true").pid}-dead`), "");
     // Somebody's own directories that happen to look like ours.
     for (const name of [".content.tmp-mine", ".content.old-123", ".content.new-123"]) {
       mkdirSync(path.join(project, name));
@@ -188,9 +195,9 @@ describe("replaceOutDir", () => {
   it("waits for a running build, and gives up with a clear message", () => {
     const { out, where, build } = layout();
     mkdirSync(`${out}.lock`);
-    writeFileSync(path.join(`${out}.lock`, "pid"), String(process.pid)); // a build that is alive
+    writeFileSync(path.join(`${out}.lock`, `${process.pid}-live`), ""); // a build that is alive
     expect(() => replaceOutDir(out, { ...where, waitMs: 150 }, () => undefined)).toThrow(
-      /another build is using .*\.content/,
+      /another build is using .*\.content; try again when it has ended\. If no build is running, delete .*\.content\.lock/,
     );
     expect(existsSync(out)).toBe(false);
     // A directory called .lock that this module did not make is never removed.
@@ -206,18 +213,65 @@ describe("replaceOutDir", () => {
     expect(beside(out)).toEqual([".content", "content"]);
   });
 
-  it("two builds at once both succeed, one after the other, and leave one whole tree", async () => {
-    const { project, root, out, build } = layout();
+  it("puts a build that was moved aside back when the target is missing, even if the new build fails", () => {
+    const { project, out, where, build } = layout();
+    build("a.json", "1");
+    // A build killed between its two renames: the previous build is aside, the target is gone.
+    renameSync(out, path.join(project, ".content.tmp-KILLED.old"));
+    expect(() =>
+      replaceOutDir(out, where, () => {
+        throw new Error("disk full");
+      }),
+    ).toThrow("disk full");
+    expect(readdirSync(out).sort()).toEqual([MARKER, "a.json"]);
+    expect(beside(out)).toEqual([".content", "content"]);
+  });
+
+  it("does not use a work directory whose marker was replaced, and removes the marker last", () => {
+    const { out, where, build } = layout();
+    build("a.json", "1");
+    expect(() =>
+      replaceOutDir(out, where, (dir) => {
+        rmSync(path.join(dir, MARKER));
+        mkdirSync(path.join(dir, MARKER));
+      }),
+    ).toThrow(/was changed by something else/);
+    expect(readdirSync(out).sort()).toEqual([MARKER, "a.json"]);
+  });
+
+  it("builds started together all succeed, one after the other, also after a killed build", async () => {
+    const { base, project, root, out, build } = layout();
     build("a.json", "1");
     const child = path.resolve(import.meta.dirname, "helpers/replace-out-dir-child.mts");
-    const run = (tag: string) =>
-      new Promise<number | null>((resolve) => {
-        spawn(process.execPath, ["--import", "tsx", child, out, tag, root, project], {
-          stdio: "ignore",
-        }).on("close", resolve);
+    const run = (tag: string, go: string) =>
+      new Promise<string>((resolve) => {
+        const errors: Buffer[] = [];
+        const proc = spawn(process.execPath, [
+          "--import",
+          "tsx",
+          child,
+          out,
+          tag,
+          root,
+          project,
+          go,
+        ]);
+        proc.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
+        proc.on("close", (status) =>
+          resolve(`${status} ${Buffer.concat(errors).toString()}`.trim()),
+        );
       });
-    for (let round = 0; round < 3; round += 1) {
-      expect(await Promise.all([run("A"), run("B")])).toEqual([0, 0]);
+    for (let round = 0; round < 4; round += 1) {
+      if (round % 2 === 1) {
+        // The lock of a build that was killed.
+        mkdirSync(`${out}.lock`);
+        writeFileSync(path.join(`${out}.lock`, `${spawnSync("true").pid}-dead`), "");
+      }
+      const go = path.join(base, `go-${round}`);
+      const all = Promise.all(["A", "B", "C"].map((tag) => run(tag, go)));
+      await new Promise((resolve) => setTimeout(resolve, 700)); // let all three start up
+      writeFileSync(go, "");
+      expect(await all).toEqual(["0", "0", "0"]);
       const files = readdirSync(out).filter((name) => name !== MARKER);
       expect(files).toHaveLength(50);
       expect(new Set(files.map((name) => readFileSync(path.join(out, name), "utf8"))).size).toBe(1);

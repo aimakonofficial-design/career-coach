@@ -6,16 +6,26 @@
  * exist, is empty, or carries the marker file a previous build left in it; and
  * never when it is the content root, the current directory, a filesystem root,
  * or a directory that contains or lies inside the content root. Paths are
- * compared after symbolic links and letter case are resolved.
+ * compared after symbolic links are resolved (and letter case, for the part of
+ * the path that exists). When the output directory is a symbolic link, the
+ * directory it points to is the one replaced.
  *
- * Builds of one output directory run one at a time (a lock directory beside
- * it). The new tree is written to a work directory beside the target and put
- * in place with two renames: the previous build moves aside, the new one moves
+ * Builds of one output directory run one at a time: `<out>.lock` is a
+ * directory holding one empty file named after the build that owns it. Every
+ * step that takes or clears the lock is a single operation that succeeds for
+ * one process only (mkdir, unlink of that one file, rmdir of an empty
+ * directory), so two builds can never both hold it.
+ *
+ * The new tree is written to a work directory beside the target and put in
+ * place with two renames: the previous build moves aside, the new one moves
  * in. If the second rename fails the previous build is moved back. Between the
  * two renames the target does not exist for an instant, so a reader must
- * tolerate that; a build killed at that instant leaves the target missing
- * until the next build, which clears every work directory a build left behind.
- * This module only ever deletes directories that carry the marker.
+ * tolerate that. A build killed at that instant leaves the target missing; the
+ * next build first puts the previous build back, then clears the work
+ * directories that killed builds left.
+ *
+ * Besides its own lock and an empty output directory, this module deletes only
+ * directories named `<out>.tmp-*` that carry the marker.
  */
 import {
   existsSync,
@@ -26,8 +36,10 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -48,7 +60,8 @@ function real(target: string): string {
 
 const within = (parent: string, child: string) => {
   const relative = path.relative(parent, child);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  const outside = relative === ".." || relative.startsWith(`..${path.sep}`);
+  return relative === "" || (!outside && !path.isAbsolute(relative));
 };
 
 const hasMarker = (dir: string) => {
@@ -58,6 +71,21 @@ const hasMarker = (dir: string) => {
   );
 };
 
+/**
+ * Removes a directory a build made, the marker last: if this is interrupted, what is
+ * left still carries the marker and the next build finishes the job. Never throws.
+ */
+function discard(dir: string): void {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (name !== MARKER) rmSync(path.join(dir, name), { recursive: true, force: true });
+    }
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Left for the next build; the output itself is already in place or untouched.
+  }
+}
+
 /** Returns why `out` may not be used as the output directory, or null when it may. */
 export function refuseOutDir(out: string, root: string, cwd: string): string | null {
   if (out === "" || root === "") return "the path is empty";
@@ -66,7 +94,9 @@ export function refuseOutDir(out: string, root: string, cwd: string): string | n
   if (within(target, current)) return "it is the current directory or contains it";
   if (within(target, content)) return "it is the content directory or contains it";
   if (within(content, target)) return "it is inside the content directory";
-  if (!existsSync(target)) return null;
+  if (!existsSync(target)) {
+    return lstatSync(target, { throwIfNoEntry: false }) ? "it is a link to nothing" : null;
+  }
   if (!statSync(target).isDirectory()) return "it is a file";
   if (readdirSync(target).length === 0 || hasMarker(target)) return null;
   return `it holds files that no build wrote (no ${MARKER} file). If it is an old build, delete ${target} and run the build again`;
@@ -82,33 +112,65 @@ const alive = (pid: number) => {
   }
 };
 
-/** Takes `<out>.lock`, waiting for a running build and replacing the lock of a dead one. */
+const code = (error: unknown) => (error as NodeJS.ErrnoException).code;
+/** Runs one filesystem step; false when another process got there first. */
+const attempt = (step: () => void, ...lost: string[]) => {
+  try {
+    step();
+    return true;
+  } catch (error) {
+    if (lost.includes(code(error) ?? "")) return false;
+    throw error;
+  }
+};
+
+/** Takes `<out>.lock`, waiting for a running build and clearing the lock of a dead one. */
 function lock(out: string, waitMs: number): () => void {
   const dir = `${out}.lock`;
-  const owner = path.join(dir, "pid");
+  const mine = path.join(dir, `${process.pid}-${Math.random().toString(36).slice(2)}`);
   const deadline = Date.now() + waitMs;
   for (;;) {
-    try {
-      mkdirSync(dir);
-      writeFileSync(owner, String(process.pid));
-      return () => rmSync(dir, { recursive: true, force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    if (attempt(() => mkdirSync(dir), "EEXIST")) {
+      // If the directory was cleared as abandoned before the file landed, start again.
+      if (!attempt(() => writeFileSync(mine, ""), "ENOENT", "EINVAL")) continue;
+      return () => {
+        attempt(() => unlinkSync(mine), "ENOENT");
+        attempt(() => rmdirSync(dir), "ENOENT", "ENOTEMPTY");
+      };
     }
-    // Only a lock this module made is ever removed: a directory holding one file, `pid`.
-    const ours = readdirSync(dir).join() === "pid";
-    const pid = ours ? Number(readFileSync(owner, "utf8")) : NaN;
-    if (ours && !alive(pid)) rmSync(dir, { recursive: true, force: true });
-    else if (Date.now() > deadline) {
-      throw new Error(`another build is using ${out} (${dir} exists); try again when it has ended`);
+    let entries: string[] = [];
+    let age = 0;
+    if (
+      !attempt(() => {
+        entries = readdirSync(dir);
+        age = Date.now() - statSync(dir).mtimeMs;
+      }, "ENOENT")
+    ) {
+      continue;
+    }
+    const owner = entries.length === 1 ? /^(\d+)-[a-z0-9]+$/.exec(entries[0]!) : null;
+    if (owner && !alive(Number(owner[1]))) {
+      // unlink succeeds for one process only, and only that process removes the directory:
+      // until it does, the directory exists and is empty, so nobody else can have taken it.
+      if (attempt(() => unlinkSync(path.join(dir, entries[0]!)), "ENOENT")) {
+        attempt(() => rmdirSync(dir), "ENOENT", "ENOTEMPTY");
+      }
+    } else if (entries.length === 0 && age > 10_000) {
+      // A build killed between mkdir and its file. rmdir fails if a file has landed since.
+      attempt(() => rmdirSync(dir), "ENOENT", "ENOTEMPTY");
+    } else if (Date.now() > deadline) {
+      throw new Error(
+        `another build is using ${out}; try again when it has ended. ` +
+          `If no build is running, delete ${dir}`,
+      );
     } else sleep(50);
   }
 }
 
 /**
- * Calls `write` with an empty work directory beside `out`, then puts that
- * directory in place of `out`. Throws when `out` may not be used. When `write`
- * throws, `out` is left as it was.
+ * Calls `write` with a new work directory beside `out` (it holds only the
+ * marker), then puts that directory in place of `out`. Throws when `out` may
+ * not be used. When `write` throws, `out` is left as it was.
  */
 export function replaceOutDir(
   out: string,
@@ -123,16 +185,20 @@ export function replaceOutDir(
   mkdirSync(parent, { recursive: true });
   const unlock = lock(target, where.waitMs ?? 120_000);
   try {
-    // Work directories of builds that were killed. Nothing else is touched.
-    for (const name of readdirSync(parent)) {
+    // Left by builds that were killed: a previous build moved aside goes back when the
+    // target is missing; other work directories are removed. Nothing else is touched.
+    for (const name of readdirSync(parent).sort()) {
       const stale = path.join(parent, name);
-      if (name.startsWith(prefix) && hasMarker(stale)) rmSync(stale, { recursive: true });
+      if (!name.startsWith(prefix) || !hasMarker(stale)) continue;
+      if (name.endsWith(".old") && !existsSync(target)) renameSync(stale, target);
+      else discard(stale);
     }
     const fresh = mkdtempSync(path.join(parent, prefix));
     const old = `${fresh}.old`;
     try {
       writeFileSync(path.join(fresh, MARKER), MARKER_TEXT);
       write(fresh);
+      if (!hasMarker(fresh)) throw new Error(`${fresh} was changed by something else; not used`);
       const had = existsSync(target);
       if (had) renameSync(target, old);
       try {
@@ -141,9 +207,9 @@ export function replaceOutDir(
         if (had) renameSync(old, target);
         throw error;
       }
-      if (had) rmSync(old, { recursive: true, force: true });
+      if (had) discard(old);
     } finally {
-      rmSync(fresh, { recursive: true, force: true });
+      if (existsSync(fresh)) discard(fresh);
     }
   } finally {
     unlock();
