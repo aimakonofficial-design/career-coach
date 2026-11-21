@@ -1,8 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import path from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
+import {
+  actionFileProblems,
+  actionFolderProblems,
+  bannedApis,
+  moduleSpecifiers,
+  countUseServer,
+} from "./helpers/source-rules";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -77,140 +84,267 @@ describe("what code outside src/server may import", () => {
   });
 });
 
-/** The source without its leading comments and blank lines. */
-const body = (source: string) => source.replace(/^(\s+|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/, "");
-const startsWithUseServer = (source: string) => /^["']use server["']/.test(body(source));
-/** A "use server" directive anywhere, also inside a function. */
-const hasUseServer = (source: string) => /^\s*["']use server["'];?\s*$/m.test(source);
-
-/** What is wrong with a file of src/server/actions/, in words; empty when nothing is. */
-function actionFileProblems(source: string): string[] {
-  const problems: string[] = [];
-  if (!startsWithUseServer(source)) problems.push('does not start with "use server"');
-  const specifiers = [
-    ...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g),
-  ].map((match) => match[1] ?? "");
-  for (const specifier of specifiers) {
-    if (/(^|\/)db(\.[cm]?[jt]s)?$|generated\/prisma|^@prisma\/client/.test(specifier)) {
-      problems.push(`imports the database client (${specifier})`);
-    }
-  }
-  if (!specifiers.some((specifier) => /^(\.\.\/guard|@\/server\/guard)$/.test(specifier))) {
-    problems.push("does not import guard from src/server/guard");
-  }
-  if (/\b(const|let|var|function|class)\s+guard\b|\bas\s+guard\b/.test(source)) {
-    problems.push("gives the name guard to something else");
-  }
-  const exports = source.split("\n").filter((line) => /^\s*export\b/.test(line));
-  if (exports.length === 0) problems.push("exports nothing");
-  for (const line of exports) {
-    if (!/^export const [A-Za-z_$][\w$]* = guard\(/.test(line)) {
-      problems.push(`an export is not made by guard(): ${line.trim()}`);
-    }
-  }
-  return problems;
-}
-
 describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () => {
-  const server = path.join(root, "src", "server");
-  const sources = (dir: string) =>
+  const src = path.join(root, "src");
+  const server = path.join(src, "server");
+  /** Every file under a folder, with its source; nothing when the folder does not exist. */
+  const sources = (dir: string, only = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/) =>
     existsSync(dir)
-      ? (readdirSync(dir, { recursive: true }) as string[])
-          .filter((name) => /\.(ts|tsx)$/.test(name))
+      ? (readdirSync(dir, { recursive: true, withFileTypes: true }) as Dirent[])
+          .filter((entry) => entry.isFile() && only.test(entry.name))
+          .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+          .filter((name) => !name.startsWith(`generated${path.sep}`))
+          .sort()
           .map((name) => ({ name, source: readFileSync(path.join(dir, name), "utf8") }))
       : [];
 
-  it('guard.ts is not a "use server" file: its exports must not become endpoints', () => {
-    const source = readFileSync(path.join(server, "guard.ts"), "utf8");
-    expect(startsWithUseServer(source)).toBe(false);
-    expect(hasUseServer(source)).toBe(false);
-    expect(source).toMatch(/export function guard\b/);
-    // The checks themselves: a directive is seen first, after comments, and inside a function.
-    expect(startsWithUseServer('"use server";\nexport {};')).toBe(true);
-    expect(startsWithUseServer("// why\n/* and\n how */\n\n'use server'\n")).toBe(true);
-    expect(startsWithUseServer('import x from "y";\n"use server";')).toBe(false);
-    expect(hasUseServer('export async function f() {\n  "use server";\n}')).toBe(true);
-    expect(hasUseServer('// not a "use server" file\n')).toBe(false);
-  });
-
   const good = [
+    "// A comment may come first.",
     '"use server";',
     'import { z } from "zod";',
-    'import { guard } from "../guard";',
+    'import { guard, refuse, type Result } from "../guard";',
     "const limit = { bucket: 'markRead', max: 30, windowSeconds: 60 };",
+    "export type MarkRead = Result<number>;",
+    "export interface Options { n: number }",
     "export const markRead = guard({ name: 'markRead', schema: z.object({}), limit }, async () => 1);",
     "export const other = guard(",
     "  { name: 'other', schema: z.object({}), limit },",
-    "  async ({ repos }) => repos.users.getSelf(),",
+    "  async ({ repos }) => (await repos.users.getSelf()) ?? refuse('not_found'),",
     ");",
   ].join("\n");
+  const problems = (source: string) => actionFileProblems("actions/lesson.ts", source);
 
-  it("the action-file check accepts a guarded action and names each way of going wrong", () => {
-    expect(actionFileProblems(good)).toEqual([]);
-    expect(actionFileProblems(good.replace("../guard", "@/server/guard"))).toEqual([]);
-    const wrong: [string, string, RegExp][] = [
-      ['"use server";\n', "", /does not start with "use server"/],
-      ['"use server";', '"use client";', /does not start with "use server"/],
-      ["export const other = guard(", "export const other = wrap(", /not made by guard\(\)/],
-      ["export const other = guard(", "export async function other() {}\nguard(", /not made by/],
-      [");", ");\nexport default markRead;", /not made by guard\(\)/],
-      [");", ");\nexport { limit };", /not made by guard\(\)/],
-      [");", ');\nexport * from "../guard";', /not made by guard\(\)/],
-      ["export const markRead = guard(", "export const markRead = async () => guard(", /not made/],
-      ['import { z } from "zod";', 'import { db } from "../db";', /imports the database client/],
-      ['import { z } from "zod";', 'import { db } from "@/server/db";', /imports the database/],
-      ['import { z } from "zod";', 'import { db } from "./db";', /imports the database client/],
-      ['import { z } from "zod";', 'import { db } from "../db.ts";', /imports the database/],
-      ['import { z } from "zod";', 'import "@/generated/prisma/client";', /imports the database/],
-      ['import { z } from "zod";', 'import { P } from "../../generated/prisma/client";', /imports/],
-      ['import { z } from "zod";', 'import { P } from "@prisma/client";', /imports the database/],
-      ['import { z } from "zod";', 'const { db } = await import("../db");', /imports the database/],
-      ['import { z } from "zod";', 'const { db } = require("../db");', /imports the database/],
-      ['import { guard } from "../guard";', "const guard = (o, h) => h;", /does not import guard/],
-      ['import { guard } from "../guard";', 'import { guard } from "./fake";', /does not import/],
-      ["const limit", "function guard() {}\nconst limit", /gives the name guard/],
-      ['import { z } from "zod";', 'import { x as guard } from "zod";', /gives the name guard/],
-    ];
-    for (const [from, to, problem] of wrong) {
-      expect(good).toContain(from);
-      expect(actionFileProblems(good.replace(from, to)).join("; "), to).toMatch(problem);
-    }
-    const none = good.split("\n").filter((line) => !/^export|^  |^\);/.test(line));
-    expect(actionFileProblems(none.join("\n"))).toEqual(["exports nothing"]);
+  it("the action-file check accepts guarded actions, with types beside them", () => {
+    expect(problems(good)).toEqual([]);
+    expect(problems(good.replace('"../guard"', '"@/server/guard"'))).toEqual([]);
+    expect(problems(good.replace('"use server";', "'use server'"))).toEqual([]);
   });
 
-  it('every file in src/server/actions is a guarded "use server" file without the database client', () => {
-    // The folder arrives with plan item A1; until then there is nothing to check here.
-    for (const { name, source } of sources(path.join(server, "actions"))) {
-      if (/\.test\.ts$/.test(name)) continue;
-      expect(actionFileProblems(source), `src/server/actions/${name}`).toEqual([]);
+  it("the action-file check names each way of going wrong", () => {
+    const zod = 'import { z } from "zod";';
+    const guardImport = 'import { guard, refuse, type Result } from "../guard";';
+    const other = "export const other = guard(";
+    const wrong: [string, string, RegExp][] = [
+      // The directive.
+      ['"use server";\n', "", /does not start with "use server"/],
+      ['"use server";', '"use client";', /does not start with "use server"/],
+      ['"use server";\n' + zod, zod + '\n"use server";', /does not start with "use server"/],
+      ['"use server";', "`use server`;", /does not start with "use server"/],
+      [
+        "async () => 1);",
+        'async () => { "use server"; return 1; });',
+        /more than one "use server"/,
+      ],
+      // Exports that are not one const made by a two-argument guard().
+      [other, "export const other = wrap(", /not one const made by guard\(\)/],
+      [other, "export async function other() {}\nguard(", /not made by guard\(\)/],
+      [other, "export let other = guard(", /not one const made by guard\(\)/],
+      [other, "export const other = async () => guard(", /not one const made by guard\(\)/],
+      [other, "export const other = await guard(", /not one const made by guard\(\)/],
+      [other, "export const other = (0, guard)(", /not one const made by guard\(\)/],
+      [other, "export const other = guard.call(null, ", /not one const made by guard\(\)/],
+      [other, "export const { x } = guard(", /not one const made by guard\(\)/],
+      [");", ") as never;", /not one const made by guard\(\)/],
+      [");", "), unguarded = async () => 1;", /not one const made by guard\(\)/],
+      [");", "),\n  unguarded = async () => 1;", /not one const made by guard\(\)/],
+      [");", ");\nexport default markRead;", /not made by guard\(\)/],
+      [");", ");\nexport default guard({}, async () => 1);", /not made by guard\(\)/],
+      [");", ");\nexport { limit };", /not made by guard\(\)/],
+      [");", ");\nexport { limit as sneaky };", /not made by guard\(\)/],
+      [");", ');\nexport * from "../guard";', /not made by guard\(\)/],
+      [");", ');\nexport { createGuard } from "../guard";', /not made by guard\(\)/],
+      [");", ");\nexport class Thing {}", /not made by guard\(\)/],
+      [");", ");\nexport enum Kind { A }", /not made by guard\(\)/],
+      [");", ");\nexports.sneaky = async () => 1;", /assigns exports by hand/],
+      [");", ");\nmodule.exports = { sneaky: async () => 1 };", /assigns exports by hand/],
+      // The guard's arguments: nobody but guard.ts supplies the session check.
+      ["async () => 1);", "async () => 1, { auth: async () => ({}) });", /exactly the options/],
+      ["async () => 1);", "async () => 1, undefined);", /exactly the options and the handler/],
+      ["{ name: 'markRead', schema: z.object({}), limit }, async () => 1", "...args", /exactly/],
+      ["{ name: 'markRead', schema: z.object({}), limit }, async () => 1", "limit", /exactly/],
+      // Which guard it is.
+      [guardImport, 'import { guard } from "./fake";', /does not import guard from src\/server/],
+      [
+        guardImport,
+        'import type { Result } from "../guard";\nimport { guard } from "./fake";',
+        /does not import guard/,
+      ],
+      [guardImport, 'import { guard } from "./guard";', /imports a guard from \.\/guard/],
+      [guardImport, 'import { guard } from "../../lib/guard";', /imports a guard from/],
+      [guardImport, 'import { authorize as guard } from "../guard";', /does not import guard/],
+      [guardImport, 'import type { guard } from "../guard";', /does not import guard/],
+      [guardImport, 'import { type guard } from "../guard";', /does not import guard/],
+      [guardImport, 'import guard from "../guard";', /imports the whole guard module/],
+      [guardImport, 'import * as guard from "../guard";', /imports the whole guard module/],
+      [guardImport, "const guard = (o: unknown, h: unknown) => h;", /does not import guard/],
+      [guardImport, guardImport + '\nimport { guard } from "./fake";', /gives the name guard/],
+      ["const limit", "function guard() {}\nconst limit", /gives the name guard to something else/],
+      [
+        "const limit",
+        "const wrap = (guard: unknown) => guard;\nconst limit",
+        /gives the name guard/,
+      ],
+      ["const limit", "const alias = guard;\nconst limit", /passes guard around/],
+      ["const limit", "const { guard: g } = { guard: 1 };\nconst limit", /gives the name guard/],
+      [zod, 'import { x as guard } from "zod";', /gives the name guard to something else/],
+      // createGuard and other roads to the guard module.
+      [guardImport, 'import { guard, createGuard } from "../guard";', /createGuard/],
+      [guardImport, 'import { guard, createGuard as make } from "../guard";', /createGuard/],
+      [zod, 'const g = await import("../guard");', /other than by a static import/],
+      [zod, 'const g = require("@/server/guard");', /other than by a static import/],
+      [zod, 'import g = require("../guard");', /other than by a static import/],
+      // The database client, by any road.
+      [zod, 'import { db } from "../db";', /imports the database client/],
+      [zod, 'import { db } from "@/server/db";', /imports the database client/],
+      [zod, 'import { db } from "./db";', /imports the database client/],
+      [zod, 'import { db } from "../db.ts";', /imports the database client/],
+      [
+        zod,
+        'import type { PrismaClient } from "@/generated/prisma/client";',
+        /imports the database/,
+      ],
+      [zod, 'import "@/generated/prisma/client";', /imports the database client/],
+      [zod, 'import { P } from "../../generated/prisma/client";', /imports the database client/],
+      [zod, 'import { P } from "@prisma/client";', /imports the database client/],
+      [zod, 'import { PrismaPg } from "@prisma/adapter-pg";', /imports the database client/],
+      [zod, 'import { Client } from "pg";', /imports the database client/],
+      [zod, 'import { adminRepo } from "../repositories/admin";', /imports the database client/],
+      [zod, 'const { db } = await import("../db");', /imports the database client/],
+      [zod, 'const { db } = require("../db");', /imports the database client/],
+      [zod, 'import db = require("../db");', /imports the database client/],
+      [zod, 'export { db } from "../db";', /imports the database client/],
+      [zod, 'type Db = import("../db").Db;', /imports the database client/],
+      [zod, 'const where = "../db";\nconst m = await import(where);', /imports a computed path/],
+      [zod, "const m = await import(`../${'db'}`);", /imports a computed path/],
+    ];
+    for (const [from, to, problem] of wrong) {
+      expect(good, from).toContain(from);
+      expect(problems(good.replace(from, to)).join("; "), to).toMatch(problem);
     }
+    const none = good.split("\n").filter((line) => !/^export const|^  |^\);/.test(line));
+    expect(problems(none.join("\n"))).toEqual(["exports no action"]);
+  });
+
+  it("the folder check: only .ts action files, and at least one", () => {
+    const file = (name: string, source = good) => ({ name, source });
+    expect(actionFolderProblems([file("lesson.ts"), file("quiz/submit.ts")])).toEqual([]);
+    expect(actionFolderProblems([])).toEqual(["the folder has no action file"]);
+    for (const name of ["form.tsx", "old.js", "helper.mjs", "types.d.ts", "README.md", "x.json"]) {
+      expect(actionFolderProblems([file("lesson.ts"), file(name)]), name).toEqual([
+        `${name}: only .ts action files may be in this folder`,
+      ]);
+    }
+    expect(actionFolderProblems([file("notes.md")])).toHaveLength(2);
+    // A test or a helper put there is checked as an action file, and fails.
+    expect(
+      actionFolderProblems([file("lesson.ts"), file("lesson.test.ts", 'import "vitest";')]),
+    ).toEqual([
+      'lesson.test.ts: does not start with "use server"',
+      "lesson.test.ts: does not import guard from src/server/guard",
+      "lesson.test.ts: exports no action",
+    ]);
+  });
+
+  it("src/server/actions holds only guarded action files (the folder arrives with item A1)", () => {
+    const folder = path.join(server, "actions");
+    if (existsSync(folder)) expect(actionFolderProblems(sources(folder, /./))).toEqual([]);
+  });
+
+  it('"use server" appears nowhere else in src, except in the three sign-in actions that predate the guard', () => {
+    const counts: Record<string, number> = {};
+    for (const { name, source } of sources(src)) {
+      const count = countUseServer(name, source);
+      if (count > 0 && !name.startsWith(path.join("server", "actions") + path.sep)) {
+        counts[name.split(path.sep).join("/")] = count;
+      }
+    }
+    // Sign out; the magic link and Google. A fourth inline action fails here: put it in
+    // src/server/actions/, behind guard().
+    expect(counts).toEqual({ "app/[locale]/page.tsx": 1, "app/[locale]/sign-in/page.tsx": 2 });
+    expect(sources(src).length).toBeGreaterThan(30);
+    // The count itself: at the top, inside a function, in .tsx; not in comments or strings.
+    expect(countUseServer("a.ts", '"use server";\nexport {};')).toBe(1);
+    expect(countUseServer("a.tsx", "const f = async () => {\n  'use server';\n};\n")).toBe(1);
+    expect(
+      countUseServer(
+        "a.tsx",
+        'export default () => <form action={async () => { "use server"; }} />;',
+      ),
+    ).toBe(1);
+    expect(
+      countUseServer("a.ts", 'function a() { "use server"; }\nfunction b() { "use server"; }'),
+    ).toBe(2);
+    expect(countUseServer("a.ts", '// not a "use server" file\nconst s = "use server";')).toBe(0);
+  });
+
+  it('guard.ts is not a "use server" file: its exports must not become endpoints', () => {
+    const source = readFileSync(path.join(server, "guard.ts"), "utf8");
+    expect(countUseServer("guard.ts", source)).toBe(0);
+    expect(source).toMatch(/^import "server-only";$/m);
+    expect(source).toMatch(/export const \{ guard, authorize \} = createGuard\(defaults\);/);
   });
 
   it("nothing under src/server can run code from text or start a process", () => {
-    const banned: [string, RegExp][] = [
-      ["eval(", /\beval\s*\(/],
-      ["new Function", /\bnew\s+Function\b/],
-      ["the vm module", /["'](node:)?vm["']/],
-      ["the child_process module", /["'](node:)?child_process["']/],
-    ];
-    const hits = (source: string) =>
-      banned.filter(([, pattern]) => pattern.test(source)).map(([what]) => what);
     const files = sources(server);
     expect(files.length).toBeGreaterThan(10);
     for (const { name, source } of files) {
-      expect(hits(source), `src/server/${name}`).toEqual([]);
+      expect(bannedApis(name, source), `src/server/${name}`).toEqual([]);
     }
-    // The patterns themselves.
-    expect(hits("const x = eval (code);")).toEqual(["eval("]);
-    expect(hits("new  Function('return 1')")).toEqual(["new Function"]);
-    expect(hits('import vm from "node:vm";')).toEqual(["the vm module"]);
-    expect(hits("require('vm')")).toEqual(["the vm module"]);
-    expect(hits('import { spawn } from "node:child_process";')).toEqual([
-      "the child_process module",
+    // The check itself.
+    const found = (source: string) => bannedApis("probe.ts", source);
+    expect(found("const x = eval (code);")).toEqual(["eval"]);
+    expect(found("(0, eval)(code);")).toEqual(["eval"]);
+    expect(found("globalThis.eval(code);")).toEqual(["eval"]);
+    expect(found("const run = eval;")).toEqual(["eval"]);
+    expect(found("new  Function('return 1')")).toEqual(["Function"]);
+    expect(found("Function('return 1')()")).toEqual(["Function"]);
+    expect(found("const F = Function;")).toEqual(["Function"]);
+    expect(found("(() => {}).constructor('return 1')()")).toEqual(["a constructor called by name"]);
+    expect(found('import vm from "node:vm";')).toEqual(["the node:vm module"]);
+    expect(found("require('vm')")).toEqual(["the vm module"]);
+    expect(found('import { spawn } from "node:child_process";')).toEqual([
+      "the node:child_process module",
     ]);
-    expect(hits('await import("child_process")')).toEqual(["the child_process module"]);
-    expect(hits("const retrieval = medieval(functions);")).toEqual([]);
+    expect(found('await import("child_process")')).toEqual(["the child_process module"]);
+    expect(found('import { Worker } from "node:worker_threads";')).toEqual([
+      "the node:worker_threads module",
+    ]);
+    expect(found('import { createRequire } from "node:module";')).toEqual([
+      "createRequire",
+      "the node:module module",
+    ]);
+    expect(found("await import(`node:${name}`);")).toEqual(["a computed import path"]);
+    expect(found("require(name);")).toEqual(["a computed import path"]);
+    expect(found('await import("data:text/javascript,1");')).toEqual(["an import from a URL"]);
+    expect(found("process.binding('spawn_sync');")).toEqual(["process.binding"]);
+    // Not hits: a type, a word that contains one, a comment, a string.
+    expect(found("const retrieval = medieval(functions);")).toEqual([]);
+    expect(found("type F = Function; const f: Function = () => 1;")).toEqual([]);
+    expect(found('// eval(x) and new Function\nconst s = "eval(x)";')).toEqual([]);
+  });
+
+  it("nothing under src/server or src/app imports Pyodide or the content scripts: learner code never runs on the server", () => {
+    const hits = (name: string, source: string) =>
+      moduleSpecifiers(name, source).filter(
+        (specifier) =>
+          specifier === null || /^pyodide($|\/)|(^|\/)scripts\/content($|\/)/.test(specifier),
+      );
+    const files = [...sources(server), ...sources(path.join(src, "app"))];
+    expect(files.length).toBeGreaterThan(20);
+    for (const { name, source } of files) expect(hits(name, source), name).toEqual([]);
+    // The check itself.
+    expect(hits("a.ts", 'import { loadPyodide } from "pyodide";')).toEqual(["pyodide"]);
+    expect(hits("a.ts", 'const p = await import("pyodide/pyodide.mjs");')).toEqual([
+      "pyodide/pyodide.mjs",
+    ]);
+    expect(hits("a.ts", 'import { run } from "../../scripts/content/execute";')).toEqual([
+      "../../scripts/content/execute",
+    ]);
+    expect(hits("a.ts", 'export * from "@/../scripts/content";')).toEqual(["@/../scripts/content"]);
+    expect(hits("a.ts", "await import(where);")).toEqual([null]);
+    expect(hits("a.ts", 'import { content } from "./content";\nimport "pyodide-like";')).toEqual(
+      [],
+    );
   });
 });
 
