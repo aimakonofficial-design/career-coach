@@ -50,6 +50,23 @@ describe("content:build", () => {
       snapshot,
     );
 
+    // A second copy of the same content, in another folder, gives the same bytes too:
+    // nothing depends on where the content is or when it was built. That includes the
+    // fingerprints, which every screen, task and quiz item carries.
+    const copy = tree();
+    expect(buildContent(copy.root, copy.out)).toMatchObject({ ok: true, files: first.files });
+    expect(allFiles(copy.out)).toEqual(files);
+    expect(
+      allFiles(copy.out).map((file) => readFileSync(path.join(copy.out, file), "utf8")),
+    ).toEqual(snapshot);
+    const hashed = files.filter((file) => /\/(screens|quiz|practice)\.json$/.test(file));
+    expect(hashed).toHaveLength(9);
+    for (const file of hashed) {
+      const text = snapshot[files.indexOf(file)]!;
+      const pieces = text.match(/^ {6}"(n|kind|checks)": /gm)!.length;
+      expect(text.match(/^ {6}"contentHash": "[0-9a-f]{16}",?$/gm), file).toHaveLength(pieces);
+    }
+
     expect(files).toContain("manifest.json");
     expect(files).toContain("tracks/fixture.json");
     for (const locale of ["en", "ru", "uz"]) {
@@ -229,7 +246,14 @@ describe("content:build", () => {
     expect(quiz.items.find((item) => item.kind === "choice")).toHaveProperty("correctIndex");
     expect(quiz.items.find((item) => item.kind === "output")).toHaveProperty("answers");
     const practice = readJson<{ tasks: object[] }>(path.join(dir, "practice.json"));
-    expect(Object.keys(practice.tasks[0]!).sort()).toEqual(["checks", "starter", "task", "title"]);
+    // `contentHash` is the task's fingerprint (plan item CF1, tests/content-fingerprint.test.ts).
+    expect(Object.keys(practice.tasks[0]!).sort()).toEqual([
+      "checks",
+      "contentHash",
+      "starter",
+      "task",
+      "title",
+    ]);
     expect(readJson(path.join(out, "manifest.json"))).toEqual({
       courses: [course],
       tracks: ["fixture"],

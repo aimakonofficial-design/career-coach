@@ -7,6 +7,7 @@ import type {
   CompiledTrack,
   ContentManifest,
 } from "./compiled";
+import { practiceFingerprint, quizItemFingerprint, screenFingerprint } from "./fingerprint";
 import { lessonProfile, screenProfile } from "./html-rules";
 import { sanitizeHtml, type SanitizedHtml } from "./sanitize";
 import { trackCourseIds, type ContentTree, type CourseEntry, type PerLocale } from "./tree";
@@ -50,6 +51,19 @@ export function compileCourse(
   const reference = pick(entry.lessonHtml, locale);
   // English always carries tests and outputs; a translation may add only test_messages.
   const english = entry.screens.en;
+  /**
+   * The English piece at the same position: fingerprints are made from it in every locale.
+   * The build leaves out a translation with a different number of pieces (rules S2 and P1;
+   * the schema fixes a quiz at 10), so a piece without an English one means a caller
+   * skipped the rules, and guessing a fingerprint for it would move learners' progress.
+   */
+  const englishAt = <T>(kind: "screens" | "practice" | "quiz", index: number): T => {
+    const source = (entry[kind].en as readonly T[] | undefined)?.[index];
+    if (source !== undefined) return source;
+    throw new Error(
+      `${entry.id}: ${kind}.${locale} has an item ${index + 1} that English does not have, so it has no fingerprint`,
+    );
+  };
 
   return {
     course: compileCourseInfo(source, locale, {
@@ -70,6 +84,7 @@ export function compileCourse(
       sourceLocale: screens.from,
       screens: screens.value.map((screen, index) => ({
         n: index + 1,
+        contentHash: screenFingerprint(englishAt("screens", index)),
         title: screen.title,
         conceptHtml: sanitizeHtml(screen.concept, screenProfile),
         hook: screen.hook ?? null,
@@ -99,10 +114,11 @@ export function compileCourse(
     quiz: quiz && {
       locale,
       sourceLocale: quiz.from,
-      items: quiz.value.map((item) =>
+      items: quiz.value.map((item, index) =>
         Array.isArray(item)
           ? {
               kind: "choice" as const,
+              contentHash: quizItemFingerprint(englishAt("quiz", index)),
               question: item[0],
               options: [...item[1]],
               correctIndex: item[2],
@@ -110,13 +126,21 @@ export function compileCourse(
             }
           : {
               kind: "output" as const,
+              contentHash: quizItemFingerprint(englishAt("quiz", index)),
               code: item.code,
               answers: [...item.answers],
               explanation: item.expl,
             },
       ),
     },
-    practice: practice && { locale, sourceLocale: practice.from, tasks: practice.value },
+    practice: practice && {
+      locale,
+      sourceLocale: practice.from,
+      tasks: practice.value.map((task, index) => ({
+        ...task,
+        contentHash: practiceFingerprint(englishAt("practice", index)),
+      })),
+    },
     referenceHtml: reference && {
       html: sanitizeHtml(reference.value, lessonProfile),
       sourceLocale: reference.from,

@@ -192,6 +192,49 @@ test("no lesson sends its hidden tests, its solution or the tutor's notes", asyn
   expect(checked).toBeGreaterThan(60);
 });
 
+test("no lesson and no course page sends a content fingerprint", async ({ page }, testInfo) => {
+  // Fingerprints are compared on the server (plan for Phase 2, section 5.1). They are read
+  // here from the compiled content the server under test was built with.
+  type Hashed = { contentHash: string };
+  const compiled = (locale: string, file: string, list: string) =>
+    (
+      JSON.parse(
+        readFileSync(
+          path.resolve(__dirname, `../.content/${locale}/courses/${course}/${file}`),
+          "utf8",
+        ),
+      ) as Record<string, Hashed[]>
+    )[list]!.map((piece) => piece.contentHash);
+  const all = (locale: string) => [
+    ...compiled(locale, "screens.json", "screens"),
+    ...compiled(locale, "practice.json", "tasks"),
+    ...compiled(locale, "quiz.json", "items"),
+  ];
+  const hashes = all("en");
+  const lessons = compiled("en", "screens.json", "screens").length;
+  expect(lessons).toBe(source.length);
+  expect(hashes.length).toBeGreaterThanOrEqual(lessons + 3 + 10);
+  for (const hash of hashes) expect(hash).toMatch(/^[0-9a-f]{16}$/);
+  expect(new Set(hashes).size).toBe(hashes.length);
+  expect(all("ru")).toEqual(hashes);
+
+  await signedIn(page, `fingerprint-${testInfo.project.name}`);
+  for (const locale of ["en", "ru"]) {
+    const paths = [coursePath(locale), ...source.map((_, index) => lessonPath(locale, index + 1))];
+    for (const address of paths) {
+      const response = await page.goto(address);
+      expect(response!.status(), address).toBe(200);
+      // The HTML the server sent (with the data for the client inside it) and the page.
+      const sent = (await response!.text()) + (await page.content());
+      expect(sent.length, address).toBeGreaterThan(2000);
+      expect(sent.includes("contentHash"), `${address} names the field`).toBe(false);
+      for (const hash of hashes) {
+        expect(sent.includes(hash), `${address} sends the fingerprint ${hash}`).toBe(false);
+      }
+    }
+  }
+});
+
 test("content HTML sits in a div with no paragraph, link or list item above it, on every lesson", async ({
   page,
 }, testInfo) => {
