@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  COMPARISON_OPS,
+  COMPARISON_OPERATORS,
   HOST_IMPORT,
   PY_HARNESS,
   parseSnippetResult,
@@ -42,7 +42,7 @@ describe("parseSnippetResult", () => {
     type: "AssertionError",
     message: "",
     learnerLine: null,
-    op: "==",
+    operator: "==",
     left: "4",
     right: "6",
     rightIsLiteral: true,
@@ -79,7 +79,7 @@ describe("parseSnippetResult", () => {
   it("accepts a failure without values, a setup failure, and a line in the learner's code", () => {
     const bare = {
       ...failed,
-      op: undefined,
+      operator: undefined,
       left: undefined,
       right: undefined,
       rightIsLiteral: undefined,
@@ -182,20 +182,20 @@ describe("parseSnippetResult", () => {
       { right: null },
       { rightIsLiteral: "yes" },
       // The four value fields come together or not at all.
-      { op: undefined },
+      { operator: undefined },
       { left: undefined },
       { right: undefined },
       { rightIsLiteral: undefined },
       { left: undefined, right: undefined },
-      { op: undefined, left: undefined, right: undefined },
+      { operator: undefined, left: undefined, right: undefined },
       // The operator is one of Python's ten comparison operators, as written.
-      { op: "=" },
-      { op: "eq" },
-      { op: "NOT IN" },
-      { op: "<>" },
-      { op: 1 },
-      { op: null },
-      { op: "toString" },
+      { operator: "=" },
+      { operator: "eq" },
+      { operator: "NOT IN" },
+      { operator: "<>" },
+      { operator: 1 },
+      { operator: null },
+      { operator: "toString" },
     ]) {
       expect(parseSnippetResult(failure(change)), JSON.stringify(change)).toBeNull();
     }
@@ -204,10 +204,10 @@ describe("parseSnippetResult", () => {
   });
 
   it("accepts each comparison operator", () => {
-    for (const op of COMPARISON_OPS) {
-      expect(parseSnippetResult(failure({ op }))?.checks?.failed?.op).toBe(op);
+    for (const operator of COMPARISON_OPERATORS) {
+      expect(parseSnippetResult(failure({ operator }))?.checks?.failed?.operator).toBe(operator);
     }
-    expect(COMPARISON_OPS).toEqual([
+    expect(COMPARISON_OPERATORS).toEqual([
       "==",
       "!=",
       "<",
@@ -219,6 +219,23 @@ describe("parseSnippetResult", () => {
       "is",
       "is not",
     ]);
+  });
+
+  it("an error beside a report in which every check passed is refused", () => {
+    // The checks part is the last part of a job, so nothing can fail after it passed.
+    const both = { ...passing, error: assertion, checks: { ...passing.checks, failed: null } };
+    expect(parseSnippetResult({ ...both, error: null })).not.toBeNull();
+    expect(parseSnippetResult(both)).toBeNull();
+  });
+
+  it("a value of many megabytes is refused by its length, without being taken apart", () => {
+    const huge = "x".repeat(100_000_000);
+    const started = performance.now();
+    expect(parseSnippetResult(failure({ left: huge }))).toBeNull();
+    expect(parseSnippetResult(failure({ right: huge }))).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(parseSnippetResult(failure({ left: "😀".repeat(501) }))).toBeNull();
+    expect(parseSnippetResult(failure({ left: "x".repeat(1001) }))).toBeNull();
   });
 
   it("values are at most 500 characters, counted as Python counts them", () => {

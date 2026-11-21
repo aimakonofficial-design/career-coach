@@ -7,9 +7,10 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PyodidePool } from "../scripts/content/pyodide-pool";
-import type { ChecksReport, SnippetResult } from "@/content/py-harness";
+import { startSession, type Session } from "./py-harness-session";
+import type { ChecksReport, SnippetJob, SnippetResult } from "@/content/py-harness";
 
 const file = path.resolve(
   import.meta.dirname,
@@ -25,19 +26,24 @@ screens.forEach((screen, index) => {
 const lessons = [...exercises.keys()];
 const exercise = (lesson: number) => exercises.get(lesson)!;
 
-const pool = new PyodidePool({ size: 4, timeoutMs: 20_000 });
+// One interpreter for the file (tests/py-harness-session.ts); every job has a fresh
+// __main__. The validator runs the same exercises through the pool, one interpreter
+// per job, on every `pnpm content:validate`; one test below does so too.
+const pool = new PyodidePool({ size: 2, timeoutMs: 20_000 });
+let session: Session;
+beforeAll(async () => {
+  session = await startSession();
+});
 afterAll(() => pool.close());
 
+const parts = (code: string, tests: string, mode: "run" | "checks"): SnippetJob => ({
+  parts: [
+    { name: "code", code, mode: "run" },
+    { name: "tests", code: tests, mode },
+  ],
+});
 async function judge(code: string, tests: string, mode: "run" | "checks" = "checks") {
-  const outcome = await pool.run({
-    parts: [
-      { name: "code", code, mode: "run" },
-      { name: "tests", code: tests, mode },
-    ],
-  });
-  if (outcome.kind !== "result")
-    throw new Error(`expected a result, got ${JSON.stringify(outcome)}`);
-  return outcome.result;
+  return session(parts(code, tests, mode));
 }
 const withoutReport = ({ stdout, stderr, error }: SnippetResult) => ({ stdout, stderr, error });
 type Failed = NonNullable<ChecksReport["failed"]>;
@@ -77,6 +83,16 @@ describe("checks and run give the same verdict", () => {
       });
     },
   );
+});
+
+describe("in an interpreter of its own, through the pool", () => {
+  it("lesson 8 gives the same results as in the shared interpreter", async () => {
+    const { starter, solution, tests } = exercise(8);
+    for (const code of [starter, solution]) {
+      const outcome = await pool.run(parts(code, tests, "checks"));
+      expect(outcome).toEqual({ kind: "result", result: await judge(code, tests) });
+    }
+  });
 });
 
 describe("the number of checks in each lesson", () => {
@@ -135,7 +151,7 @@ describe("the first failure of every untouched starter (snapshot)", () => {
         line: 1,
         source: "assert first_k_evens(3) == [2, 4, 6]",
         ...assertion,
-        op: "==",
+        operator: "==",
         left: "None",
         right: "[2, 4, 6]",
         rightIsLiteral: true,
@@ -184,7 +200,7 @@ describe("the first failure of every untouched starter (snapshot)", () => {
         line: 1,
         source: "assert with_retries(lambda: 7) == 7",
         ...assertion,
-        op: "==",
+        operator: "==",
         left: "None",
         right: "7",
         rightIsLiteral: true,
@@ -198,7 +214,7 @@ describe("the first failure of every untouched starter (snapshot)", () => {
         line: 1,
         source: "assert todo_items([(1,'a'),(2,'b'),(4,'d')], {1,2}) == [(4,'d')]",
         ...assertion,
-        op: "==",
+        operator: "==",
         left: "None",
         right: "[(4, 'd')]",
         rightIsLiteral: true,
@@ -265,7 +281,7 @@ const wrong: Wrong[] = [
       line: 1,
       source: "assert list(countdown(5)) == [5, 4, 3, 2, 1]",
       ...assertion,
-      op: "==",
+      operator: "==",
       left: "[5, 4, 3, 2, 1, 0]",
       right: "[5, 4, 3, 2, 1]",
       rightIsLiteral: true,
@@ -301,7 +317,7 @@ const wrong: Wrong[] = [
       line: 1,
       source: "assert list(evens(countdown(10))) == [10, 8, 6, 4, 2]",
       ...assertion,
-      op: "==",
+      operator: "==",
       left: "[9, 7, 5, 3, 1]",
       right: "[10, 8, 6, 4, 2]",
       rightIsLiteral: true,
@@ -340,7 +356,7 @@ const wrong: Wrong[] = [
       line: 1,
       source: "assert list(nonempty(['  a ', '', '  ', 'b\\n'])) == ['a', 'b']",
       ...assertion,
-      op: "==",
+      operator: "==",
       left: "['  a ', 'b\\n']",
       right: "['a', 'b']",
       rightIsLiteral: true,
@@ -373,7 +389,7 @@ const wrong: Wrong[] = [
       line: 1,
       source: "assert first_k_evens(3) == [2, 4, 6]",
       ...assertion,
-      op: "==",
+      operator: "==",
       left: "[2, 4, 6, 8]",
       right: "[2, 4, 6]",
       rightIsLiteral: true,
@@ -400,7 +416,7 @@ const wrong: Wrong[] = [
       ...assertion,
       message: "use itertools.islice to stop the infinite generator",
       // A single "in": the learner is shown the text that was searched, their own function.
-      op: "in",
+      operator: "in",
       left: "'islice'",
       right:
         "'def first_k_evens(k):\\n    out = []\\n    for n in evens_forever():\\n        if len(out) == k:\\n            break\\n        out.append(n)\\n    return out'",
@@ -463,7 +479,7 @@ const wrong: Wrong[] = [
       line: 4,
       source: "assert hints['min_len'] is int",
       ...assertion,
-      op: "is",
+      operator: "is",
       left: "<class 'float'>",
       right: "<class 'int'>",
       rightIsLiteral: false,
@@ -486,7 +502,7 @@ const wrong: Wrong[] = [
       line: 7,
       source: "assert list(drop_short([['a']*4, ['b']*5])) == [['b']*5]",
       ...assertion,
-      op: "==",
+      operator: "==",
       left: "[]",
       right: "[['b', 'b', 'b', 'b', 'b']]",
       rightIsLiteral: false,
@@ -701,7 +717,7 @@ const wrong: Wrong[] = [
       line: 1,
       source: "assert todo_items([(1,'a'),(2,'b'),(4,'d')], {1,2}) == [(4,'d')]",
       ...assertion,
-      op: "==",
+      operator: "==",
       left: "[(1, 'a'), (2, 'b')]",
       right: "[(4, 'd')]",
       rightIsLiteral: true,
@@ -717,7 +733,7 @@ const wrong: Wrong[] = [
       line: 3,
       source: "assert todo_items([(3,'c'),(1,'a')], set()) == [(3,'c'),(1,'a')]",
       ...assertion,
-      op: "==",
+      operator: "==",
       left: "[(1, 'a'), (3, 'c')]",
       right: "[(3, 'c'), (1, 'a')]",
       rightIsLiteral: true,

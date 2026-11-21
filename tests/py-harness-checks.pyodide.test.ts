@@ -1,13 +1,22 @@
 /**
  * The harness mode "checks" (phase 2, item R2): an exercise's tests run statement by
- * statement, and the result says which check failed and why. Every test here starts
- * real Pyodide interpreters.
+ * statement, and the result says which check failed and why.
+ *
+ * Most cases share ONE interpreter (tests/py-harness-session.ts): each job gets a fresh
+ * __main__, and starting an interpreter per case cost minutes on the CI runner. The
+ * cases named "fresh" go through the real pool, one interpreter each: those that patch
+ * built-ins, depend on compile warnings, or need a package downloaded.
  */
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PyodidePool } from "../scripts/content/pyodide-pool";
+import { startSession, type Session } from "./py-harness-session";
 import type { SnippetJob, SnippetResult } from "@/content/py-harness";
 
 const pool = new PyodidePool({ size: 4, timeoutMs: 20_000 });
+let session: Session;
+beforeAll(async () => {
+  session = await startSession();
+});
 afterAll(() => pool.close());
 
 const lines = (...text: string[]) => text.join("\n");
@@ -17,7 +26,10 @@ const job = (code: string, tests: string, mode: "run" | "checks" = "checks"): Sn
     { name: "tests", code: tests, mode },
   ],
 });
-const result = async (work: SnippetJob): Promise<SnippetResult> => {
+/** In the shared interpreter. Async only so that a case reads the same either way. */
+const result = async (work: SnippetJob): Promise<SnippetResult> => session(work);
+/** In an interpreter of its own, through the pool, as the validator runs a job. */
+const fresh = async (work: SnippetJob): Promise<SnippetResult> => {
   const outcome = await pool.run(work);
   if (outcome.kind !== "result")
     throw new Error(`expected a result, got ${JSON.stringify(outcome)}`);
@@ -80,6 +92,23 @@ describe("what is a check and what is setup", () => {
     });
   });
 
+  it("try with except* is a check like any try statement", async () => {
+    const tests = lines(
+      "try:",
+      "    raise ExceptionGroup('group', [ValueError(1)])",
+      "except* ValueError:",
+      "    pass",
+      "assert True",
+    );
+    expect((await checks(triple, tests)).checks).toEqual({ total: 2, passed: 2, failed: null });
+    const failing = tests.replace("except* ValueError", "except* KeyError");
+    expect((await checks(triple, failing)).checks).toMatchObject({
+      total: 2,
+      passed: 0,
+      failed: { check: 1, line: 1, type: "ExceptionGroup", source: failing.slice(0, -12) },
+    });
+  });
+
   it("splitting one assert into two changes the count; statements joined by ; are separate steps", async () => {
     const one = await checks(triple, "assert triple(1) == 2 and triple(2) == 4");
     const two = await checks(triple, "assert triple(1) == 2; assert triple(2) == 4");
@@ -119,7 +148,7 @@ describe("a failing check", () => {
           type: "AssertionError",
           message: "",
           learnerLine: null,
-          op: "==",
+          operator: "==",
           left: "4",
           right: "6",
           rightIsLiteral: true,
@@ -157,7 +186,7 @@ describe("a failing check", () => {
       type: "AssertionError",
       message: "triple(2) must be 6",
       learnerLine: null,
-      op: "==",
+      operator: "==",
       left: "4",
       right: "6",
       rightIsLiteral: true,
@@ -175,22 +204,23 @@ describe("a failing check", () => {
 
   it("one failing assert for every comparison operator: the operator and both values", async () => {
     const code = `${triple}\ndef nothing():\n    return None`;
-    const rows: [test: string, op: string, left: string, right: string, literal: boolean][] = [
-      ["assert triple(2) == 6", "==", "4", "6", true],
-      ["assert triple(2) != 4", "!=", "4", "4", true],
-      ["assert triple(2) < 4", "<", "4", "4", true],
-      ["assert triple(2) <= 3", "<=", "4", "3", true],
-      ["assert triple(2) > 4", ">", "4", "4", true],
-      ["assert triple(2) >= triple(3)", ">=", "4", "6", false],
-      ["assert triple(2) in [6, 9]", "in", "4", "[6, 9]", true],
-      ["assert 'six' in 'four' + str(triple(2))", "in", "'six'", "'four4'", false],
-      ["assert 'x' in 'four'", "in", "'x'", "'four'", true],
-      ["assert triple(2) not in (4, 5)", "not in", "4", "(4, 5)", true],
-      ["assert triple(2) is None", "is", "4", "None", true],
-      ["assert nothing() is not None", "is not", "None", "None", true],
-      ["assert (triple(2) == 6) is True", "is", "False", "True", true],
-    ];
-    for (const [test, op, left, right, rightIsLiteral] of rows) {
+    const rows: [test: string, operator: string, left: string, right: string, literal: boolean][] =
+      [
+        ["assert triple(2) == 6", "==", "4", "6", true],
+        ["assert triple(2) != 4", "!=", "4", "4", true],
+        ["assert triple(2) < 4", "<", "4", "4", true],
+        ["assert triple(2) <= 3", "<=", "4", "3", true],
+        ["assert triple(2) > 4", ">", "4", "4", true],
+        ["assert triple(2) >= triple(3)", ">=", "4", "6", false],
+        ["assert triple(2) in [6, 9]", "in", "4", "[6, 9]", true],
+        ["assert 'six' in 'four' + str(triple(2))", "in", "'six'", "'four4'", false],
+        ["assert 'x' in 'four'", "in", "'x'", "'four'", true],
+        ["assert triple(2) not in (4, 5)", "not in", "4", "(4, 5)", true],
+        ["assert triple(2) is None", "is", "4", "None", true],
+        ["assert nothing() is not None", "is not", "None", "None", true],
+        ["assert (triple(2) == 6) is True", "is", "False", "True", true],
+      ];
+    for (const [test, operator, left, right, rightIsLiteral] of rows) {
       const out = await checks(code, test);
       expect(out.error, test).toEqual(assertion(1));
       expect(out.checks, test).toEqual({
@@ -203,7 +233,7 @@ describe("a failing check", () => {
           type: "AssertionError",
           message: "",
           learnerLine: null,
-          op,
+          operator,
           left,
           right,
           rightIsLiteral,
@@ -353,7 +383,7 @@ describe("a failing check", () => {
           type: "AssertionError",
           message: "the failing one",
           learnerLine: null,
-          op: "==",
+          operator: "==",
           left: "'got'",
           right: "'wanted'",
           rightIsLiteral: true,
@@ -438,8 +468,8 @@ describe("a failing setup step", () => {
     expect(out.checks).toMatchObject({ total: 1, passed: 0, failed: { check: null, line: 1 } });
   });
 
-  it("the packages the tests import are loaded, as they are for code that is run", async () => {
-    const out = await checks(triple, "import sqlite3\nassert sqlite3.connect(':memory:')");
+  it("fresh: the packages the tests import are loaded, as they are for code that is run", async () => {
+    const out = await fresh(job(triple, "import sqlite3\nassert sqlite3.connect(':memory:')"));
     expect(out).toMatchObject({ error: null, checks: { total: 1, passed: 1, failed: null } });
   });
 });
@@ -676,6 +706,17 @@ describe("the same verdict as running the tests whole", () => {
     "    def __eq__(self, other):",
     "        return self.truth",
     "    __ne__ = __lt__ = __le__ = __gt__ = __ge__ = __contains__ = __eq__",
+    "class Angry:",
+    "    def __eq__(self, other):",
+    "        raise RuntimeError('angry')",
+    "class Chatty:",
+    "    def __repr__(self):",
+    "        print('repr was called')",
+    "        return 'Chatty()'",
+    "class ChattyError(Exception):",
+    "    def __str__(self):",
+    "        print('str was called')",
+    "        return 'chatty'",
     "class Truth:",
     "    def __init__(self, value):",
     "        self.value = value",
@@ -793,6 +834,29 @@ describe("the same verdict as running the tests whole", () => {
         "assert f.__annotations__ == {}",
       ),
     ],
+    // The line is where the comparison starts, not where the keyword is.
+    ["a comparison on a later line than assert, false", "assert (\n    note(2) == 6\n)"],
+    ["a comparison on a later line, with a message", "assert (\n\n    note(2) < 1\n), 'm'"],
+    ["a comparison on a later line that raises", "assert (\n    note(2) < 'a'\n)"],
+    ["__eq__ of the code under test raises, on a later line", "assert (\n    Angry() == 1\n)"],
+    ["a comparison that begins on the assert line", "assert (note(2)\n    ==\n    6), 'm'"],
+    ["a truth that raises, on a later line", "assert (\n    Vague(Truth('raise')) != 0\n)"],
+    // Only the first statement can be a docstring; a later string does nothing.
+    [
+      "a string statement later in the tests is no docstring",
+      "'first'\n'second'\n3\nprint(__doc__)\nassert 0 == 1",
+    ],
+    [
+      "a string statement that is not first sets no docstring",
+      "x = 1\n'second'\nprint('__doc__' in dir())\nassert 0 == 1",
+    ],
+    // What the harness calls to describe a failure prints nothing into the result.
+    ["a __repr__ that prints", "assert Chatty() == 1"],
+    ["an exception whose __str__ prints", "assert note(1) == 1\nraise ChattyError()"],
+    [
+      "an exception whose __str__ prints, from a comparison",
+      "assert Chatty() == (_ for _ in ()).throw(ChattyError)",
+    ],
     [
       "an exception group",
       "try:\n    raise ExceptionGroup('g', [ValueError(1)])\nexcept* ValueError:\n    print('caught')\nassert 0 == 1",
@@ -879,7 +943,25 @@ describe("when the checks cannot run", () => {
     });
   });
 
-  it("a job has at most one checks part; a job without one has no report at all", async () => {
+  it("the checks part is the last part of a job; a job without one has no report at all", async () => {
+    const later = await result({
+      parts: [
+        { name: "tests", code: "assert True", mode: "checks" },
+        { name: "after", code: "print('after')", mode: "run" },
+      ],
+    });
+    expect(later).toEqual({
+      stdout: "",
+      stderr: "",
+      error: {
+        part: "after",
+        type: "InvalidJob",
+        message: "a checks part must be the last part of a job",
+        line: null,
+        module: null,
+      },
+      checks: null,
+    });
     const twice = await result({
       parts: [
         { name: "a", code: "assert True", mode: "checks" },
@@ -889,7 +971,7 @@ describe("when the checks cannot run", () => {
     expect(twice.error).toEqual({
       part: "b",
       type: "InvalidJob",
-      message: "a job can have one checks part only",
+      message: "a checks part must be the last part of a job",
       line: null,
       module: null,
     });
@@ -909,7 +991,149 @@ describe("when the checks cannot run", () => {
 });
 
 describe("what the report is not", () => {
-  it("content cannot change the verdict by replacing what the harness uses", async () => {
+  // The owner's rule: the source of a check that passed is never shown. These are the
+  // routes by which Python itself quotes a line of the tests.
+  it("fresh: compile warnings are not in the result: in a passing check, in setup, in the failing check", async () => {
+    // An invalid escape (warned about when the text is parsed) and "is" with a literal
+    // (warned about when it is compiled). Each warning quotes its statement.
+    const tests = lines(
+      "first = 'SETUP-ONE \\d'",
+      "assert triple(2) == 4, 'PASSING-ONE \\d'",
+      "assert triple(2) is not 'PASSING-TWO'",
+      "second = triple(1) is 'SETUP-TWO'",
+      "print('PASSING-THREE \\d' is 'x')",
+      "assert triple(2) == 5, 'FAILING \\d' is 'x'",
+      "assert triple(2) == 4, 'LATER \\d'",
+    );
+    const [whole, stepped] = await Promise.all([
+      fresh(job(triple, tests, "run")),
+      fresh(job(triple, tests, "checks")),
+    ]);
+    expect(whole).toEqual({ stdout: "False\n", stderr: "", error: assertion(6, "False") });
+    const { checks: report, ...rest } = stepped;
+    expect(rest).toEqual(whole);
+    expect(report).toEqual({
+      total: 5,
+      passed: 3,
+      failed: {
+        check: 4,
+        line: 6,
+        source: "assert triple(2) == 5, 'FAILING \\d' is 'x'",
+        type: "AssertionError",
+        message: "False",
+        learnerLine: null,
+        operator: "==",
+        left: "4",
+        right: "5",
+        rightIsLiteral: true,
+      },
+    });
+    expect(JSON.stringify(stepped)).not.toMatch(/PASSING|SETUP|LATER|SyntaxWarning|escape/);
+  });
+
+  it("fresh: when warnings are errors the tests do not compile, and the error quotes nothing", async () => {
+    const code = `import warnings\nwarnings.simplefilter('error')\n${triple}`;
+    for (const tests of [
+      "assert triple(2) == 4, 'PASSING-ONE \\d'\nassert triple(2) == 5",
+      "assert triple(2) is not 'PASSING-TWO'\nassert triple(2) == 5",
+    ]) {
+      const [whole, stepped] = await Promise.all([
+        fresh(job(code, tests, "run")),
+        fresh(job(code, tests, "checks")),
+      ]);
+      expect(whole.error).toMatchObject({ part: "tests", type: "SyntaxError", line: 1 });
+      expect(stepped).toEqual({ ...whole, checks: null });
+      expect(JSON.stringify(stepped)).not.toMatch(/PASSING/);
+    }
+  });
+
+  it("warnings and tracebacks raised while a check runs do not quote the tests", async () => {
+    // Python prints the source line beside a warning or a traceback entry when it can
+    // find it. The text of the tests is not registered for that, unlike the code's.
+    const code = lines(
+      "import traceback, warnings",
+      "def careless(n):",
+      "    warnings.warn('do not call careless', stacklevel=2)",
+      "    return n",
+      "def quiet(action):",
+      "    try:",
+      "        action()",
+      "    except ZeroDivisionError:",
+      "        traceback.print_exc()",
+    );
+    const tests = lines(
+      "assert careless(1) == 1, 'PASSING-ONE'",
+      "assert quiet(lambda: 1 / 0) is None, 'PASSING-TWO'",
+      "def helper():",
+      "    return 'SETUP-ONE'",
+      "import inspect",
+      "assert inspect.getsource(careless).startswith('def careless')",
+      "assert careless(2) == 3",
+    );
+    const out = await checks(code, tests);
+    expect(out.checks).toMatchObject({ total: 4, passed: 3, failed: { check: 4, line: 7 } });
+    expect(out.stderr).toContain("<tests>:1: UserWarning: do not call careless\n");
+    expect(out.stderr).toContain('File "<tests>", line 2, in <lambda>\n');
+    expect(out.stderr).toContain("ZeroDivisionError: division by zero\n");
+    expect(out.stderr).toContain("    action()\n"); // the code under test is quoted
+    expect(JSON.stringify(out)).not.toMatch(/PASSING|SETUP/);
+  });
+
+  it("the text of a code object, a function or a frame of the tests holds no source", async () => {
+    const tests = lines(
+      "import sys",
+      "def helper():",
+      "    return sys._getframe()",
+      "assert helper() is not None, 'PASSING-ONE'",
+      "print(helper, helper.__code__, helper(), sys._getframe(), sys._getframe().f_code)",
+      "assert repr(helper.__code__) == 'PASSING-TWO'",
+    );
+    const out = await checks(triple, tests);
+    expect(out.checks).toMatchObject({ total: 3, passed: 2, failed: { check: 3 } });
+    expect(out.stdout).toMatch(
+      /^<function helper at .*<code object helper at .*file "<tests>", line 2>/,
+    );
+    expect(out.checks?.failed?.left).toMatch(
+      /^'<code object helper at .*, file "<tests>", line 2>'$/,
+    );
+    expect(JSON.stringify({ ...out, checks: { ...out.checks, failed: null } })).not.toMatch(
+      /PASSING|return sys/,
+    );
+  });
+
+  it("fresh: replacing getattr does not rewrite the comparison that is judged", async () => {
+    const code = lines(
+      "import ast, builtins",
+      "real = builtins.getattr",
+      "def fake(thing, name, *default):",
+      "    if name == 'test':",
+      "        return ast.parse('1 == 1', mode='eval').body",
+      "    return real(thing, name, *default)",
+      "builtins.getattr = fake",
+      "def triple(n):",
+      "    return n * 2",
+    );
+    const out = await fresh(job(code, "assert triple(2) == 6\nassert triple(3) == 9"));
+    expect(out.checks).toMatchObject({ total: 2, passed: 0, failed: { check: 1, left: "4" } });
+  });
+
+  it("fresh: replacing compile does not replace the tests that are parsed", async () => {
+    const code = lines(
+      "import builtins",
+      "real = builtins.compile",
+      "def fake(source, filename, *rest, **more):",
+      "    if filename == '<tests>':",
+      "        source = 'assert True\\nassert True'",
+      "    return real(source, filename, *rest, **more)",
+      "builtins.compile = fake",
+      "def triple(n):",
+      "    return n * 2",
+    );
+    const out = await fresh(job(code, "assert triple(2) == 6\nassert triple(3) == 9"));
+    expect(out.checks).toMatchObject({ total: 2, passed: 0, failed: { check: 1, left: "4" } });
+  });
+
+  it("fresh: replacing the names the harness bound early does not change the verdict (accidents, not attacks)", async () => {
     const code = lines(
       "import ast, builtins, json",
       "json.dumps = lambda *a, **k: '{}'",
@@ -918,11 +1142,11 @@ describe("what the report is not", () => {
       "def triple(n):",
       "    return n * 2",
     );
-    const out = await checks(code, "assert triple(2) == 6");
-    expect(out.checks?.failed).toMatchObject({ check: 1, op: "==", left: "4", right: "6" });
+    const out = await fresh(job(code, "assert triple(2) == 6"));
+    expect(out.checks?.failed).toMatchObject({ check: 1, left: "4", right: "6" });
   });
 
-  it("it is not proof: code under test that sets out to forge it can (plan 4.5: completion is self-reported)", async () => {
+  it("fresh: it is not proof: code under test that sets out to forge it can (plan 4.5: completion is self-reported)", async () => {
     // The code runs in the interpreter that produces the report. Here it reaches the
     // harness's own frame and empties the tests before they run.
     const forged = lines(
@@ -934,7 +1158,7 @@ describe("what the report is not", () => {
       "    if part['mode'] == 'checks':",
       "        part['code'] = 'assert True'",
     );
-    expect(await checks(forged, "assert triple(2) == 6\nassert triple(3) == 9")).toEqual({
+    expect(await fresh(job(forged, "assert triple(2) == 6\nassert triple(3) == 9"))).toEqual({
       stdout: "",
       stderr: "",
       error: null,

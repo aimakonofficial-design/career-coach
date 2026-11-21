@@ -349,6 +349,27 @@ describe("the pool", () => {
     await single.close();
   });
 
+  it("a result that does not have the shape of a result is a crash, not a result", async () => {
+    // json.dumps looks its encoder up when it is called, so code can make the harness
+    // return any text. Text that parses as JSON but is no result must not travel further.
+    const forged = (text: string) =>
+      run(
+        `import json\nclass Fake:\n    def encode(self, value):\n        return ${JSON.stringify(text)}\njson._default_encoder = Fake()`,
+      );
+    const malformed = {
+      kind: "crash",
+      message: "the harness returned something that is not a result",
+    };
+    expect(await forged('{"stdout": 1, "stderr": "", "error": null}')).toEqual(malformed);
+    expect(
+      await forged('{"stdout": "", "stderr": "", "error": null, "checks": {"total": 1}}'),
+    ).toEqual(malformed);
+    expect(await forged('{"stdout": "forged", "stderr": "", "error": null, "extra": 1}')).toEqual({
+      kind: "result",
+      result: { stdout: "forged", stderr: "", error: null },
+    });
+  });
+
   it("runs more jobs than workers, with every result matched to its job", async () => {
     const outputs = await Promise.all(
       Array.from({ length: 9 }, (_, i) => result(`print(${i} * ${i})`).then((r) => r.stdout)),

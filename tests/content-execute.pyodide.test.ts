@@ -278,44 +278,58 @@ describe("screen execution", () => {
     ]);
   });
 
-  it("X4 names the failing check: values without a literal, a setup step, a line in the solution, a long statement", async () => {
-    const failing = async (solution: string, tests: string) => {
-      const { lines, summary } = await execute(
-        treeWithScreens((screens) => {
-          screens[1]!.exercise!.solution = solution;
-          screens[1]!.exercise!.tests = tests;
-        }),
-      );
-      expect(summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
-      expect(lines).toHaveLength(1);
-      return lines[0]!.replace(`error X4 ${at("/1/exercise/solution")}: `, "");
-    };
+  it("X4 names the failing check: values, a setup step, a line in the solution, long texts", async () => {
     const double = "def triple(n):\n    return n * 2";
-    expect(await failing(double, "want = 6\nassert triple(1) == 2\nassert triple(2) == want")).toBe(
-      'check 2 of 2 failed (tests line 3): "assert triple(2) == want" raised AssertionError; left 4, == right 6',
-    );
-    expect(await failing(double, "assert triple(1) == 2\nx = triple(None)\nassert x")).toBe(
-      'the tests stopped in a setup step, after 1 of 2 checks (tests line 2): "x = triple(None)" raised ' +
-        "TypeError: unsupported operand type(s) for *: 'NoneType' and 'int' (solution line 2)",
-    );
-    expect(
-      await failing(
-        double,
+    // One tree and one run: each case is a copy of screen 1 with a wrong solution.
+    const cases: [tests: string, message: string | RegExp][] = [
+      [
+        "want = 6\nassert triple(1) == 2\nassert triple(2) == want",
+        'check 2 of 2 failed (tests line 3): "assert triple(2) == want" raised AssertionError; left 4, == right 6',
+      ],
+      [
+        "assert triple(1) == 2\nx = triple(None)\nassert x",
+        'the tests stopped in a setup step, after 1 of 2 checks (tests line 2): "x = triple(None)" raised ' +
+          "TypeError: unsupported operand type(s) for *: 'NoneType' and 'int' (solution line 2)",
+      ],
+      [
         "try:\n    assert triple(2) > 5, 'too small'\nexcept KeyError:\n    pass",
-      ),
-    ).toBe(
-      "check 1 of 1 failed (tests line 1): \"try:\\n    assert triple(2) > 5, 'too small'\\nexcept KeyError:\\n    pass\" " +
-        "raised AssertionError: too small",
+        "check 1 of 1 failed (tests line 1): \"try:\\n    assert triple(2) > 5, 'too small'\\nexcept KeyError:\\n    pass\" " +
+          "raised AssertionError: too small",
+      ],
+      [
+        "assert triple(2) in [6, 9], 'six or nine'",
+        "check 1 of 1 failed (tests line 1): \"assert triple(2) in [6, 9], 'six or nine'\" raised " +
+          "AssertionError: six or nine; left 4, in right [6, 9]",
+      ],
+      [
+        `assert triple(1) == ${JSON.stringify("x".repeat(300))}`,
+        /^check 1 of 1 failed \(tests line 1\): "assert triple\(1\) == \\"x+\.\.\." raised AssertionError; got 2, expected 'x+\.\.\.$/,
+      ],
+      [
+        // The exception's type and message are cut too.
+        `Long = type('${"T".repeat(300)}', (Exception,), {})\ndef boom():\n    raise Long('${"m".repeat(300)}')\nboom()`,
+        /^check 1 of 1 failed \(tests line 4\): "boom\(\)" raised T{117}\.\.\.: m{117}\.\.\.$/,
+      ],
+    ];
+    const { lines, summary } = await execute(
+      treeWithScreens((screens) => {
+        for (const [tests] of cases) {
+          const exercise = { ...screens[1]!.exercise, solution: double, tests };
+          screens.push({ ...screens[1]!, exercise });
+        }
+      }),
     );
-    expect(await failing(double, "assert triple(2) in [6, 9], 'six or nine'")).toBe(
-      "check 1 of 1 failed (tests line 1): \"assert triple(2) in [6, 9], 'six or nine'\" raised " +
-        "AssertionError: six or nine; left 4, in right [6, 9]",
-    );
-    const long = await failing(double, `assert triple(1) == ${JSON.stringify("x".repeat(300))}`);
-    expect(long).toMatch(
-      /^check 1 of 1 failed \(tests line 1\): "assert triple\(1\) == \\"x+\.\.\." raised AssertionError; got 2, expected 'x+\.\.\.$/,
-    );
-    expect(long.length).toBeLessThan(400);
+    // The fixture's 8, and for each copy its example (executed) and its exercise (failed).
+    expect(summary).toEqual({ executed: 8 + cases.length, notExecuted: 1, failed: cases.length });
+    expect(lines).toHaveLength(cases.length);
+    cases.forEach(([, message], index) => {
+      const prefix = `error X4 ${at(`/${4 + index}/exercise/solution`)}: `;
+      const line = lines.find((found) => found.startsWith(prefix));
+      const text = line?.slice(prefix.length);
+      if (typeof message === "string") expect(text).toBe(message);
+      else expect(text).toMatch(message);
+      expect(text?.length).toBeLessThan(420);
+    });
   });
 
   it("X5: a starter that does not compile; X6: tests that pass against the starter", async () => {
