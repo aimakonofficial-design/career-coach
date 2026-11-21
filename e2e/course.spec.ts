@@ -1,12 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { grant, signIn } from "./helpers";
 
 const course = "w01-python-that-runs-unattended";
 const coursePath = (locale: string) => `/${locale}/courses/${course}`;
 
-async function signedIn(page: Page, name: string) {
-  await signIn(page, `e2e-course-${name}-${Date.now()}@example.test`);
+/** Signs in a new learner; by default one enrolled in the (internal) Frontier track. */
+async function signedIn(
+  page: Page,
+  name: string,
+  access: { track?: string; admin?: boolean } = { track: "frontier" },
+) {
+  const email = `e2e-course-${name}-${Date.now()}@example.test`;
+  await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  await grant(email, access);
 }
 
 async function noSidewaysScroll(page: Page) {
@@ -143,4 +150,55 @@ test("the course page opens no dialog on load", async ({ page }, testInfo) => {
     await expect(page.locator('[role="dialog"], dialog[open]')).toHaveCount(0);
   }
   expect(dialogs).toBe(0);
+});
+
+test("a learner who is not enrolled gets the same not-found page as for a course that does not exist", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, `unenrolled-${testInfo.project.name}`, {});
+  const seen: { status: number | undefined; text: string }[] = [];
+  for (const id of [course, "w99-no-such-course"]) {
+    const response = await page.goto(`/en/courses/${id}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText("Python that runs unattended")).toHaveCount(0);
+    expect(await page.content()).not.toContain("Python that runs unattended");
+    seen.push({
+      status: response?.status(),
+      text: (await page.locator("body").innerText()).replaceAll(id, "<id>"),
+    });
+  }
+  // Nothing tells the two apart: a 404, never a 403, and the same words.
+  expect(seen[0]?.status).toBe(404);
+  expect(seen[0]).toEqual(seen[1]);
+  // The tab title does not name the course either.
+  await page.goto(coursePath("en"));
+  expect(await page.title()).not.toContain("Python");
+});
+
+test("enrolment in another track does not open a Frontier course", async ({ page }, testInfo) => {
+  await signedIn(page, `other-track-${testInfo.project.name}`, { track: "no-such-track" });
+  const response = await page.goto(coursePath("en"));
+  expect(response?.status()).toBe(404);
+  await expect(page.getByText("Python that runs unattended")).toHaveCount(0);
+});
+
+test("an admin opens a course without being enrolled", async ({ page }, testInfo) => {
+  await signedIn(page, `admin-${testInfo.project.name}`, { admin: true });
+  const response = await page.goto(coursePath("en"));
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Python that runs unattended");
+  // Still a real not-found for a course that does not exist.
+  expect((await page.goto("/en/courses/w99-no-such-course"))?.status()).toBe(404);
+});
+
+test("access follows the enrolment at once: enrolled after a refusal, the course opens", async ({
+  page,
+}, testInfo) => {
+  const email = `e2e-course-late-${testInfo.project.name}-${Date.now()}@example.test`;
+  await signIn(page, email);
+  await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  expect((await page.goto(coursePath("en")))?.status()).toBe(404);
+  await grant(email, { track: "frontier" });
+  expect((await page.goto(coursePath("en")))?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Python that runs unattended");
 });

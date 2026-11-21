@@ -7,7 +7,7 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
 import { auth } from "@/server/auth";
-import { content } from "@/server/content";
+import { courseAccess } from "@/server/course-access";
 
 type Props = { params: Promise<{ locale: string; courseId: string }> };
 
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // so nothing about a course is read before the session is known.
   const session = await auth();
   if (!session?.user || !isLocale(locale)) return {};
-  const course = content().getCourse(locale, courseId);
+  const course = (await courseAccess(session.user.id)).getCourse(locale, courseId);
   return course ? { title: course.title } : {};
 }
 
@@ -31,9 +31,12 @@ export default async function CoursePage({ params }: Props) {
   const session = await auth();
   if (!session?.user) return redirect({ href: "/sign-in", locale });
 
-  const course = content().getCourse(locale, courseId);
+  // What this user may open: a course they are not enrolled for looks like one that
+  // does not exist.
+  const access = await courseAccess(session.user.id);
+  const course = access.getCourse(locale, courseId);
   if (!course) notFound();
-  const screens = content().getScreens(locale, courseId);
+  const screens = access.getScreens(locale, courseId);
   const t = await getTranslations("course");
   // Each field says which language it is really in; the notice goes next to what is in English.
   const langOf = (field: keyof typeof course.fieldLocales) => fieldLang(course, field, locale);

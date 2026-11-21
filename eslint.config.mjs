@@ -47,6 +47,34 @@ const eslintConfig = [
       ],
     },
   },
+  {
+    // Pages reach course content only through the access layer, which checks enrolment
+    // (docs/decisions/0010), and never the operator-only repository.
+    files: ["src/app/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/server/content",
+              message: "Use courseAccess() from @/server/course-access: it checks enrolment.",
+            },
+            {
+              name: "@/server/repositories/admin",
+              message: "Operator actions run from the command line only.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@/generated/prisma/*", "@prisma/client"],
+              message: "Query through a repository in src/server/repositories.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 ];
 
