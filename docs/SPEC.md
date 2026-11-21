@@ -173,6 +173,8 @@ An authoring CLI in the repo validates a course: JSON parses, 10 quiz items, eve
 
 Where code runs, and the rule that never changes: the validator and build execute course code from the repository in a Node-hosted Pyodide pool that prevents accidents but is not a security sandbox; it runs only content that passed review in a pull request. Code written by a learner runs in exactly two places: Pyodide inside the learner's own browser, and the isolated container runner for torch exercises. Learner code never runs in the validator, the build, or any server process of the web app.
 
+Course access is by enrolment: a signed-in user can open a course only if enrolled in a track that contains it, or with role admin; everyone else gets the same 404 as for a course that does not exist. Enrolments are created by the path engine (Phase 3) and, for internal tracks, by an owner-run command that records who granted what and when.
+
 ## 7. Architecture and stack
 
 &#91;embedded content: system architecture · browser, server, four services, content repo\]
@@ -266,7 +268,7 @@ Implement the users and subscriptions tables from SPEC section 8 and a sign-in p
 
 ```markdown
 Phase 1. Read docs/SPEC.md section 6 and the files in content/courses/w01-*.
-Build: (a) TypeScript types for course.json, screens.*.json, quiz.*.json, practice.*.json; (b) a build step `pnpm content:build` that validates every course and compiles content/ into static JSON under public/content/<locale>/; (c) a validator `pnpm content:validate` that fails on: invalid JSON, a quiz without exactly 10 items, any example or exercise test that does not pass when run against the solution with Pyodide in Node (use pyodide npm package), a lesson concept over 250 words, a non-free or dead URL; (d) run the validator in CI.
+Build: (a) TypeScript types for course.json, screens.*.json, quiz.*.json, practice.*.json; (b) a build step `pnpm content:build` that validates every course and compiles content/ into a server-only `.content/` folder (gitignored, read through a server module; nothing with solutions, tests, answers or the internal track may be served from public/); (c) a validator `pnpm content:validate` that fails on: invalid JSON, a quiz without exactly 10 items, any example or exercise test that does not pass when run against the solution with Pyodide in Node (use pyodide npm package), a lesson concept over 250 words, a non-free or dead URL; (d) run the validator in CI.
 Then render Course 1 read-only at /courses/w01-python-unattended with the course page (list of lessons, project, quiz) and each lesson at /courses/<id>/lessons/<n> using the two-pane layout in SPEC section 3. No interactivity yet beyond navigation. Stop when all 62 courses pass the validator and Course 1 renders in both locales.
 ```
 
