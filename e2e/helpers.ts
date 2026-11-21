@@ -2,7 +2,13 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { Client } from "pg";
-import { MAGIC_LINK_DIR } from "../playwright.config";
+import { MAGIC_LINK_DIR, RUN_ID } from "../playwright.config";
+
+/**
+ * A new address for a test user of this run. Every spec builds its addresses here, so
+ * that the run's clean-up finds them and no other run's clean-up does.
+ */
+export const testEmail = (name: string) => `e2e-${RUN_ID}-${name}-${Date.now()}@example.test`;
 
 /** Reads the sign-in link the server wrote for this address (APP_ENV=test only). */
 export async function readMagicLink(email: string): Promise<string> {
