@@ -1,6 +1,11 @@
 import os from "node:os";
 import { Worker } from "node:worker_threads";
-import { PY_HARNESS, type SnippetJob, type SnippetResult } from "../../src/content/py-harness";
+import {
+  PY_HARNESS,
+  parseSnippetResult,
+  type SnippetJob,
+  type SnippetResult,
+} from "../../src/content/py-harness";
 
 export type PoolOutcome =
   | { kind: "result"; result: SnippetResult }
@@ -102,13 +107,16 @@ export class PyodidePool {
       return crash(`the job could not be sent to a worker: ${(error as Error).message}`);
     }
     timer = setTimeout(() => crash("Pyodide did not start in time"), this.startupMs);
-    worker.on("message", (message: { ready?: true; result?: SnippetResult; crash?: string }) => {
+    worker.on("message", (message: { ready?: true; result?: unknown; crash?: string }) => {
       if (message.ready) {
         clearTimeout(timer);
         const seconds = this.timeoutMs / 1000;
         timer = setTimeout(() => finish({ kind: "timeout", seconds }), this.timeoutMs);
       } else if (message.result) {
-        finish({ kind: "result", result: message.result });
+        // What the interpreter returned is read as data, never trusted to have the right shape.
+        const result = parseSnippetResult(message.result);
+        if (result) finish({ kind: "result", result });
+        else crash("the harness returned something that is not a result");
       } else {
         crash(message.crash ?? "unknown failure");
       }
