@@ -52,7 +52,8 @@
   "content": {
     "courseNotTranslated": "This course is not translated yet; it is shown in English.",
     "partlyTranslated": "Parts of this course are not translated yet; they are shown in English.",
-    "lessonsNotTranslated": "These lessons are not translated yet; they are shown in English."
+    "lessonsNotTranslated": "These lessons are not translated yet; they are shown in English.",
+    "lessonNotTranslated": "This lesson is not translated yet; it is shown in English."
   },
   "course": {
     "home": "Career Coach",
@@ -76,5 +77,18 @@
     "title": "Page not found",
     "body": "This page does not exist, or the lesson number is out of range.",
     "back": "Back to the start"
+  },
+  "lesson": {
+    "navigation": "Lesson navigation",
+    "previous": "Previous",
+    "next": "Next",
+    "backToCourse": "Back to course",
+    "position": "{current} / {total}",
+    "dotLabel": "Lesson {n}: {title}",
+    "example": "Example",
+    "expectedOutput": "Expected output",
+    "yourTask": "Your task",
+    "starterCode": "Starter code",
+    "exampleCode": "Example code"
   }
 }
