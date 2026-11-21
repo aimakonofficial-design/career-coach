@@ -44,6 +44,7 @@ enrolments from the path engine, they are made by hand, after the person has sig
 ```bash
 pnpm course-access admin you@example.com              # every course, no enrolment needed
 pnpm course-access enroll you@example.com frontier    # the courses of one track
+pnpm course-access enroll you@example.com frontier --by "Your Name"   # say who is granting
 ```
 
 - **Which database.** The one in `DATABASE_URL`: the shell's value if there is one, otherwise
@@ -57,11 +58,50 @@ pnpm course-access enroll you@example.com frontier    # the courses of one track
   lower case). The command never acts on a near match; it says when one exists.
 - pnpm prints the command line, address included, in your own terminal. The script itself
   never prints or stores the address.
-- Both commands are safe to repeat. There is no command to undo them yet and no record of
-  who was granted what: delete the row in `enrollments`, or set `users.role` back to
-  `learner`.
+- Both commands are safe to repeat. There is no command to undo them yet: delete the row in
+  `enrollments`, or set `users.role` back to `learner`. An undo made by hand is not
+  recorded anywhere.
 - Access changes apply on the next page load. A page already open in a browser tab stays
   readable there until it is reloaded.
+
+### The record of grants (`access_grants`)
+
+Every grant made with `pnpm course-access` writes one row to `access_grants`, in the same
+transaction as the grant: if the row cannot be written, the grant is not made, and there is
+no row without a grant. A repeat that changes nothing still writes a row, with `changed`
+false. The command prints who it recorded. To list the grants, newest first (times are UTC):
+
+```bash
+psql "$DATABASE_URL" -c "SELECT created_at, granted_by, command, action, track_id, subject_user_id, changed FROM access_grants ORDER BY created_at DESC"
+```
+
+| Column            | Meaning                                                                     |
+| ----------------- | --------------------------------------------------------------------------- |
+| `granted_by`      | Who: the name given with `--by`, otherwise the operating system's user name |
+| `command`         | The command as typed, with `<email>` in place of the address                |
+| `action`          | What: `admin` or `enroll`; `track_id` is the track of an enrolment          |
+| `subject_user_id` | To whom: `users.id`, never an email address                                 |
+| `changed`         | False when the user already was an admin, or already enrolled in that track |
+| `created_at`      | When                                                                        |
+
+- **Which of the two "who" is.** `command` contains `--by` exactly when the name was typed;
+  otherwise `granted_by` is the operating system's user name. `--by` takes a name of up to
+  80 characters and refuses anything with an `@`, so that no address enters the table.
+- **What this record is, and is not.** It is an honest operator's log. `granted_by` is
+  whatever `--by` or the machine's user name says; nothing checks it. The application never
+  updates or deletes a row and has no code that could, but the table is not tamper-proof:
+  anyone who holds the database address can change or delete rows, or grant access with
+  SQL and leave no row at all. Do not treat it as proof against a dishonest operator.
+- **What it does not cover.** Only `pnpm course-access`. Enrolments created later by the
+  path engine (Phase 3) are not recorded here, nor are changes made straight in the
+  database, nor the removal of access.
+- **When a user is deleted,** their rows stay and `subject_user_id` becomes empty. What is
+  lost is to whom the grant was made: the address was never stored, so it cannot be
+  recovered from this table. Who granted, what, when and by which command remain.
+- **Retention is not decided.** Nothing deletes these rows, and how long they should be kept
+  is an open question for the owner. A row holds an operator's name and a user id.
+- **Rolling the migration back** (`down.sql`) drops the table and every row in it. Take a
+  backup first.
 
 ## Content
 
