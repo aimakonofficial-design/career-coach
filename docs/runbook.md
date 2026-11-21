@@ -35,6 +35,26 @@ Sign in with any email address: with no `AUTH_RESEND_KEY`, the sign-in link is p
 `pnpm dev` console. Google sign-in appears once `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are
 set (redirect URI: `<AUTH_URL>/api/auth/callback/google`).
 
+## Content
+
+- **A fresh clone has no `.content/`.** `pnpm dev` and `pnpm build` create it. If a page says
+  `No compiled content … Run "pnpm content:build" first`, run that command.
+- **`content:build will not write to …: it holds files that no build wrote`.** The folder was
+  written by an older build (before the `.content-build` marker) or is not a build output.
+  If it is the project's own `.content/`, delete it and run the build again.
+- **`another build is using …`.** A build is running, or one was killed and left
+  `.content.lock`. If no build is running, delete `.content.lock`. Folders named
+  `.content.tmp-*` are leftovers of a killed build; the next build removes them.
+- **A build stopped with errors.** `pnpm content:validate` gives the full report. An error in
+  a translated file does not stop the build: the file is left out and English is shown.
+- **The CI content job is red at "Verify cached Pyodide packages".** A package file in the
+  Actions cache does not match Pyodide's lock file. Delete the cache entry
+  `pyodide-wheels-…` (repository settings, Actions, Caches) and re-run; the job downloads a
+  fresh copy and checks it.
+- **Dead links.** The weekly "Content links" workflow opens an issue listing them. They are
+  fixed in the content by the content team, not in code. "Unverified" links are sites that
+  refused an automated request; check them by hand only if they stay unverified.
+
 ## Environments
 
 | Stage      | `APP_ENV`     | Receives                             | Database                         |

@@ -14,6 +14,16 @@ The SPEC file on disk is still the original text. Three owner decisions given ve
 
 The owner approved this plan on 2026-11-18 with refinements, and decided further points on 2026-11-19. Where this plan and a decision record differ, the decision record wins: `docs/decisions/0004` (phases belong to tracks; duplicate keys), `0007` (autonomy and hard stops), `0008` (word limit, stray `<` as rule H3, host list with kinds and http exceptions, plain http as an error, `assumes`, unique phase ids, `test_messages` as rule S5). Items 2 and 3 were delivered as 2a, 2b, 2c, 3a and 3c; 3b is the HTML allowlist (H1, H2).
 
+As built (2026-11-21), where the sections below say otherwise:
+
+- **Section 5 (validator).** The reviewed not-executed list is `content/schemas/not-executed.json`; a listed snippet is run and must fail (`docs/decisions/0006`). Rule H1 also requires the table content model, `<li>` directly in a list, and no heading inside a heading (`0009`). Screen rules S3, S4 and execution rules X1 to X9 are as in the rules table, with X9 for host imports.
+- **Section 5.6 (runtime).** Measured, not estimated: about 100 seconds locally; in CI the content job takes 15 to 20 minutes after the pool was changed to one interpreter per core. That is above the 5-minute mark; what to do about it is the owner's decision (`0006`).
+- **Section 6 (build) and 9.1.** See `docs/decisions/0005`: layout, what may reach a browser, the output-folder guard and lock, the loader.
+- **Section 8.1 (routes).** The course page has no phase label: phases belong to tracks and the only track is internal. Courses are not listed anywhere, pending the owner's answer in issue #27. An address under a locale that no page matches gets the localised not-found page.
+- **Section 8.3 (sanitiser).** The build uses the `sanitize-html` library as planned; allowed markup does not survive byte for byte (`0009`). Content HTML is rendered by `ContentHtml`, always a `div`, never inside a `p`, `a` or `li`; lists of content items are built from `div`s.
+- **Section 10 (CI).** The content job also checks the packages Pyodide downloads against its lock file, before and after course code runs (`0006` says what that does and does not prove). Branch protection is not available on the repository's current plan, so "a PR cannot merge if a gate fails" is enforced by the process, not by GitHub.
+- **Section 12 (items).** Item 4 was delivered as 4a and 4b; item 6 as five PRs (sanitiser, output-folder guard and its follow-up, build, loader); items 8 and 9 as two PRs; plus two unplanned PRs for the validator's placement rules and for test stability. Item 7's red-run evidence is linked from PR #29.
+
 ## 1. Goal and scope
 
 **Goal.** `pnpm content:validate` checks every course and runs in CI; `pnpm content:build` compiles `content/` into per-locale JSON; Course 1 renders read-only (course page and each lesson in the two-pane layout) in en, ru and uz, on desktop and on a phone in portrait.
