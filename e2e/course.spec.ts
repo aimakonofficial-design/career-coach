@@ -23,6 +23,29 @@ test("a signed-out visitor is sent to sign-in from a course", async ({ page }) =
   await expect(page).toHaveURL(/\/ru\/sign-in$/);
 });
 
+test("a signed-out visitor learns nothing about a course, not even whether it exists", async ({
+  request,
+}) => {
+  const real = ["en", "ru"].map(coursePath);
+  const responses = [];
+  for (const path of [...real, "/en/courses/w99-no-such-course"]) {
+    const kinds: Record<string, string>[] = [{}, { RSC: "1" }];
+    for (const headers of kinds) {
+      const response = await request.get(path, { maxRedirects: 0, headers });
+      responses.push({ path, status: response.status(), body: await response.text() });
+    }
+  }
+  for (const { path, body } of responses) {
+    // Neither the redirect's own body nor the data for client navigation names the course.
+    expect(body, path).not.toContain("Python that runs unattended");
+    expect(body, path).not.toContain("который работает без присмотра");
+    expect(body, path).not.toContain("generators");
+  }
+  // A real course and one that does not exist answer alike.
+  expect(responses[0]!.status).toBe(responses[4]!.status);
+  expect(responses[1]!.status).toBe(responses[5]!.status);
+});
+
 test("the course page shows lessons, project and quiz in three languages", async ({
   page,
 }, testInfo) => {
@@ -57,7 +80,11 @@ test("the course page shows lessons, project and quiz in three languages", async
   await expect(page.getByTestId("fallback-notice")).toHaveCount(0);
   // Uzbek has no translation yet: English text, marked as English, with a notice.
   await page.goto(coursePath("uz"));
-  await expect(page.getByTestId("fallback-notice").first()).toContainText("ingliz tilida");
+  // One line, and it says the whole course is not translated (not "parts of it", and not
+  // a second line for the lessons).
+  await expect(page.getByTestId("fallback-notice")).toHaveText([
+    "Bu kurs hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda.",
+  ]);
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("Python that runs unattended");
   await expect(title).toHaveAttribute("lang", "en");
@@ -75,7 +102,14 @@ test("an unknown course gives a localised not-found page with a way back", async
   page,
 }, testInfo) => {
   await signedIn(page, `404-${testInfo.project.name}`);
-  for (const path of ["/en/courses/w99-no-such-course", "/en/courses/..%2Ftracks"]) {
+  for (const path of [
+    "/en/courses/w99-no-such-course",
+    "/en/courses/..%2Ftracks",
+    // Addresses no page matches get the same page, not the framework's English default.
+    `${coursePath("en")}/x`,
+    "/en/courses",
+    "/en/nope/deeper",
+  ]) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
@@ -84,6 +118,17 @@ test("an unknown course gives a localised not-found page with a way back", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Страница не найдена");
   await page.getByRole("link", { name: "На главную" }).click();
   await expect(page).toHaveURL(/\/ru$/);
+});
+
+test("long words in a course do not push a small phone sideways", async ({ page }, testInfo) => {
+  await signedIn(page, `narrow-${testInfo.project.name}`);
+  await page.setViewportSize({ width: 320, height: 568 });
+  // Course 6 has a 33-character unbroken name in a note.
+  for (const locale of ["en", "ru"]) {
+    await page.goto(`/${locale}/courses/w06-let-s-build-gpt-part-1`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await noSidewaysScroll(page);
+  }
 });
 
 test("the course page opens no dialog on load", async ({ page }, testInfo) => {

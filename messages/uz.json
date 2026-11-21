@@ -50,9 +50,9 @@
     }
   },
   "content": {
-    "lessonNotTranslated": "Bu dars hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda.",
     "courseNotTranslated": "Bu kurs hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda.",
-    "partlyTranslated": "Bu kursning bir qismi hali tarjima qilinmagan va ingliz tilida ko‘rsatilgan."
+    "partlyTranslated": "Bu kursning bir qismi hali tarjima qilinmagan va ingliz tilida ko‘rsatilgan.",
+    "lessonsNotTranslated": "Bu darslar hali tarjima qilinmagan; ular ingliz tilida ko‘rsatilmoqda."
   },
   "course": {
     "home": "Career Coach",

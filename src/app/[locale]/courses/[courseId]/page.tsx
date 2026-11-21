@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { FallbackNotice } from "@/components/content/fallback-notice";
+import { fallbackKind, fieldLang } from "@/content/fallback";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
@@ -12,7 +13,11 @@ type Props = { params: Promise<{ locale: string; courseId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, courseId } = await params;
-  const course = isLocale(locale) ? content().getCourse(locale, courseId) : null;
+  // The response that sends a signed-out visitor to sign-in carries this metadata too,
+  // so nothing about a course is read before the session is known.
+  const session = await auth();
+  if (!session?.user || !isLocale(locale)) return {};
+  const course = content().getCourse(locale, courseId);
   return course ? { title: course.title } : {};
 }
 
@@ -31,14 +36,8 @@ export default async function CoursePage({ params }: Props) {
   const screens = content().getScreens(locale, courseId);
   const t = await getTranslations("course");
   // Each field says which language it is really in; the notice goes next to what is in English.
-  const langOf = (field: keyof typeof course.fieldLocales) =>
-    course.fieldLocales[field] === locale ? undefined : course.fieldLocales[field];
-  // A course without a project has nothing to translate there, so that field does not count.
-  const shown = (["title", "goal", "deliverables", "project"] as const).filter(
-    (field) => field !== "project" || course.project !== null,
-  );
-  const fallbacks = shown.filter((field) => course.fieldLocales[field] !== locale).length;
-  const total = shown.length;
+  const langOf = (field: keyof typeof course.fieldLocales) => fieldLang(course, field, locale);
+  const fallback = fallbackKind(course, locale);
   const step = "flex min-h-11 items-center gap-3 rounded-lg px-2 py-1";
   const circle = "border-muted-foreground/40 size-5 shrink-0 rounded-full border-2";
 
@@ -63,7 +62,7 @@ export default async function CoursePage({ params }: Props) {
             {course.goal}
           </p>
         </section>
-        {fallbacks === 0 ? null : <FallbackNotice kind={fallbacks === total ? "course" : "part"} />}
+        {fallback === "none" ? null : <FallbackNotice kind={fallback} />}
 
         <div
           role="progressbar"
@@ -80,7 +79,10 @@ export default async function CoursePage({ params }: Props) {
           </h2>
           {screens ? (
             <>
-              {screens.sourceLocale === locale ? null : <FallbackNotice kind="lesson" />}
+              {/* One notice is enough when the whole course is already marked as English. */}
+              {screens.sourceLocale === locale || fallback === "course" ? null : (
+                <FallbackNotice kind="lessons" />
+              )}
               <ol
                 className="flex flex-col"
                 lang={screens.sourceLocale === locale ? undefined : screens.sourceLocale}
@@ -88,8 +90,8 @@ export default async function CoursePage({ params }: Props) {
                 {course.lessons.map((lesson) => (
                   <li key={lesson.n} className={step}>
                     <span className={circle} aria-hidden="true" />
-                    <span>
-                      <span className="text-muted-foreground mr-2 tabular-nums">{lesson.n}.</span>
+                    <span className="min-w-0 break-words">
+                      <span className="text-muted-foreground tabular-nums">{lesson.n}.</span>{" "}
                       {lesson.title}
                     </span>
                   </li>
@@ -107,11 +109,11 @@ export default async function CoursePage({ params }: Props) {
           <h2 id="project-heading" className="text-lg font-semibold">
             {t("project")}
           </h2>
-          <ul className="flex flex-col gap-3" lang={langOf("deliverables")}>
+          <ul className="flex flex-col gap-3">
             {course.deliverables.map((deliverable, index) => (
-              <li key={index} className="flex gap-3 px-2">
+              <li key={index} className="flex gap-3 px-2" lang={langOf("deliverables")}>
                 <span className={`${circle} mt-0.5`} aria-hidden="true" />
-                <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex min-w-0 flex-col gap-1 break-words">
                   <p className="font-medium">
                     <span className="text-muted-foreground mr-2 text-sm font-normal" lang={locale}>
                       {t(`kind.${deliverable.kind}`)}
@@ -123,8 +125,8 @@ export default async function CoursePage({ params }: Props) {
                   ) : null}
                   {deliverable.resources.length > 0 ? (
                     <ul className="flex flex-col">
-                      {deliverable.resources.map(([label, url]) => (
-                        <li key={url}>
+                      {deliverable.resources.map(([label, url], position) => (
+                        <li key={`${position}-${url}`}>
                           <a
                             href={url}
                             target="_blank"
@@ -140,8 +142,8 @@ export default async function CoursePage({ params }: Props) {
                 </div>
               </li>
             ))}
-            {course.project?.deliverables.map((item) => (
-              <li key={item} className={step} lang={langOf("project")}>
+            {course.project?.deliverables.map((item, position) => (
+              <li key={`${position}-${item}`} className={step} lang={langOf("project")}>
                 <span className={circle} aria-hidden="true" />
                 <span>{item}</span>
               </li>

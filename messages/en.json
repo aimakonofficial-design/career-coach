@@ -50,9 +50,9 @@
     }
   },
   "content": {
-    "lessonNotTranslated": "This lesson is not translated yet; it is shown in English.",
     "courseNotTranslated": "This course is not translated yet; it is shown in English.",
-    "partlyTranslated": "Parts of this course are not translated yet; they are shown in English."
+    "partlyTranslated": "Parts of this course are not translated yet; they are shown in English.",
+    "lessonsNotTranslated": "These lessons are not translated yet; they are shown in English."
   },
   "course": {
     "home": "Career Coach",
