@@ -18,6 +18,11 @@ jobs:
     # and nothing after it in the same job publishes or deploys.
     permissions:
       contents: read
+    env:
+      # Not a secret and not a real database: `pnpm install` generates the Prisma client,
+      # and its configuration insists on the variable. A called workflow does not get the
+      # caller's environment.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/not_used_by_this_job
     steps:
       - uses: actions/checkout@v4
         # Course code runs in this job: do not leave the job token in .git/config.

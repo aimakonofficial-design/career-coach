@@ -5,11 +5,17 @@
 # on main covers everything else). When in doubt the answer is "true".
 set -euo pipefail
 
-pattern='^(content/'
+# Git puts a path with unusual characters in double quotes: allow for the quote.
+pattern='^"?(content/'
 pattern+='|scripts/content/|src/content/|scripts/ci/'
-pattern+='|tests/fixtures/content/|tests/content-|tests/py-harness|tests/pyodide-|tests/verify-wheels'
-pattern+='|vitest\.pyodide\.config\.mts$'
-pattern+='|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$'
-pattern+='|\.github/workflows/(ci|content-exec|content-nightly)\.yml$)'
+# The validator reads the list of locales from here.
+pattern+='|src/i18n/locales\.ts"?$'
+pattern+='|tests/fixtures/content/|tests/stubs/|tests/content-|tests/py-harness|tests/verify-wheels'
+pattern+='|tests/.*\.pyodide\.test\.ts"?$'
+pattern+='|vitest\.pyodide\.config\.mts"?$|tsconfig\.json"?$'
+pattern+='|package\.json"?$|pnpm-lock\.yaml"?$|pnpm-workspace\.yaml"?$'
+pattern+='|\.github/workflows/(ci|content-exec|content-nightly)\.yml"?$)'
 
-if grep -Eq "$pattern"; then echo true; else echo false; fi
+# Read everything first (so nothing upstream is cut off), and drop carriage returns.
+input="$(tr -d '\r')"
+if grep -Eq "$pattern" <<<"$input"; then echo true; else echo false; fi

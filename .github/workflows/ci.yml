@@ -7,7 +7,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces the run; pushes to main each finish, so a
+  # content change on main is never skipped because a later push cancelled its run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -78,7 +80,14 @@ jobs:
             echo "No base commit to compare with: course code will run."
             exit 0
           fi
-          exec="$(git diff --name-only "$BASE"...HEAD | scripts/ci/content-exec-needed.sh)"
+          # Renames are listed as a deletion and an addition, so a file moved out of a
+          # watched folder still counts. If the comparison itself fails, run it.
+          if ! changed="$(git -c core.quotepath=off diff --no-renames --name-only "$BASE"...HEAD)"; then
+            echo "exec=true" >> "$GITHUB_OUTPUT"
+            echo "Could not compare with the base commit: course code will run."
+            exit 0
+          fi
+          exec="$(printf '%s\n' "$changed" | scripts/ci/content-exec-needed.sh)"
           echo "exec=$exec" >> "$GITHUB_OUTPUT"
           echo "Course code will run: $exec"
 

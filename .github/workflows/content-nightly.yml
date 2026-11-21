@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   exec:
+    name: Content code execution
     uses: ./.github/workflows/content-exec.yml
     permissions:
       contents: read

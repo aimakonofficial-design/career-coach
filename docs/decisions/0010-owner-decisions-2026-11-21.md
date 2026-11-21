@@ -12,16 +12,18 @@ how it is built.
 > unenrolled, admin, and internal track. For now the only enrollment is my admin user on the
 > Frontier track; Phase 3 creates enrollments from the path engine."
 
-- Learner state is a table: `enrollments` (user, track). Users gain a `role` (`learner` or
-  `admin`).
+How it is built is the implementer's proposal within that decision, not more of the owner's
+words; it is reviewed with the pull request that builds it:
+
+- Learner state is a table: `enrollments` (user, track). Users already have a `role`
+  (`learner`, `mentor`, `admin`).
 - Pages do not call the content store directly. They ask an access layer in `src/server`
   that takes the signed-in user, answers "not found" for a course the user may not open, and
   only then reads content. A course the user may not open and a course that does not exist
   look the same.
-- The owner's account is made admin and enrolled with a command run by the owner; no email
-  address is stored in the repository.
-- Phase 3 replaces "no enrolment, no course" with enrolments created by the path engine and
-  the free-tier rule of SPEC section 9.
+- Proposed, for the owner to confirm: the owner's account is made admin and enrolled on
+  Frontier with a command the owner runs with their own email address, so that no address is
+  stored in the repository.
 
 ## 2. Course code runs in CI only when it can have changed, and every night
 
@@ -58,6 +60,8 @@ how it is built.
 > is the gate; do not merge anything whose final commit lacks green CI and both sign-offs."
 
 Unchanged in practice: every merge so far has had both sign-offs and green CI on its final
-commit. When the plan is upgraded, the required checks are the CI job names, including
-"Content rules and build"; "Content code execution" is skipped on changes that do not need
-it, which GitHub treats as passing.
+commit. Advice for when the plan is upgraded, not a decision: require the always-on jobs,
+including "Content rules and build" and "Does course code need to run?" (if that job fails,
+the code-execution job is skipped). The code-execution job is skipped on changes that do not
+need it; how a skipped called workflow appears to a required-check setting has not been
+verified.
