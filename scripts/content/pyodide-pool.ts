@@ -38,7 +38,9 @@ export class PyodidePool {
   private closed = false;
 
   constructor(options: PoolOptions = {}) {
-    const size = options.size ?? Math.max(1, Math.min(4, os.availableParallelism() - 1));
+    // One interpreter per core, at most four: on a two-core CI runner, leaving a core
+    // free meant a single worker and a 13-minute validation.
+    const size = options.size ?? Math.max(1, Math.min(4, os.availableParallelism()));
     if (!Number.isInteger(size) || size < 1)
       throw new Error("pool size must be a whole number, 1 or more");
     this.size = size;

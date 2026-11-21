@@ -85,9 +85,26 @@ So the rules are:
   for torch exercises, which needs one anyway.
 
 Also known: wheels fetched by Pyodide are not checked against the hashes in `pyodide-lock.json`
-when running in Node; the CI content job (plan item 7, not built yet) will verify them itself. Output written below Python's
+when running in Node. `pnpm content:verify-wheels` does that check, and the CI content job
+runs it on the restored cache before any content code and again at the end. It protects
+against a corrupted or compromised download, and against a bad package file saved to the cache
+by an earlier run. It does not protect against course code: that runs without a sandbox in the
+same job and could rewrite a package, the lock file or the check itself, so a green check at
+the end says nothing about malicious content. The defence against that is review of content
+before it merges, and a job that holds no secrets and cannot write.
+
+Output written below Python's
 `sys.stdout` (`os.write(1, ...)`) is not captured. `SystemExit` always counts as a failure,
 also with code 0. `inspect.getsource` on a class defined in an earlier part fails.
+
+## Measured in CI (2026-11-21, GitHub-hosted runner, run 44894694032)
+
+The content job took 26 min 46 s: the Pyodide tests 12 min 56 s and `pnpm content:validate`
+13 min 15 s (about 100 s on the laptop). The pool then used one worker fewer than the machine
+has cores, which is a single worker on a small runner; it now uses one per core. The plan
+(section 5.6) says that above 5 minutes the pool size is revisited first; that is done here,
+and the time after the change is recorded in the pull request. Whether the remaining time and
+its cost in Actions minutes are acceptable is the owner's decision.
 
 ## Measured on the real package (2026-11-19, 8-core laptop)
 
