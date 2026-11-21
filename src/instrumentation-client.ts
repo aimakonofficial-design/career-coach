@@ -1,5 +1,4 @@
 import * as Sentry from "@sentry/nextjs";
-import { noLearnerData } from "./lib/sentry-data";
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 if (dsn) {
@@ -7,7 +6,6 @@ if (dsn) {
     dsn,
     environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
     tracesSampleRate: 0.1,
-    dataCollection: noLearnerData,
   });
 }
 

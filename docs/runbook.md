@@ -141,18 +141,6 @@ another address than that (another port, `127.0.0.1` instead of `localhost`), se
 Promoting a build from staging to production: each stage has its own `APP_ORIGIN` and
 `AUTH_URL`; they are read when the server starts, never fixed at build time.
 
-### Sentry: what is never sent
-
-Both `Sentry.init` calls (`src/instrumentation.ts`, `src/instrumentation-client.ts`) pass
-`dataCollection: noLearnerData` (`src/lib/sentry-data.ts`): no request or response bodies,
-no cookies, no headers, no query strings, no user info, no query values, no local
-variables. A server action's request body is its input, which can be a learner's code, and
-the SDK would attach it otherwise. `tests/sentry-privacy.test.ts` reads the options each
-file really passes and fails if one is loosened. Errors from the database are reported by
-name, code and stack only (`src/server/guard.ts`). Not yet checked against a real event:
-after the first deploy with a DSN, cause one error in a server action on staging and look
-at the event in Sentry for a request body, cookies, headers or the learner's address.
-
 ## Database tests
 
 `pnpm test:db` runs the tests that need a real Postgres (files named `*.db.test.ts`): what

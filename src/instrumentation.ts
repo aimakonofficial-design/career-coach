@@ -1,5 +1,4 @@
 import * as Sentry from "@sentry/nextjs";
-import { noLearnerData } from "./lib/sentry-data";
 
 export async function register() {
   // Start-up validation: an invalid environment stops the server here, with the message
@@ -29,7 +28,6 @@ export async function register() {
     dsn,
     environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
     tracesSampleRate: 0.1,
-    dataCollection: noLearnerData,
   });
 }
 
