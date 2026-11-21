@@ -116,26 +116,60 @@ Staging mirrors production: same build, same migrations, real email, its own sec
 `src/server/env.ts` checks the environment when the server starts (`register()` in
 `src/instrumentation.ts` calls it), not at the first request. With a bad value `pnpm start`
 prints one line, `Invalid environment: <VARIABLE>: <what is wrong>`, and exits with code 1;
-fix the variable and start again.
+fix the variable and start again. `pnpm dev` prints the same line and stops as well, but its
+exit code is 0: Next's dev command ends with 0 whenever its server process ends, so read the
+line, not the code.
 
 `pnpm build` parses the same environment while it collects page data (it imports the
 database module), so a build needs `DATABASE_URL` (any non-empty value; nothing connects)
-and, when `APP_ENV` is staging, production or unset, a valid `APP_ORIGIN`. Neither is fixed
-into the build: both are read again when the server starts.
+and, when `APP_ENV` is staging, production or unset, a valid `APP_ORIGIN` and `AUTH_URL`.
+None is fixed into the build: all are read again when the server starts.
 
-| Variable                  | Rule                                                                                                                                                                                                                                                             |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ORIGIN`              | The site's own origin, exactly: scheme, host, port; no slash, path or anything else. Required on staging and production, and https there. A request to a server action whose `Origin` header is not this value is refused, so a wrong value refuses every action |
-| `AUTH_URL`                | Optional. When set it must be a URL with the same origin as `APP_ORIGIN` (it may carry a path)                                                                                                                                                                   |
-| `FEATURE_FLAGS`           | Comma-separated. The flags are `landing-exercise` and `course-locks`; a flag is on when listed. Any other name stops the server, so a typo cannot silently switch a flag off                                                                                     |
-| `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder). Honoured when `APP_ENV` is `development` or `test`. Set on staging or production, or with `APP_ENV` unset, they stop the server                                                                      |
+| Variable                  | Rule                                                                                                                                                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `APP_ORIGIN`              | The site's own origin, exactly: scheme, host, port; no slash, path or anything else. Required on staging and production, and https there. A request to a server action whose `Origin` header is not this value, character for character, is refused, so a wrong value refuses every action |
+| `AUTH_URL`                | Required on staging and production (without it sign-in links are built from the request's `Host` header). An http(s) URL with the same origin as `APP_ORIGIN`; it may carry a path                                                                                                         |
+| `FEATURE_FLAGS`           | Comma-separated. The flags are `landing-exercise` and `course-locks`; a flag is on when listed. Any other name stops the server, so a typo cannot silently switch a flag off. The message lists the flags and does not repeat what was typed                                               |
+| `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder). Honoured when `APP_ENV` is `development` or `test`. Set on staging or production, or with `APP_ENV` unset, they stop the server                                                                                                |
+| `PORT`                    | When set, a whole number from 1 to 65535                                                                                                                                                                                                                                                   |
 
-On development and test an unset `APP_ORIGIN` follows `AUTH_URL`'s origin, or else
-`http://localhost:<PORT or 3000>`. If you open the site under another address than that
-(another port, `127.0.0.1` instead of `localhost`), set `APP_ORIGIN` to the address you use.
+On development and test `AUTH_URL` is optional, and an unset `APP_ORIGIN` follows
+`AUTH_URL`'s origin, or else `http://localhost:<PORT or 3000>`. If you open the site under
+another address than that (another port, `127.0.0.1` instead of `localhost`), set
+`APP_ORIGIN` to the address you use.
 
-Promoting a build from staging to production: each stage has its own `APP_ORIGIN`; it is
-read when the server starts, never fixed at build time.
+Promoting a build from staging to production: each stage has its own `APP_ORIGIN` and
+`AUTH_URL`; they are read when the server starts, never fixed at build time.
+
+### Sentry: what is never sent
+
+Both `Sentry.init` calls (`src/instrumentation.ts`, `src/instrumentation-client.ts`) pass
+`dataCollection: noLearnerData` (`src/lib/sentry-data.ts`): no request or response bodies,
+no cookies, no headers, no query strings, no user info, no query values, no local
+variables. A server action's request body is its input, which can be a learner's code, and
+the SDK would attach it otherwise. `tests/sentry-privacy.test.ts` reads the options each
+file really passes and fails if one is loosened. Errors from the database are reported by
+name, code and stack only (`src/server/guard.ts`). Not yet checked against a real event:
+after the first deploy with a DSN, cause one error in a server action on staging and look
+at the event in Sentry for a request body, cookies, headers or the learner's address.
+
+## Database tests
+
+`pnpm test:db` runs the tests that need a real Postgres (files named `*.db.test.ts`): what
+a mocked client cannot prove, such as one atomic statement under parallel writes, CHECK
+constraints and cascades. They create and delete rows, so they run only against a migrated
+database whose name ends in `_test` or `_ci`; with any other `DATABASE_URL` (the
+development database included) the run fails at once with that rule and no test is
+skipped. `pnpm test` does not include them. CI runs them in the "Migrations on a fresh
+database" job, after the migration check.
+
+```bash
+createdb career_coach_scratch_test
+export DATABASE_URL="postgresql://<your-user>@localhost:5432/career_coach_scratch_test"
+pnpm db:deploy     # or scripts/check-migrations.sh, which also proves down.sql
+pnpm test:db
+dropdb career_coach_scratch_test
+```
 
 ## First-time setup (not yet set up)
 
