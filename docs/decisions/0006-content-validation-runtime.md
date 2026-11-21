@@ -25,6 +25,17 @@ with the same interpreter. Plan section 5.3 left several points "to be confirmed
   source is registered in `linecache` so `inspect.getsource` works on functions. Everything the
   harness uses is bound before content runs, so content cannot forge a result by replacing
   `json.dumps`, `compile` and the like.
+- **One judge for exercises, from phase 2 item R2 (2026-11-21):** an exercise's `tests` run in
+  the harness's part mode `"checks"`: one top-level statement at a time, in the namespace the
+  code under test left, stopping at the first that raises. The result carries a report (how
+  many checks, how many passed, which statement failed, and for an `assert` with one
+  comparison the operator and `repr` of both sides). The validator uses this mode for X4 and
+  X6, and the lesson page will use the same text in the learner's browser, so the two cannot
+  judge differently. The job's `error` is the same as `"run"` gives for the same tests; tests
+  in `tests/*checks.pyodide.test.ts` compare the two modes. The report is read through
+  `parseSnippetResult`, which accepts only the exact shape. It is not evidence: code under
+  test runs in the interpreter that writes the report and can make it say anything (a test
+  demonstrates one way), which is why completion stays self-reported (phase 2 plan, 4.5).
 - **Packages:** `loadPackagesFromImports`, per part that will run, fetches what the code
   imports. numpy 2.4.6 and sqlite3 come from the Pyodide CDN on first use and are kept in
   `node_modules/pyodide`.
