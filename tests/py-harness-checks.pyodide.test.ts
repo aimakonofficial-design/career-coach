@@ -325,6 +325,51 @@ describe("a failing check", () => {
     });
   });
 
+  it("a failure at a later check reports that check only: nothing of the checks that passed or were not reached", async () => {
+    const code = "def echo(value):\n    return value";
+    const tests = lines(
+      "marker_setup = 'SETUP-MARKER'",
+      "assert echo('PASSED-ONE') == 'PASSED-ONE', 'MESSAGE-ONE'",
+      "assert echo('PASSED-TWO') in ['PASSED-TWO']",
+      "try:",
+      "    echo('PASSED-THREE')",
+      "except ValueError:",
+      "    pass",
+      "assert echo('got') == 'wanted', 'the failing one'",
+      "assert echo('LATER') == 'LATER', 'MESSAGE-LATER'",
+    );
+    const out = await checks(code, tests);
+    expect(out).toEqual({
+      stdout: "",
+      stderr: "",
+      error: assertion(8, "the failing one"),
+      checks: {
+        total: 5,
+        passed: 3,
+        failed: {
+          check: 4,
+          line: 8,
+          source: "assert echo('got') == 'wanted', 'the failing one'",
+          type: "AssertionError",
+          message: "the failing one",
+          learnerLine: null,
+          op: "==",
+          left: "'got'",
+          right: "'wanted'",
+          rightIsLiteral: true,
+        },
+      },
+    });
+    expect(JSON.stringify(out)).not.toMatch(/PASSED|MARKER|MESSAGE|LATER|echo\('PASSED/);
+  });
+
+  it("an operand of many megabytes is reported in 500 characters", async () => {
+    const out = await checks("def big():\n    return 'x' * 5_000_000", "assert big() == [big()]");
+    expect(out.checks?.failed?.left).toHaveLength(500);
+    expect(out.checks?.failed?.right).toHaveLength(500);
+    expect(JSON.stringify(out).length).toBeLessThan(2000);
+  });
+
   it("execution stops at the first failing step: later steps do not run", async () => {
     const out = await checks(
       triple,
