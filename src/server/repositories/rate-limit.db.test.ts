@@ -1,23 +1,17 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
+import { scratchDatabaseUrl } from "../../../tests/helpers/test-database";
 import { rateLimitRepo } from "./rate-limit";
 
-// A real-database test of the atomic upsert. The database test runner (`pnpm test:db`)
-// arrives with plan item D1; until then this file runs only when asked for, against a
-// scratch or development database, and is not part of CI:
-//   RUN_DB_TESTS=1 DATABASE_URL=postgresql://…/something_test pnpm exec vitest run \
-//     src/server/repositories/rate-limit.db.test.ts
-// This file reads process.env itself because it decides whether a test may run at all;
-// it is not application code.
-const url = process.env.DATABASE_URL ?? "";
-const name = url.split("?")[0]?.split("/").pop() ?? "";
-const enabled = process.env.RUN_DB_TESTS === "1" && /(_test|_ci|_dev)$/.test(name);
-
-describe.skipIf(!enabled)("rateLimitRepo against a real database", () => {
-  const db = enabled
-    ? new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) })
-    : (undefined as unknown as PrismaClient);
+// What the mocked client in rate-limit.test.ts cannot prove: the upsert is atomic under
+// parallel hits, the migration's CHECK constraints hold, and deleting a user removes the
+// rows. Run with `pnpm test:db` (a database whose name ends in _test or _ci; any other is
+// refused, see tests/helpers/test-database.ts).
+describe("rateLimitRepo against a real database", () => {
+  const db = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: scratchDatabaseUrl() }),
+  });
   const email = `s1-rate-limit-${crypto.randomUUID()}@example.test`;
 
   afterAll(async () => {
