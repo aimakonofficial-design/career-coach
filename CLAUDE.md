@@ -121,8 +121,9 @@ admin metric, from Phase 6) · docs updated.
 Typecheck · ESLint and Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and
 mobile · Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit` with no
 high-severity findings · migrations up/down/up on a fresh database and no schema drift ·
-`pnpm content:validate` with code execution, `pnpm test:content` and `pnpm content:build`. Do not
-propose relaxing a gate to move faster.
+`pnpm content:validate --no-exec` and `pnpm content:build` on every PR · course code
+(`pnpm content:validate`, `pnpm test:content`) when content, the runner or the validator change,
+and nightly on `main` (`docs/decisions/0010`). Do not propose relaxing a gate to move faster.
 
 ## Things that are easy to get wrong here
 

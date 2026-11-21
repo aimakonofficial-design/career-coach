@@ -7,7 +7,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces the run; pushes to main each finish, so a
+  # content change on main is never skipped because a later push cancelled its run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -46,41 +48,58 @@ jobs:
       - run: pnpm test:coverage
 
   content:
-    name: Content validation (runs course code) and build
+    name: Content rules and build
     runs-on: ubuntu-latest
-    # This job executes code from content/ in Pyodide, which is not a sandbox
-    # (docs/decisions/0006). It must never be given secrets or write permissions,
-    # and nothing after it publishes or deploys.
-    permissions:
-      contents: read
+    # Every structure rule on every pull request, and the build. No course code runs here.
     steps:
       - uses: actions/checkout@v4
-        # Course code runs in this job: do not leave the job token in .git/config.
-        with: { persist-credentials: false }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      # Pyodide downloads the packages course code imports (numpy) on first use and keeps
-      # them next to itself; cache them so runs do not depend on the CDN.
-      - uses: actions/cache@v4
-        with:
-          path: node_modules/.pnpm/pyodide@*/node_modules/pyodide/*.whl
-          key: pyodide-wheels-${{ hashFiles('pnpm-lock.yaml') }}
-      # Pyodide in Node does not check downloads against pyodide-lock.json. Check what the
-      # cache restored before any of it is used, and what this run downloaded before passing.
-      - name: Verify cached Pyodide packages
-        run: pnpm content:verify-wheels
-      - name: Tests that run real Pyodide
-        run: pnpm test:content
-      # Every structure rule, then every quiz snippet, example, solution and test is run.
-      - name: Validate all content (runs course code)
-        run: pnpm content:validate
+      - name: Validate all content (structure rules, no code execution)
+        run: pnpm content:validate --no-exec
       - name: Build content
         run: pnpm content:build
-      - name: Verify downloaded Pyodide packages
-        if: always()
-        run: pnpm content:verify-wheels
+
+  changes:
+    name: Does course code need to run?
+    runs-on: ubuntu-latest
+    outputs:
+      exec: ${{ steps.decide.outputs.exec }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: decide
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Without a usable base commit (a new branch, a rewritten history), run it.
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "exec=true" >> "$GITHUB_OUTPUT"
+            echo "No base commit to compare with: course code will run."
+            exit 0
+          fi
+          # Renames are listed as a deletion and an addition, so a file moved out of a
+          # watched folder still counts. If the comparison itself fails, run it.
+          if ! changed="$(git -c core.quotepath=off diff --no-renames --name-only "$BASE"...HEAD)"; then
+            echo "exec=true" >> "$GITHUB_OUTPUT"
+            echo "Could not compare with the base commit: course code will run."
+            exit 0
+          fi
+          exec="$(printf '%s\n' "$changed" | scripts/ci/content-exec-needed.sh)"
+          echo "exec=$exec" >> "$GITHUB_OUTPUT"
+          echo "Course code will run: $exec"
+
+  content-exec:
+    name: Content code execution
+    needs: changes
+    # Only when the content, the runner or the validator changed; the nightly workflow
+    # runs it on main whatever changed (owner decision, 2026-11-21).
+    if: needs.changes.outputs.exec == 'true'
+    uses: ./.github/workflows/content-exec.yml
+    permissions:
+      contents: read
 
   migrations:
     name: Migrations on a fresh database
