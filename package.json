@@ -24,7 +24,8 @@
     "postinstall": "prisma generate",
     "content:validate": "tsx scripts/content/validate.ts",
     "content:build": "tsx scripts/content/build.ts",
-    "content:verify-wheels": "tsx scripts/content/verify-wheels.ts"
+    "content:verify-wheels": "tsx scripts/content/verify-wheels.ts",
+    "content:check-urls": "tsx scripts/content/check-urls.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

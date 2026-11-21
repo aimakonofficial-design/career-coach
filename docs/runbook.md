@@ -88,6 +88,17 @@ pnpm course-access enroll you@example.com frontier    # the courses of one track
   broken it. Open the linked run, read the validator's report, and fix it in a pull request
   that touches `content/` or the validator, which runs the same job before it merges.
 
+- **An issue "content: dead links found by the weekly link check" appears.** The "Content
+  links" workflow (Mondays, and when content changes on `main`) found links that answer 404
+  or 410 or whose host no longer exists; the list is in the issue and in the run's artifact.
+  They are fixed in the content, by the content team, not in code. "Unverified" links are
+  sites that refused an automated request; look at them by hand only if they stay
+  unverified for weeks. If the run is red and no issue was opened, the check itself could
+  not run: the reason is in `link-errors.txt` in the artifact, or, when an earlier step
+  failed and there is no artifact, in the run's log. To run it by hand:
+  `pnpm content:build && pnpm content:check-urls` (it requests some 330 external pages; the
+  one measured run took 13 seconds on a laptop, and a slow site can add up to a minute).
+
 ## Environments
 
 | Stage      | `APP_ENV`     | Receives                             | Database                         |

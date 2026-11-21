@@ -226,8 +226,10 @@ From the platform spec [SPEC 6, SPEC 15]:
   course. In CI the structure rules and the build run on every pull request; the execution
   runs when the content, the runner or the validator change, and every night on `main`
   (decision 0010).
-- "Every URL responds" is not checked by anything on `main` yet (the link checker is plan
-  item 10). "Is free" is not checked by a machine: the host must be on the reviewed list
+- "Every URL responds" is checked by `pnpm content:check-urls`, which the "Content links"
+  workflow runs every Monday and when content changes on `main`, never on a pull request.
+  A link is dead when its page answers 404 or 410 or its host does not exist; a site that
+  refuses an automated request is reported as unverified, not dead. "Is free" is not checked by a machine: the host must be on the reviewed list
   `content/validation/hosts.json`.
 
 ## 9. Gaps: what the sources do not settle

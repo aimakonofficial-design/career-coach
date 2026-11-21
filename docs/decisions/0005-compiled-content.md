@@ -47,7 +47,8 @@ Layout, per locale (`en`, `ru`, `uz`) and course:
 | `reference.json` | the long lesson as sanitised HTML                                                                                                  | yes                                                                                                      |
 
 Plus `manifest.json` (course ids in track order, track ids, locales), `tracks/<id>.json`
-(including internal tracks) and the marker `.content-build`.
+(including internal tracks), the marker `.content-build`, and `link-status.json` when the link
+checker has run (plan item 10).
 
 - **Fallback.** `course.json`, `screens.json`, `quiz.json`, `practice.json` and
   `reference.json` record `sourceLocale`, the language their text is really in
@@ -60,7 +61,8 @@ Plus `manifest.json` (course ids in track order, track ids, locales), `tracks/<i
   rejects, in any locale.
 - **Determinism.** The same content gives the same bytes (sorted keys, no timestamps, no
   absolute paths). A rebuild replaces the whole folder: anything else put into `.content/`
-  is gone after it.
+  is gone after it, except `link-status.json`, the one file not derived from content, which
+  the build carries over.
 - **Replacing the folder** (`scripts/content/out-dir.ts`). The build writes to a work folder
   beside the target and swaps it in with two renames, under a lock, and only ever replaces a
   folder that is absent, empty or carries its own marker. It refuses a target that is or

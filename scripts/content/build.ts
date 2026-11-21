@@ -6,7 +6,7 @@
  * An error in an English or shared file stops the build; a translated file with
  * an error is left out and English is shown for it (owner decision, 2026-11-18).
  */
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -18,6 +18,9 @@ import { locales } from "../../src/i18n/locales";
 import { discover, loadSchemas } from "./discover";
 import { refuseOutDir, replaceOutDir } from "./out-dir";
 import { loadHostList } from "./validate";
+
+/** Written by `pnpm content:check-urls` into the build folder. */
+export const LINK_STATUS = "link-status.json";
 
 export type BuildResult = { ok: boolean; output: string; files: number };
 const failed = (output: string): BuildResult => ({ ok: false, files: 0, output });
@@ -98,8 +101,13 @@ export function buildContent(root: string, out: string, cwd = process.cwd()): Bu
         write(`${dir}/reference.json`, stableJson(compiled.referenceHtml));
     }
   }
+  // The weekly link check keeps its results beside the compiled content (owner decision);
+  // they are not derived from the content, so a rebuild carries them over.
+  const linkStatus = path.join(out, LINK_STATUS);
+  const kept = existsSync(linkStatus) ? readFileSync(linkStatus, "utf8") : null;
   // Everything is compiled before anything is written, and the tree is put in place whole.
   replaceOutDir(out, { root, cwd }, (fresh) => {
+    if (kept !== null) writeFileSync(path.join(fresh, LINK_STATUS), kept, "utf8");
     for (const [file, content] of files) {
       const target = path.join(fresh, file);
       mkdirSync(path.dirname(target), { recursive: true });
