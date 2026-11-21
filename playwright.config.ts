@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -10,8 +11,14 @@ export const MAGIC_LINK_DIR = ".tmp/magic-links";
 // One id per run of the suite. It is set here, in the process that starts the run, and
 // the worker processes inherit it: every test user of this run is `e2e-<run id>-…`, so
 // a run cleans up only after itself and never deletes the users of a run next to it.
-process.env.E2E_RUN_ID ??= Math.random().toString(36).slice(2, 10);
+process.env.E2E_RUN_ID ??= randomBytes(4).toString("hex");
 export const RUN_ID = process.env.E2E_RUN_ID;
+// An id set by hand must look like a generated one. A dash would make this run's pattern
+// match the users of a run whose id merely starts the same way; an empty id or capital
+// letters would stop the run from finding its own users.
+if (!/^[a-z0-9]{6,32}$/.test(RUN_ID)) {
+  throw new Error("E2E_RUN_ID must be 6 to 32 lower-case letters or digits (or leave it unset)");
+}
 
 export default defineConfig({
   testDir: "e2e",

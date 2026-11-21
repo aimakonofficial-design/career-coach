@@ -9,28 +9,34 @@ test("a run's clean-up removes its own users and day-old leftovers, and nobody e
   const tag = `${testInfo.project.name}${Date.now()}`;
   const mine = `selfa${tag}`;
   const theirs = `selfb${tag}`;
-  // A run id made of LIKE wildcards must match only itself.
-  const wild = `self%_${tag}`;
+  // A run id made of LIKE wildcards or a backslash must match only itself.
+  const wild = `self%_\\${tag}`;
   const rows = [
     { email: `e2e-${mine}-one@example.test`, age: "0 days", stays: false },
     { email: `e2e-${theirs}-one@example.test`, age: "0 days", stays: true },
     { email: `e2e-${theirs}-old@example.test`, age: "2 days", stays: false },
     { email: `e2e-${theirs}-recent@example.test`, age: "23 hours", stays: true },
-    { email: `e2e-selfXY${tag}-one@example.test`, age: "0 days", stays: true },
+    { email: `e2e-${wild}-one@example.test`, age: "0 days", stays: false },
+    { email: `e2e-selfXY\\${tag}-one@example.test`, age: "0 days", stays: true },
     { email: `someone-${tag}@example.test`, age: "30 days", stays: true },
   ];
   const client = new Client({ connectionString: testDatabaseUrl() });
   await client.connect();
   try {
+    // The ages are counted in UTC, as `created_at` is written. A session five hours ahead
+    // of UTC makes this fail if the clean-up ever compares with the session's own clock
+    // again: the row that is 23 hours old would then look 28 hours old and be removed.
+    await client.query("SET TIME ZONE 'Asia/Tashkent'");
     for (const row of rows) {
       await client.query(
         `INSERT INTO users (id, email, created_at, updated_at)
-         VALUES ('self-' || md5(random()::text), $1, now() - $2::interval, now())`,
+         VALUES ('self-' || md5(random()::text), $1, (now() AT TIME ZONE 'utc') - $2::interval, now())`,
         [row.email, row.age],
       );
       await client.query(
         `INSERT INTO verification_tokens (identifier, token, expires, created_at, updated_at)
-         VALUES ($1, md5(random()::text), now() + interval '1 hour', now() - $2::interval, now())`,
+         VALUES ($1, md5(random()::text), now() + interval '1 hour',
+                 (now() AT TIME ZONE 'utc') - $2::interval, now())`,
         [row.email, row.age],
       );
     }
@@ -52,10 +58,25 @@ test("a run's clean-up removes its own users and day-old leftovers, and nobody e
     expect(await left("users", "email")).toEqual(expected);
     expect(await left("verification_tokens", "identifier")).toEqual(expected);
   } finally {
-    await client.query("DELETE FROM users WHERE email = ANY($1)", [rows.map((row) => row.email)]);
-    await client.query("DELETE FROM verification_tokens WHERE identifier = ANY($1)", [
-      rows.map((row) => row.email),
-    ]);
-    await client.end();
+    try {
+      const all = rows.map((row) => row.email);
+      await client.query("DELETE FROM users WHERE email = ANY($1)", [all]);
+      await client.query("DELETE FROM verification_tokens WHERE identifier = ANY($1)", [all]);
+    } finally {
+      await client.end();
+    }
   }
+});
+
+test("the clean-up refuses a database that is not a test one, whoever calls it", async () => {
+  const asked: string[] = [];
+  const production = {
+    query: async (text: string) => {
+      asked.push(text);
+      return { rows: [{ name: "career_coach" }] };
+    },
+  } as unknown as Parameters<typeof removeTestUsers>[0];
+  await expect(removeTestUsers(production, "abcdef")).rejects.toThrow(/_dev, _test or _ci/);
+  // It asked which database it is on, and nothing else.
+  expect(asked).toEqual(["SELECT current_database() AS name"]);
 });

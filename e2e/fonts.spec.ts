@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { grant, signIn } from "./helpers";
+import { grant, signIn, testEmail } from "./helpers";
 
 const lesson = "/en/courses/w01-python-that-runs-unattended/lessons/2";
 
@@ -38,7 +38,7 @@ test("every page asks for Geist and Geist Mono, with a generic stand-in, and dow
   expect(seen.body).toMatch(/sans-serif$/);
   expect(seen.loaded.some((name) => /^"?Geist"?$/.test(name))).toBe(true);
 
-  const email = `e2e-fonts-${testInfo.project.name}-${Date.now()}@example.test`;
+  const email = testEmail(`fonts-${testInfo.project.name}`);
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await grant(email, { track: "frontier" });
@@ -65,7 +65,7 @@ test("text is drawn in Geist when the fonts are there, and never moves when they
   // Layout shift is reported by Chromium only; elsewhere this would pass without measuring.
   test.skip(browserName !== "chromium", "the layout-shift entry type exists only in Chromium");
 
-  const email = `e2e-fonts-late-${testInfo.project.name}-${Date.now()}@example.test`;
+  const email = testEmail(`fonts-late-${testInfo.project.name}`);
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await grant(email, { track: "frontier" });
