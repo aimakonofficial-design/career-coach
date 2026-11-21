@@ -10,6 +10,14 @@
  * the path that exists). When the output directory is a symbolic link, the
  * directory it points to is the one replaced.
  *
+ * Another build may be swapping its result in while this one looks at the
+ * directory. The path is resolved once, in a way that tolerates the instant
+ * in which the directory is renamed away and never mistakes a link whose
+ * destination is at that instant for a plain missing directory. Rules about
+ * where the path lies are checked once. Rules about what is in the directory
+ * refuse only when several looks agree, and are checked again, exactly, once
+ * the lock is held.
+ *
  * Builds of one output directory run one at a time: `<out>.lock` is a
  * directory holding one empty file named after the build that owns it. Every
  * step that takes or clears the lock is a single operation that succeeds for
@@ -51,15 +59,34 @@ import path from "node:path";
 export const MARKER = ".content-build";
 const MARKER_TEXT = "written by pnpm content:build; safe to delete\n";
 
-/** Resolves links and letter case in the part of the path that exists. */
+/**
+ * Resolves links and letter case in the part of the path that exists.
+ *
+ * While another build swaps its result in, a directory seen a moment ago can be gone
+ * (ENOENT), and a link to that directory looks, for that instant, like a name that does
+ * not exist, which would make the answer the link's own path. Either way the path is
+ * walked again. A link that stays without a destination is returned as its own path; the
+ * caller refuses it as "a link to nothing".
+ */
 function real(target: string): string {
-  let existing = path.resolve(target);
-  const rest: string[] = [];
-  while (!existsSync(existing) && path.dirname(existing) !== existing) {
-    rest.unshift(path.basename(existing));
-    existing = path.dirname(existing);
+  for (let attempt = 0; ; attempt += 1) {
+    let existing = path.resolve(target);
+    const rest: string[] = [];
+    while (!existsSync(existing) && path.dirname(existing) !== existing) {
+      rest.unshift(path.basename(existing));
+      existing = path.dirname(existing);
+    }
+    const last = attempt >= 40;
+    try {
+      const resolved = path.join(realpathSync.native(existing), ...rest).normalize("NFC");
+      const missing = rest[0] === undefined ? undefined : path.join(existing, rest[0]);
+      const link = missing && lstatSync(missing, { throwIfNoEntry: false })?.isSymbolicLink();
+      if (!link || last) return resolved;
+    } catch (error) {
+      if (code(error) !== "ENOENT" || last) throw error;
+    }
+    sleep(5);
   }
-  return path.join(realpathSync.native(existing), ...rest).normalize("NFC");
 }
 
 const within = (parent: string, child: string) => {
@@ -94,28 +121,72 @@ function discard(dir: string): void {
   }
 }
 
-/** Returns why `out` may not be used as the output directory, or null when it may. */
-export function refuseOutDir(out: string, root: string, cwd: string): string | null {
-  try {
-    return refusal(out, root, cwd);
-  } catch (error) {
-    return `it cannot be examined (${code(error) ?? (error as Error).message})`;
-  }
+type Examined = { target: string; refused: string | null };
+const unreadable = (error: unknown) =>
+  `it cannot be examined (${code(error) ?? (error as Error).message})`;
+
+/** Where the path lies. This does not depend on what a build is doing at the moment. */
+function placeRules(out: string, root: string, cwd: string): Examined {
+  if (out === "" || root === "") return { target: out, refused: "the path is empty" };
+  const [target, content, current] = [real(out), real(root), real(cwd)];
+  const refused =
+    target === path.parse(target).root
+      ? "it is the root of the filesystem"
+      : within(target, current)
+        ? "it is the current directory or contains it"
+        : within(target, content)
+          ? "it is the content directory or contains it"
+          : within(content, target)
+            ? "it is inside the content directory"
+            : null;
+  return { target, refused };
 }
 
-function refusal(out: string, root: string, cwd: string): string | null {
-  if (out === "" || root === "") return "the path is empty";
-  const [target, content, current] = [real(out), real(root), real(cwd)];
-  if (target === path.parse(target).root) return "it is the root of the filesystem";
-  if (within(target, current)) return "it is the current directory or contains it";
-  if (within(target, content)) return "it is the content directory or contains it";
-  if (within(content, target)) return "it is inside the content directory";
+/** What is there now. While another build swaps its result in, this can be wrong or throw. */
+function stateRules(target: string): string | null {
   if (!existsSync(target)) {
     return lstatSync(target, { throwIfNoEntry: false }) ? "it is a link to nothing" : null;
   }
   if (!statSync(target).isDirectory()) return "it is a file";
   if (readdirSync(target).length === 0 || hasMarker(target)) return null;
   return `it holds files that no build wrote (no ${MARKER} file). If it is an old build, delete ${target} and run the build again`;
+}
+
+/**
+ * One examination. `looks` is how often the state rules must refuse before the refusal
+ * counts: 4 (25 ms apart) while other builds may be mid-swap, 1 under the lock.
+ */
+function examine(out: string, root: string, cwd: string, looks: number): Examined {
+  let placed: Examined;
+  try {
+    placed = placeRules(out, root, cwd);
+  } catch (error) {
+    return { target: out, refused: unreadable(error) };
+  }
+  if (placed.refused) return placed;
+  let refused: string | null = null;
+  for (let look = 0; look < looks; look += 1) {
+    if (look > 0) sleep(25);
+    try {
+      refused = stateRules(placed.target);
+    } catch (error) {
+      refused = unreadable(error);
+    }
+    if (refused === null) break;
+  }
+  return { target: placed.target, refused };
+}
+
+/**
+ * Returns why `out` may not be used as the output directory, or null when it may.
+ *
+ * Another build may be putting its result in place at this very moment: for an instant
+ * `out` is renamed away, so a look can find nothing where it had just found a directory,
+ * or files but no marker. Such a moment must not refuse the build, so a refusal about the
+ * directory's state counts only when four looks, 25 ms apart, all refuse.
+ */
+export function refuseOutDir(out: string, root: string, cwd: string): string | null {
+  return examine(out, root, cwd, 4).refused;
 }
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -205,14 +276,21 @@ export function replaceOutDir(
   where: { root: string; cwd: string; waitMs?: number },
   write: (dir: string) => void,
 ): void {
-  const refused = refuseOutDir(out, where.root, where.cwd);
-  if (refused) throw new Error(`will not write to ${out}: ${refused}`);
-  const target = real(out);
+  const no = (why: string) => new Error(`will not write to ${out}: ${why}`);
+  const before = examine(out, where.root, where.cwd, 4);
+  if (before.refused) throw no(before.refused);
+  // The one resolution of `out` that everything below uses.
+  const target = before.target;
   const parent = path.dirname(target);
   const prefix = `${path.basename(target)}.tmp-`;
   mkdirSync(parent, { recursive: true });
   const unlock = lock(target, where.waitMs ?? 120_000);
   try {
+    // Again, exactly: no other build that holds this lock can be changing the directory
+    // now. It must still be usable and still be the same place.
+    const now = examine(out, where.root, where.cwd, 1);
+    if (now.refused) throw no(now.refused);
+    if (now.target !== target) throw no("it changed to another place while the build waited");
     // Left by builds that were killed: a previous build moved aside goes back when the
     // target is missing; other work directories are removed. Nothing else is touched.
     for (const name of readdirSync(parent).sort()) {
