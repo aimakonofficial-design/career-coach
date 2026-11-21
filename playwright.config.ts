@@ -7,9 +7,16 @@ const isCI = Boolean(process.env.CI);
 
 export const MAGIC_LINK_DIR = ".tmp/magic-links";
 
+// One id per run of the suite. It is set here, in the process that starts the run, and
+// the worker processes inherit it: every test user of this run is `e2e-<run id>-…`, so
+// a run cleans up only after itself and never deletes the users of a run next to it.
+process.env.E2E_RUN_ID ??= Math.random().toString(36).slice(2, 10);
+export const RUN_ID = process.env.E2E_RUN_ID;
+
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",
+  globalTeardown: "./e2e/global-teardown.ts",
   fullyParallel: true,
   forbidOnly: isCI,
   // Never retry in CI: a test that fails there must fail the run. Locally one retry (two

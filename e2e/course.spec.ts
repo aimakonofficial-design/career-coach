@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { grant, signIn } from "./helpers";
+import { grant, signIn, testEmail } from "./helpers";
 
 const course = "w01-python-that-runs-unattended";
 const coursePath = (locale: string) => `/${locale}/courses/${course}`;
@@ -10,7 +10,7 @@ async function signedIn(
   name: string,
   access: { track?: string; admin?: boolean } = { track: "frontier" },
 ) {
-  const email = `e2e-course-${name}-${Date.now()}@example.test`;
+  const email = testEmail(`course-${name}`);
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await grant(email, access);
@@ -193,7 +193,7 @@ test("an admin opens a course without being enrolled", async ({ page }, testInfo
 test("access follows the enrolment at once: enrolled after a refusal, the course opens", async ({
   page,
 }, testInfo) => {
-  const email = `e2e-course-late-${testInfo.project.name}-${Date.now()}@example.test`;
+  const email = testEmail(`course-late-${testInfo.project.name}`);
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   expect((await page.goto(coursePath("en")))?.status()).toBe(404);
