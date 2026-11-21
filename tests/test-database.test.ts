@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import setup, { DATABASE_RULE, scratchDatabaseUrl } from "./helpers/test-database";
 
 const root = path.resolve(import.meta.dirname, "..");
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("which database the database tests may use", () => {
   it("accepts a database whose name ends in _test or _ci", () => {
@@ -43,19 +48,38 @@ describe("which database the database tests may use", () => {
     }
   });
 
-  it("the runner's set-up refuses, instead of skipping, with whatever DATABASE_URL is set", () => {
-    const before = process.env.DATABASE_URL;
-    try {
-      process.env.DATABASE_URL = "postgresql://u@localhost:5432/career_coach_dev";
-      expect(() => setup()).toThrow(DATABASE_RULE);
-      delete process.env.DATABASE_URL;
-      expect(() => setup()).toThrow(DATABASE_RULE);
-      process.env.DATABASE_URL = "postgresql://u@localhost:5432/career_coach_ci";
-      expect(() => setup()).not.toThrow();
-    } finally {
-      if (before === undefined) delete process.env.DATABASE_URL;
-      else process.env.DATABASE_URL = before;
+  it("never reads the environment by itself: an address that is not passed is refused", () => {
+    vi.stubEnv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/career_coach_ci");
+    expect(() => scratchDatabaseUrl(undefined)).toThrow(DATABASE_RULE);
+    expect(scratchDatabaseUrl).toHaveLength(1);
+  });
+
+  it("the runner's set-up refuses, instead of skipping: it prints the rule and exits with 1", () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const printed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const url of [
+      "postgresql://u:hunter2@localhost:5432/career_coach_dev",
+      "postgresql://u:hunter2@localhost:5432/career_coach",
+      "",
+      undefined,
+    ]) {
+      exit.mockClear();
+      printed.mockClear();
+      if (url === undefined) vi.stubEnv("DATABASE_URL", undefined);
+      else vi.stubEnv("DATABASE_URL", url);
+      setup();
+      expect(exit.mock.calls, String(url)).toEqual([[1]]);
+      expect(printed.mock.calls).toEqual([[`\n${DATABASE_RULE}\n`]]);
     }
+  });
+
+  it("the runner's set-up lets a scratch database through, whatever else is set", () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    for (const name of ["career_coach_ci", "career_coach_s1_test"]) {
+      vi.stubEnv("DATABASE_URL", `postgresql://u@localhost:5432/${name}`);
+      setup();
+    }
+    expect(exit).not.toHaveBeenCalled();
   });
 });
 

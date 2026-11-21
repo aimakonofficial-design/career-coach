@@ -8,7 +8,12 @@ export const DATABASE_RULE =
   "pnpm test:db runs only against a database whose name ends in _test or _ci; " +
   "set DATABASE_URL to a scratch database (docs/runbook.md, Database tests)";
 
-export function scratchDatabaseUrl(url: string | undefined = process.env.DATABASE_URL): string {
+/**
+ * The address, when it names a scratch database; an error otherwise. The address is
+ * always passed in: nothing here reads the environment by itself, so the answer never
+ * depends on the shell a test happens to run in.
+ */
+export function scratchDatabaseUrl(url: string | undefined): string {
   let name = "";
   try {
     const parsed = new URL(url ?? "");
@@ -23,7 +28,16 @@ export function scratchDatabaseUrl(url: string | undefined = process.env.DATABAS
   return url as string;
 }
 
-/** Vitest global set-up of vitest.db.config.mts: refuse before any test file is loaded. */
+/**
+ * Vitest global set-up of vitest.db.config.mts: refuse before any test file is loaded.
+ * A throw here is printed by Vitest under "No test files found" and a stack; printing
+ * the rule and exiting leaves it as the last and only explanation.
+ */
 export default function setup() {
-  scratchDatabaseUrl();
+  try {
+    scratchDatabaseUrl(process.env.DATABASE_URL);
+  } catch (error) {
+    console.error(`\n${(error as Error).message}\n`);
+    process.exit(1);
+  }
 }

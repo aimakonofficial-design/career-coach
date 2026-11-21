@@ -10,7 +10,7 @@ import { rateLimitRepo } from "./rate-limit";
 // refused, see tests/helpers/test-database.ts).
 describe("rateLimitRepo against a real database", () => {
   const db = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: scratchDatabaseUrl() }),
+    adapter: new PrismaPg({ connectionString: scratchDatabaseUrl(process.env.DATABASE_URL) }),
   });
   const email = `s1-rate-limit-${crypto.randomUUID()}@example.test`;
 

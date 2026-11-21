@@ -37,7 +37,11 @@ function reposFor(client: Db, userId: string) {
   };
 }
 
-/** Everything a handler gets. It never receives the database client. */
+/**
+ * Everything a handler gets. It never receives the database client. An error a handler
+ * throws is reported with its message as it is (only database errors are scrubbed), so a
+ * handler must never put input into an error message.
+ */
 export type GuardContext<I> = {
   userId: string;
   repos: ReturnType<typeof reposFor>;
