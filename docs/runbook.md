@@ -51,6 +51,10 @@ set (redirect URI: `<AUTH_URL>/api/auth/callback/google`).
   Actions cache does not match Pyodide's lock file. Delete the cache entry
   `pyodide-wheels-…` (repository settings, Actions, Caches) and re-run; the job downloads a
   fresh copy and checks it.
+- **An issue "content: nightly code execution failed on main" appears.** Course code no longer
+  runs on every pull request (decision 0010), so a change merged the day before may have
+  broken it. Open the linked run, read the validator's report, and fix it in a pull request
+  that touches `content/` or the validator, which runs the same job before it merges.
 - **Dead links.** The weekly "Content links" workflow opens an issue listing them. They are
   fixed in the content by the content team, not in code. "Unverified" links are sites that
   refused an automated request; check them by hand only if they stay unverified.
