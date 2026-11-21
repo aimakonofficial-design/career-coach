@@ -331,6 +331,34 @@ describe("replaceOutDir", () => {
     expect(readdirSync(out).sort()).toEqual([MARKER, "a.json"]);
   });
 
+  it("a refusal counts only when it is still there on a second, third and fourth look", () => {
+    const { project, root, out } = layout();
+    const gone = Object.assign(new Error("no such file"), { code: "ENOENT" });
+    let calls = 0;
+    // While another build swaps its result in, the folder is briefly missing, or seen
+    // with files but no marker. Two such looks, then it is settled.
+    expect(
+      refuseOutDir(out, root, project, () => {
+        calls += 1;
+        if (calls === 1) throw gone;
+        if (calls === 2) return "it holds files that no build wrote";
+        return null;
+      }),
+    ).toBeNull();
+    expect(calls).toBe(3);
+    // A folder that stays unusable is refused, with the last reason, after four looks.
+    calls = 0;
+    expect(
+      refuseOutDir(out, root, project, () => {
+        calls += 1;
+        throw gone;
+      }),
+    ).toBe("it cannot be examined (ENOENT)");
+    expect(calls).toBe(4);
+    calls = 0;
+    expect(refuseOutDir(out, root, project, () => `reason ${(calls += 1)}`)).toBe("reason 4");
+  });
+
   it("builds started together all succeed, one after the other, also after a killed build", async () => {
     const { base, project, root, out, build } = layout();
     build("a.json", "1");

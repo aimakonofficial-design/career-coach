@@ -94,13 +94,32 @@ function discard(dir: string): void {
   }
 }
 
-/** Returns why `out` may not be used as the output directory, or null when it may. */
-export function refuseOutDir(out: string, root: string, cwd: string): string | null {
-  try {
-    return refusal(out, root, cwd);
-  } catch (error) {
-    return `it cannot be examined (${code(error) ?? (error as Error).message})`;
+/**
+ * Returns why `out` may not be used as the output directory, or null when it may.
+ *
+ * Another build may be putting its result in place at this very moment: for an instant
+ * `out` is renamed away, so a step here can find nothing where the step before found a
+ * directory, or files but no marker. Such a moment must not refuse the build. So a
+ * refusal counts only when four examinations, 25 ms apart, all refuse; one that finds
+ * the folder usable settles it at once.
+ */
+export function refuseOutDir(
+  out: string,
+  root: string,
+  cwd: string,
+  examine: typeof refusal = refusal,
+): string | null {
+  let answer: string | null = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (attempt > 0) sleep(25);
+    try {
+      answer = examine(out, root, cwd);
+    } catch (error) {
+      answer = `it cannot be examined (${code(error) ?? (error as Error).message})`;
+    }
+    if (answer === null) return null;
   }
+  return answer;
 }
 
 function refusal(out: string, root: string, cwd: string): string | null {
@@ -213,6 +232,9 @@ export function replaceOutDir(
   mkdirSync(parent, { recursive: true });
   const unlock = lock(target, where.waitMs ?? 120_000);
   try {
+    // Again, now that no other build can be changing it: this answer is the one that counts.
+    const changed = refuseOutDir(out, where.root, where.cwd);
+    if (changed) throw new Error(`will not write to ${out}: ${changed}`);
     // Left by builds that were killed: a previous build moved aside goes back when the
     // target is missing; other work directories are removed. Nothing else is touched.
     for (const name of readdirSync(parent).sort()) {
