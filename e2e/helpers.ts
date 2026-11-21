@@ -4,11 +4,16 @@ import { expect, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { MAGIC_LINK_DIR, RUN_ID } from "../playwright.config";
 
+/** The name a test database must have; checked on the address and again once connected. */
+export const TEST_DATABASE_NAME = /_(dev|test|ci)$/;
+
 /**
  * A new address for a test user of this run. Every spec builds its addresses here, so
  * that the run's clean-up finds them and no other run's clean-up does.
  */
 export const testEmail = (name: string) => `e2e-${RUN_ID}-${name}-${Date.now()}@example.test`;
+// (An account made by hand that should outlive a day must not start with `e2e-`: any run
+// removes `e2e-` users that are more than a day old.)
 
 /** Reads the sign-in link the server wrote for this address (APP_ENV=test only). */
 export async function readMagicLink(email: string): Promise<string> {
@@ -43,12 +48,14 @@ export function testDatabaseUrl(): string {
   let name = "";
   try {
     const parsed = new URL(url);
-    // A `host=` parameter would send the connection somewhere else than the address says.
-    if (!parsed.searchParams.has("host")) name = parsed.pathname.replace(/^\//, "");
+    // A `host=` parameter, or an address that is not a plain postgres one (a socket, for
+    // instance), can send the connection somewhere else than the address says.
+    const plain = /^postgres(ql)?:$/.test(parsed.protocol) && !parsed.searchParams.has("host");
+    if (plain) name = parsed.pathname.replace(/^\//, "");
   } catch {
     // Reported below.
   }
-  if (!/_(dev|test|ci)$/.test(name)) {
+  if (!TEST_DATABASE_NAME.test(name)) {
     throw new Error("e2e runs only against a database whose name ends in _dev, _test or _ci");
   }
   return url;
