@@ -111,6 +111,32 @@ pnpm course-access enroll you@example.com frontier    # the courses of one track
 Staging mirrors production: same build, same migrations, real email, its own secrets
 (`.env.staging.example` lists the variables). `APP_ENV` unset is treated as production.
 
+### Environment: what stops the server at start
+
+`src/server/env.ts` checks the environment when the server starts (`register()` in
+`src/instrumentation.ts` calls it), not at the first request. With a bad value `pnpm start`
+prints one line, `Invalid environment: <VARIABLE>: <what is wrong>`, and exits with code 1;
+fix the variable and start again.
+
+`pnpm build` parses the same environment while it collects page data (it imports the
+database module), so a build needs `DATABASE_URL` (any non-empty value; nothing connects)
+and, when `APP_ENV` is staging, production or unset, a valid `APP_ORIGIN`. Neither is fixed
+into the build: both are read again when the server starts.
+
+| Variable                  | Rule                                                                                                                                                                                                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ORIGIN`              | The site's own origin, exactly: scheme, host, port; no slash, path or anything else. Required on staging and production, and https there. A request to a server action whose `Origin` header is not this value is refused, so a wrong value refuses every action |
+| `AUTH_URL`                | Optional. When set it must be a URL with the same origin as `APP_ORIGIN` (it may carry a path)                                                                                                                                                                   |
+| `FEATURE_FLAGS`           | Comma-separated. The flags are `landing-exercise` and `course-locks`; a flag is on when listed. Any other name stops the server, so a typo cannot silently switch a flag off                                                                                     |
+| `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder). Honoured when `APP_ENV` is `development` or `test`. Set on staging or production, or with `APP_ENV` unset, they stop the server                                                                      |
+
+On development and test an unset `APP_ORIGIN` follows `AUTH_URL`'s origin, or else
+`http://localhost:<PORT or 3000>`. If you open the site under another address than that
+(another port, `127.0.0.1` instead of `localhost`), set `APP_ORIGIN` to the address you use.
+
+Promoting a build from staging to production: each stage has its own `APP_ORIGIN`; it is
+read when the server starts, never fixed at build time.
+
 ## First-time setup (not yet set up)
 
 `docs/setup-checklist.md` lists every account and credential with its exact variable name.
