@@ -138,6 +138,15 @@ the right.
 
 **Assertion messages and their translations** [owner decision 2026-11-19, `docs/decisions/0008`]. `tests` is identical in every language. Write each assertion message as one plain quoted string on the assert line (`assert x == 6, 'x must be 6'`): no f-strings, no escapes such as `\n`, no strings joined together, because such a message cannot be given a translation. A translated screens file may add, inside the exercise, `"test_messages": {"x must be 6": "x должно быть 6"}`, keyed by the exact English message; the lesson runner shows the translation when a test fails, and the English message when there is none. The English file never has `test_messages` (rule S5).
 
+**What an edit does to learners' progress** [Phase 2 plan, section 5.1; `docs/decisions/0005`]. A learner's saved code and "done" marks are kept by position: lesson 3, practice task 2, quiz item 7. So the build gives each of them a fingerprint, always taken from the **English** file, exactly as the text is written there (a changed space or line break counts):
+
+- a lesson with an exercise: its `starter` and `tests` (for `"runtime": "torch"`, its `starter` only);
+- a lesson without an exercise: its `title` and `concept`;
+- a practice task: its `title` and `starter`;
+- a quiz item: its question, or its `code` for an output-prediction item.
+
+Nothing reads the fingerprint yet. Once the later Phase 2 items store it with a learner's progress, changing any of those fields, even by one character, will make every learner's work on that piece count as out of date: a finished lesson shows as not done until they run it again (their earlier code is kept and offered back), saved practice code is offered back the same way, and a quiz question waiting for review is dropped. A quiz that was passed stays passed. That is the cost of a small fix to a `starter` or to `tests`; whether to keep it this way is an open question for the owner (plan assumption N16). Edits to anything else do not touch progress: a `solution`, `checks`, instructions, the example, quiz options, answers and explanations, a practice `task` text, the title or concept of a lesson that has an exercise, and every translation. Inserting, removing or reordering lessons, tasks or quiz items moves every later piece to a new position, where the fingerprints will not match: learners' progress on all of them goes out of date. The fingerprint does not follow a lesson that moved.
+
 ## 6. Tone and style [LS]
 
 - Address the reader as "you". Direct, warm, concrete. Short sentences. No filler, no "in this
