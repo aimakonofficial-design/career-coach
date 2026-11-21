@@ -263,7 +263,7 @@ describe("screen execution", () => {
       }),
     );
     expect(lines).toEqual([
-      `error X4 ${at("/1/exercise/solution")}: tests raised AssertionError: triple(2) must be 6 (line 2)`,
+      `error X4 ${at("/1/exercise/solution")}: check 2 of 2 failed (tests line 2): "assert triple(2) == 6, 'triple(2) must be 6'" raised AssertionError: triple(2) must be 6; got 4, expected 6`,
       `error X4 ${at("/2/exercise/solution")}: solution raised NameError: name 'undefined_name' is not defined (line 1)`,
     ]);
     expect(summary).toEqual({ executed: 6, notExecuted: 1, failed: 2 });
@@ -274,8 +274,48 @@ describe("screen execution", () => {
       treeWithScreens((screens) => void (screens[1]!.exercise!.tests = "assert triple(2) == 7")),
     );
     expect(lines).toEqual([
-      `error X4 ${at("/1/exercise/solution")}: tests raised AssertionError (line 1)`,
+      `error X4 ${at("/1/exercise/solution")}: check 1 of 1 failed (tests line 1): "assert triple(2) == 7" raised AssertionError; got 6, expected 7`,
     ]);
+  });
+
+  it("X4 names the failing check: values without a literal, a setup step, a line in the solution, a long statement", async () => {
+    const failing = async (solution: string, tests: string) => {
+      const { lines, summary } = await execute(
+        treeWithScreens((screens) => {
+          screens[1]!.exercise!.solution = solution;
+          screens[1]!.exercise!.tests = tests;
+        }),
+      );
+      expect(summary).toEqual({ executed: 7, notExecuted: 1, failed: 1 });
+      expect(lines).toHaveLength(1);
+      return lines[0]!.replace(`error X4 ${at("/1/exercise/solution")}: `, "");
+    };
+    const double = "def triple(n):\n    return n * 2";
+    expect(await failing(double, "want = 6\nassert triple(1) == 2\nassert triple(2) == want")).toBe(
+      'check 2 of 2 failed (tests line 3): "assert triple(2) == want" raised AssertionError; left 4, == right 6',
+    );
+    expect(await failing(double, "assert triple(1) == 2\nx = triple(None)\nassert x")).toBe(
+      'the tests stopped in a setup step, after 1 of 2 checks (tests line 2): "x = triple(None)" raised ' +
+        "TypeError: unsupported operand type(s) for *: 'NoneType' and 'int' (solution line 2)",
+    );
+    expect(
+      await failing(
+        double,
+        "try:\n    assert triple(2) > 5, 'too small'\nexcept KeyError:\n    pass",
+      ),
+    ).toBe(
+      "check 1 of 1 failed (tests line 1): \"try:\\n    assert triple(2) > 5, 'too small'\\nexcept KeyError:\\n    pass\" " +
+        "raised AssertionError: too small",
+    );
+    expect(await failing(double, "assert triple(2) in [6, 9], 'six or nine'")).toBe(
+      "check 1 of 1 failed (tests line 1): \"assert triple(2) in [6, 9], 'six or nine'\" raised " +
+        "AssertionError: six or nine; left 4, in right [6, 9]",
+    );
+    const long = await failing(double, `assert triple(1) == ${JSON.stringify("x".repeat(300))}`);
+    expect(long).toMatch(
+      /^check 1 of 1 failed \(tests line 1\): "assert triple\(1\) == \\"x+\.\.\." raised AssertionError; got 2, expected 'x+\.\.\.$/,
+    );
+    expect(long.length).toBeLessThan(400);
   });
 
   it("X5: a starter that does not compile; X6: tests that pass against the starter", async () => {

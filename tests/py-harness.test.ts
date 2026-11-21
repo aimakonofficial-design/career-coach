@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { HOST_IMPORT, PY_HARNESS, withoutFinalNewline } from "@/content/py-harness";
+import {
+  COMPARISON_OPS,
+  HOST_IMPORT,
+  PY_HARNESS,
+  parseSnippetResult,
+  withoutFinalNewline,
+  type ChecksReport,
+  type SnippetResult,
+} from "@/content/py-harness";
 
 describe("py-harness (the parts that need no interpreter)", () => {
   it("withoutFinalNewline removes one line break at most", () => {
@@ -17,5 +25,208 @@ describe("py-harness (the parts that need no interpreter)", () => {
     expect(PY_HARNESS).toContain("__run_job = __make_run_job()");
     expect(PY_HARNESS).toContain("del __make_run_job");
     expect(HOST_IMPORT).toBe("HostImport");
+  });
+});
+
+/**
+ * What comes back from Python is untrusted: from Phase 2 a learner's code runs in the
+ * same interpreter and can return anything. The parser accepts only the exact shape
+ * and builds a new object, so nothing unknown travels further.
+ */
+describe("parseSnippetResult", () => {
+  const assertion = { part: "tests", type: "AssertionError", message: "", line: 2, module: null };
+  const failed = {
+    check: 2,
+    line: 2,
+    source: "assert triple(2) == 6",
+    type: "AssertionError",
+    message: "",
+    learnerLine: null,
+    op: "==",
+    left: "4",
+    right: "6",
+    rightIsLiteral: true,
+  };
+  const failing = {
+    stdout: "",
+    stderr: "",
+    error: assertion,
+    checks: { total: 3, passed: 1, failed },
+  };
+  const passing = { stdout: "hi\n", stderr: "", error: null, checks: { total: 3, passed: 3 } };
+  const report = (
+    change: Partial<ChecksReport>,
+    base: { checks: Record<string, unknown> } = failing,
+  ) => ({
+    ...base,
+    checks: { ...base.checks, ...change },
+  });
+  const failure = (change: Record<string, unknown>) =>
+    report({ failed: { ...failed, ...change } as ChecksReport["failed"] });
+
+  it("accepts a result without checks, with checks that did not run, and with a report", () => {
+    const plain = { stdout: "a", stderr: "b", error: null };
+    expect(parseSnippetResult(plain)).toEqual(plain);
+    expect("checks" in (parseSnippetResult(plain) as SnippetResult)).toBe(false);
+    const notRun = { stdout: "", stderr: "", error: { ...assertion, part: "code" }, checks: null };
+    expect(parseSnippetResult(notRun)).toEqual(notRun);
+    expect(parseSnippetResult({ ...passing, checks: { ...passing.checks, failed: null } })).toEqual(
+      { ...passing, checks: { total: 3, passed: 3, failed: null } },
+    );
+    expect(parseSnippetResult(failing)).toEqual(failing);
+  });
+
+  it("accepts a failure without values, a setup failure, and a line in the learner's code", () => {
+    const bare = {
+      ...failed,
+      op: undefined,
+      left: undefined,
+      right: undefined,
+      rightIsLiteral: undefined,
+    };
+    const parsed = parseSnippetResult(failure(bare));
+    expect(parsed?.checks?.failed).toEqual({
+      check: 2,
+      line: 2,
+      source: "assert triple(2) == 6",
+      type: "AssertionError",
+      message: "",
+      learnerLine: null,
+    });
+    expect(Object.keys(parsed?.checks?.failed ?? {})).not.toContain("left");
+    const setup = failure({ ...bare, check: null, learnerLine: 7 });
+    expect(parseSnippetResult(setup)?.checks?.failed).toMatchObject({
+      check: null,
+      learnerLine: 7,
+    });
+  });
+
+  it("returns a new object that holds the known fields only", () => {
+    const extra = {
+      ...failing,
+      html: "<img>",
+      error: { ...assertion, extra: 1 },
+      checks: { ...failing.checks, verified: true, failed: { ...failed, extra: 1 } },
+    };
+    const parsed = parseSnippetResult(extra);
+    expect(parsed).toEqual(failing);
+    expect(parsed).not.toBe(extra);
+    expect(parsed?.checks).not.toBe(extra.checks);
+  });
+
+  it("refuses anything that is not a result", () => {
+    for (const value of [null, undefined, 1, "x", [], [failing], JSON.stringify(failing)]) {
+      expect(parseSnippetResult(value)).toBeNull();
+    }
+    expect(parseSnippetResult({ ...failing, stdout: 1 })).toBeNull();
+    expect(parseSnippetResult({ stdout: "", error: null })).toBeNull();
+    expect(parseSnippetResult({ stdout: "", stderr: "" })).toBeNull();
+    expect(parseSnippetResult({ ...failing, error: "AssertionError" })).toBeNull();
+    expect(parseSnippetResult({ ...failing, error: { ...assertion, line: 1.5 } })).toBeNull();
+    expect(parseSnippetResult({ ...failing, error: { ...assertion, line: -1 } })).toBeNull();
+    expect(parseSnippetResult({ ...failing, error: { ...assertion, module: 3 } })).toBeNull();
+    expect(parseSnippetResult({ ...failing, error: { ...assertion, type: null } })).toBeNull();
+    expect(parseSnippetResult({ ...failing, checks: "all passed" })).toBeNull();
+    expect(parseSnippetResult({ ...failing, checks: [] })).toBeNull();
+  });
+
+  it("refuses counts that are not whole numbers or contradict each other", () => {
+    for (const total of [-1, 1.5, "3", null, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
+      expect(parseSnippetResult(report({ total: total as number }))).toBeNull();
+    }
+    for (const passed of [-1, 0.5, "1", null, 4]) {
+      expect(parseSnippetResult(report({ passed: passed as number }))).toBeNull();
+    }
+    // Nothing failed, so every check passed; a check failed, so it is the one after the last pass.
+    expect(parseSnippetResult(report({ failed: null }, passing))).not.toBeNull();
+    expect(parseSnippetResult(passing)).toBeNull(); // "failed" must be there, null or not
+    expect(parseSnippetResult(report({ failed: null, passed: 2 }, passing))).toBeNull();
+    expect(parseSnippetResult(failure({ check: 3 }))).toBeNull();
+    expect(parseSnippetResult(failure({ check: 1 }))).toBeNull();
+    expect(parseSnippetResult(failure({ check: 0 }))).toBeNull();
+    expect(parseSnippetResult(report({ total: 1, passed: 1 }))).toBeNull(); // check 2 of 1
+    expect(parseSnippetResult(report({ total: 0, passed: 0 }))).toBeNull();
+    // A setup step may fail after any number of passed checks, also after the last one.
+    expect(parseSnippetResult(failure({ check: null }))).not.toBeNull();
+    expect(
+      parseSnippetResult({
+        ...failing,
+        checks: { total: 3, passed: 3, failed: { ...failed, check: null } },
+      }),
+    ).not.toBeNull();
+  });
+
+  it("a reported failure needs the job's error, and the two must say the same", () => {
+    expect(parseSnippetResult({ ...failing, error: null })).toBeNull();
+    expect(parseSnippetResult(failure({ type: "TypeError" }))).toBeNull();
+    expect(parseSnippetResult(failure({ message: "other" }))).toBeNull();
+    expect(
+      parseSnippetResult({ ...failing, error: { ...assertion, part: "code", line: 1 } }),
+    ).not.toBeNull(); // which part failed is not the report's to say
+  });
+
+  it("refuses a failure with a wrong field", () => {
+    for (const change of [
+      { line: 0 },
+      { line: null },
+      { line: "2" },
+      { source: null },
+      { type: 5 },
+      { message: undefined },
+      { learnerLine: 0 },
+      { learnerLine: undefined },
+      { learnerLine: "7" },
+      { check: "2" },
+      { check: undefined },
+      { left: 4 },
+      { right: null },
+      { rightIsLiteral: "yes" },
+      // The four value fields come together or not at all.
+      { op: undefined },
+      { left: undefined },
+      { right: undefined },
+      { rightIsLiteral: undefined },
+      { left: undefined, right: undefined },
+      { op: undefined, left: undefined, right: undefined },
+      // The operator is one of Python's ten comparison operators, as written.
+      { op: "=" },
+      { op: "eq" },
+      { op: "NOT IN" },
+      { op: "<>" },
+      { op: 1 },
+      { op: null },
+      { op: "toString" },
+    ]) {
+      expect(parseSnippetResult(failure(change)), JSON.stringify(change)).toBeNull();
+    }
+    expect(parseSnippetResult(report({ failed: "check 2" as never }))).toBeNull();
+    expect(parseSnippetResult(report({ failed: [] as never }))).toBeNull();
+  });
+
+  it("accepts each comparison operator", () => {
+    for (const op of COMPARISON_OPS) {
+      expect(parseSnippetResult(failure({ op }))?.checks?.failed?.op).toBe(op);
+    }
+    expect(COMPARISON_OPS).toEqual([
+      "==",
+      "!=",
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "in",
+      "not in",
+      "is",
+      "is not",
+    ]);
+  });
+
+  it("values are at most 500 characters, counted as Python counts them", () => {
+    expect(parseSnippetResult(failure({ left: "x".repeat(500) }))).not.toBeNull();
+    expect(parseSnippetResult(failure({ left: "x".repeat(501) }))).toBeNull();
+    expect(parseSnippetResult(failure({ right: "x".repeat(501) }))).toBeNull();
+    // One character in Python, two units in a JavaScript string.
+    expect(parseSnippetResult(failure({ left: "😀".repeat(500) }))).not.toBeNull();
+    expect(parseSnippetResult(failure({ left: "😀".repeat(501) }))).toBeNull();
   });
 });
