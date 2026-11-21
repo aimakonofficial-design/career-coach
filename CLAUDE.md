@@ -13,21 +13,22 @@ Sentry · pnpm.
 
 ## Commands
 
-| Command                                        | What it does                                                                                                                                                            |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                     | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                                                           |
-| `pnpm typecheck` / `pnpm lint` / `pnpm format` | tsc, ESLint (zero warnings), Prettier                                                                                                                                   |
-| `pnpm test` / `pnpm test:coverage`             | Vitest; coverage gate is 85% on `src/server`                                                                                                                            |
-| `pnpm test:e2e`                                | Playwright, desktop and mobile projects; starts its own server                                                                                                          |
-| `pnpm db:migrate`                              | Create and apply a migration in development (then write its `down.sql`)                                                                                                 |
-| `pnpm db:deploy`                               | Apply migrations (CI, staging, production)                                                                                                                              |
-| `scripts/check-migrations.sh`                  | Up, down, up on a scratch database (name must contain `_test`)                                                                                                          |
-| `pnpm db:backup` / `pnpm db:restore`           | See `docs/runbook.md`                                                                                                                                                   |
-| `docker compose up -d`                         | Local Postgres on :5433                                                                                                                                                 |
-| `pnpm content:validate`                        | Every content rule, and runs all course code in Pyodide (about 100 s locally, many minutes in CI); `--no-exec` for structure rules only, `--course <id>` for one course |
-| `pnpm content:build`                           | Compiles `content/` into `.content/` (server-only, git-ignored); runs before `dev` and `build`                                                                          |
-| `pnpm test:content`                            | Tests that start real Pyodide interpreters                                                                                                                              |
-| `pnpm content:verify-wheels`                   | Checks the packages Pyodide downloaded against the hashes in its `pyodide-lock.json`                                                                                    |
+| Command                                                            | What it does                                                                                                                                                            |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                         | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                                                           |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format`                     | tsc, ESLint (zero warnings), Prettier                                                                                                                                   |
+| `pnpm test` / `pnpm test:coverage`                                 | Vitest; coverage gate is 85% on `src/server`                                                                                                                            |
+| `pnpm test:e2e`                                                    | Playwright, desktop and mobile projects; starts its own server                                                                                                          |
+| `pnpm db:migrate`                                                  | Create and apply a migration in development (then write its `down.sql`)                                                                                                 |
+| `pnpm db:deploy`                                                   | Apply migrations (CI, staging, production)                                                                                                                              |
+| `scripts/check-migrations.sh`                                      | Up, down, up on a scratch database (name must contain `_test`)                                                                                                          |
+| `pnpm access admin <email>` / `pnpm access enroll <email> <track>` | Operator only: who may open which courses (`docs/runbook.md`, decision 0010)                                                                                            |
+| `pnpm db:backup` / `pnpm db:restore`                               | See `docs/runbook.md`                                                                                                                                                   |
+| `docker compose up -d`                                             | Local Postgres on :5433                                                                                                                                                 |
+| `pnpm content:validate`                                            | Every content rule, and runs all course code in Pyodide (about 100 s locally, many minutes in CI); `--no-exec` for structure rules only, `--course <id>` for one course |
+| `pnpm content:build`                                               | Compiles `content/` into `.content/` (server-only, git-ignored); runs before `dev` and `build`                                                                          |
+| `pnpm test:content`                                                | Tests that start real Pyodide interpreters                                                                                                                              |
+| `pnpm content:verify-wheels`                                       | Checks the packages Pyodide downloaded against the hashes in its `pyodide-lock.json`                                                                                    |
 
 ## Folder layout
 

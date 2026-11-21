@@ -35,6 +35,21 @@ Sign in with any email address: with no `AUTH_RESEND_KEY`, the sign-in link is p
 `pnpm dev` console. Google sign-in appears once `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are
 set (redirect URI: `<AUTH_URL>/api/auth/callback/google`).
 
+## Course access
+
+A signed-in user can open a course only if they are enrolled in a track that contains it, or
+are an admin (decision 0010). Everyone else gets the not-found page. Until Phase 3 creates
+enrolments from the path engine, they are made by hand, against the database in
+`DATABASE_URL`, after the person has signed in once:
+
+```bash
+pnpm access admin you@example.com              # every course, no enrolment needed
+pnpm access enroll you@example.com frontier    # the courses of one track
+```
+
+Both are safe to repeat. There is no command to undo them yet: delete the row in
+`enrollments`, or set `users.role` back to `learner`.
+
 ## Environments
 
 | Stage      | `APP_ENV`     | Receives                             | Database                         |

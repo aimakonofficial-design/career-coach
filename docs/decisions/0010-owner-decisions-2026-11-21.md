@@ -25,6 +25,22 @@ words; it is reviewed with the pull request that builds it:
   Frontier with a command the owner runs with their own email address, so that no address is
   stored in the repository.
 
+As built (pull request "course access"):
+
+- `src/server/course-access.ts`: `courseAccess(userId)` gives a page the three content reads
+  it needs (`getCourse`, `getScreens`, `getScreen`), each answering `null` for a course the
+  user may not open. The role and the enrolments are read once per request, on every
+  request, so a change takes effect on the next page load.
+- An enrolment in an internal track opens its courses: the enrolment is the permission.
+  A mentor is treated as a learner. A session whose user row is gone opens nothing.
+- ESLint forbids `src/app` and `src/components` from importing the content store, the Prisma
+  client, or the operator repository, so a new page cannot skip the check by accident.
+- `pnpm access admin <email>` and `pnpm access enroll <email> <track>` (see the runbook).
+  `src/server/repositories/admin.ts` is the one repository that looks a user up by email
+  address; it is for the command line only.
+- Not covered: the home page does not list courses yet, so there is nothing to filter there;
+  when a track or dashboard page arrives it must list only what `courseAccess` opens.
+
 ## 2. Course code runs in CI only when it can have changed, and every night
 
 > "CI: run the code-execution job only when files under content/, the runner, or the validator
