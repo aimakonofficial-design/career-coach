@@ -75,6 +75,24 @@ describe("what code outside src/server may import", () => {
     ]);
     expect(importing(/repositories\/admin|from "\.\/admin"/)).toEqual([]);
   });
+
+  it("the record of grants is written by the operator repository only, and only ever added to", () => {
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
+      (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated"),
+    );
+    const source = (name: string) => readFileSync(path.join(root, "src", name), "utf8");
+    // No other module reaches the table, by the client or by SQL.
+    expect(files.filter((name) => /accessGrant|access_grants/i.test(source(name)))).toEqual([
+      "server/repositories/admin.ts",
+    ]);
+    const admin = source("server/repositories/admin.ts");
+    expect(admin.match(/accessGrant\.\w+/g)).toEqual(["accessGrant.create"]);
+    // Nothing but the repository itself (and a type) is exported: the record cannot be
+    // written without its grant.
+    expect(admin.match(/^export (?!type )[^\n]*/gm)).toEqual([
+      "export function adminRepo(db: Db) {",
+    ]);
+  });
 });
 
 describe("pnpm course-access, as the owner types it", () => {
@@ -96,5 +114,15 @@ describe("pnpm course-access, as the owner types it", () => {
     expect(track.status).toBe(1);
     expect(track.stderr).toContain('course-access: there is no track "no-such-track"');
     expect(track.stdout).not.toContain("Database:");
+  }, 60_000);
+
+  it("refuses --by without a name, or with an address, without needing a database", () => {
+    const none = run("admin", "someone@example.test", "--by");
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain("course-access: usage: pnpm course-access admin <email> [--by");
+    const address = run("admin", "someone@example.test", "--by", "someone@example.test");
+    expect(address.status).toBe(1);
+    expect(address.stderr).toContain("course-access: --by takes a name, not an email address");
+    for (const result of [none, address]) expect(result.stdout).not.toContain("Database:");
   }, 60_000);
 });
