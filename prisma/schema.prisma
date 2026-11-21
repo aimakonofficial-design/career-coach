@@ -52,6 +52,7 @@ model User {
   sessions     Session[]
   subscription Subscription?
   enrollments  Enrollment[]
+  accessGrants AccessGrant[]
 
   @@map("users")
 }
@@ -85,6 +86,33 @@ model Enrollment {
 
   @@unique([userId, trackId])
   @@map("enrollments")
+}
+
+enum GrantAction {
+  admin
+  enroll
+}
+
+// The operator's record of `pnpm course-access` (owner decision 0011, item 2): who granted
+// what, when and by which command. One row per grant, written in the grant's transaction,
+// and never updated or deleted by the application. It holds a user id, never an email
+// address, and outlives the user: deleting a user empties `subject_user_id`. "When" is
+// `created_at`. The CHECK constraints are in the migration (Prisma does not model them).
+model AccessGrant {
+  id            String      @id @default(cuid())
+  grantedBy     String      @map("granted_by")
+  command       String
+  action        GrantAction
+  trackId       String?     @map("track_id")
+  subjectUserId String?     @map("subject_user_id")
+  changed       Boolean
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  subject User? @relation(fields: [subjectUserId], references: [id], onDelete: SetNull)
+
+  @@index([subjectUserId])
+  @@map("access_grants")
 }
 
 // ---- Auth.js standard tables ----
