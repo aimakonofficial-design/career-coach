@@ -5,6 +5,7 @@ import { CodeBlock } from "@/components/content/code-block";
 import { ContentHtml, ContentList } from "@/components/content/content-html";
 import { FallbackNotice } from "@/components/content/fallback-notice";
 import { LessonNav } from "@/components/content/lesson-nav";
+import { fieldLang } from "@/content/fallback";
 import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
 import { auth } from "@/server/auth";
@@ -34,6 +35,9 @@ export default async function LessonPage({ params }: Props) {
   const course = content().getCourse(locale, courseId);
   const found = content().getScreen(locale, courseId, n);
   if (!course || !found) notFound();
+  // The compiled screen also holds the exercise's hidden tests. Only single fields are
+  // handed to components below, never `screen` or `screen.exercise` as a whole, so that
+  // nothing else can end up in what the server sends.
   const { screen, sourceLocale } = found;
   const t = await getTranslations("lesson");
   const lang = sourceLocale === locale ? undefined : sourceLocale;
@@ -47,14 +51,14 @@ export default async function LessonPage({ params }: Props) {
           <h2 id="example-heading" className={heading} lang={locale}>
             {t("example")}
           </h2>
-          <CodeBlock code={screen.example.code} />
+          <CodeBlock code={screen.example.code} label={t("exampleCode")} />
           <ContentList items={screen.example.explainHtml} />
           {screen.example.output !== null ? (
             <div className="flex flex-col gap-1">
               <p className="text-muted-foreground text-sm" lang={locale}>
                 {t("expectedOutput")}
               </p>
-              <CodeBlock code={screen.example.output} />
+              <CodeBlock code={screen.example.output} label={t("expectedOutput")} />
             </div>
           ) : null}
         </section>
@@ -77,7 +81,7 @@ export default async function LessonPage({ params }: Props) {
           href={`/courses/${courseId}`}
           className="text-muted-foreground inline-flex min-h-11 items-center self-start text-sm underline-offset-4 hover:underline"
         >
-          {course.title}
+          <span lang={fieldLang(course, "title", locale)}>{course.title}</span>
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight" lang={lang}>
           {screen.title}
@@ -89,12 +93,11 @@ export default async function LessonPage({ params }: Props) {
         {screen.exercise ? (
           <div className="grid gap-8 lg:grid-cols-[46fr_54fr]" data-testid="lesson-panes">
             {explanation}
-            <section className="flex min-w-0 flex-col gap-3" aria-labelledby="starter-heading">
-              <h2 id="starter-heading" className={heading}>
-                {t("starterCode")}
-              </h2>
-              <CodeBlock code={screen.exercise.starter} />
-            </section>
+            {/* The code block below is the region named "Starter code"; the wrapper has no name. */}
+            <div className="flex min-w-0 flex-col gap-3">
+              <h2 className={heading}>{t("starterCode")}</h2>
+              <CodeBlock code={screen.exercise.starter} label={t("starterCode")} lang={lang} />
+            </div>
           </div>
         ) : (
           <div className="mx-auto max-w-2xl" data-testid="lesson-single">

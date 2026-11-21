@@ -1,5 +1,19 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
+
+type SourceScreen = {
+  example: { code: string } | null;
+  exercise: { starter: string; solution: string; tests: string; checks: string } | null;
+};
+/** The lesson source, to know what a page must never send. */
+const source = JSON.parse(
+  readFileSync(
+    path.resolve(__dirname, "../content/courses/w01-python-that-runs-unattended/screens.en.json"),
+    "utf8",
+  ),
+) as SourceScreen[];
 
 const course = "w01-python-that-runs-unattended";
 const coursePath = (locale: string) => `/${locale}/courses/${course}`;
@@ -61,7 +75,11 @@ test("walk Course 1 from lesson 1 to 11 with Next, and back", async ({ page }, t
     await expect(page.getByTestId(single ? "lesson-single" : "lesson-panes")).toBeVisible();
     await expect(page.getByRole("link", { name: "Previous" })).toHaveCount(n === 1 ? 0 : 1);
     const next = page.getByRole("link", { name: n < 11 ? "Next" : "Back to course" });
-    expect((await next.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // Every link in the bottom bar is a 44px target: Previous, Next and, on wide screens, the dots.
+    for (const link of await page.locator("nav[aria-label] a:visible").all()) {
+      const box = (await link.boundingBox())!;
+      expect(Math.min(box.width, box.height), `lesson ${n}`).toBeGreaterThanOrEqual(44);
+    }
     if (n === 5) {
       await page.reload(); // every lesson has its own URL
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(titles[4]!);
@@ -86,7 +104,19 @@ test("a lesson shows the concept, example, expected output, instructions and sta
   );
   await expect(page.getByRole("heading", { level: 2, name: "Example" })).toBeVisible();
   await expect(page.getByText("Expected output")).toBeVisible();
-  await expect(page.getByTestId("instructions").getByRole("listitem")).not.toHaveCount(0);
+  await expect(page.getByTestId("instructions").getByRole("listitem")).toHaveCount(3);
+  // The example's code and its output are on the page, as text.
+  await expect(page.getByRole("region", { name: "Example code" })).toContainText(
+    source[1]!.example!.code.split("\n")[0]!,
+  );
+  await expect(page.getByRole("region", { name: "Expected output" })).not.toBeEmpty();
+  // Inline code in the lesson text is set in a monospace font, unlike the sentence around it.
+  const fonts = await page.evaluate(() => {
+    const code = document.querySelector(".content-html code")!;
+    return [getComputedStyle(code).fontFamily, getComputedStyle(code.parentElement!).fontFamily];
+  });
+  expect(fonts[0]).toMatch(/mono/i);
+  expect(fonts[0]).not.toBe(fonts[1]);
   await expect(page.getByRole("heading", { level: 2, name: "Starter code" })).toBeVisible();
   await expect(page).toHaveTitle("Generators: one item at a time · Python that runs unattended");
 
@@ -107,6 +137,52 @@ test("a lesson shows the concept, example, expected output, instructions and sta
   // No control that does nothing: the editor and Run arrive in Phase 2.
   await expect(page.getByRole("button", { name: /run/i })).toHaveCount(0);
   await expect(page.locator("textarea")).toHaveCount(0);
+});
+
+test("no lesson sends its hidden tests, its solution or the tutor's notes", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, `leak-${testInfo.project.name}`);
+  const lines = (text: string) =>
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length >= 12);
+  let checked = 0;
+  for (const [index, screen] of source.entries()) {
+    if (!screen.exercise) continue;
+    const { starter, solution, tests, checks } = screen.exercise;
+    // What the lesson legitimately shows: its own starter and example code.
+    const shown = `${starter}\n${screen.example?.code ?? ""}`;
+    const secret = [...lines(tests), ...lines(solution), checks.trim()].filter(
+      (line) => !shown.includes(line),
+    );
+    expect(secret.length, `lesson ${index + 1} has something to look for`).toBeGreaterThan(0);
+    for (const locale of ["en", "ru"]) {
+      const response = await page.goto(lessonPath(locale, index + 1));
+      // The HTML the server sent (with the data for the client inside it) and the page.
+      const sent = (await response!.text()) + (await page.content());
+      const decoded = sent
+        .replaceAll("&gt;", ">")
+        .replaceAll("&lt;", "<")
+        .replaceAll("&amp;", "&")
+        .replaceAll("&#x27;", "'")
+        .replaceAll("&quot;", '"')
+        .replaceAll("\\u003e", ">")
+        .replaceAll("\\u003c", "<")
+        .replaceAll("\\u0026", "&")
+        .replaceAll('\\"', '"');
+      for (const line of secret) {
+        // A line of the tests or the solution that the lesson's own text quotes is not a leak.
+        if (line.length < 20 && (await page.getByRole("main").innerText()).includes(line)) continue;
+        expect(decoded.includes(line), `lesson ${index + 1} (${locale}) sends: ${line}`).toBe(
+          false,
+        );
+        checked += 1;
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(60);
 });
 
 test("content HTML sits in a div with no paragraph, link or list item above it, on every lesson", async ({
@@ -168,6 +244,13 @@ test("layout: one column on a phone, two panes on a wide screen; long code scrol
     await page.goto(lessonPath("en", n));
     await noSidewaysScroll(page);
   }
+  // A tablet in portrait: the bar shows the position, not eleven dots, and nothing overflows.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  for (const n of [2, 11]) {
+    await page.goto(lessonPath("uz", n));
+    await noSidewaysScroll(page);
+    await expect(page.getByTestId("lesson-position")).toBeVisible();
+  }
   await page.setViewportSize({ width: 320, height: 568 });
   for (const n of [2, 8]) {
     await page.goto(lessonPath("ru", n));
@@ -190,6 +273,14 @@ test("Russian lessons are in Russian; Uzbek falls back to English with a notice"
     "Bu dars hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda.",
   );
   await expect(page.getByRole("heading", { level: 1 })).toHaveAttribute("lang", "en");
+  // The course title and the starter code are English too, and marked.
+  await expect(
+    page.getByRole("link", { name: "Python that runs unattended" }).locator("span"),
+  ).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("region", { name: "Boshlang‘ich kod" })).toHaveAttribute(
+    "lang",
+    "en",
+  );
   await expect(page.getByRole("heading", { level: 2, name: "Misol" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Keyingi" })).toBeVisible();
 });

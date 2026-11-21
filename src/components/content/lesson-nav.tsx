@@ -37,15 +37,17 @@ export async function LessonNav({ courseId, current, lessons }: Props) {
           <span className={control} aria-hidden="true" />
         )}
 
-        <p className="text-muted-foreground text-sm md:hidden" data-testid="lesson-position">
+        <p className="text-muted-foreground text-sm lg:hidden" data-testid="lesson-position">
           {t("position", { current, total })}
         </p>
-        <ol className="hidden items-center gap-1 md:flex">
+        {/* From lg: eleven or more 44px dots and two buttons do not fit a tablet in portrait. */}
+        <ol className="hidden items-center gap-1 lg:flex">
           {lessons.map((lesson) => (
             <li key={lesson.n}>
               <Link
                 href={href(lesson.n)}
                 aria-label={t("dotLabel", { n: lesson.n, title: lesson.title })}
+                title={t("dotLabel", { n: lesson.n, title: lesson.title })}
                 aria-current={lesson.n === current ? "page" : undefined}
                 className="group flex size-11 items-center justify-center rounded-full"
               >

@@ -154,7 +154,8 @@
   border-radius: 0.25rem;
   background: var(--muted);
   padding: 0.1rem 0.3rem;
-  font-family: var(--font-mono);
+  /* The font variable itself: --font-mono is declared on :root, where it resolves to nothing. */
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 0.9em;
 }
 .content-html a {
