@@ -167,6 +167,10 @@ that raises. The learner is told "check 2 of 5 failed", so what counts as a chec
   `list(...)` on it) is shown as "stopped with an error", with the exception.
 - Nothing else changes: both sides of a comparison are evaluated once, left first, and the
   message only on failure, exactly as a plain `assert` does.
+- The tests may read the learner's code with `inspect.getsource(their_function)`. They cannot
+  read the source of a function defined in the tests themselves, and a warning or traceback
+  printed during a check shows the line number in the tests but not its text.
+- Tests with no check at all pass with "0 of 0" and prove nothing: write at least one `assert`.
 
 **Assertion messages and their translations** [owner decision 2026-11-19, `docs/decisions/0008`]. `tests` is identical in every language. Write each assertion message as one plain quoted string on the assert line (`assert x == 6, 'x must be 6'`): no f-strings, no escapes such as `\n`, no strings joined together, because such a message cannot be given a translation. A translated screens file may add, inside the exercise, `"test_messages": {"x must be 6": "x должно быть 6"}`, keyed by the exact English message; the lesson runner shows the translation when a test fails, and the English message when there is none. The English file never has `test_messages` (rule S5).
 
