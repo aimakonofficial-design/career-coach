@@ -1,13 +1,16 @@
 /**
  * pnpm content:verify-wheels
- * Pyodide under Node downloads the packages that code imports (numpy, sqlite3)
- * and keeps them next to itself, without checking them against the hashes in
- * its own pyodide-lock.json. This does that check: every package file in the
- * Pyodide folder must be named in the lock file and have the SHA-256 it gives.
- * The lock file comes with the npm package, whose integrity pnpm verifies.
+ * Pyodide under Node downloads the packages that code imports (numpy) and keeps them
+ * next to itself, without checking them against the hashes in its own
+ * pyodide-lock.json. This does that check: every package file in the Pyodide folder
+ * must be named in the lock file and have the SHA-256 it gives.
  *
- * CI runs it before content code (so a restored cache is checked before use)
- * and after (so what the run downloaded is checked before the job passes).
+ * What this protects against: a corrupted or compromised download, and a bad package
+ * file that an earlier run saved to the CI cache (the cache is checked before any of it
+ * is used, against a lock file that pnpm has just installed and verified).
+ * What it does not protect against: course code itself. It runs without a sandbox and
+ * could rewrite a package, the lock file or this script; that is why the job that runs
+ * it holds no secrets and cannot write anything (docs/decisions/0006).
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -17,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 export type WheelCheck = { ok: boolean; checked: number; problems: string[] };
 
-const packageFile = /\.(whl|zip|tar|tar\.gz|tgz)$/;
+const packageFile = /\.(whl|zip|tar|tar\.gz|tgz)$/i;
 /** Part of the npm package itself, not a downloaded package. */
 const shipped = new Set(["python_stdlib.zip"]);
 

@@ -51,6 +51,11 @@ describe("verifyWheels", () => {
     ]);
   });
 
+  it("sees a package file whatever the case of its extension", () => {
+    const dir = folder({ "NUMPY-1.WHL": "tampered" }, { "numpy-1.whl": sha("numpy") });
+    expect(verifyWheels(dir).problems).toEqual(["NUMPY-1.WHL: not named in pyodide-lock.json"]);
+  });
+
   it("with nothing downloaded there is nothing to check", () => {
     expect(verifyWheels(folder({ "python_stdlib.zip": "stdlib" }, {}))).toEqual({
       ok: true,
