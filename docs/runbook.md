@@ -35,6 +35,34 @@ Sign in with any email address: with no `AUTH_RESEND_KEY`, the sign-in link is p
 `pnpm dev` console. Google sign-in appears once `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are
 set (redirect URI: `<AUTH_URL>/api/auth/callback/google`).
 
+## Course access
+
+A signed-in user can open a course only if they are enrolled in a track that contains it, or
+are an admin (decision 0010). Everyone else gets the not-found page. Until Phase 3 creates
+enrolments from the path engine, they are made by hand, after the person has signed in once:
+
+```bash
+pnpm course-access admin you@example.com              # every course, no enrolment needed
+pnpm course-access enroll you@example.com frontier    # the courses of one track
+```
+
+- **Which database.** The one in `DATABASE_URL`: the shell's value if there is one, otherwise
+  the one in `.env`. The command prints `Database: <host>/<name>` before it changes
+  anything; check that line. For a database other than the local one, give the address for
+  that one command only, so that it does not stay in the shell for later commands (the
+  browser tests delete test users in whatever database the shell points at, and refuse one
+  whose name does not end in `_dev`, `_test` or `_ci`):
+  `DATABASE_URL='postgresql://…' pnpm course-access admin you@example.com`
+- **The address** must be typed as it was at sign-in (magic-link addresses are stored in
+  lower case). The command never acts on a near match; it says when one exists.
+- pnpm prints the command line, address included, in your own terminal. The script itself
+  never prints or stores the address.
+- Both commands are safe to repeat. There is no command to undo them yet and no record of
+  who was granted what: delete the row in `enrollments`, or set `users.role` back to
+  `learner`.
+- Access changes apply on the next page load. A page already open in a browser tab stays
+  readable there until it is reloaded.
+
 ## Content
 
 - **A fresh clone has no `.content/`.** `pnpm dev` and `pnpm build` create it. If the server's

@@ -9,7 +9,7 @@ import { fieldLang } from "@/content/fallback";
 import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
 import { auth } from "@/server/auth";
-import { content } from "@/server/content";
+import { courseAccess } from "@/server/course-access";
 
 type Props = { params: Promise<{ locale: string; courseId: string; n: string }> };
 
@@ -19,8 +19,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // so nothing about a lesson is read before the session is known.
   const session = await auth();
   if (!session?.user || !isLocale(locale)) return {};
-  const found = content().getScreen(locale, courseId, n);
-  const course = content().getCourse(locale, courseId);
+  const access = await courseAccess(session.user.id);
+  const found = access.getScreen(locale, courseId, n);
+  const course = access.getCourse(locale, courseId);
   return found && course ? { title: `${found.screen.title} · ${course.title}` } : {};
 }
 
@@ -32,8 +33,11 @@ export default async function LessonPage({ params }: Props) {
   const session = await auth();
   if (!session?.user) return redirect({ href: "/sign-in", locale });
 
-  const course = content().getCourse(locale, courseId);
-  const found = content().getScreen(locale, courseId, n);
+  // What this user may open: a lesson of a course they are not enrolled for looks like
+  // one that does not exist.
+  const access = await courseAccess(session.user.id);
+  const course = access.getCourse(locale, courseId);
+  const found = access.getScreen(locale, courseId, n);
   if (!course || !found) notFound();
   // The compiled screen also holds the exercise's hidden tests. Only single fields are
   // handed to components below, never `screen` or `screen.exercise` as a whole, so that

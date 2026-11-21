@@ -92,7 +92,7 @@ Plus `manifest.json` (course ids in track order, track ids, locales), `tracks/<i
   type system stops a page from passing a whole compiled screen to a client component. The
   lesson page is tested for it (the solution, tests and notes must not be in the response).
 - **Who may open a course** was open when this was built (issue #27) and was decided by the
-  owner on 2026-11-21: decision 0010, section 1, which also says how it is to be built. Every
-  one of the 62 courses belongs only to the internal track, and courses are not listed
-  anywhere. Until that decision is built and merged (#36, open when this was written), any
-  signed-in user can open a course by its address.
+  owner on 2026-11-21: decision 0010, section 1, which also says how it is built. Every one
+  of the 62 courses belongs only to the internal track, and courses are not listed anywhere.
+  A signed-in user who is not enrolled in a track that contains a course, and is not an
+  admin, gets the not-found page for it.

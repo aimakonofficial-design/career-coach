@@ -51,6 +51,7 @@ model User {
   accounts     Account[]
   sessions     Session[]
   subscription Subscription?
+  enrollments  Enrollment[]
 
   @@map("users")
 }
@@ -68,6 +69,22 @@ model Subscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("subscriptions")
+}
+
+// A learner may open the courses of the tracks they are enrolled in (owner decision,
+// docs/decisions/0010). Tracks are content files, so `track_id` is the track's id, not a
+// foreign key. Phase 3 creates these rows from the path engine.
+model Enrollment {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  trackId   String   @map("track_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, trackId])
+  @@map("enrollments")
 }
 
 // ---- Auth.js standard tables ----

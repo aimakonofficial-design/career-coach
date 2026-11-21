@@ -15,6 +15,7 @@
     "test:coverage": "vitest run --coverage",
     "test:content": "vitest run --config vitest.pyodide.config.mts",
     "test:e2e": "playwright test",
+    "course-access": "tsx scripts/admin/access.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
