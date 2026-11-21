@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { grant, signIn } from "./helpers";
+import { grant, signIn, testEmail } from "./helpers";
 
 type SourceScreen = {
   example: { code: string } | null;
@@ -25,7 +25,7 @@ async function signedIn(
   name: string,
   access: { track?: string } = { track: "frontier" },
 ) {
-  const email = `e2e-lesson-${name}-${Date.now()}@example.test`;
+  const email = testEmail(`lesson-${name}`);
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await grant(email, access);

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, testEmail } from "./helpers";
 
 test("a signed-out visitor is sent to sign-in", async ({ page }) => {
   await page.goto("/");
@@ -10,7 +10,7 @@ test("a signed-out visitor is sent to sign-in", async ({ page }) => {
 test("sign in by magic link, see the home page, switch language, sign out", async ({
   page,
 }, testInfo) => {
-  const email = `e2e-${testInfo.project.name}-${Date.now()}@example.test`;
+  const email = testEmail(testInfo.project.name);
 
   await signIn(page, email);
 
@@ -42,7 +42,7 @@ test("sign in by magic link, see the home page, switch language, sign out", asyn
 });
 
 test("a magic link works only once", async ({ page, browser }, testInfo) => {
-  const email = `e2e-once-${testInfo.project.name}-${Date.now()}@example.test`;
+  const email = testEmail(`once-${testInfo.project.name}`);
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toContainText(email);
   const { readMagicLink } = await import("./helpers");

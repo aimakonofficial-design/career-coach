@@ -1,0 +1,61 @@
+import { expect, test } from "@playwright/test";
+import { Client } from "pg";
+import { removeTestUsers } from "./global-setup";
+import { testDatabaseUrl } from "./helpers";
+
+// The clean-up that runs before and after every run of the suite, tried on rows made
+// for this test only. It uses run ids of its own, never the id of the run it is part of.
+test("a run's clean-up removes its own users and day-old leftovers, and nobody else's", async ({}, testInfo) => {
+  const tag = `${testInfo.project.name}${Date.now()}`;
+  const mine = `selfa${tag}`;
+  const theirs = `selfb${tag}`;
+  // A run id made of LIKE wildcards must match only itself.
+  const wild = `self%_${tag}`;
+  const rows = [
+    { email: `e2e-${mine}-one@example.test`, age: "0 days", stays: false },
+    { email: `e2e-${theirs}-one@example.test`, age: "0 days", stays: true },
+    { email: `e2e-${theirs}-old@example.test`, age: "2 days", stays: false },
+    { email: `e2e-${theirs}-recent@example.test`, age: "23 hours", stays: true },
+    { email: `e2e-selfXY${tag}-one@example.test`, age: "0 days", stays: true },
+    { email: `someone-${tag}@example.test`, age: "30 days", stays: true },
+  ];
+  const client = new Client({ connectionString: testDatabaseUrl() });
+  await client.connect();
+  try {
+    for (const row of rows) {
+      await client.query(
+        `INSERT INTO users (id, email, created_at, updated_at)
+         VALUES ('self-' || md5(random()::text), $1, now() - $2::interval, now())`,
+        [row.email, row.age],
+      );
+      await client.query(
+        `INSERT INTO verification_tokens (identifier, token, expires, created_at, updated_at)
+         VALUES ($1, md5(random()::text), now() + interval '1 hour', now() - $2::interval, now())`,
+        [row.email, row.age],
+      );
+    }
+    await removeTestUsers(client, wild);
+    await removeTestUsers(client, mine);
+
+    const left = async (table: string, column: string) =>
+      (
+        await client.query(`SELECT ${column} AS address FROM ${table} WHERE ${column} = ANY($1)`, [
+          rows.map((row) => row.email),
+        ])
+      ).rows
+        .map((row: { address: string }) => row.address)
+        .sort();
+    const expected = rows
+      .filter((row) => row.stays)
+      .map((row) => row.email)
+      .sort();
+    expect(await left("users", "email")).toEqual(expected);
+    expect(await left("verification_tokens", "identifier")).toEqual(expected);
+  } finally {
+    await client.query("DELETE FROM users WHERE email = ANY($1)", [rows.map((row) => row.email)]);
+    await client.query("DELETE FROM verification_tokens WHERE identifier = ANY($1)", [
+      rows.map((row) => row.email),
+    ]);
+    await client.end();
+  }
+});
