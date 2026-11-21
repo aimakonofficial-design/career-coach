@@ -1,12 +1,17 @@
 /**
- * pnpm course-access admin <email>            give a user the admin role
- * pnpm course-access enroll <email> <track>   enrol a user in a track (e.g. frontier)
+ * pnpm course-access admin <email> [--by <name>]            give a user the admin role
+ * pnpm course-access enroll <email> <track> [--by <name>]   enrol a user in a track (e.g. frontier)
  *
  * Run by the owner. It acts on the database in DATABASE_URL (from the shell, or else from
  * `.env`) and says which one before it changes anything. The user must have signed in
  * once, so that the account exists. No email address is stored in the repository.
+ *
+ * Every grant writes a row to `access_grants` in the same transaction: who (`--by`, or
+ * else the operating system's user name), what, when and by which command, with the
+ * address left out (owner decision 0011, item 2).
  */
 import { existsSync, realpathSync } from "node:fs";
+import { userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { adminRepo } from "../../src/server/repositories/admin";
@@ -14,30 +19,70 @@ import type { adminRepo } from "../../src/server/repositories/admin";
 export type Access = ReturnType<typeof adminRepo>;
 
 export const usage =
-  "usage: pnpm course-access admin <email> | pnpm course-access enroll <email> <track>";
+  "usage: pnpm course-access admin <email> [--by <name>] | pnpm course-access enroll <email> <track> [--by <name>]";
+
+/** A name for the record: 1 to 80 characters on one line; not an address, not an option. */
+const isName = (name: string) =>
+  name.length <= 80 && name === name.trim() && /^[^-@\p{Cc}][^@\p{Cc}]*$/u.test(name);
+
+/** Takes `--by <name>` out of the arguments, wherever it was typed. */
+function splitBy(args: readonly string[]): { rest: string[]; by?: string } {
+  const at = args.indexOf("--by");
+  if (at < 0) return { rest: [...args] };
+  const by = args[at + 1];
+  const rest = [...args.slice(0, at), ...args.slice(at + 2)];
+  if (by === undefined || rest.includes("--by")) throw new Error(usage);
+  if (by.includes("@")) throw new Error("--by takes a name, not an email address");
+  if (!isName(by)) throw new Error(usage);
+  return { rest, by };
+}
 
 /**
- * Checks the arguments first, and only then opens the database (`open`). Returns the line
- * to print; throws with a message for the operator when it cannot be done.
+ * Checks the arguments first, and only then opens the database (`open`). Returns the
+ * lines to print; throws with a message for the operator when it cannot be done.
  */
 export async function runAccess(
   args: readonly string[],
   open: () => Promise<Access>,
   trackExists: (id: string) => boolean,
+  osUser: () => string = () => userInfo().username,
 ): Promise<string> {
-  const [action, given, track, ...rest] = args;
+  const { rest, by } = splitBy(args);
+  const [action, given, track, ...extra] = rest;
   const email = given?.trim() ?? "";
-  if (!/^[^@\s]+@[^@\s]+$/.test(email) || rest.length > 0) throw new Error(usage);
-  if (action === "admin" && track === undefined) {
-    await (await open()).makeAdmin(email);
-    return "That user is now an admin.";
+  if (!/^[^@\s]+@[^@\s]+$/.test(email) || extra.length > 0) throw new Error(usage);
+  const admin = action === "admin" && track === undefined;
+  if (!admin && !(action === "enroll" && track !== undefined)) throw new Error(usage);
+  if (track !== undefined && !trackExists(track)) {
+    throw new Error(`there is no track "${track}" in content/tracks`);
   }
-  if (action === "enroll" && track !== undefined) {
-    if (!trackExists(track)) throw new Error(`there is no track "${track}" in content/tracks`);
-    await (await open()).enroll(email, track);
-    return `That user is enrolled in "${track}".`;
+  let who = by;
+  if (who === undefined) {
+    try {
+      who = osUser();
+    } catch {
+      // Reported below.
+    }
+    if (who === undefined || !isName(who)) {
+      throw new Error(
+        "the operating system gave no usable user name; say who you are with --by <name>",
+      );
+    }
   }
-  throw new Error(usage);
+  // The command as typed, with the address left out: the record holds the user's id.
+  const typed = args.map((arg) => (arg === given ? "<email>" : arg)).join(" ");
+  const record = { by: who, command: `pnpm course-access ${typed}` };
+  const access = await open();
+  const { changed } =
+    track === undefined
+      ? await access.makeAdmin(email, record)
+      : await access.enroll(email, track, record);
+  const source = by === undefined ? "the operating system's user name" : "--by";
+  return [
+    track === undefined ? "That user is now an admin." : `That user is enrolled in "${track}".`,
+    `Recorded in access_grants: granted by "${who}" (${source})` +
+      (changed ? "." : "; nothing changed, the user already had it."),
+  ].join("\n");
 }
 
 /** "host/database" of a connection string, without the user name or password. */
