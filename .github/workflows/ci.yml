@@ -121,6 +121,10 @@ jobs:
       - run: scripts/check-migrations.sh
       - name: Schema and migrations are in sync
         run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      # The migration check leaves career_coach_ci migrated and empty. The tests refuse
+      # any database whose name does not end in _test or _ci.
+      - name: Database tests (real Postgres)
+        run: pnpm test:db
 
   e2e:
     name: Playwright (desktop and mobile) and Lighthouse

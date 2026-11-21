@@ -2,25 +2,12 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { adminRepo } from "@/server/repositories/admin";
+import { scratchDatabaseUrl } from "./helpers/test-database";
 
 // What the fake client in course-access.test.ts cannot prove: the grant and its
 // record are written together or not at all, the migration's CHECK constraints hold, and
-// the record outlives the user. It creates and deletes rows, so it runs only against a
-// scratch database (a name ending in _test or _ci); any other is refused, never skipped.
-function scratchDatabaseUrl(url: string | undefined): string {
-  let name = "";
-  try {
-    const parsed = new URL(url ?? "");
-    if (!parsed.searchParams.has("host")) name = parsed.pathname.replace(/^\//, "");
-  } catch {
-    // Reported below, without the address: it can hold a password.
-  }
-  if (!/^[A-Za-z0-9_]+_(test|ci)$/.test(name)) {
-    throw new Error("database tests run only against a database whose name ends in _test or _ci");
-  }
-  return url as string;
-}
-
+// the record outlives the user. Run with `pnpm test:db` (a database whose name ends in
+// _test or _ci; any other is refused, see tests/helpers/test-database.ts).
 describe("adminRepo against a real database", () => {
   const db = new PrismaClient({
     adapter: new PrismaPg({ connectionString: scratchDatabaseUrl(process.env.DATABASE_URL) }),

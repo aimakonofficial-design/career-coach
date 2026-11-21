@@ -52,6 +52,7 @@ model User {
   sessions     Session[]
   subscription Subscription?
   enrollments  Enrollment[]
+  rateLimits   RateLimit[]
   accessGrants AccessGrant[]
 
   @@map("users")
@@ -113,6 +114,25 @@ model AccessGrant {
 
   @@index([subjectUserId])
   @@map("access_grants")
+}
+
+// Flood control for actions and routes (src/server/guard.ts): one row per user, bucket and
+// time window, counted by one atomic upsert in src/server/repositories/rate-limit.ts.
+// The migration adds CHECK constraints that Prisma cannot express: count >= 1, and bucket
+// between 1 and 100 characters.
+model RateLimit {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  bucket      String
+  windowStart DateTime @map("window_start")
+  count       Int
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bucket, windowStart])
+  @@map("rate_limits")
 }
 
 // ---- Auth.js standard tables ----
