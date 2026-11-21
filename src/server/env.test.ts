@@ -6,6 +6,7 @@ const production = {
   DATABASE_URL: "postgresql://x",
   APP_ENV: "production",
   APP_ORIGIN: "https://app.example.test",
+  AUTH_URL: "https://app.example.test",
 };
 
 describe("parseEnv", () => {
@@ -38,6 +39,7 @@ describe("parseEnv", () => {
   it("still parses a production environment that has only what it needs", () => {
     const env = parseEnv({ ...production });
     expect(env.APP_ORIGIN).toBe("https://app.example.test");
+    expect(env.AUTH_URL).toBe("https://app.example.test");
     expect(env.FEATURE_FLAGS).toEqual([]);
     expect(env.TEST_NOW).toBeUndefined();
     expect(env.CONTENT_DIR).toBeUndefined();
@@ -82,7 +84,9 @@ describe("APP_ORIGIN", () => {
       expect(() => parseEnv({ ...source, AUTH_URL: "https://app.example.test" })).toThrow(
         /APP_ORIGIN: is required/,
       );
-      expect(() => parseEnv({ ...source, APP_ORIGIN: " " })).toThrow(/APP_ORIGIN: is required/);
+      expect(() => parseEnv({ ...production, APP_ENV, APP_ORIGIN: " " })).toThrow(
+        /APP_ORIGIN: is required/,
+      );
     }
   });
 
@@ -99,7 +103,17 @@ describe("APP_ORIGIN", () => {
     expect(parseEnv({ ...local, PORT: "" }).APP_ORIGIN).toBe("http://localhost:3000");
     // Port 80 is not written in an origin.
     expect(parseEnv({ ...local, PORT: "80" }).APP_ORIGIN).toBe("http://localhost");
-    expect(() => parseEnv({ ...local, PORT: "3000/x" })).toThrow(/PORT/);
+    expect(parseEnv({ ...local, PORT: "65535" }).APP_ORIGIN).toBe("http://localhost:65535");
+  });
+
+  it("PORT must be a port number, and the message says so", () => {
+    for (const PORT of ["3000/x", "abc", "0", "65536", "99999", "-1", "3000.5", " 3000"]) {
+      expect(() => parseEnv({ ...local, PORT }), PORT).toThrow(
+        /^Invalid environment: PORT: must be a whole number from 1 to 65535$/,
+      );
+    }
+    // Also when APP_ORIGIN is given and PORT is not needed for anything.
+    expect(() => parseEnv({ ...production, PORT: "99999" })).toThrow(/^Invalid environment: PORT/);
   });
 
   it("an explicit value wins over the defaults, and may be http locally", () => {
@@ -109,8 +123,37 @@ describe("APP_ORIGIN", () => {
 });
 
 describe("AUTH_URL", () => {
-  it("must be a URL", () => {
-    expect(() => parseEnv({ ...production, AUTH_URL: "app.example.test" })).toThrow(/AUTH_URL/);
+  it("must be an http(s) URL, and the message names AUTH_URL, not APP_ORIGIN", () => {
+    for (const AUTH_URL of ["app.example.test", "ws://app.example.test", "ftp://localhost:3000"]) {
+      for (const source of [production, local, { ...local, APP_ORIGIN: "http://localhost:3000" }]) {
+        let message = "";
+        try {
+          parseEnv({ ...source, AUTH_URL });
+        } catch (error) {
+          message = (error as Error).message;
+        }
+        expect(message, AUTH_URL).toBe("Invalid environment: AUTH_URL: must be an http(s) URL");
+      }
+    }
+  });
+
+  it("is required on staging and production, like APP_ORIGIN", () => {
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      for (const AUTH_URL of [undefined, "", " "]) {
+        expect(() => parseEnv({ ...production, APP_ENV, AUTH_URL })).toThrow(
+          /^Invalid environment: AUTH_URL: is required on staging and production$/,
+        );
+      }
+    }
+    // Both missing: both are named.
+    expect(() => parseEnv({ DATABASE_URL: "postgresql://x" })).toThrow(
+      /AUTH_URL: is required.*APP_ORIGIN: is required|APP_ORIGIN: is required.*AUTH_URL: is required/,
+    );
+  });
+
+  it("is optional on development and test", () => {
+    expect(parseEnv({ ...local }).AUTH_URL).toBeUndefined();
+    expect(parseEnv({ ...local, APP_ENV: "test", AUTH_URL: "" }).AUTH_URL).toBeUndefined();
   });
 
   it("must have the same origin as APP_ORIGIN", () => {
@@ -132,10 +175,9 @@ describe("AUTH_URL", () => {
     ).toThrow(/AUTH_URL: its origin must equal APP_ORIGIN/);
   });
 
-  it("may carry a path, and is optional", () => {
+  it("may carry a path", () => {
     const env = parseEnv({ ...production, AUTH_URL: "https://app.example.test/api/auth" });
     expect(env.AUTH_URL).toBe("https://app.example.test/api/auth");
-    expect(parseEnv({ ...production }).AUTH_URL).toBeUndefined();
   });
 });
 
@@ -156,11 +198,24 @@ describe("FEATURE_FLAGS", () => {
     ).toEqual(["landing-exercise", "course-locks"]);
   });
 
-  it("fails on an unknown name and names it", () => {
-    expect(() => parseEnv({ ...local, FEATURE_FLAGS: "course-locks,course-lock" })).toThrow(
-      /FEATURE_FLAGS: unknown flag "course-lock"/,
+  const UNKNOWN =
+    "FEATURE_FLAGS: has an unknown flag; the flags are landing-exercise, course-locks";
+
+  it("fails on an unknown name, lists the flags there are, and does not repeat what was typed", () => {
+    // A secret pasted into the wrong variable must not reach the start-up log.
+    for (const value of ["course-locks,course-lock", "Course-Locks", "sk_live_PASTED_SECRET"]) {
+      let message = "";
+      try {
+        parseEnv({ ...local, FEATURE_FLAGS: value });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message, value).toBe(`Invalid environment: ${UNKNOWN}`);
+    }
+    // Several unknown names are one finding.
+    expect(() => parseEnv({ ...local, FEATURE_FLAGS: "a,b,c" })).toThrow(
+      new RegExp(`^Invalid environment: ${UNKNOWN}$`),
     );
-    expect(() => parseEnv({ ...local, FEATURE_FLAGS: "Course-Locks" })).toThrow(/"Course-Locks"/);
   });
 });
 
@@ -226,11 +281,13 @@ describe("start-up", () => {
     try {
       const { register } = await instrumentation({ ...local, FEATURE_FLAGS: "no-such-flag" });
       await expect(register()).rejects.toThrow(
-        'Invalid environment: FEATURE_FLAGS: unknown flag "no-such-flag"',
+        "Invalid environment: FEATURE_FLAGS: has an unknown flag; the flags are landing-exercise, course-locks",
       );
       expect(exit.mock.calls).toEqual([[1]]);
       expect(printed.mock.calls).toEqual([
-        ['Invalid environment: FEATURE_FLAGS: unknown flag "no-such-flag"'],
+        [
+          "Invalid environment: FEATURE_FLAGS: has an unknown flag; the flags are landing-exercise, course-locks",
+        ],
       ]);
       const staging = await instrumentation({ ...production, APP_ENV: "staging", TEST_NOW: "x" });
       await expect(staging.register()).rejects.toThrow(/^Invalid environment: .*TEST_NOW/);

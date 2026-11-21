@@ -45,6 +45,7 @@ describe("now", () => {
       const { now } = await clockWith({
         APP_ENV,
         APP_ORIGIN: "https://app.example.test",
+        AUTH_URL: "https://app.example.test",
         TEST_NOW: "2026-11-21T10:00:00Z",
       });
       expect(() => now()).toThrow(/TEST_NOW: is allowed only/);

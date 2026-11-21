@@ -27,26 +27,24 @@ const raw = z.object({
   // what the runner's content security policy names. Never taken from a request.
   APP_ORIGIN: optional,
   // Auth.js reads AUTH_URL itself; it is here so the two can never name different sites.
-  AUTH_URL: optional.pipe(z.url("must be a URL").optional()),
+  AUTH_URL: optional,
   FEATURE_FLAGS: optional,
   // Test only: a fixed time for clock.ts, and another compiled-content folder.
   TEST_NOW: optional.pipe(
     z.iso.datetime({ offset: true, error: "must be an ISO instant with a time zone" }).optional(),
   ),
   CONTENT_DIR: optional,
-  PORT: optional.pipe(
-    z
-      .string()
-      .regex(/^\d{1,5}$/, "must be a port number")
-      .optional(),
+  PORT: optional.refine(
+    (v) => v === undefined || (/^\d{1,5}$/.test(v) && Number(v) >= 1 && Number(v) <= 65535),
+    "must be a whole number from 1 to 65535",
   ),
 });
 
-/** The value when it is exactly an origin (scheme, host, port and nothing else), or null. */
-function bareOrigin(value: string): string | null {
+/** The origin of an http(s) URL, or null when the value is not one. */
+function httpOrigin(value: string): string | null {
   try {
     const url = new URL(value);
-    return /^https?:$/.test(url.protocol) && url.origin === value ? value : null;
+    return /^https?:$/.test(url.protocol) ? url.origin : null;
   } catch {
     return null;
   }
@@ -61,28 +59,37 @@ const schema = raw.transform((env, ctx) => {
     if (env[name] && !local) issue(name, "is allowed only when APP_ENV is development or test");
   }
 
+  // Required with APP_ORIGIN: without it Auth.js builds sign-in links from the request's
+  // Host header (trustHost), which the site does not control everywhere.
+  const authOrigin = env.AUTH_URL ? httpOrigin(env.AUTH_URL) : undefined;
+  if (authOrigin === null) issue("AUTH_URL", "must be an http(s) URL");
+  else if (!authOrigin && !local) issue("AUTH_URL", "is required on staging and production");
+
   // Locally an unset APP_ORIGIN follows AUTH_URL, then PORT. The plan says only
   // "http://localhost:<port>"; following AUTH_URL first keeps a local .env whose AUTH_URL
   // names another port from stopping the server (coordinator's refinement, S1).
   let origin = env.APP_ORIGIN;
   if (!origin && local) {
-    origin = new URL(env.AUTH_URL ?? `http://localhost:${env.PORT ?? 3000}`).origin;
+    origin = authOrigin ?? httpOrigin(`http://localhost:${env.PORT ?? 3000}`) ?? undefined;
   }
   if (!origin) {
-    issue("APP_ORIGIN", "is required on staging and production");
-  } else if (bareOrigin(origin) === null) {
+    // On a local stage this is reached only with a bad AUTH_URL or PORT, reported above.
+    if (!local) issue("APP_ORIGIN", "is required on staging and production");
+  } else if (httpOrigin(origin) !== origin) {
+    // Exactly an origin: it is compared with a header and, later, written into a content
+    // security policy, so no path, slash or other character may ride along.
     issue("APP_ORIGIN", "must be an http(s) origin and nothing more, like https://example.com");
   } else if (!local && !origin.startsWith("https://")) {
     issue("APP_ORIGIN", "must be https on staging and production");
-  } else if (env.AUTH_URL && new URL(env.AUTH_URL).origin !== origin) {
+  } else if (authOrigin && authOrigin !== origin) {
     issue("AUTH_URL", `its origin must equal APP_ORIGIN (${origin})`);
   }
 
-  const flags: Flag[] = [];
-  for (const name of (env.FEATURE_FLAGS ?? "").split(",").map((part) => part.trim())) {
-    const flag = FLAGS.find((known) => known === name);
-    if (flag && !flags.includes(flag)) flags.push(flag);
-    else if (!flag && name !== "") issue("FEATURE_FLAGS", `unknown flag "${name}"`);
+  const names = (env.FEATURE_FLAGS ?? "").split(",").map((part) => part.trim());
+  const flags = FLAGS.filter((flag) => names.includes(flag));
+  // The unknown text is not repeated: a secret pasted here must not reach the log.
+  if (names.some((name) => name !== "" && !FLAGS.some((flag) => flag === name))) {
+    issue("FEATURE_FLAGS", `has an unknown flag; the flags are ${FLAGS.join(", ")}`);
   }
 
   return {

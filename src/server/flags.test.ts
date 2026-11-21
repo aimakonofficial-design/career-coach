@@ -37,7 +37,7 @@ describe("isEnabled", () => {
 
   it("an unknown name in the environment fails instead of reading as off", async () => {
     const { isEnabled } = await flagsWith("course-lock");
-    expect(() => isEnabled("course-locks")).toThrow(/unknown flag "course-lock"/);
+    expect(() => isEnabled("course-locks")).toThrow(/FEATURE_FLAGS: has an unknown flag/);
   });
 
   it("accepts only the known names (checked by `pnpm typecheck`)", async () => {
