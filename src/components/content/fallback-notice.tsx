@@ -1,9 +1,10 @@
 import { getTranslations } from "next-intl/server";
 
 /** One line of text, not a banner or a dialog: this content is shown in English for now. */
-export async function FallbackNotice({ kind }: { kind: "lessons" | "course" | "part" }) {
+export async function FallbackNotice({ kind }: { kind: "lesson" | "lessons" | "course" | "part" }) {
   const t = await getTranslations("content");
   const key = {
+    lesson: "lessonNotTranslated",
     lessons: "lessonsNotTranslated",
     course: "courseNotTranslated",
     part: "partlyTranslated",

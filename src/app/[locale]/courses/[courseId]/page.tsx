@@ -88,12 +88,17 @@ export default async function CoursePage({ params }: Props) {
                 lang={screens.sourceLocale === locale ? undefined : screens.sourceLocale}
               >
                 {course.lessons.map((lesson) => (
-                  <li key={lesson.n} className={step}>
-                    <span className={circle} aria-hidden="true" />
-                    <span className="min-w-0 break-words">
-                      <span className="text-muted-foreground tabular-nums">{lesson.n}.</span>{" "}
-                      {lesson.title}
-                    </span>
+                  <li key={lesson.n}>
+                    <Link
+                      href={`/courses/${courseId}/lessons/${lesson.n}`}
+                      className={`${step} hover:bg-muted`}
+                    >
+                      <span className={circle} aria-hidden="true" />
+                      <span className="min-w-0 break-words">
+                        <span className="text-muted-foreground tabular-nums">{lesson.n}.</span>{" "}
+                        {lesson.title}
+                      </span>
+                    </Link>
                   </li>
                 ))}
               </ol>
