@@ -48,6 +48,21 @@ const eslintConfig = [
     },
   },
   {
+    // Content HTML reaches the page through ContentHtml only (plan section 8.3, decision
+    // 0009). This catches the attribute on components as well as on plain elements.
+    files: ["src/**/*.tsx"],
+    ignores: ["src/components/content/content-html.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "Render content HTML with <ContentHtml>, which accepts only sanitised HTML.",
+        },
+      ],
+    },
+  },
+  {
     // Pages reach course content only through the access layer, which checks enrolment
     // (docs/decisions/0010), and never the operator-only repository.
     files: ["src/app/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],

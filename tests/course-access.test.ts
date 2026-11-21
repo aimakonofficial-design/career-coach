@@ -1,7 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 
 // The access layer's default wiring opens the database; these tests give it fakes instead.
-vi.mock("@/server/db", () => ({ db: {} }));
+const rows = vi.hoisted(() => ({
+  user: null as { role: string } | null,
+  enrollments: [] as { trackId: string }[],
+}));
+vi.mock("@/server/db", () => ({
+  db: {
+    user: { findUnique: async () => rows.user },
+    enrollment: { findMany: async () => rows.enrollments },
+  },
+}));
+vi.mock("@/server/content", () => ({
+  content: () => ({
+    getCourse: (_locale: string, id: string) => ({ id }),
+    getScreens: () => null,
+    getScreen: () => null,
+    getTrack: (id: string) => (id === "frontier" ? { phases: [{ courses: ["w01-a"] }] } : null),
+  }),
+}));
 
 import { buildCourseAccess } from "@/server/course-access";
 import { adminRepo } from "@/server/repositories/admin";
@@ -99,6 +116,23 @@ describe("which courses a user may open", () => {
   it("courses of several enrolments add up", async () => {
     const a = await access("learner", ["frontier", "starter"]);
     for (const id of ["w01-a", "w02-b", "w03-c"]) expect(a.getCourse("en", id)).not.toBeNull();
+  });
+});
+
+describe("courseAccess, as pages call it", () => {
+  it("reads the role and the enrolments of the given user from the database", async () => {
+    const { courseAccess } = await import("@/server/course-access");
+    rows.user = { role: "learner" };
+    rows.enrollments = [{ trackId: "frontier" }];
+    const learner = await courseAccess("u-learner");
+    expect(learner.getCourse("en", "w01-a")).toEqual({ id: "w01-a" });
+    expect(learner.getCourse("en", "w02-b")).toBeNull();
+    rows.enrollments = [];
+    expect((await courseAccess("u-none")).getCourse("en", "w01-a")).toBeNull();
+    rows.user = { role: "admin" };
+    expect((await courseAccess("u-admin")).getCourse("en", "w02-b")).toEqual({ id: "w02-b" });
+    rows.user = null;
+    expect((await courseAccess("u-gone")).getCourse("en", "w01-a")).toBeNull();
   });
 });
 

@@ -52,7 +52,8 @@
   "content": {
     "courseNotTranslated": "Bu kurs hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda.",
     "partlyTranslated": "Bu kursning bir qismi hali tarjima qilinmagan va ingliz tilida ko‘rsatilgan.",
-    "lessonsNotTranslated": "Bu darslar hali tarjima qilinmagan; ular ingliz tilida ko‘rsatilmoqda."
+    "lessonsNotTranslated": "Bu darslar hali tarjima qilinmagan; ular ingliz tilida ko‘rsatilmoqda.",
+    "lessonNotTranslated": "Bu dars hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda."
   },
   "course": {
     "home": "Career Coach",
@@ -76,5 +77,18 @@
     "title": "Sahifa topilmadi",
     "body": "Bunday sahifa yo‘q yoki dars raqami noto‘g‘ri.",
     "back": "Boshiga qaytish"
+  },
+  "lesson": {
+    "navigation": "Darslar bo‘yicha harakatlanish",
+    "previous": "Oldingi",
+    "next": "Keyingi",
+    "backToCourse": "Kursga qaytish",
+    "position": "{current} / {total}",
+    "dotLabel": "{n}-dars: {title}",
+    "example": "Misol",
+    "expectedOutput": "Kutilgan natija",
+    "yourTask": "Topshiriq",
+    "starterCode": "Boshlang‘ich kod",
+    "exampleCode": "Misol kodi"
   }
 }
