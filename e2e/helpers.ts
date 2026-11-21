@@ -29,12 +29,30 @@ export async function signIn(page: Page, email: string, locale = "en") {
 }
 
 /**
+ * The journeys create and delete users and enrolments straight in the database, so they
+ * refuse any database that is not named as a development, test or CI one.
+ */
+export function testDatabaseUrl(): string {
+  const url = process.env.DATABASE_URL ?? "";
+  let name = "";
+  try {
+    name = new URL(url).pathname.replace(/^\//, "");
+  } catch {
+    // Reported below.
+  }
+  if (!/_(dev|test|ci)$/.test(name)) {
+    throw new Error("e2e runs only against a database whose name ends in _dev, _test or _ci");
+  }
+  return url;
+}
+
+/**
  * Test setup, straight in the test database: enrols an e2e user in a track or makes them
- * an admin, as the owner's `pnpm access` command (and, from Phase 3, the path engine) does.
+ * an admin, as the owner's `pnpm course-access` command (and, from Phase 3, the path engine) does.
  */
 export async function grant(email: string, access: { track?: string; admin?: boolean }) {
   if (!/^e2e-[^@]+@example\.test$/.test(email)) throw new Error("grant() is for e2e users only");
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  const client = new Client({ connectionString: testDatabaseUrl() });
   await client.connect();
   try {
     if (access.admin) {

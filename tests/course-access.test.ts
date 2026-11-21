@@ -23,7 +23,7 @@ vi.mock("@/server/content", () => ({
 import { buildCourseAccess } from "@/server/course-access";
 import { adminRepo } from "@/server/repositories/admin";
 import { enrollmentsRepo } from "@/server/repositories/enrollments";
-import { runAccess } from "../scripts/admin/access";
+import { databaseTarget, runAccess, usage } from "../scripts/admin/access";
 
 type Store = Parameters<typeof buildCourseAccess>[0]["store"];
 
@@ -153,23 +153,22 @@ describe("enrollmentsRepo", () => {
 });
 
 describe("the operator's command", () => {
-  function fakeDb(found: { id: string } | null) {
+  function fakeDb(found: { id: string } | null, near = 0) {
     const user = {
       findUnique: vi.fn(async (...[]: [{ where: unknown }]) => found),
+      count: vi.fn(async (...[]: [{ where: unknown }]) => near),
       update: vi.fn(),
     };
     const enrollment = { upsert: vi.fn() };
-    return {
-      user,
-      enrollment,
-      db: { user, enrollment } as unknown as Parameters<typeof adminRepo>[0],
-    };
+    const db = { user, enrollment } as unknown as Parameters<typeof adminRepo>[0];
+    const open = vi.fn(async () => adminRepo(db));
+    return { user, enrollment, open };
   }
   const exists = (id: string) => id === "frontier";
 
   it("makes a user an admin by email address", async () => {
-    const { db, user } = fakeDb({ id: "u7" });
-    expect(await runAccess(["admin", "owner@example.test"], adminRepo(db), exists)).toBe(
+    const { open, user } = fakeDb({ id: "u7" });
+    expect(await runAccess(["admin", " owner@example.test "], open, exists)).toBe(
       "That user is now an admin.",
     );
     expect(user.findUnique.mock.calls[0]?.[0].where).toEqual({ email: "owner@example.test" });
@@ -179,10 +178,9 @@ describe("the operator's command", () => {
     });
   });
 
-  it("enrols a user in a track that exists, and doing it twice changes nothing", async () => {
-    const { db, enrollment } = fakeDb({ id: "u7" });
-    const repo = adminRepo(db);
-    expect(await runAccess(["enroll", "owner@example.test", "frontier"], repo, exists)).toBe(
+  it("enrols a user in a track that exists", async () => {
+    const { open, enrollment } = fakeDb({ id: "u7" });
+    expect(await runAccess(["enroll", "owner@example.test", "frontier"], open, exists)).toBe(
       'That user is enrolled in "frontier".',
     );
     expect(enrollment.upsert.mock.calls[0]?.[0]).toEqual({
@@ -192,29 +190,53 @@ describe("the operator's command", () => {
     });
   });
 
-  it("says so when the track is not in the content, the user has never signed in, or the arguments are wrong", async () => {
-    const { db, enrollment, user } = fakeDb({ id: "u7" });
-    const repo = adminRepo(db);
-    await expect(runAccess(["enroll", "a@example.test", "nope"], repo, exists)).rejects.toThrow(
+  it("refuses wrong arguments and unknown tracks before the database is opened", async () => {
+    const { open, enrollment, user } = fakeDb({ id: "u7" });
+    await expect(runAccess(["enroll", "a@example.test", "nope"], open, exists)).rejects.toThrow(
       'there is no track "nope" in content/tracks',
     );
     for (const args of [
       [],
       ["admin"],
       ["admin", "not-an-email"],
+      ["admin", "@"],
+      ["admin", "a b@example.test"],
       ["enroll", "a@example.test"],
       ["admin", "a@example.test", "frontier"],
       ["delete", "a@example.test"],
       ["enroll", "a@example.test", "frontier", "extra"],
     ]) {
-      await expect(runAccess(args, repo, exists)).rejects.toThrow(/^usage: pnpm access/);
+      await expect(runAccess(args, open, exists), args.join(" ")).rejects.toThrow(usage);
     }
+    expect(open).not.toHaveBeenCalled();
     expect(user.update).not.toHaveBeenCalled();
     expect(enrollment.upsert).not.toHaveBeenCalled();
+  });
+
+  it("says so when the user has never signed in, and never acts on a near match", async () => {
     const nobody = fakeDb(null);
+    await expect(runAccess(["admin", "a@example.test"], nobody.open, exists)).rejects.toThrow(
+      "no user has that email address; they must sign in once first",
+    );
+    const near = fakeDb(null, 1);
     await expect(
-      runAccess(["admin", "a@example.test"], adminRepo(nobody.db), exists),
-    ).rejects.toThrow("no user has that email address; they must sign in once first");
-    expect(nobody.user.update).not.toHaveBeenCalled();
+      runAccess(["enroll", "A@Example.test", "frontier"], near.open, exists),
+    ).rejects.toThrow(/differs only in capital letters/);
+    expect(near.user.count.mock.calls[0]?.[0].where).toEqual({
+      email: { equals: "A@Example.test", mode: "insensitive" },
+    });
+    for (const db of [nobody, near]) {
+      expect(db.user.update).not.toHaveBeenCalled();
+      expect(db.enrollment.upsert).not.toHaveBeenCalled();
+    }
+  });
+
+  it("names the database it acts on without the user name or password", () => {
+    expect(databaseTarget("postgresql://someone:secret@db.example.test:5432/app_dev?x=1")).toBe(
+      "db.example.test:5432/app_dev",
+    );
+    for (const bad of [undefined, "", "not a url", "postgresql://host-only"]) {
+      expect(() => databaseTarget(bad)).toThrow(/DATABASE_URL is not set/);
+    }
   });
 });

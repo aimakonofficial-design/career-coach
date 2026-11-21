@@ -29,8 +29,11 @@ const eslintConfig = [
     },
   },
   {
-    // "State is tables": only repositories and the auth wiring may touch the
-    // Prisma client directly; everything else goes through a user-scoped repository.
+    // Outside src/server, by any spelling of the path (alias, relative, with an extension):
+    // - "State is tables": no Prisma client; query through a user-scoped repository.
+    // - Course content only through the access layer, which checks enrolment
+    //   (docs/decisions/0010); never the content store itself.
+    // - Never the operator-only repository.
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/server/**"],
     rules: {
@@ -39,53 +42,49 @@ const eslintConfig = [
         {
           patterns: [
             {
-              group: ["@/generated/prisma/*", "@prisma/client"],
+              group: ["@/generated/prisma/*", "@prisma/client", "**/generated/prisma/**"],
               message: "Query through a repository in src/server/repositories.",
             },
+            {
+              group: ["**/server/content", "**/server/content.*", "**/server/content/**"],
+              message: "Use courseAccess() from @/server/course-access: it checks enrolment.",
+            },
+            {
+              group: ["**/server/repositories/admin", "**/server/repositories/admin.*"],
+              message: "Operator actions run from the command line only.",
+            },
           ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          // The import rules above see `import … from`; this sees `await import("…")`.
+          selector:
+            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma/]",
+          message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
         },
       ],
     },
   },
   {
     // Content HTML reaches the page through ContentHtml only (plan section 8.3, decision
-    // 0009). This catches the attribute on components as well as on plain elements.
+    // 0009). This catches the attribute on components as well as on plain elements. The
+    // dynamic-import rule is repeated because this block replaces the one above for .tsx.
     files: ["src/**/*.tsx"],
     ignores: ["src/components/content/content-html.tsx"],
     rules: {
       "no-restricted-syntax": [
         "error",
         {
+          // The import rules above see `import … from`; this sees `await import("…")`.
+          selector:
+            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma/]",
+          message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
+        },
+        {
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
           message: "Render content HTML with <ContentHtml>, which accepts only sanitised HTML.",
-        },
-      ],
-    },
-  },
-  {
-    // Pages reach course content only through the access layer, which checks enrolment
-    // (docs/decisions/0010), and never the operator-only repository.
-    files: ["src/app/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "@/server/content",
-              message: "Use courseAccess() from @/server/course-access: it checks enrolment.",
-            },
-            {
-              name: "@/server/repositories/admin",
-              message: "Operator actions run from the command line only.",
-            },
-          ],
-          patterns: [
-            {
-              group: ["@/generated/prisma/*", "@prisma/client"],
-              message: "Query through a repository in src/server/repositories.",
-            },
-          ],
         },
       ],
     },

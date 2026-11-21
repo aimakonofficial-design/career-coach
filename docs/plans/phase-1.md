@@ -14,6 +14,8 @@ The SPEC file on disk is still the original text. Three owner decisions given ve
 
 The owner approved this plan on 2026-11-18 with refinements, and decided further points on 2026-11-19. Where this plan and a decision record differ, the decision record wins: `docs/decisions/0004` (phases belong to tracks; duplicate keys), `0007` (autonomy and hard stops), `0008` (word limit, stray `<` as rule H3, host list with kinds and http exceptions, plain http as an error, `assumes`, unique phase ids, `test_messages` as rule S5). Items 2 and 3 were delivered as 2a, 2b, 2c, 3a and 3c; 3b is the HTML allowlist (H1, H2).
 
+**Course access (added 2026-11-21, not in the approved plan).** Section 8.1 says "both routes require sign-in … The pages read no learner rows, so no repository is involved". The owner decided otherwise on 2026-11-21 (decision 0010, section 1; issue #27): a course opens only for a learner enrolled in a track that contains it, or an admin, and anyone else gets the not-found page. The pages now read the user's role and enrolments through `src/server/course-access.ts`. This is item 12, built after items 1 to 10.
+
 ## 1. Goal and scope
 
 **Goal.** `pnpm content:validate` checks every course and runs in CI; `pnpm content:build` compiles `content/` into per-locale JSON; Course 1 renders read-only (course page and each lesson in the two-pane layout) in en, ru and uz, on desktop and on a phone in portrait.

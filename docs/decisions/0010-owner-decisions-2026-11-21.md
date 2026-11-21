@@ -33,11 +33,23 @@ As built (pull request "course access"):
   request, so a change takes effect on the next page load.
 - An enrolment in an internal track opens its courses: the enrolment is the permission.
   A mentor is treated as a learner. A session whose user row is gone opens nothing.
-- ESLint forbids `src/app` and `src/components` from importing the content store, the Prisma
-  client, or the operator repository, so a new page cannot skip the check by accident.
-- `pnpm access admin <email>` and `pnpm access enroll <email> <track>` (see the runbook).
+- ESLint forbids every file under `src` outside `src/server` to import the content store,
+  the Prisma client or the operator repository, by alias, relative path or dynamic import
+  (`tests/import-rules.test.ts` lints examples of each and checks that, in `src`, only the
+  access layer imports the content store). What it does not stop: a page importing
+  `@/server/db` (the home page does, since Phase 0), or a new file inside `src/server`
+  that re-exports the store. Review has to catch those.
+- `pnpm course-access admin <email>` and `pnpm course-access enroll <email> <track>` (see
+  the runbook). The first version was named `pnpm access`, which is a command of pnpm
+  itself and never reached the script; review caught it before merge.
   `src/server/repositories/admin.ts` is the one repository that looks a user up by email
   address; it is for the command line only.
+- Known limits, for the owner: no confirmation is asked before making someone admin (the
+  command prints the database it acts on); there is no undo command and no audit record;
+  a learner who follows a shared link to a course they may not open sees "Page not found",
+  as decided, and will think the link is broken; a page already open in a tab stays
+  readable after access is removed until it is reloaded. `docs/SPEC.md` does not mention
+  enrolments; this decision is the record until the owner amends the spec.
 - Not covered: the home page does not list courses yet, so there is nothing to filter there;
   when a track or dashboard page arrives it must list only what `courseAccess` opens.
 
