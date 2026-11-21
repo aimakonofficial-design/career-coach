@@ -23,6 +23,10 @@ test("a run's clean-up removes its own users and day-old leftovers, and nobody e
   const client = new Client({ connectionString: testDatabaseUrl() });
   await client.connect();
   try {
+    // The ages are counted in UTC, as `created_at` is written. A session five hours ahead
+    // of UTC makes this fail if the clean-up ever compares with the session's own clock
+    // again: the row that is 23 hours old would then look 28 hours old and be removed.
+    await client.query("SET TIME ZONE 'Asia/Tashkent'");
     for (const row of rows) {
       await client.query(
         `INSERT INTO users (id, email, created_at, updated_at)

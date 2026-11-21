@@ -18,8 +18,9 @@ import "../globals.css";
 // arrived, by an amount that depended on which fonts the device has: issue #35.)
 //
 // The stand-ins end in a generic family. next/font's own stand-in for Geist is "Arial,
-// resized", which does not exist on Linux or Android: without the list, text there was
-// drawn in the browser's serif. For code it would be a proportional font, so it is off.
+// resized", which helps only where Arial is installed; on a device without it, text
+// would be drawn in the browser's default font. (Which devices those are was not checked.)
+// For code that stand-in would be a proportional font, so it is turned off.
 const sans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin", "latin-ext", "cyrillic"],
