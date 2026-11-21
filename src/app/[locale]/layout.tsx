@@ -7,13 +7,26 @@ import { routing } from "@/i18n/routing";
 import "../globals.css";
 
 // The variables are set on <html>, where the theme in globals.css reads them.
-const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext", "cyrillic"] });
-// While Geist Mono loads, code is shown in the system's monospace font, whose letters are
-// almost exactly as wide, so nothing moves when it arrives. (The default stand-in that
-// next/font generates is a resized proportional font: wrong for code, and it shifts text.)
+//
+// `display: "optional"`: a font that has not arrived by the time the text is first drawn
+// is not swapped in later on that page; the text stays in the stand-in below and nothing
+// moves. The file is still downloaded and cached, so the next page uses it. (With "swap"
+// the text jumped when the fonts arrived, by an amount that depended on which fonts the
+// learner's device has: issue #35.)
+//
+// The stand-ins end in a generic family. next/font's own stand-in for Geist is "Arial,
+// resized", which does not exist on Linux or Android: without the list, text there was
+// drawn in the browser's serif. For code it would be a proportional font, so it is off.
+const sans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin", "latin-ext", "cyrillic"],
+  display: "optional",
+  fallback: ["system-ui", "Arial", "Helvetica", "sans-serif"],
+});
 const mono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin", "latin-ext", "cyrillic"],
+  display: "optional",
   adjustFontFallback: false,
   fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", "monospace"],
 });
