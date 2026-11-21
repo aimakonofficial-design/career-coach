@@ -169,6 +169,77 @@ describe("checkLinks", () => {
     expect(asked).toContain("https://new.example.edu/b");
   });
 
+  it("an https address that only bounces back to http does not count as working", async () => {
+    const list = parseHostList({
+      hosts: { "old.example.edu": { kind: "free-resource" } },
+      http_exceptions: { "old.example.edu": "no https" },
+    });
+    const bounce: Fetcher = async (url) =>
+      url.startsWith("https://")
+        ? { status: 301, headers: { get: () => url.replace("https://", "http://") } }
+        : { status: 200, headers: { get: () => null } };
+    expect(
+      await checkLinks(["http://old.example.edu/a"], list, { fetcher: bounce, retries: 0 }),
+    ).toEqual([
+      { url: "http://old.example.edu/a", state: "alive", detail: "200", httpsWorks: false },
+    ]);
+  });
+
+  it("never follows a redirect to this machine or its network", async () => {
+    const asked: string[] = [];
+    const to =
+      (target: string): Fetcher =>
+      async (url) => {
+        asked.push(url);
+        return url.startsWith("https://docs.example.org")
+          ? { status: 302, headers: { get: () => target } }
+          : { status: 200, headers: { get: () => null } };
+      };
+    for (const target of [
+      "http://169.254.169.254/latest/meta-data/",
+      "http://localhost:5432/",
+      "http://127.0.0.1/admin",
+      "http://[::1]/",
+      "http://intranet/",
+      "http://db.internal/",
+      "http://printer.local/",
+    ]) {
+      asked.length = 0;
+      const results = await checkLinks(["https://docs.example.org/a"], noHosts, {
+        fetcher: to(target),
+        retries: 0,
+      });
+      expect(results, target).toEqual([
+        {
+          url: "https://docs.example.org/a",
+          state: "unverified",
+          detail: "redirects to a local address",
+        },
+      ]);
+      // Only the listed page itself was requested (once with HEAD, once with GET).
+      expect(new Set(asked), target).toEqual(new Set(["https://docs.example.org/a"]));
+    }
+    // A redirect to another site is followed.
+    asked.length = 0;
+    const moved = await checkLinks(["https://docs.example.org/a"], noHosts, {
+      fetcher: to("https://cdn.example.net/a"),
+      retries: 0,
+    });
+    expect(moved[0]).toMatchObject({ state: "alive" });
+    expect(asked).toContain("https://cdn.example.net/a");
+  });
+
+  it("cancels the response body: only the status is read", async () => {
+    let cancelled = 0;
+    const withBody: Fetcher = async () => ({
+      status: 200,
+      headers: { get: () => null },
+      body: { cancel: async () => void (cancelled += 1) },
+    });
+    await checkLinks(["https://a.example/"], noHosts, { fetcher: withBody });
+    expect(cancelled).toBe(1);
+  });
+
   it("sends a plain user agent and no cookies or credentials", async () => {
     let seen: Record<string, string> = {};
     const spy: Fetcher = async (_url, init) => {
@@ -177,7 +248,9 @@ describe("checkLinks", () => {
     };
     await checkLinks(["https://a.example/"], noHosts, { fetcher: spy });
     expect(Object.keys(seen).sort()).toEqual(["accept", "user-agent"]);
-    expect(seen["user-agent"]).toMatch(/^career-coach-link-checker/);
+    expect(seen["user-agent"]).toBe(
+      "course-link-checker/1.0 (checks that links in course material still work)",
+    );
   });
 });
 

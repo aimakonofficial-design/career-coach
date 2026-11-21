@@ -82,25 +82,33 @@ export function formatLinkReport(report: LinkReport): string {
 
 const entry = process.argv[1];
 if (entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({
-    options: {
-      root: { type: "string", default: "content" },
-      out: { type: "string", default: ".content/link-status.json" },
-    },
-  });
-  void checkContentLinks(path.resolve(values.root), fetch as unknown as Fetcher, new Date())
-    .then((report) => {
-      const out = path.resolve(values.out);
-      // The results live in the compiled-content folder, which only a build may create.
-      if (!existsSync(path.dirname(out))) {
-        throw new Error(`${path.dirname(out)} does not exist; run pnpm content:build first`);
-      }
-      writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
-      console.log(formatLinkReport(report));
-      process.exitCode = report.counts.dead > 0 ? 1 : 0;
-    })
-    .catch((error: Error) => {
-      console.error(`content:check-urls could not run: ${error.message}`);
-      process.exitCode = 2;
+  const failed = (error: unknown) => {
+    console.error(`content:check-urls could not run: ${(error as Error).message}`);
+    process.exitCode = 2;
+  };
+  try {
+    const { values } = parseArgs({
+      options: {
+        root: { type: "string", default: "content" },
+        out: { type: "string", default: ".content/link-status.json" },
+      },
     });
+    const out = path.resolve(values.out);
+    // Before any request is made. By default the results live in the compiled-content
+    // folder, which only a build may create.
+    if (!existsSync(path.dirname(out))) {
+      const hint = values.out.startsWith(".content") ? "; run pnpm content:build first" : "";
+      throw new Error(`the folder for ${values.out} does not exist${hint}`);
+    }
+    void checkContentLinks(path.resolve(values.root), fetch as unknown as Fetcher, new Date())
+      .then((report) => {
+        // The report first: it is still useful if the file cannot be written.
+        console.log(formatLinkReport(report));
+        process.exitCode = report.counts.dead > 0 ? 1 : 0;
+        writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+      })
+      .catch(failed);
+  } catch (error) {
+    failed(error);
+  }
 }

@@ -22,8 +22,11 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # About two minutes when sites answer; a slow or stalling site must not run up the bill.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
@@ -32,7 +35,18 @@ jobs:
       - run: pnpm -s content:build
       - name: Check links
         id: links
-        run: pnpm -s content:check-urls | tee link-report.txt
+        shell: bash
+        # Exit code 1 means dead links, 2 means the check could not run. The code is kept
+        # as an output so that only dead links open an issue; either one fails the run.
+        run: |
+          set +e
+          pnpm -s content:check-urls > link-report.txt 2> link-errors.txt
+          code=$?
+          set -e
+          cat link-report.txt
+          cat link-errors.txt >&2
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -40,10 +54,11 @@ jobs:
           path: |
             .content/link-status.json
             link-report.txt
+            link-errors.txt
           include-hidden-files: true
           retention-days: 30
       - name: Open or update the content issue for dead links
-        if: failure() && steps.links.outcome == 'failure'
+        if: failure() && steps.links.outputs.code == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -14,6 +14,8 @@ The SPEC file on disk is still the original text. Three owner decisions given ve
 
 The owner approved this plan on 2026-11-18 with refinements, and decided further points on 2026-11-19. Where this plan and a decision record differ, the decision record wins: `docs/decisions/0004` (phases belong to tracks; duplicate keys), `0007` (autonomy and hard stops), `0008` (word limit, stray `<` as rule H3, host list with kinds and http exceptions, plain http as an error, `assumes`, unique phase ids, `test_messages` as rule S5). Items 2 and 3 were delivered as 2a, 2b, 2c, 3a and 3c; 3b is the HTML allowlist (H1, H2).
 
+**Link checking, as built (item 10).** The owner refined section 5.5 when approving the plan: "links checked weekly and on content changes, cache in `.content/link-status.json`, CI never calls external URLs". So there is no path-filtered job in `ci.yml` (sections 5.5, 10 and item 10 say there would be): `pnpm content:check-urls` runs in its own workflow, `content-links.yml`, every Monday, when `content/**` changes on `main`, and on demand, and opens an issue when a link is dead. Nothing reads `link-status.json` yet: it is a report kept beside the compiled content, not a cache that another command consults.
+
 ## 1. Goal and scope
 
 **Goal.** `pnpm content:validate` checks every course and runs in CI; `pnpm content:build` compiles `content/` into per-locale JSON; Course 1 renders read-only (course page and each lesson in the two-pane layout) in en, ru and uz, on desktop and on a phone in portrait.
