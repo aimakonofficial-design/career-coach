@@ -69,7 +69,7 @@
   "t": "out",
   "code": "def g():\n    print(\"start\")\n    yield 1\n    yield 2\n\nx = g()\nprint(\"made\")\nprint(next(x))",
   "answers": [
-   "made\nstart\n1"
+   "made\nstart\n1X"
   ],
   "expl": "Calling g() creates a generator but runs none of its body, so 'made' prints first. next(x) runs the body up to the first yield: 'start' is printed, then 1 is returned and printed."
  },
