@@ -2,12 +2,15 @@ import { spawn } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -18,7 +21,16 @@ import { MARKER, refuseOutDir, replaceOutDir } from "../scripts/content/out-dir"
 
 vi.mock("node:fs", async (original) => {
   const actual = await original<typeof import("node:fs")>();
-  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+  return {
+    ...actual,
+    renameSync: vi.fn(actual.renameSync),
+    mkdirSync: vi.fn(actual.mkdirSync),
+    statSync: vi.fn(actual.statSync),
+    existsSync: vi.fn(actual.existsSync),
+    realpathSync: Object.assign(vi.fn(actual.realpathSync), {
+      native: vi.fn(actual.realpathSync.native),
+    }),
+  };
 });
 
 /**
@@ -29,7 +41,9 @@ const DEAD_PID = 999_999_999;
 
 const temps: string[] = [];
 afterEach(() => {
-  vi.mocked(renameSync).mockReset();
+  for (const mock of [renameSync, mkdirSync, statSync, existsSync, realpathSync.native]) {
+    vi.mocked(mock).mockReset();
+  }
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -329,6 +343,120 @@ describe("replaceOutDir", () => {
       }),
     ).toThrow(/was changed by something else/);
     expect(readdirSync(out).sort()).toEqual([MARKER, "a.json"]);
+  });
+
+  // The next four tests each replay one moment of another build's swap (rename the old
+  // build away, rename the new one in) at the step of this build that it can hit.
+  const gone = () =>
+    Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+
+  it("a folder that is renamed away just as its real path is read is looked up again", async () => {
+    const { out, build } = layout();
+    build("a.json", "1");
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    let thrown = 0;
+    vi.mocked(realpathSync.native).mockImplementation(((target: string, options?: object) => {
+      // Seen by existsSync, gone at realpath: twice, at the first two lookups of `out`.
+      if (String(target) === out && thrown < 2) {
+        thrown += 1;
+        throw gone();
+      }
+      return actual.realpathSync.native(target, options as never);
+    }) as typeof realpathSync.native);
+    build("b.json", "2");
+    expect(thrown).toBe(2);
+    expect(readdirSync(out).sort()).toEqual([MARKER, "b.json"]);
+    expect(beside(out)).toEqual([".content", "content"]);
+  });
+
+  it("a link whose destination is renamed away for an instant is never taken for the output folder itself", async () => {
+    const { base, project, where } = layout();
+    const destination = path.join(base, "elsewhere", "build");
+    mkdirSync(destination, { recursive: true });
+    const link = path.join(project, ".content");
+    symlinkSync(destination, link);
+    replaceOutDir(link, where, (dir) => writeFileSync(path.join(dir, "a.json"), "1"));
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    let hidden = 0;
+    vi.mocked(existsSync).mockImplementation((target) => {
+      // The destination is between the two renames: the link leads nowhere, three times.
+      if (String(target) === link && hidden < 3) {
+        hidden += 1;
+        return false;
+      }
+      return actual.existsSync(target);
+    });
+    replaceOutDir(link, where, (dir) => writeFileSync(path.join(dir, "b.json"), "2"));
+    expect(hidden).toBe(3);
+    // The link is still a link, the build went to its destination, and the lock and
+    // work folders were beside the destination, not beside the link.
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readdirSync(destination).sort()).toEqual([MARKER, "b.json"]);
+    expect(readdirSync(path.dirname(destination))).toEqual(["build"]);
+    expect(beside(link)).toEqual([".content", "content"]);
+  });
+
+  it("a folder caught between the two renames while its state is read is looked at again", async () => {
+    const { project, root, out, build } = layout();
+    build("a.json", "1");
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    let thrown = 0;
+    vi.mocked(statSync).mockImplementation(((target: string, options?: object) => {
+      if (String(target).endsWith(`${path.sep}project${path.sep}.content`) && thrown < 3) {
+        thrown += 1;
+        throw gone();
+      }
+      return actual.statSync(target, options as never);
+    }) as typeof statSync);
+    expect(refuseOutDir(out, root, project)).toBeNull();
+    expect(thrown).toBe(3);
+    // A folder that stays unreadable is refused, after exactly four looks.
+    let looks = 0;
+    vi.mocked(statSync).mockImplementation(((target: string, options?: object) => {
+      if (String(target).endsWith(`${path.sep}project${path.sep}.content`)) {
+        looks += 1;
+        throw gone();
+      }
+      return actual.statSync(target, options as never);
+    }) as typeof statSync);
+    expect(refuseOutDir(out, root, project)).toBe("it cannot be examined (ENOENT)");
+    expect(looks).toBe(4);
+  });
+
+  it("a refusal about where the path lies needs one look and no wait", () => {
+    const { project, root } = layout();
+    const started = Date.now();
+    for (let i = 0; i < 20; i += 1) {
+      expect(refuseOutDir(root, root, project)).toBe("it is the content directory or contains it");
+      expect(refuseOutDir("", root, project)).toBe("the path is empty");
+    }
+    // Forty refusals; with the 75 ms that a refusal about the folder's state takes,
+    // this would be three seconds.
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("examines the folder again once it holds the lock, and leaves what appeared meanwhile alone", async () => {
+    const { out, where } = layout();
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    let planted = false;
+    vi.mocked(mkdirSync).mockImplementation(((target: string, options?: object) => {
+      // After the first examination and before the lock is taken, someone puts their
+      // own folder where the build is going to write.
+      if (String(target).endsWith(`${path.sep}.content.lock`) && !planted) {
+        planted = true;
+        actual.mkdirSync(out);
+        actual.writeFileSync(path.join(out, "thesis.txt"), "mine");
+      }
+      return actual.mkdirSync(target, options as never);
+    }) as typeof mkdirSync);
+    let wrote = false;
+    expect(() => replaceOutDir(out, where, () => void (wrote = true))).toThrow(
+      /it holds files that no build wrote/,
+    );
+    expect(planted).toBe(true);
+    expect(wrote).toBe(false);
+    expect(readFileSync(path.join(out, "thesis.txt"), "utf8")).toBe("mine");
+    expect(beside(out)).toEqual([".content", "content"]);
   });
 
   it("builds started together all succeed, one after the other, also after a killed build", async () => {
