@@ -185,6 +185,21 @@ describe("content:build", () => {
     expect(() => allFiles(fresh.out)).toThrow();
   });
 
+  it("carries the link checker's results over a rebuild", () => {
+    const { root, out } = tree();
+    expect(buildContent(root, out).ok).toBe(true);
+    writeFileSync(path.join(out, "link-status.json"), '{"checkedAt":"2026-11-20T00:00:00.000Z"}\n');
+    const result = buildContent(root, out);
+    expect(result).toMatchObject({ ok: true });
+    expect(readFileSync(path.join(out, "link-status.json"), "utf8")).toBe(
+      '{"checkedAt":"2026-11-20T00:00:00.000Z"}\n',
+    );
+    // It is not one of the compiled files.
+    expect(result.files).toBe(
+      buildContent(tree().root, path.join(path.dirname(out), "other")).files,
+    );
+  });
+
   it("refuses an output folder it did not write, the content folder and the current folder", () => {
     const { root, out } = tree();
     mkdirSync(out);
