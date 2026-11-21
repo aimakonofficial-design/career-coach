@@ -22,8 +22,12 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # About two minutes when sites answer; a slow or stalling site must not run up the bill.
+    # Well under two minutes when sites answer; a slow or stalling site must not run up the bill.
     timeout-minutes: 15
+    env:
+      # Not a secret and not a real database: `pnpm install` generates the Prisma client,
+      # and its configuration insists on the variable. Nothing in this job opens a database.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/not_used_by_this_job
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
