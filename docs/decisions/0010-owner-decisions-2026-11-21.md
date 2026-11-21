@@ -34,7 +34,7 @@ words; it is reviewed with the pull request that builds it:
 - Every pull request: the job "Content rules and build" runs `pnpm content:validate --no-exec`
   (every structure rule) and `pnpm content:build`. No course code runs in it.
 - The job that runs course code (the Pyodide tests and `pnpm content:validate` with execution,
-  15 to 20 minutes) runs on a pull request or a push to `main` only when the change touches
+  13 to 23 minutes as measured on 2026-11-21) runs on a pull request or a push to `main` only when the change touches
   `content/`, `scripts/content/`, `src/content/`, their tests and fixtures, the Pyodide test
   configuration, the package manifest or lockfile, or the workflows themselves
   (`scripts/ci/content-exec-needed.sh`, tested). Without a base commit to compare with, it runs.
@@ -44,6 +44,9 @@ words; it is reviewed with the pull request that builds it:
 - This replaces the gate "`pnpm content:validate` with code execution on every pull request".
   A change that cannot affect course code or its runner is no longer held to it; the nightly
   run is the backstop.
+- Proven so far: the nightly workflow was started by hand on `main` after the merge and
+  passed (run 44904236337). Not yet proven: its issue-opening job, which has only ever been
+  skipped. A nightly run costs 13 to 23 minutes, roughly 400 to 700 Actions minutes a month.
 
 ## 3. The not-executed list is confirmed
 
