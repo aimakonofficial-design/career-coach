@@ -102,14 +102,14 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     "// A comment may come first.",
     '"use server";',
     'import { z } from "zod";',
-    'import { guard, refuse, type Result } from "../guard";',
+    'import { guard, type Result } from "../guard";',
     "const limit = { bucket: 'markRead', max: 30, windowSeconds: 60 };",
     "export type MarkRead = Result<number>;",
     "export interface Options { n: number }",
     "export const markRead = guard({ name: 'markRead', schema: z.object({}), limit }, async () => 1);",
     "export const other = guard(",
     "  { name: 'other', schema: z.object({}), limit },",
-    "  async ({ repos }) => (await repos.users.getSelf()) ?? refuse('not_found'),",
+    "  async ({ repos }) => repos.users.getSelf(),",
     ");",
   ].join("\n");
   const problems = (source: string) => actionFileProblems("actions/lesson.ts", source);
@@ -122,7 +122,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
 
   it("the action-file check names each way of going wrong", () => {
     const zod = 'import { z } from "zod";';
-    const guardImport = 'import { guard, refuse, type Result } from "../guard";';
+    const guardImport = 'import { guard, type Result } from "../guard";';
     const other = "export const other = guard(";
     const wrong: [string, string, RegExp][] = [
       // The directive.
@@ -171,7 +171,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       ],
       [guardImport, 'import { guard } from "./guard";', /imports a guard from \.\/guard/],
       [guardImport, 'import { guard } from "../../lib/guard";', /imports a guard from/],
-      [guardImport, 'import { authorize as guard } from "../guard";', /does not import guard/],
+      [guardImport, 'import { Result as guard } from "../guard";', /does not import guard/],
       [guardImport, 'import type { guard } from "../guard";', /does not import guard/],
       [guardImport, 'import { type guard } from "../guard";', /does not import guard/],
       [guardImport, 'import guard from "../guard";', /imports the whole guard module/],
@@ -281,7 +281,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     const source = readFileSync(path.join(server, "guard.ts"), "utf8");
     expect(countUseServer("guard.ts", source)).toBe(0);
     expect(source).toMatch(/^import "server-only";$/m);
-    expect(source).toMatch(/export const \{ guard, authorize \} = createGuard\(defaults\);/);
+    expect(source).toMatch(/^export const guard = createGuard\(defaults\);$/m);
   });
 
   it("nothing under src/server can run code from text or start a process", () => {

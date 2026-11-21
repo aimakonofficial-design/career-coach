@@ -28,7 +28,7 @@ vi.mock("./env", () => ({
 }));
 vi.mock("@sentry/nextjs", () => ({ captureException: wired.captureException }));
 
-import { authorize, createGuard, guard, refuse, type GuardDeps } from "./guard";
+import { createGuard, guard, type GuardDeps } from "./guard";
 
 const ORIGIN = "https://app.example.test";
 const at = new Date("2026-11-21T10:00:42.500Z");
@@ -66,7 +66,7 @@ function world(over: Partial<GuardDeps> = {}) {
     courseId: (parsed: z.output<typeof schema>) => parsed.courseId,
   };
   const made = createGuard(deps);
-  return { deps, access, queryRaw, handler, options, made, run: made.guard(options, handler) };
+  return { deps, access, queryRaw, handler, options, made, run: made(options, handler) };
 }
 
 const withOrigin = (origin: string | null) => ({
@@ -258,7 +258,7 @@ describe("guard: failing closed", () => {
     const later = z.unknown().refine(async () => true);
     for (const bad of [boom, later]) {
       const w = world();
-      const run = w.made.guard({ ...w.options, schema: bad, courseId: undefined }, w.handler);
+      const run = w.made({ ...w.options, schema: bad, courseId: undefined }, w.handler);
       expect(await run(input)).toEqual(failed);
       expect(w.queryRaw).not.toHaveBeenCalled();
       expect(w.handler).not.toHaveBeenCalled();
@@ -271,7 +271,7 @@ describe("guard: failing closed", () => {
     const courseId = () => {
       throw new Error("no such field");
     };
-    expect(await w.made.guard({ ...w.options, courseId }, w.handler)(input)).toEqual(failed);
+    expect(await w.made({ ...w.options, courseId }, w.handler)(input)).toEqual(failed);
     expect(w.handler).not.toHaveBeenCalled();
     expect(w.deps.report).toHaveBeenCalledTimes(1);
   });
@@ -297,7 +297,6 @@ describe("guard: failing closed", () => {
     expect(await w.run(input)).toEqual(failed);
     w.queryRaw.mockRejectedValue(new Error("database is down"));
     expect(await w.run(input)).toEqual(failed);
-    expect(await w.made.authorize(w.options, input)).toEqual(failed);
   });
 });
 
@@ -393,50 +392,6 @@ describe("guard: what is reported", () => {
   });
 });
 
-describe("guard: a handler's own refusal", () => {
-  it("returned or thrown, it is answered with its code and not reported", async () => {
-    for (const how of ["return", "throw"] as const) {
-      for (const code of ["not_found", "invalid", "rate_limited", "failed"] as const) {
-        const w = world();
-        w.handler.mockImplementation(async () => {
-          if (how === "throw") throw refuse(code);
-          return refuse(code);
-        });
-        expect(await w.run(input), `${how} ${code}`).toEqual({ ok: false, error: code });
-        expect(w.deps.report).not.toHaveBeenCalled();
-      }
-    }
-  });
-
-  it("can carry the instant to try again", async () => {
-    const w = world();
-    w.handler.mockResolvedValue(refuse("rate_limited", new Date("2026-11-21T11:00:00Z")));
-    expect(await w.run(input)).toEqual({
-      ok: false,
-      error: "rate_limited",
-      retryAt: "2026-11-21T11:00:00.000Z",
-    });
-  });
-
-  it("a code that is not on the list is not passed on: failed, and reported", async () => {
-    const w = world();
-    const invented = refuse("course w02-b is locked" as "not_found");
-    w.handler.mockResolvedValue(invented);
-    expect(await w.run(input)).toEqual(failed);
-    w.handler.mockRejectedValue(invented);
-    expect(await w.run(input)).toEqual(failed);
-    expect(w.deps.report).toHaveBeenCalledTimes(2);
-    // Nor can a look-alike object stand in for a refusal.
-    w.handler.mockResolvedValue({ ok: false, error: "not_found", code: "not_found" });
-    expect(await w.run(input)).toMatchObject({ ok: true });
-  });
-
-  it("only the fixed codes compile (checked by `pnpm typecheck`)", () => {
-    // @ts-expect-error: not one of the codes.
-    expect(refuse("locked").code).toBe("locked");
-  });
-});
-
 describe("guard: success", () => {
   it("passes { userId, repos, access, input } and nothing else, and returns the data", async () => {
     const w = world();
@@ -482,92 +437,14 @@ describe("guard: success", () => {
   it("without a courseId option no course is looked up, and the handler still gets access", async () => {
     const w = world();
     const handler = vi.fn(async (...[]: [Record<string, unknown>]) => 7);
-    const run = w.made.guard(
-      { name: "ping", schema: z.object({}), limit: w.options.limit },
-      handler,
-    );
+    const run = w.made({ name: "ping", schema: z.object({}), limit: w.options.limit }, handler);
     expect(await run({})).toEqual({ ok: true, data: 7 });
     expect(w.access.getCourse).not.toHaveBeenCalled();
     expect(handler.mock.calls[0]![0].access).toBe(w.access);
   });
 });
 
-describe("authorize: the part a GET route handler reuses", () => {
-  it("does not look at the Origin: a browser sends none on a same-origin GET", async () => {
-    for (const origin of [null, "https://evil.example.test"]) {
-      const w = world(withOrigin(origin));
-      const result = await w.made.authorize(w.options, input);
-      expect(result.ok).toBe(true);
-      expect(w.deps.headers).not.toHaveBeenCalled();
-      expect(w.deps.appOrigin).not.toHaveBeenCalled();
-    }
-  });
-
-  it("gives the same context a handler gets", async () => {
-    const w = world();
-    const result = await w.made.authorize(w.options, { ...input, extra: 1 });
-    if (!result.ok) throw new Error("expected to be authorized");
-    expect(Object.keys(result).sort()).toEqual(["context", "ok"]);
-    expect(Object.keys(result.context).sort()).toEqual(["access", "input", "repos", "userId"]);
-    expect(result.context.userId).toBe("u1");
-    expect(result.context.input).toEqual(input);
-    expect(result.context.access).toBe(w.access);
-    expect(Object.keys(result.context.repos).sort()).toEqual([
-      "enrollments",
-      "subscriptions",
-      "users",
-    ]);
-  });
-
-  it("refuses with the same codes, in the same order, as guard", async () => {
-    const out = world({ auth: vi.fn(async () => null) as unknown as GuardDeps["auth"] });
-    expect(await out.made.authorize(out.options, input)).toEqual({
-      ok: false,
-      error: "signed_out",
-    });
-    expect(out.queryRaw).not.toHaveBeenCalled();
-
-    const bad = world();
-    expect(await bad.made.authorize(bad.options, { n: 1 })).toEqual({
-      ok: false,
-      error: "invalid",
-    });
-    expect(bad.queryRaw).not.toHaveBeenCalled();
-
-    const flood = world();
-    flood.queryRaw.mockResolvedValue([{ count: 31 }]);
-    expect(await flood.made.authorize(flood.options, input)).toEqual({
-      ok: false,
-      error: "rate_limited",
-      retryAt: "2026-11-21T10:01:00.000Z",
-    });
-    expect(flood.deps.courseAccess).not.toHaveBeenCalled();
-
-    const closed = world();
-    expect(await closed.made.authorize(closed.options, { courseId: "w02-b", n: 1 })).toEqual({
-      ok: false,
-      error: "not_found",
-    });
-    expect(closed.deps.report).not.toHaveBeenCalled();
-  });
-
-  it("fails closed, and reports, when the limiter, the access check or the session lookup throws", async () => {
-    const error = new Error("boom");
-    const limiter = world();
-    limiter.queryRaw.mockRejectedValue(error);
-    const worlds = [
-      limiter,
-      world({ courseAccess: vi.fn(async () => Promise.reject(error)) }),
-      world({ auth: vi.fn(async () => Promise.reject(error)) as unknown as GuardDeps["auth"] }),
-    ];
-    for (const w of worlds) {
-      expect(await w.made.authorize(w.options, input)).toEqual(failed);
-      expect(w.deps.report).toHaveBeenCalledWith(error, "markRead");
-    }
-  });
-});
-
-describe("guard and authorize: as actions and routes import them", () => {
+describe("guard: as action files import it", () => {
   const options = {
     name: "wired",
     schema,
@@ -581,7 +458,6 @@ describe("guard and authorize: as actions and routes import them", () => {
 
   it("guard takes the options and the handler, and no dependencies", () => {
     expect(guard).toHaveLength(2);
-    expect(authorize).toHaveLength(2);
     const fake = { auth: async () => ({ user: { id: "anyone" } }) };
     // @ts-expect-error: a third argument must not compile.
     guard(options, async () => 1, fake);
@@ -605,10 +481,6 @@ describe("guard and authorize: as actions and routes import them", () => {
     expect(await run(input)).toEqual({ ok: false, error: "forbidden_origin" });
     wired.origin = null;
     expect(await run(input)).toEqual({ ok: false, error: "forbidden_origin" });
-    expect(await authorize(options, input)).toMatchObject({
-      ok: true,
-      context: { userId: "u-wired" },
-    });
   });
 
   it("reports to Sentry with the action's name as a tag, and without the input", async () => {

@@ -14,36 +14,11 @@ import { rateLimitRepo } from "./repositories/rate-limit";
 import { subscriptionsRepo } from "./repositories/subscriptions";
 import { usersRepo } from "./repositories/users";
 
-const CODES = [
-  "forbidden_origin",
-  "signed_out",
-  "invalid",
-  "rate_limited",
-  "not_found",
-  "failed",
-] as const;
-export type GuardError = (typeof CODES)[number];
-type Refused = { ok: false; error: GuardError; retryAt?: string };
+export type GuardError =
+  "forbidden_origin" | "signed_out" | "invalid" | "rate_limited" | "not_found" | "failed";
 
 /** What every action answers. `retryAt` (an ISO instant) comes with `rate_limited`. */
-export type Result<T> = { ok: true; data: T } | Refused;
-
-class Refusal extends Error {
-  constructor(
-    readonly code: GuardError,
-    readonly retryAt?: Date,
-  ) {
-    super(code);
-  }
-}
-export type { Refusal };
-
-/**
- * A handler's own "no", for what only it can know (a lesson that is not there, a row that
- * is not due): `return refuse("not_found")`, or throw it. Answered with that code and not
- * reported. Only the fixed codes; anything else is answered `failed`.
- */
-export const refuse = (code: GuardError, retryAt?: Date): Refusal => new Refusal(code, retryAt);
+export type Result<T> = { ok: true; data: T } | { ok: false; error: GuardError; retryAt?: string };
 
 type Db = Parameters<typeof rateLimitRepo>[0] &
   Parameters<typeof usersRepo>[0] &
@@ -142,93 +117,59 @@ function courseIsOpen(access: CourseAccess, courseId: string): boolean {
 }
 
 /**
- * Builds `guard` and `authorize` over the given dependencies. For this module's own
- * wiring and for tests only: an action file may not import it (tests/import-rules.test.ts),
- * because whoever supplies the dependencies supplies the session check.
+ * Builds `guard` over the given dependencies. For this module's own wiring and for tests
+ * only: an action file may not import it (tests/import-rules.test.ts), because whoever
+ * supplies the dependencies supplies the session check.
+ *
+ * `guard` wraps the body of a server action (and, later, of the POST routes). In this
+ * order: the Origin header must be present and equal APP_ORIGIN exactly (Next lets a
+ * missing one through); session; validation; rate limit; course access; then the handler.
+ * Anything that throws refuses the request (fails closed): it is reported without the
+ * action's input and answered `failed`.
  */
 export function createGuard(deps: GuardDeps) {
-  /** Session, validation, rate limit, course access, in that order. May throw. */
-  async function check<S extends z.ZodType>(
+  return function guard<S extends z.ZodType, T>(
     options: GuardOptions<S>,
-    input: unknown,
-  ): Promise<{ ok: true; context: GuardContext<z.output<S>> } | Refused> {
-    const userId = (await deps.auth())?.user?.id;
-    if (!userId) return { ok: false, error: "signed_out" };
-
-    const parsed = options.schema.safeParse(input);
-    if (!parsed.success) return { ok: false, error: "invalid" };
-
-    const { bucket, max, windowSeconds } = options.limit;
-    const hit = await rateLimitRepo(deps.db, userId).hit(bucket, max, windowSeconds, deps.now());
-    if (!hit.allowed) {
-      return { ok: false, error: "rate_limited", retryAt: hit.retryAt.toISOString() };
-    }
-
-    const access = await deps.courseAccess(userId);
-    if (options.courseId && !courseIsOpen(access, options.courseId(parsed.data))) {
-      return { ok: false, error: "not_found" };
-    }
-    const repos = reposFor(deps.db, userId);
-    return { ok: true, context: { userId, repos, access, input: parsed.data } };
-  }
-
-  /** The answer to anything thrown: a handler's refusal as it is, the rest `failed`. */
-  function refused(error: unknown, action: string): Refused {
-    if (error instanceof Refusal && CODES.includes(error.code)) {
-      const retryAt = error.retryAt?.toISOString();
-      return { ok: false, error: error.code, ...(retryAt && { retryAt }) };
-    }
-    try {
-      deps.report(reportable(error), action);
-    } catch {
-      // A reporter that fails must not change the answer.
-    }
-    return { ok: false, error: "failed" };
-  }
-
-  return {
-    /**
-     * For a GET route handler, where a browser sends no Origin: everything `guard` checks
-     * except the Origin, with the same codes, failing closed the same way. Never for a
-     * request that changes anything.
-     */
-    async authorize<S extends z.ZodType>(options: GuardOptions<S>, input: unknown) {
+    handler: (context: GuardContext<z.output<S>>) => Promise<T>,
+  ): (input: unknown) => Promise<Result<T>> {
+    return async (input) => {
       try {
-        return await check(options, input);
-      } catch (error) {
-        return refused(error, options.name);
-      }
-    },
-
-    /**
-     * Wraps the body of a server action (and, later, of the POST routes). In this order:
-     * the Origin header must be present and equal APP_ORIGIN exactly (Next lets a missing
-     * one through); session; validation; rate limit; course access; then the handler.
-     * Anything that throws refuses the request (fails closed) and is reported without the
-     * action's input.
-     */
-    guard<S extends z.ZodType, T>(
-      options: GuardOptions<S>,
-      handler: (context: GuardContext<z.output<S>>) => Promise<T | Refusal>,
-    ): (input: unknown) => Promise<Result<Exclude<T, Refusal>>> {
-      return async (input) => {
-        try {
-          const origin = (await deps.headers()).get("origin");
-          if (!origin || origin !== deps.appOrigin()) {
-            return { ok: false, error: "forbidden_origin" };
-          }
-          const allowed = await check(options, input);
-          if (!allowed.ok) return allowed;
-          const data = await handler(allowed.context);
-          if (data instanceof Refusal) return refused(data, options.name);
-          return { ok: true, data: data as Exclude<T, Refusal> };
-        } catch (error) {
-          return refused(error, options.name);
+        const origin = (await deps.headers()).get("origin");
+        if (!origin || origin !== deps.appOrigin()) {
+          return { ok: false, error: "forbidden_origin" };
         }
-      };
-    },
+
+        const userId = (await deps.auth())?.user?.id;
+        if (!userId) return { ok: false, error: "signed_out" };
+
+        const parsed = options.schema.safeParse(input);
+        if (!parsed.success) return { ok: false, error: "invalid" };
+
+        const { bucket, max, windowSeconds } = options.limit;
+        const limiter = rateLimitRepo(deps.db, userId);
+        const hit = await limiter.hit(bucket, max, windowSeconds, deps.now());
+        if (!hit.allowed) {
+          return { ok: false, error: "rate_limited", retryAt: hit.retryAt.toISOString() };
+        }
+
+        const access = await deps.courseAccess(userId);
+        if (options.courseId && !courseIsOpen(access, options.courseId(parsed.data))) {
+          return { ok: false, error: "not_found" };
+        }
+
+        const repos = reposFor(deps.db, userId);
+        return { ok: true, data: await handler({ userId, repos, access, input: parsed.data }) };
+      } catch (error) {
+        try {
+          deps.report(reportable(error), options.name);
+        } catch {
+          // A reporter that fails must not change the answer.
+        }
+        return { ok: false, error: "failed" };
+      }
+    };
   };
 }
 
-/** The two that application code uses. They take no dependencies. */
-export const { guard, authorize } = createGuard(defaults);
+/** What action files use. It takes the options and the handler, and no dependencies. */
+export const guard = createGuard(defaults);
