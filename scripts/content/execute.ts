@@ -117,15 +117,16 @@ function failedCheck({ total, passed, failed }: ChecksReport, codePart: string):
     failed.check === null
       ? `the tests stopped in a setup step, after ${passed} of ${total} checks`
       : `check ${failed.check} of ${total} failed`;
-  const raised = failed.message === "" ? failed.type : `${failed.type}: ${failed.message}`;
+  const type = cut(failed.type);
+  const raised = failed.message === "" ? type : `${type}: ${cut(failed.message)}`;
   // "Expected" is only honest for == against a literal; otherwise: left, operator, right.
-  const expected = failed.op === "==" && failed.rightIsLiteral;
+  const expected = failed.operator === "==" && failed.rightIsLiteral;
   const values =
     failed.left === undefined || failed.right === undefined
       ? ""
       : expected
         ? `; got ${cut(failed.left)}, expected ${cut(failed.right)}`
-        : `; left ${cut(failed.left)}, ${failed.op} right ${cut(failed.right)}`;
+        : `; left ${cut(failed.left)}, ${failed.operator} right ${cut(failed.right)}`;
   const inCode = failed.learnerLine === null ? "" : ` (${codePart} line ${failed.learnerLine})`;
   return `${where} (tests line ${failed.line}): ${shorten(failed.source)} raised ${raised}${values}${inCode}`;
 }

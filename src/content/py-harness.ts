@@ -16,7 +16,7 @@ export type SnippetPart = {
   /**
    * "compile" checks syntax only and never executes the code. "checks" runs an
    * exercise's tests one top-level statement at a time, in the namespace the parts
-   * before it left, and adds a `ChecksReport` to the result; a job has at most one.
+   * before it left, and adds a `ChecksReport` to the result. It is the job's last part.
    */
   mode: "run" | "compile" | "checks";
 };
@@ -42,7 +42,7 @@ export type SnippetError = {
 };
 
 /** The operators of a single comparison, as `ChecksReport` names them. */
-export const COMPARISON_OPS = [
+export const COMPARISON_OPERATORS = [
   "==",
   "!=",
   "<",
@@ -54,7 +54,7 @@ export const COMPARISON_OPS = [
   "is",
   "is not",
 ] as const;
-export type ComparisonOp = (typeof COMPARISON_OPS)[number];
+export type ComparisonOperator = (typeof COMPARISON_OPERATORS)[number];
 
 /**
  * What a "checks" part found. A top-level statement of the tests that is an
@@ -85,9 +85,9 @@ export type ChecksReport = {
      * comparison (`assert L op R`, not a chain) that was false: the operator as
      * written in Python; `repr` of both sides, each at most 500 characters ("…"
      * ends a cut one); and whether R is a literal by `ast.literal_eval`'s rules.
-     * R is "the expected value" only when `op` is "==" and `rightIsLiteral`.
+     * R is "the expected value" only when `operator` is "==" and `rightIsLiteral`.
      */
-    op?: ComparisonOp;
+    operator?: ComparisonOperator;
     left?: string;
     right?: string;
     rightIsLiteral?: boolean;
@@ -101,7 +101,8 @@ export type SnippetResult = {
   /**
    * Present when the job has a "checks" part. Null when that part did not run:
    * an earlier part failed, or the tests do not compile. A failed step is also
-   * the job's `error`, with the same type and message as "run" would give.
+   * the job's `error`, with the type, message and line "run" gives for the same
+   * tests (what is known to differ is listed in decision 0006).
    */
   checks?: ChecksReport | null;
 };
@@ -110,16 +111,18 @@ export type SnippetResult = {
 export const HOST_IMPORT = "HostImport";
 
 /**
- * Defines `__run_job(job_json) -> result_json`. Everything the harness needs is
- * bound when this source runs, before any content code, so content cannot
- * change the verdict by replacing json.dumps, compile, exec or the redirects.
+ * Defines `__run_job(job_json) -> result_json`. The built-ins and functions the
+ * harness calls by name (compile, exec, eval, getattr, repr, json.dumps, the
+ * redirects, ...) are bound when this source runs, before any content code, so
+ * code that replaces one of those names by accident does not change the verdict.
+ * That is all it does: code that sets out to forge a result can (see `ChecksReport`).
  */
 export const PY_HARNESS = `
 def __make_run_job():
     import ast, contextlib, io, json, linecache, sys, types
 
     dumps, loads = json.dumps, json.loads
-    compile_, exec_, parse, walk = compile, exec, ast.parse, ast.walk
+    compile_, exec_, walk, ONLY_AST = compile, exec, ast.walk, ast.PyCF_ONLY_AST
     Import, ImportFrom = ast.Import, ast.ImportFrom
     StringIO, getvalue = io.StringIO, io.StringIO.getvalue
     redirect_stdout, redirect_stderr = contextlib.redirect_stdout, contextlib.redirect_stderr
@@ -127,9 +130,11 @@ def __make_run_job():
     isinstance_, str_, len_, type_ = isinstance, str, len, type
     host_modules = ("js", "pyodide", "pyodide_js", "_pyodide")
     import __future__
-    eval_, repr_, bool_, sum_, zip_, slice_, cut = eval, repr, bool, sum, zip, slice, str.__getitem__
+    eval_, repr_, bool_, slice_, cut = eval, repr, bool, slice, str.__getitem__
+    getattr_, enumerate_, tuple_ = getattr, enumerate, tuple
     AssertionError_, literal_eval, segment = AssertionError, ast.literal_eval, ast.get_source_segment
     Module, Expression, Assert, Compare = ast.Module, ast.Expression, ast.Assert, ast.Compare
+    Constant = ast.Constant
     # A single comparison, applied as Python applies it; bool() of the result is taken by the caller.
     comparisons = {
         ast.Eq: ("==", lambda a, b: a == b), ast.NotEq: ("!=", lambda a, b: a != b),
@@ -139,7 +144,11 @@ def __make_run_job():
         ast.Is: ("is", lambda a, b: a is b), ast.IsNot: ("is not", lambda a, b: a is not b),
     }
     check_nodes, Expr, Call = (Assert, ast.Try, ast.TryStar), ast.Expr, ast.Call
-    future_flags = sum_(getattr(__future__, name).compiler_flag for name in __future__.all_feature_names)
+    future_flags = sum(getattr(__future__, name).compiler_flag for name in __future__.all_feature_names)
+
+    def parse(code, filename="<unknown>"):
+        # Not ast.parse, which looks compile up in the built-ins each time it is called.
+        return compile_(code, filename, "exec", ONLY_AST, True)
 
     def text(value):
         try:
@@ -188,7 +197,7 @@ def __make_run_job():
     def error_of(name, exc, filename, line=None):
         if isinstance_(exc, SyntaxError) and exc.filename == filename:
             line = exc.lineno
-        module = getattr(exc, "name", None) if isinstance_(exc, ImportError) else None
+        module = getattr_(exc, "name", None) if isinstance_(exc, ImportError) else None
         if not isinstance_(module, str_):
             module = None
         return fail(name, type_(exc).__name__, text(exc), last_line(exc, (filename,), line), module)
@@ -207,49 +216,76 @@ def __make_run_job():
         except BaseException:
             return False
 
-    def run_step(step, filename, flags, namespace, values):
-        test = getattr(step, "test", None)
-        if not (isinstance_(step, Assert) and isinstance_(test, Compare) and len_(test.ops) == 1):
-            exec_(compile_(Module([step], []), filename, "exec", flags, True), namespace)
+    def prepare(code, filename):
+        # Everything is compiled here, before any step runs and outside the capture of
+        # output, as "run" compiles its part: a syntax error anywhere stops the part, and
+        # a compile warning (which quotes the statement) is not part of the result.
+        tree = parse(code, filename)
+        flags = compile_(tree, filename, "exec").co_flags & future_flags
+
+        def unit(node, mode="eval"):
+            wrapped = Expression(node) if mode == "eval" else Module([node], [])
+            return compile_(wrapped, filename, mode, flags, True)
+
+        steps = []
+        for index, step in enumerate_(tree.body):
+            test = step.test if isinstance_(step, Assert) else None
+            is_check = isinstance_(step, check_nodes) or (
+                isinstance_(step, Expr) and isinstance_(step.value, Call))
+            if isinstance_(test, Compare) and len_(test.ops) == 1:
+                # assert L op R: both sides and the message are compiled apart, so that the
+                # values can be shown. "run" reports such an assert at the comparison's line.
+                right = test.comparators[0]
+                run = (comparisons[type_(test.ops[0])], unit(test.left), unit(right),
+                       step.msg and unit(step.msg), is_literal(right), test.lineno)
+            elif index and isinstance_(step, Expr) and isinstance_(step.value, Constant):
+                run = None  # does nothing; compiled on its own it would become a docstring
+            else:
+                run = unit(step, "exec")
+            steps.append((step, is_check, run))
+        return steps
+
+    def run_step(run, namespace, values):
+        if not isinstance_(run, tuple_):
+            if run is not None:
+                exec_(run, namespace)
             return
-
-        def value(node):
-            return eval_(compile_(Expression(node), filename, "eval", flags, True), namespace)
-
-        # assert L op R, as Python runs it: L, then R, then the truth of L op R, and the
-        # message only when that is false. Done by hand so that both values can be shown.
-        op, compare = comparisons[type_(test.ops[0])]
-        left = value(test.left)
-        right = value(test.comparators[0])
+        # As Python runs assert L op R: L, then R, then the truth of L op R, and the
+        # message only when that is false.
+        (operator, compare), left, right, message, literal, _ = run
+        left = eval_(left, namespace)
+        right = eval_(right, namespace)
         if not bool_(compare(left, right)):
-            message = () if step.msg is None else (value(step.msg),)
-            values[:] = [op, left, right, is_literal(test.comparators[0])]
+            message = () if message is None else (eval_(message, namespace),)
+            values[:] = [operator, left, right, literal]
             raise AssertionError_(*message)
 
-    def run_checks(name, code, filename, namespace, others):
-        # Compiling the whole text first finds every syntax error before any step runs.
-        flags = compile_(code, filename, "exec").co_flags & future_flags
-        steps = parse(code, filename).body
-        numbered = [isinstance_(step, check_nodes)
-                    or (isinstance_(step, Expr) and isinstance_(step.value, Call)) for step in steps]
-        report = {"total": sum_(numbered), "passed": 0, "failed": None}
-        for step, is_check in zip_(steps, numbered):
+    def run_checks(name, code, filename, namespace, others, out, err):
+        steps = prepare(code, filename)
+        total = len_([1 for _, is_check, _ in steps if is_check])
+        report = {"total": total, "passed": 0, "failed": None}
+        for step, is_check, run in steps:
             values = []
             try:
-                run_step(step, filename, flags, namespace, values)
+                with redirect_stdout(out), redirect_stderr(err):
+                    run_step(run, namespace, values)
             except BaseException as exc:  # includes SystemExit and KeyboardInterrupt
-                error = error_of(name, exc, filename, step.lineno)
-                failed = {
-                    "check": report["passed"] + 1 if is_check else None,
-                    "line": step.lineno,
-                    "source": segment(code, step) or "",
-                    "type": error["type"],
-                    "message": error["message"],
-                    "learnerLine": last_line(exc, others),
-                }
-                if values:
-                    failed["op"], failed["rightIsLiteral"] = values[0], values[3]
-                    failed["left"], failed["right"] = show(values[1]), show(values[2])
+                # Describing the failure calls __str__ and __repr__ of the code under test;
+                # what those print is not output of the run ("run" does not capture it either).
+                with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                    line = run[5] if isinstance_(run, tuple_) else step.lineno
+                    error = error_of(name, exc, filename, line)
+                    failed = {
+                        "check": report["passed"] + 1 if is_check else None,
+                        "line": step.lineno,
+                        "source": segment(code, step) or "",
+                        "type": error["type"],
+                        "message": error["message"],
+                        "learnerLine": last_line(exc, others),
+                    }
+                    if values:
+                        failed["operator"], failed["rightIsLiteral"] = values[0], values[3]
+                        failed["left"], failed["right"] = show(values[1]), show(values[2])
                 report["failed"] = failed
                 return report, error
             report["passed"] += is_check
@@ -268,8 +304,8 @@ def __make_run_job():
                 error = fail(part["name"], "InvalidJob", "unknown mode: " + text(part["mode"]))
             elif part["name"] in seen:
                 error = fail(part["name"], "InvalidJob", "two parts have the same name")
-            elif part["mode"] == "checks" and has_checks:
-                error = fail(part["name"], "InvalidJob", "a job can have one checks part only")
+            elif has_checks:
+                error = fail(part["name"], "InvalidJob", "a checks part must be the last part of a job")
             seen.add(part["name"])
             has_checks = has_checks or part["mode"] == "checks"
         checks = None
@@ -290,11 +326,15 @@ def __make_run_job():
                 code = part["code"]
                 # Lets tracebacks and inspect.getsource() see the source of executed code.
                 cache[filename] = (len_(code), None, code.splitlines(True), filename)
+                if part["mode"] == "checks":
+                    # Not for the tests: a warning or a traceback printed while a check
+                    # runs would quote the line of a check that passes.
+                    del cache[filename]
                 try:
                     if part["mode"] == "checks":
                         others = ["<" + other["name"] + ">" for other in parts if other is not part]
-                        with redirect_stdout(out), redirect_stderr(err):
-                            checks, error = run_checks(part["name"], code, filename, namespace, others)
+                        checks, error = run_checks(
+                            part["name"], code, filename, namespace, others, out, err)
                     else:
                         compiled = compile_(code, filename, "exec")
                         if part["mode"] == "run":
@@ -324,8 +364,11 @@ const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const isCount = (value: unknown, least = 0): value is number =>
   Number.isSafeInteger(value) && (value as number) >= least;
+/** At most 500 characters as Python counts them. The length is tested before the text is taken apart. */
 const isShown = (value: unknown): value is string =>
-  typeof value === "string" && (value.length <= 500 || [...value].length <= 500);
+  typeof value === "string" &&
+  value.length <= 1000 &&
+  (value.length <= 500 || [...value].length <= 500);
 
 function parseError(value: unknown): SnippetError | null {
   if (!isObject(value)) return null;
@@ -341,23 +384,24 @@ function parseChecks(value: unknown, error: SnippetError | null): ChecksReport |
   if (!isObject(value)) return null;
   const { total, passed, failed } = value;
   if (!isCount(total) || !isCount(passed) || passed > total) return null;
-  if (failed === null) return passed === total ? { total, passed, failed: null } : null;
+  // The checks part is the last part of a job: when every check passed, nothing failed.
+  if (failed === null)
+    return passed === total && error === null ? { total, passed, failed: null } : null;
   if (!isObject(failed) || error === null) return null;
-  const { check, line, source, type, message, learnerLine, op, left, right, rightIsLiteral } =
-    failed;
+  const { check, line, source, type, message, learnerLine, left, right, rightIsLiteral } = failed;
+  const operator = COMPARISON_OPERATORS.find((name) => name === failed.operator);
   // A failing check is the one after the last that passed; a setup step has no number.
   if (check !== null && (check !== passed + 1 || check > total)) return null;
   if (!isCount(line, 1) || typeof source !== "string") return null;
   if (type !== error.type || message !== error.message) return null;
   if (learnerLine !== null && !isCount(learnerLine, 1)) return null;
   const base = { check, line, source, type: error.type, message: error.message, learnerLine };
-  if ([op, left, right, rightIsLiteral].every((field) => field === undefined)) {
+  if ([failed.operator, left, right, rightIsLiteral].every((field) => field === undefined)) {
     return { total, passed, failed: base };
   }
-  const known = COMPARISON_OPS.find((name) => name === op);
-  if (!known || !isShown(left) || !isShown(right) || typeof rightIsLiteral !== "boolean")
+  if (!operator || !isShown(left) || !isShown(right) || typeof rightIsLiteral !== "boolean")
     return null;
-  return { total, passed, failed: { ...base, op: known, left, right, rightIsLiteral } };
+  return { total, passed, failed: { ...base, operator, left, right, rightIsLiteral } };
 }
 
 /**
