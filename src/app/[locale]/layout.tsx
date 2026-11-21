@@ -6,10 +6,16 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { routing } from "@/i18n/routing";
 import "../globals.css";
 
-const sans = Geist({ variable: "--font-sans", subsets: ["latin", "latin-ext", "cyrillic"] });
+// The variables are set on <html>, where the theme in globals.css reads them.
+const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext", "cyrillic"] });
+// While Geist Mono loads, code is shown in the system's monospace font, whose letters are
+// almost exactly as wide, so nothing moves when it arrives. (The default stand-in that
+// next/font generates is a resized proportional font: wrong for code, and it shifts text.)
 const mono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin", "latin-ext", "cyrillic"],
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", "monospace"],
 });
 
 type Props = { children: React.ReactNode; params: Promise<{ locale: string }> };
@@ -31,8 +37,8 @@ export default async function LocaleLayout({ children, params }: Props) {
   setRequestLocale(locale);
 
   return (
-    <html lang={locale}>
-      <body className={`${sans.variable} ${mono.variable} antialiased`}>
+    <html lang={locale} className={`${sans.variable} ${mono.variable}`}>
+      <body className="antialiased">
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
       </body>
     </html>
