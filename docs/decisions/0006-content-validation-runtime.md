@@ -38,10 +38,10 @@ with the same interpreter. Plan section 5.3 left several points "to be confirmed
   missing module and is not listed is an error; so is a list entry that no longer matches any
   code. The plan (5.4) said listed code is "compiled only" while its X8 row said "listed but
   does run: error"; the X8 row is what is built.
-- **The list is wider than the owner's wording** ("torch and jax snippets"): of its 34
-  entries, 30 need torch or jax, three use `asyncio.run` and one starts a thread, neither of
-  which works in Pyodide under Node. The owner confirms or narrows this at the Phase 1 status
-  note.
+- **The list as the owner confirmed it** (2026-11-21, decision 0010): 34 entries: 28 need
+  torch, 2 need jax, three use `asyncio.run` and one starts a thread (neither works in
+  Pyodide under Node). The Phase 4 container runner executes all of them; until then they
+  are reported as "not executed", never as passed.
 - Only what a snippet prints to stdout is compared; output on stderr is ignored.
 
 ## Running content code is not sandboxed
@@ -103,8 +103,11 @@ The content job took 26 min 46 s: the Pyodide tests 12 min 56 s and `pnpm conten
 13 min 15 s (about 100 s on the laptop). The pool then used one worker fewer than the machine
 has cores, which is a single worker on a small runner; it now uses one per core. The plan
 (section 5.6) says that above 5 minutes the pool size is revisited first; that is done here,
-and the time after the change is recorded in the pull request. Whether the remaining time and
-its cost in Actions minutes are acceptable is the owner's decision.
+and validation then took 9 min 55 s and 5 min 42 s in the two runs below. The whole job has since been measured at
+23 min 11 s on a pull request (run 44902079110, Pyodide tests 12 min 34 s) and 13 min 26 s on
+`main` (run 44904236337, started by hand), so expect 13 to 23 minutes. The owner then
+decided (decision 0010) not to pay for larger runners: course code runs on a pull request only
+when the content, the runner or the validator changed, and every night on `main`.
 
 ## Measured on the real package (2026-11-19, 8-core laptop)
 

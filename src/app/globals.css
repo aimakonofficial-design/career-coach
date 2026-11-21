@@ -128,3 +128,56 @@
     @apply font-sans;
   }
 }
+
+/* Lesson text written by the content team (sanitised HTML; see ContentHtml). */
+.content-html {
+  overflow-wrap: anywhere;
+}
+.content-html p + p,
+.content-html p + ul,
+.content-html p + ol,
+.content-html ul + p,
+.content-html ol + p {
+  margin-top: 0.75rem;
+}
+.content-html ul,
+.content-html ol {
+  padding-left: 1.25rem;
+}
+.content-html ul {
+  list-style: disc;
+}
+.content-html ol {
+  list-style: decimal;
+}
+.content-html code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.1rem 0.3rem;
+  /* The font variable itself: --font-mono is declared on :root, where it resolves to nothing. */
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+}
+.content-html a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* A list of content items is built from divs (ContentHtml may not sit inside a list item). */
+.content-list {
+  counter-reset: item;
+}
+.content-list > [role="listitem"] {
+  display: flex;
+  gap: 0.5rem;
+}
+.content-list > [role="listitem"]::before {
+  content: "•";
+  flex: none;
+}
+.content-list[data-numbered] > [role="listitem"] {
+  counter-increment: item;
+}
+.content-list[data-numbered] > [role="listitem"]::before {
+  content: counter(item) ".";
+  font-variant-numeric: tabular-nums;
+}

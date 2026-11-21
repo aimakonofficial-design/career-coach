@@ -65,9 +65,8 @@ test("the course page shows lessons, project and quiz in three languages", async
     await expect(page.getByRole("heading", { level: 2, name: lessons })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: project })).toBeVisible();
     await expect(page.getByText(quiz)).toBeVisible();
-    // The lesson pages arrive with the next change; until then the list is text, not links.
-    const lessonItems = page.locator('section[aria-labelledby="lessons-heading"] ol li');
-    await expect(lessonItems).toHaveCount(11);
+    const lessonLinks = page.locator('section[aria-labelledby="lessons-heading"] ol a');
+    await expect(lessonLinks).toHaveCount(11);
     await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
     await noSidewaysScroll(page);
     for (const link of await page.getByRole("main").getByRole("link").all()) {

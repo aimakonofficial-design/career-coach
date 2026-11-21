@@ -55,6 +55,12 @@ given. Do not oversimplify: keep the real terms and the real mechanism.
 (they broke the JavaScript embedding of the original app; write "backtick" if it must be
 mentioned).
 
+**Structure the validator requires (rule H1).** A browser rearranges some markup in ways that
+would break the page around the lesson, so: a `<table>` contains only `<tr>`, a `<tr>` only
+`<td>` and `<th>`, and text or other tags go inside cells (a table inside a cell is fine);
+`<li>` sits directly inside `<ul>` or `<ol>`; a heading is never inside another heading; every
+tag is closed, in order. `id` values are lowercase letters, digits and hyphens.
+
 **Scope.** The lesson teaches exactly what the course's checklist items cover, so the learner
 can then do them.
 
@@ -214,8 +220,17 @@ From the platform spec [SPEC 6, SPEC 15]:
 - No `concept` over 250 words (section 5, rule 1).
 - Every URL responds and is free.
 - The pedagogy reviewer finds nothing left to fix; the review log is saved with the course.
-- Content cannot be published unless `pnpm content:validate` passes (the command arrives in
-  Phase 1).
+- Content cannot be published unless `pnpm content:validate` passes. It runs every structure
+  rule and then executes every quiz snippet, lesson example, exercise solution and test.
+  `--no-exec` runs the structure rules only (a second or less), `--course <id>` checks one
+  course. In CI the structure rules and the build run on every pull request; the execution
+  runs when the content, the runner or the validator change, and every night on `main`
+  (decision 0010).
+- "Every URL responds" is checked by `pnpm content:check-urls`, which the "Content links"
+  workflow runs every Monday and when content changes on `main`, never on a pull request.
+  A link is dead when its page answers 404 or 410 or its host does not exist; a site that
+  refuses an automated request is reported as unverified, not dead. "Is free" is not checked by a machine: the host must be on the reviewed list
+  `content/validation/hosts.json`.
 
 ## 9. Gaps: what the sources do not settle
 

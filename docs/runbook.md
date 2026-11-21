@@ -3,8 +3,8 @@
 Operational procedures. Keep this current: if you do something by hand that is not written
 here, add it.
 
-> **Status (Phase 0):** nothing is deployed yet. There is no GitHub remote, no Vercel project,
-> no staging or production database and no Sentry project. The sections below describe the
+> **Status (Phase 1):** nothing is deployed yet. The repository is on GitHub with CI. There is
+> no Vercel project, no staging or production database and no Sentry project. The sections below describe the
 > intended procedure; the steps marked **(not yet set up)** need the accounts in
 > "First-time setup" before they can be run. Only "Local development", "Backup" and "Restore"
 > have been executed, against a local database.
@@ -34,6 +34,41 @@ so the two can run side by side. The compose file has been validated with
 Sign in with any email address: with no `AUTH_RESEND_KEY`, the sign-in link is printed in the
 `pnpm dev` console. Google sign-in appears once `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are
 set (redirect URI: `<AUTH_URL>/api/auth/callback/google`).
+
+## Content
+
+- **A fresh clone has no `.content/`.** `pnpm dev` and `pnpm build` create it. If the server's
+  log says `No compiled content … Run "pnpm content:build" first` (the page itself shows only
+  "Something went wrong"), run that command.
+- **`content:build will not write to …: it holds files that no build wrote`.** The folder was
+  written by an older build (before the `.content-build` marker) or is not a build output.
+  If it is the project's own `.content/`, delete it and run the build again.
+- **`another build is using …`.** Appears after a build has waited two minutes for another
+  one. A build that was killed needs nothing: the next build clears its lock and its
+  `.content.tmp-*` folders by itself. The message means the process that holds the lock is
+  still alive: a build that is running or hung (stop it), or, rarely, another program that
+  got the same process number. Only when no build is running: `rm -rf .content.lock` (it is
+  a folder).
+- **A build stopped with errors.** `pnpm content:validate` gives the full report. An error in
+  a translated file does not stop the build: the file is left out and English is shown.
+- **The CI content job is red at "Verify cached Pyodide packages".** A package file in the
+  Actions cache does not match Pyodide's lock file. Delete the cache entry
+  `pyodide-wheels-…` (repository settings, Actions, Caches) and re-run; the job downloads a
+  fresh copy and checks it.
+- **An issue "content: nightly code execution failed on main" appears.** Course code no longer
+  runs on every pull request (decision 0010), so a change merged the day before may have
+  broken it. Open the linked run, read the validator's report, and fix it in a pull request
+  that touches `content/` or the validator, which runs the same job before it merges.
+
+- **An issue "content: dead links found by the weekly link check" appears.** The "Content
+  links" workflow (Mondays, and when content changes on `main`) found links that answer 404
+  or 410 or whose host no longer exists; the list is in the issue and in the run's artifact.
+  They are fixed in the content, by the content team, not in code. "Unverified" links are
+  sites that refused an automated request; look at them by hand only if they stay
+  unverified for weeks. If the run is red and no issue was opened, the check itself could
+  not run: the reason is in `link-errors.txt` in the artifact. To run it by hand:
+  `pnpm content:build && pnpm content:check-urls` (about a minute; it requests some 330
+  external pages).
 
 ## Environments
 
