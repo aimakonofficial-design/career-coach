@@ -1,0 +1,63 @@
+# 0010: Owner decisions of 2026-11-21
+
+Date: 2026-11-21. Status: accepted. The owner's words are quoted; what follows each quote is
+how it is built.
+
+## 1. Course access is gated by enrolment
+
+> "Issue #27: gate course access now. A signed-in user may open a course only if they are
+> enrolled in a track that contains it, or have role admin. Unenrolled users get a 404, not a
+> 403, so the internal track's existence is not revealed. Add the enrollment check to the
+> content loader's access layer so every page goes through it, with tests for enrolled,
+> unenrolled, admin, and internal track. For now the only enrollment is my admin user on the
+> Frontier track; Phase 3 creates enrollments from the path engine."
+
+- Learner state is a table: `enrollments` (user, track). Users gain a `role` (`learner` or
+  `admin`).
+- Pages do not call the content store directly. They ask an access layer in `src/server`
+  that takes the signed-in user, answers "not found" for a course the user may not open, and
+  only then reads content. A course the user may not open and a course that does not exist
+  look the same.
+- The owner's account is made admin and enrolled with a command run by the owner; no email
+  address is stored in the repository.
+- Phase 3 replaces "no enrolment, no course" with enrolments created by the path engine and
+  the free-tier rule of SPEC section 9.
+
+## 2. Course code runs in CI only when it can have changed, and every night
+
+> "CI: run the code-execution job only when files under content/, the runner, or the validator
+> change (path filters), plus a nightly run on main that opens an issue on failure. Keep the
+> schema and rule validation on every PR; it is fast. Do not pay for larger runners."
+
+- Every pull request: the job "Content rules and build" runs `pnpm content:validate --no-exec`
+  (every structure rule) and `pnpm content:build`. No course code runs in it.
+- The job that runs course code (the Pyodide tests and `pnpm content:validate` with execution,
+  15 to 20 minutes) runs on a pull request or a push to `main` only when the change touches
+  `content/`, `scripts/content/`, `src/content/`, their tests and fixtures, the Pyodide test
+  configuration, the package manifest or lockfile, or the workflows themselves
+  (`scripts/ci/content-exec-needed.sh`, tested). Without a base commit to compare with, it runs.
+- "Content nightly" runs the same job on `main` every night and opens or updates one issue
+  when it fails. The issue is opened by a separate job that checks nothing out, because the
+  job that runs course code must not be able to write anything (decision 0006).
+- This replaces the gate "`pnpm content:validate` with code execution on every pull request".
+  A change that cannot affect course code or its runner is no longer held to it; the nightly
+  run is the backstop.
+
+## 3. The not-executed list is confirmed
+
+> "Not-executed list: confirmed as it stands (28 torch, 2 jax, 3 asyncio.run, 1 threads).
+> Phase 4's container runner executes all of them; until then they report as 'not executed',
+> never as passed."
+
+`content/schemas/not-executed.json` stays as reviewed. The validator's summary keeps the
+"not executed" count apart from "executed".
+
+## 4. Merging without branch protection
+
+> "Branch protection: I will upgrade the GitHub plan. Until then the merge rule in CLAUDE.md
+> is the gate; do not merge anything whose final commit lacks green CI and both sign-offs."
+
+Unchanged in practice: every merge so far has had both sign-offs and green CI on its final
+commit. When the plan is upgraded, the required checks are the CI job names, including
+"Content rules and build"; "Content code execution" is skipped on changes that do not need
+it, which GitHub treats as passing.

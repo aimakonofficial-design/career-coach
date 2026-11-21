@@ -1,0 +1,46 @@
+name: Content code execution
+
+# The job that runs course code: the Pyodide tests and `pnpm content:validate`
+# with execution. Called by CI when the content, the runner or the validator
+# changed, and by the nightly workflow on main (owner decision, 2026-11-21).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  exec:
+    name: Content validation (runs course code)
+    runs-on: ubuntu-latest
+    # This job executes code from content/ in Pyodide, which is not a sandbox
+    # (docs/decisions/0006). It must never be given secrets or write permissions,
+    # and nothing after it in the same job publishes or deploys.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        # Course code runs in this job: do not leave the job token in .git/config.
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # Pyodide downloads the packages course code imports (numpy) on first use and keeps
+      # them next to itself; cache them so runs do not depend on the CDN.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.pnpm/pyodide@*/node_modules/pyodide/*.whl
+          key: pyodide-wheels-${{ hashFiles('pnpm-lock.yaml') }}
+      # Pyodide in Node does not check downloads against pyodide-lock.json. Check what the
+      # cache restored before any of it is used, and what this run downloaded before passing.
+      - name: Verify cached Pyodide packages
+        run: pnpm content:verify-wheels
+      - name: Tests that run real Pyodide
+        run: pnpm test:content
+      # Every structure rule, then every quiz snippet, example, solution and test is run.
+      - name: Validate all content (runs course code)
+        run: pnpm content:validate
+      - name: Verify downloaded Pyodide packages
+        if: always()
+        run: pnpm content:verify-wheels

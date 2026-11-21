@@ -1,0 +1,47 @@
+name: Content nightly
+
+# Runs all course code on main every night, whatever changed during the day, and
+# opens an issue when it fails (owner decision, 2026-11-21). Pull requests run the
+# same job only when the content, the runner or the validator change.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-nightly
+  cancel-in-progress: true
+
+jobs:
+  exec:
+    uses: ./.github/workflows/content-exec.yml
+    permissions:
+      contents: read
+
+  report:
+    name: Open an issue when the nightly run fails
+    needs: exec
+    if: failure()
+    runs-on: ubuntu-latest
+    # A separate job: the one that runs course code must not be able to write anything.
+    # This one checks nothing out and runs no code from the repository.
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="content: nightly code execution failed on main"
+          body="The nightly run of all course code failed on main. Open the run for the validator's report, fix the content or the runner, and close this issue when a nightly run is green again.
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
