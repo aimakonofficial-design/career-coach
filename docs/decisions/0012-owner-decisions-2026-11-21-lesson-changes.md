@@ -47,6 +47,10 @@ to overrule:
   fingerprint is taken from the English file, as now.
 - **A quiz question's wording.** The answer names code, answers and the correct index. A
   change to the question's text alone is read as not a change.
+- **A multiple-choice item's options.** The answer names code, answers and the correct index;
+  a choice item has options and a correct index only. Its options are read as its "answers"
+  and are part of its fingerprint; otherwise a choice question replaced outright, with the
+  correct option in the same place, would not count as changed.
 - **A lesson that was started and not completed.** The answer speaks of completions. For a
   started lesson whose exercise changed, the plan's earlier rule stays: the lesson shows the
   new starter and offers the learner's earlier code.
@@ -57,9 +61,10 @@ to overrule:
   not as not done.
 - **Two conditions the security agent set on CF1 are touched**: "never of a solution or an
   answer", and that the tests of a `runtime: "torch"` exercise are not part of the
-  fingerprint. The fingerprint never leaves the server. The security agent reviews this pull
-  request and says whether either condition still has a purpose; no exercise is marked
-  `torch` today.
+  fingerprint. The security agent reviewed this pull request and withdrew both: a
+  fingerprint never leaves the server, and a hash can only confirm text someone already
+  holds. Its ruling and the conditions that replace them (a fingerprint is also never
+  written to an export, a log or an error report) are in the plan, sections 5.1 and 12.2.
 
 **Item 3.** The four findings are the reviewer's on #50: the test that times out in CI; the
 line reported for an assert written over several lines; compile warnings that put a passing
