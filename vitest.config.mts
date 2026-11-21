@@ -11,8 +11,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
-    // Tests that start real Pyodide interpreters run with `pnpm test:content`.
-    exclude: ["**/node_modules/**", "tests/**/*.pyodide.test.ts"],
+    // Tests that start real Pyodide interpreters run with `pnpm test:content`; tests that
+    // need a real database run with `pnpm test:db` (vitest.db.config.mts).
+    exclude: ["**/node_modules/**", "tests/**/*.pyodide.test.ts", "**/*.db.test.ts"],
     coverage: {
       provider: "v8",
       include: ["src/server/**/*.ts", "src/content/**/*.ts"],
