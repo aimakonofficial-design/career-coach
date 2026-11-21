@@ -13,19 +13,21 @@ Sentry · pnpm.
 
 ## Commands
 
-| Command                                        | What it does                                                                     |
-| ---------------------------------------------- | -------------------------------------------------------------------------------- |
-| `pnpm dev`                                     | Dev server on :3000. Magic links print to this console when no Resend key is set |
-| `pnpm typecheck` / `pnpm lint` / `pnpm format` | tsc, ESLint (zero warnings), Prettier                                            |
-| `pnpm test` / `pnpm test:coverage`             | Vitest; coverage gate is 85% on `src/server`                                     |
-| `pnpm test:e2e`                                | Playwright, desktop and mobile projects; starts its own server                   |
-| `pnpm db:migrate`                              | Create and apply a migration in development (then write its `down.sql`)          |
-| `pnpm db:deploy`                               | Apply migrations (CI, staging, production)                                       |
-| `scripts/check-migrations.sh`                  | Up, down, up on a scratch database (name must contain `_test`)                   |
-| `pnpm db:backup` / `pnpm db:restore`           | See `docs/runbook.md`                                                            |
-| `docker compose up -d`                         | Local Postgres on :5433                                                          |
-
-`pnpm content:build` and `pnpm content:validate` arrive in Phase 1.
+| Command                                        | What it does                                                                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                     | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                               |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format` | tsc, ESLint (zero warnings), Prettier                                                                                                       |
+| `pnpm test` / `pnpm test:coverage`             | Vitest; coverage gate is 85% on `src/server`                                                                                                |
+| `pnpm test:e2e`                                | Playwright, desktop and mobile projects; starts its own server                                                                              |
+| `pnpm db:migrate`                              | Create and apply a migration in development (then write its `down.sql`)                                                                     |
+| `pnpm db:deploy`                               | Apply migrations (CI, staging, production)                                                                                                  |
+| `scripts/check-migrations.sh`                  | Up, down, up on a scratch database (name must contain `_test`)                                                                              |
+| `pnpm db:backup` / `pnpm db:restore`           | See `docs/runbook.md`                                                                                                                       |
+| `docker compose up -d`                         | Local Postgres on :5433                                                                                                                     |
+| `pnpm content:validate`                        | Every content rule, and runs all course code in Pyodide (about 100 s); `--no-exec` for structure rules only, `--course <id>` for one course |
+| `pnpm content:build`                           | Compiles `content/` into `.content/` (server-only, git-ignored); runs before `dev` and `build`                                              |
+| `pnpm test:content`                            | Tests that start real Pyodide interpreters                                                                                                  |
+| `pnpm content:verify-wheels`                   | Checks the packages Pyodide downloaded against the hashes in its `pyodide-lock.json`                                                        |
 
 ## Folder layout
 
@@ -119,7 +121,8 @@ admin metric, from Phase 6) · docs updated.
 Typecheck · ESLint and Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and
 mobile · Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit` with no
 high-severity findings · migrations up/down/up on a fresh database and no schema drift ·
-`pnpm content:validate` (from Phase 1). Do not propose relaxing a gate to move faster.
+`pnpm content:validate` with code execution, `pnpm test:content` and `pnpm content:build`. Do not
+propose relaxing a gate to move faster.
 
 ## Things that are easy to get wrong here
 
