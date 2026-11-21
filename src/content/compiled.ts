@@ -26,7 +26,13 @@ export type CompiledCourse = Localised<{
   has: { screens: boolean; quiz: boolean; practice: boolean; reference: boolean };
 }>;
 
+/**
+ * `contentHash` on a screen, a practice task and a quiz item is its fingerprint
+ * (`fingerprint.ts`): made from the English source, the same in every locale. Server only:
+ * it is stored beside a learner's progress and compared there, never sent to a browser.
+ */
 export type CompiledScreen = {
+  contentHash: string;
   /** 1-based lesson number, as in the URL. */
   n: number;
   title: string;
@@ -52,18 +58,19 @@ export type CompiledAnswers = { n: number; solution: string; checks: string }[];
 export type CompiledQuizItem =
   | {
       kind: "choice";
+      contentHash: string;
       question: string;
       options: string[];
       correctIndex: number;
       explanation: string;
     }
-  | { kind: "output"; code: string; answers: string[]; explanation: string };
+  | { kind: "output"; contentHash: string; code: string; answers: string[]; explanation: string };
 
 export type CompiledQuiz = Localised<{ items: CompiledQuizItem[] }>;
 
 /** Server only: `checks` are notes for the grader, not for the learner. */
 export type CompiledPractice = Localised<{
-  tasks: { title: string; task: string; starter: string; checks: string }[];
+  tasks: { title: string; task: string; starter: string; checks: string; contentHash: string }[];
 }>;
 
 /** Server only: an `internal` track must never be shown; the loader filters by `visibility`. */
