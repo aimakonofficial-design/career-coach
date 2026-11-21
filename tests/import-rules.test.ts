@@ -9,6 +9,7 @@ import {
   bannedApis,
   moduleSpecifiers,
   countUseServer,
+  guardImportProblems,
 } from "./helpers/source-rules";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -116,6 +117,14 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
 
   it("the action-file check accepts guarded actions, with types beside them", () => {
     expect(problems(good)).toEqual([]);
+    // A handler may refuse, with the refuse of the guard module.
+    const refusing = good
+      .replace("{ guard, type Result }", "{ guard, refuse, type Result }")
+      .replace("async () => 1);", "async () => refuse('not_found'));")
+      .replace("repos.users.getSelf(),", "(await repos.users.getSelf()) ?? refuse('not_found'),");
+    expect(refusing).toContain("?? refuse('not_found')");
+    expect(problems(refusing)).toEqual([]);
+    expect(problems(refusing.replace('"../guard"', '"@/server/guard"'))).toEqual([]);
     expect(problems(good.replace('"../guard"', '"@/server/guard"'))).toEqual([]);
     expect(problems(good.replace('"use server";', "'use server'"))).toEqual([]);
   });
@@ -187,6 +196,46 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       ["const limit", "const alias = guard;\nconst limit", /passes guard around/],
       ["const limit", "const { guard: g } = { guard: 1 };\nconst limit", /gives the name guard/],
       [zod, 'import { x as guard } from "zod";', /gives the name guard to something else/],
+      // refuse: only the one from the guard module, and only called.
+      [
+        "async () => 1);",
+        "async () => refuse('not_found'));",
+        /does not import refuse from src\/server/,
+      ],
+      [zod, 'import { refuse } from "./fake";', /does not import refuse from src\/server/],
+      [
+        zod,
+        "const refuse = (code: string) => ({ ok: false, error: code });",
+        /does not import refuse/,
+      ],
+      [
+        guardImport,
+        'import { guard, authorize as refuse } from "../guard";',
+        /does not import refuse/,
+      ],
+      [guardImport, 'import { guard, type refuse } from "../guard";', /does not import refuse/],
+      [
+        guardImport,
+        'import { guard, refuse } from "../guard";\nconst no = refuse;',
+        /passes refuse around/,
+      ],
+      [
+        guardImport,
+        'import { guard, refuse } from "../guard";\nfunction f(refuse: unknown) { return refuse; }',
+        /gives the name refuse to something else/,
+      ],
+      // authorize skips the Origin check: never in an action file.
+      [
+        guardImport,
+        'import { guard, authorize } from "../guard";',
+        /authorize, which is for GET route/,
+      ],
+      [
+        guardImport,
+        'import { guard, authorize as check } from "../guard";',
+        /authorize, which is for GET/,
+      ],
+      [guardImport, 'import { guard, createAuthorize } from "../guard";', /createAuthorize/],
       // createGuard and other roads to the guard module.
       [guardImport, 'import { guard, createGuard } from "../guard";', /createGuard/],
       [guardImport, 'import { guard, createGuard as make } from "../guard";', /createGuard/],
@@ -277,11 +326,106 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(countUseServer("a.ts", '// not a "use server" file\nconst s = "use server";')).toBe(0);
   });
 
+  it("authorize is imported only by route.ts files under src/app, and only beside handlers that change nothing", () => {
+    const route = "app/[locale]/courses/[courseId]/lessons/[n]/tests/route.ts";
+    const get = [
+      'import { authorize } from "@/server/guard";',
+      'export const dynamic = "force-dynamic";',
+      "export async function GET() {",
+      "  const allowed = await authorize(options, {});",
+      "  return Response.json(allowed.ok);",
+      "}",
+    ].join("\n");
+    expect(guardImportProblems(route, get)).toEqual([]);
+    expect(guardImportProblems("app/api/health/route.ts", get)).toEqual([]);
+    expect(guardImportProblems(route, get.replace("GET()", "HEAD()"))).toEqual([]);
+    // Importing nothing from the guard is fine anywhere; so are guard and refuse in an action.
+    expect(
+      guardImportProblems("app/[locale]/page.tsx", 'import { auth } from "@/server/auth";'),
+    ).toEqual([]);
+    expect(
+      guardImportProblems("server/actions/lesson.ts", 'import { guard, refuse } from "../guard";'),
+    ).toEqual([]);
+
+    const wrong: [string, string, RegExp][] = [
+      // Who may import authorize.
+      ["app/[locale]/page.tsx", get, /only a route\.ts file under src\/app may import authorize/],
+      ["app/[locale]/courses/route.tsx", get, /only a route\.ts file/],
+      ["app/[locale]/courses/routes.ts", get, /only a route\.ts file/],
+      ["server/actions/lesson.ts", get, /only a route\.ts file/],
+      ["server/progress.ts", get.replace("@/server/guard", "./guard"), /only a route\.ts file/],
+      ["components/lesson/route.ts", get, /only a route\.ts file/],
+      ["middleware.ts", get, /only a route\.ts file/],
+      [
+        "app/x/page.tsx",
+        'import { authorize as check } from "@/server/guard";',
+        /only a route\.ts file/,
+      ],
+      [
+        "app/x/page.tsx",
+        'export { authorize } from "@/server/guard";',
+        /only by a named, static import/,
+      ],
+      ["app/x/page.tsx", 'export * from "@/server/guard";', /only by a named, static import/],
+      ["app/x/page.tsx", 'import * as g from "@/server/guard";', /only by a named, static import/],
+      ["app/x/page.tsx", 'import g from "../../server/guard";', /only by a named, static import/],
+      [
+        "app/x/page.tsx",
+        'const g = await import("@/server/guard");',
+        /only by a named, static import/,
+      ],
+      ["app/x/page.tsx", 'const g = require("@/server/guard");', /only by a named, static import/],
+      [route, 'const g = await import("@/server/guard");', /only by a named, static import/],
+      // The injectable forms: for guard.ts and tests.
+      [
+        route,
+        'import { createAuthorize } from "@/server/guard";',
+        /createAuthorize is for guard\.ts and tests/,
+      ],
+      [
+        route,
+        'import { createGuard as make } from "@/server/guard";',
+        /createGuard is for guard\.ts and tests/,
+      ],
+      [
+        "server/progress.ts",
+        'import { createGuard } from "./guard";',
+        /createGuard is for guard\.ts and tests/,
+      ],
+      // authorize has no Origin check: not in a file that also changes something.
+      [
+        route,
+        get + "\nexport async function POST() {}",
+        /authorize must not sit beside a POST handler/,
+      ],
+      [
+        route,
+        get + "\nexport const DELETE = async () => new Response();",
+        /beside a DELETE handler/,
+      ],
+      [route, get + "\nconst PUT = GET;\nexport { PUT };", /beside a PUT handler/],
+      [route, get + "\nexport { GET as PATCH };", /beside a PATCH handler/],
+      [route, get + '\nexport * from "./other";', /authorize must not sit beside a re-export/],
+    ];
+    for (const [name, source, problem] of wrong) {
+      expect(guardImportProblems(name, source).join("; "), `${name}: ${source}`).toMatch(problem);
+    }
+
+    // The tree as it is: no route uses authorize yet (the first is item A1's tests route).
+    const files = sources(src).filter(({ name }) => !/\.test\.tsx?$/.test(name));
+    expect(files.length).toBeGreaterThan(30);
+    for (const { name, source } of files) {
+      if (name === path.join("server", "guard.ts")) continue;
+      expect(guardImportProblems(name.split(path.sep).join("/"), source), name).toEqual([]);
+    }
+  });
+
   it('guard.ts is not a "use server" file: its exports must not become endpoints', () => {
     const source = readFileSync(path.join(server, "guard.ts"), "utf8");
     expect(countUseServer("guard.ts", source)).toBe(0);
     expect(source).toMatch(/^import "server-only";$/m);
     expect(source).toMatch(/^export const guard = createGuard\(defaults\);$/m);
+    expect(source).toMatch(/^export const authorize = createAuthorize\(defaults\);$/m);
   });
 
   it("nothing under src/server can run code from text or start a process", () => {
