@@ -8,11 +8,14 @@ import "../globals.css";
 
 // The variables are set on <html>, where the theme in globals.css reads them.
 //
-// `display: "optional"`: a font that has not arrived by the time the text is first drawn
-// is not swapped in later on that page; the text stays in the stand-in below and nothing
-// moves. The file is still downloaded and cached, so the next page uses it. (With "swap"
-// the text jumped when the fonts arrived, by an amount that depended on which fonts the
-// learner's device has: issue #35.)
+// `display: "optional"`: a font that has not arrived shortly after the text is first drawn
+// is not used for as long as that document lives, which includes every page reached
+// through in-app links such as Next and Previous. Nothing is swapped in, so nothing moves.
+// The file is still downloaded and cached, and the next full page load (a reload, a typed
+// address, the sign-in link, a new tab) is drawn in it. On a slow first visit a learner
+// therefore reads in the stand-ins below; measured at 400 kbit/s and 1.6 Mbit/s, every
+// first load with an empty cache did. (With "swap" the text jumped when the fonts
+// arrived, by an amount that depended on which fonts the device has: issue #35.)
 //
 // The stand-ins end in a generic family. next/font's own stand-in for Geist is "Arial,
 // resized", which does not exist on Linux or Android: without the list, text there was

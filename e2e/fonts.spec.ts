@@ -3,7 +3,11 @@ import { grant, signIn } from "./helpers";
 
 const lesson = "/en/courses/w01-python-that-runs-unattended/lessons/2";
 
-/** The font a run of text is really drawn in: the first family in its list that is loaded. */
+/**
+ * What a page declares and what it has downloaded. This does NOT say which font the text
+ * is drawn in: a font that arrived late is "loaded" and still not used on that page. The
+ * second test measures what is drawn.
+ */
 async function fonts(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   return page.evaluate(() => {
@@ -22,7 +26,9 @@ async function fonts(page: Page) {
   });
 }
 
-test("every page is set in Geist, and all code in Geist Mono", async ({ page }, testInfo) => {
+test("every page asks for Geist and Geist Mono, with a generic stand-in, and downloads them", async ({
+  page,
+}, testInfo) => {
   // Signed out: the sign-in page.
   await page.goto("/en/sign-in");
   let seen = await fonts(page);
@@ -52,7 +58,7 @@ test("every page is set in Geist, and all code in Geist Mono", async ({ page }, 
   expect(seen.loaded.some((name) => /^"?Geist Mono"?$/.test(name))).toBe(true);
 });
 
-test("text never moves when the fonts arrive late, whatever fonts the device has", async ({
+test("text is drawn in Geist when the fonts are there, and never moves when they arrive late", async ({
   page,
   browserName,
 }, testInfo) => {
@@ -64,8 +70,34 @@ test("text never moves when the fonts arrive late, whatever fonts the device has
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await grant(email, { track: "frontier" });
 
-  // Every font file is held back until the lesson's text is on screen, then released.
-  // No throttle and no dependence on the machine's speed: the fonts are late by construction.
+  // Lesson 5 has the most inline code near the top; it moved most when this was found (#35).
+  const lessonFive = lesson.replace(/2$/, "5");
+  // The width of the text itself, in hundredths of a pixel: the first inline code, the
+  // words of the heading and of the first paragraph. Two fonts never give the same three.
+  const drawn = () =>
+    page.evaluate(() => {
+      const width = (node: Node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return Math.round(range.getBoundingClientRect().width * 100);
+      };
+      return {
+        code: width(document.querySelector(".content-html code")!),
+        heading: width(document.querySelector("h1")!),
+        text: width(document.querySelector(".content-html p")!),
+      };
+    });
+
+  // 1. With the font files in the browser's cache, a full page load is drawn in Geist.
+  await page.goto(lessonFive);
+  await page.evaluate(() => document.fonts.ready);
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+  const inGeist = await drawn();
+
+  // 2. Now every font file is held back until the text has been on screen for a while,
+  // then released. No throttle and no dependence on the machine's speed: the fonts are
+  // late by construction. (Intercepting requests also turns the browser's cache off.)
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   let requested = 0;
@@ -88,8 +120,7 @@ test("text never moves when the fonts arrive late, whatever fonts the device has
   });
   const shift = () => page.evaluate(() => (window as unknown as { __shift: number }).__shift);
 
-  // Lesson 5 has the most inline code near the top; it moved most when this was found (#35).
-  await page.goto(lesson.replace(/2$/, "5"), { waitUntil: "domcontentloaded" });
+  await page.goto(lessonFive, { waitUntil: "domcontentloaded" });
   // The text is readable while the fonts are still on their way: nothing is hidden.
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator(".content-html code").first()).toBeVisible();
@@ -97,18 +128,15 @@ test("text never moves when the fonts arrive late, whatever fonts the device has
   // A browser still accepts a font that arrives within about a tenth of a second of the
   // first draw. Wait well past that, so the fonts are late by any browser's measure.
   await page.waitForTimeout(1500);
-  const widths = () =>
-    page.evaluate(() =>
-      [".content-html code", ".content-html p", "h1"].map((selector) => {
-        const box = document.querySelector(selector)!.getBoundingClientRect();
-        return [Math.round(box.width * 100), Math.round(box.height * 100)];
-      }),
-    );
   const before = await shift();
-  const drawn = await widths();
+  const inStandIn = await drawn();
+  // The stand-ins are other fonts: this is what makes the comparisons below mean something,
+  // and what shows that step 1 really was drawn in Geist and Geist Mono.
+  expect(inStandIn.code).not.toBe(inGeist.code);
+  expect(inStandIn.heading).not.toBe(inGeist.heading);
 
   release();
-  // The files arrive and are cached; give the browser time to apply them if it were going to.
+  // The files arrive; give the browser time to apply them if it were going to.
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1000);
@@ -120,17 +148,21 @@ test("text never moves when the fonts arrive late, whatever fonts the device has
   // "Never moves": far below the 0.1 that counts as a poor page. With fonts that are
   // swapped in late this measured 0.05 to 0.28 depending on the machine.
   expect(moved).toBeLessThan(0.01);
-  // And directly: inline code, a paragraph and the heading are exactly as large as before,
-  // so the late fonts were not swapped in.
-  expect(await widths()).toEqual(drawn);
+  // And directly: the text is exactly as wide as before, so the late fonts were not used.
+  expect(await drawn()).toEqual(inStandIn);
 
-  // On the next page the cached fonts are used from the first paint.
+  // 3. The stand-ins stay for as long as this document lives, which includes the pages
+  // reached with Next and Previous: nothing changes font half-way through a visit.
+  await page.getByRole("link", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/\/lessons\/6$/);
+  await page.getByRole("link", { name: "Previous", exact: true }).click();
+  await expect(page).toHaveURL(/\/lessons\/5$/);
+  await expect(page.locator(".content-html code").first()).toBeVisible();
+  expect(await drawn()).toEqual(inStandIn);
+
+  // 4. The next full page load is drawn in Geist again.
   await page.unroute(/\.woff2(\?.*)?$/);
-  await page.goto(lesson);
+  await page.reload();
   await page.evaluate(() => document.fonts.ready);
-  const loaded = await page.evaluate(() =>
-    [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family),
-  );
-  expect(loaded.some((name) => /^"?Geist"?$/.test(name))).toBe(true);
-  expect(loaded.some((name) => /^"?Geist Mono"?$/.test(name))).toBe(true);
+  expect(await drawn()).toEqual(inGeist);
 });
