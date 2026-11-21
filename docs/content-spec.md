@@ -221,12 +221,14 @@ From the platform spec [SPEC 6, SPEC 15]:
 - Every URL responds and is free.
 - The pedagogy reviewer finds nothing left to fix; the review log is saved with the course.
 - Content cannot be published unless `pnpm content:validate` passes. It runs every structure
-  rule and then executes every quiz snippet, lesson example, exercise solution and test; it
-  is a CI gate on every pull request. `--no-exec` runs the structure rules only (a second or
-  less), `--course <id>` checks one course.
-- "Every URL responds" is checked by `pnpm content:check-urls`, weekly and when content
-  changes, not on pull requests. "Is free" is not checked by a machine: the host must be on
-  the reviewed list `content/validation/hosts.json`.
+  rule and then executes every quiz snippet, lesson example, exercise solution and test.
+  `--no-exec` runs the structure rules only (a second or less), `--course <id>` checks one
+  course. In CI the structure rules and the build run on every pull request; the execution
+  runs when the content, the runner or the validator change, and every night on `main`
+  (decision 0010).
+- "Every URL responds" is not checked by anything on `main` yet (the link checker is plan
+  item 10). "Is free" is not checked by a machine: the host must be on the reviewed list
+  `content/validation/hosts.json`.
 
 ## 9. Gaps: what the sources do not settle
 

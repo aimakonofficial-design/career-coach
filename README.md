@@ -20,7 +20,6 @@ Open http://localhost:3000, enter any email, and follow the sign-in link printed
 pnpm content:validate    # every content rule, and runs all course code (about 100 s)
 pnpm content:validate --no-exec --course w01-python-that-runs-unattended   # fast, one course
 pnpm content:build       # compile content/ into .content/ (server-only, git-ignored)
-pnpm content:check-urls  # request every external link (needs the network; not part of CI)
 ```
 
 Course 1 is at http://localhost:3000/en/courses/w01-python-that-runs-unattended once signed in.

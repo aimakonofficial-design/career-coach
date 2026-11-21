@@ -103,7 +103,7 @@ The content job took 26 min 46 s: the Pyodide tests 12 min 56 s and `pnpm conten
 13 min 15 s (about 100 s on the laptop). The pool then used one worker fewer than the machine
 has cores, which is a single worker on a small runner; it now uses one per core. The plan
 (section 5.6) says that above 5 minutes the pool size is revisited first; that is done here,
-and it brought validation to about 8 minutes. The whole job has since been measured at
+and validation then took 9 min 55 s and 5 min 42 s in the two runs below. The whole job has since been measured at
 23 min 11 s on a pull request (run 44902079110, Pyodide tests 12 min 34 s) and 13 min 26 s on
 `main` (run 44904236337, started by hand), so expect 13 to 23 minutes. The owner then
 decided (decision 0010) not to pay for larger runners: course code runs on a pull request only

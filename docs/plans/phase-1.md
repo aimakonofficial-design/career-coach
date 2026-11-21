@@ -1,6 +1,6 @@
 # Phase 1 plan: content pipeline
 
-Status: **draft for owner approval** · Written 2026-11-18 by the architect · Nothing is built until this is approved.
+Status: **approved by the owner on 2026-11-18 with refinements; amended as built (see below)** · Written 2026-11-18 by the architect.
 
 Sources: `docs/SPEC.md` (sections 3, 6, 7, 11 Prompt 1, 13, 14, 15), `CLAUDE.md`, `docs/decisions/0001`, `0002`, `content/README.md`, `content/reference/*` (read, never executed), and a read-only inspection of every file under `content/`. `docs/roadmap.md` does not exist yet, so there was no project-manager input.
 
@@ -17,12 +17,12 @@ The owner approved this plan on 2026-11-18 with refinements, and decided further
 As built (2026-11-21), where the sections below say otherwise:
 
 - **Section 5 (validator).** The reviewed not-executed list is `content/schemas/not-executed.json`; a listed snippet is run and must fail (`docs/decisions/0006`). Rule H1 also requires the table content model, `<li>` directly in a list, and no heading inside a heading (`0009`). Screen rules S3, S4 and execution rules X1 to X9 are as in the rules table, with X9 for host imports.
-- **Section 5.6 (runtime).** Measured, not estimated: about 100 seconds locally; in CI the content job takes 15 to 20 minutes after the pool was changed to one interpreter per core. That is above the 5-minute mark; what to do about it is the owner's decision (`0006`).
+- **Section 5.6 (runtime).** Measured, not estimated: about 100 seconds locally; in CI the job that runs course code takes 13 to 23 minutes after the pool was changed to one interpreter per core (`0006`). That is above the 5-minute mark, and the owner decided what to do on 2026-11-21 (`0010`, section 2).
 - **Section 6 (build) and 9.1.** See `docs/decisions/0005`: layout, what may reach a browser, the output-folder guard and lock, the loader.
-- **Section 8.1 (routes).** The course page has no phase label: phases belong to tracks and the only track is internal. Courses are not listed anywhere, pending the owner's answer in issue #27. An address under a locale that no page matches gets the localised not-found page.
+- **Section 8.1 (routes).** The course page has no phase label: phases belong to tracks and the only track is internal. Courses are not listed anywhere. Who may open one was asked in issue #27 and decided by the owner on 2026-11-21 (`0010`, section 1). An address under a locale that no page matches gets the localised not-found page.
 - **Section 8.3 (sanitiser).** The build uses the `sanitize-html` library as planned; allowed markup does not survive byte for byte (`0009`). Content HTML is rendered by `ContentHtml`, always a `div`, never inside a `p`, `a` or `li`; lists of content items are built from `div`s.
-- **Section 10 (CI).** The content job also checks the packages Pyodide downloads against its lock file, before and after course code runs (`0006` says what that does and does not prove). Branch protection is not available on the repository's current plan, so "a PR cannot merge if a gate fails" is enforced by the process, not by GitHub.
-- **Section 12 (items).** Item 4 was delivered as 4a and 4b; item 6 as five PRs (sanitiser, output-folder guard and its follow-up, build, loader); items 8 and 9 as two PRs; plus two unplanned PRs for the validator's placement rules and for test stability. Item 7's red-run evidence is linked from PR #29.
+- **Section 10 (CI).** Course code no longer runs on every pull request, as this section says it does: by the owner's decision of 2026-11-21 (`0010`, section 2) the job "Content rules and build" (`pnpm content:validate --no-exec`, `pnpm content:build`) runs always, and "Content code execution" runs when the content, the runner or the validator change, and nightly on `main`. The `content-links` job in `ci.yml` is not built and will not be: the owner's refinement 9 of 2026-11-18 says "check live weekly and on content changes only … so CI never calls external URLs", so the link checker (item 10) gets its own weekly workflow. The job that runs course code also checks the packages Pyodide downloads against its lock file, before and after course code runs (`0006` says what that does and does not prove). Branch protection is not available on the repository's current plan, so "a PR cannot merge if a gate fails" is enforced by the process, not by GitHub.
+- **Section 12 (items).** Item 4 was delivered as 4a and 4b; item 6 as five PRs (sanitiser, output-folder guard and its follow-up, build, loader); items 8 and 9 as two PRs; plus two unplanned PRs for the validator's placement rules and for test stability. Item 7's red-run evidence is linked from PR #29. Not in the approved plan: the CI split and nightly run (#34), the enrolment gate (item 12, decision 0010) and a fix for concurrent builds (#37). Item 10 (link checker, #33) was still open when this was written.
 
 ## 1. Goal and scope
 
@@ -134,7 +134,7 @@ tests/fixtures/content/          one small valid course and broken variants (nev
 e2e/course.spec.ts
 .content/                        build output, git-ignored (section 14, question 8)
 .github/workflows/ci.yml         new `content` job; .github/workflows/content-links.yml (scheduled)
-docs/decisions/0005-content-build-and-rendering.md, 0006-content-validation-runtime.md (renumbered: 0003 and 0004 were taken by owner decisions)
+docs/decisions/0005-compiled-content.md (planned as 0005-content-build-and-rendering.md), 0006-content-validation-runtime.md (renumbered: 0003 and 0004 were taken by owner decisions)
 ```
 
 Changed: `package.json` (scripts and dev dependencies), `.gitignore`, `.prettierignore`, `eslint.config.mjs` (ignore `.content/`, restrict `dangerouslySetInnerHTML`), `messages/{en,ru,uz}.json`, `next.config.ts` (only if output-file tracing is needed), `CLAUDE.md` commands table (owner edits or approves), `docs/content-spec.md` (schema sections only).
