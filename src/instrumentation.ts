@@ -1,10 +1,12 @@
 import * as Sentry from "@sentry/nextjs";
+import { noLearnerData } from "./lib/sentry-data";
 
 export async function register() {
   // Start-up validation: an invalid environment stops the server here, with the message
   // from env.ts, instead of failing at the first request. Next calls register() once per
   // runtime; the edge runtime runs only the locale middleware and is left alone.
-  // `next build` never calls register().
+  // `next build` never calls register(). NEXT_RUNTIME must stay a literal read of
+  // process.env: Next replaces it when it compiles, which drops this branch on the edge.
   if (process.env.NEXT_RUNTIME !== "edge") {
     const { getEnv } = await import("./server/env");
     try {
@@ -19,13 +21,15 @@ export async function register() {
     }
   }
 
-  // Sentry is a no-op until SENTRY_DSN is set (see docs/runbook.md).
+  // Sentry is a no-op until SENTRY_DSN is set (see docs/runbook.md). Its two variables are
+  // read here and not through env.ts because this file also runs on the edge runtime.
   const dsn = process.env.SENTRY_DSN;
   if (!dsn) return;
   Sentry.init({
     dsn,
     environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
     tracesSampleRate: 0.1,
+    dataCollection: noLearnerData,
   });
 }
 
