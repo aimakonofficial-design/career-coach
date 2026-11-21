@@ -45,10 +45,16 @@ export function databaseTarget(url: string | undefined): string {
   try {
     const parsed = new URL(url ?? "");
     const name = parsed.pathname.replace(/^\//, "");
-    if (!parsed.host || !name) throw new Error("incomplete");
+    // Only a plain host and name are shown. Anything unusual (a socket path, a `host=`
+    // parameter that would send the connection elsewhere, an "@" left over from a
+    // password that was not encoded) is refused instead of being printed.
+    const plain = /^[A-Za-z0-9._:\[\]-]+$/.test(parsed.host) && /^[A-Za-z0-9._-]+$/.test(name);
+    if (!plain || parsed.searchParams.has("host")) throw new Error("unusual");
     return `${parsed.host}/${name}`;
   } catch {
-    throw new Error("DATABASE_URL is not set to a database address (in the shell or in .env)");
+    throw new Error(
+      "DATABASE_URL is not set to a plain database address, postgresql://user:password@host/name (in the shell or in .env)",
+    );
   }
 }
 

@@ -235,8 +235,26 @@ describe("the operator's command", () => {
     expect(databaseTarget("postgresql://someone:secret@db.example.test:5432/app_dev?x=1")).toBe(
       "db.example.test:5432/app_dev",
     );
-    for (const bad of [undefined, "", "not a url", "postgresql://host-only"]) {
-      expect(() => databaseTarget(bad)).toThrow(/DATABASE_URL is not set/);
+    expect(databaseTarget("postgresql://u@[::1]:5432/app_test")).toBe("[::1]:5432/app_test");
+    for (const bad of [
+      undefined,
+      "",
+      "not a url",
+      "postgresql://host-only",
+      // A password with an unencoded "/" would otherwise be printed as part of the name.
+      "postgresql://u:123/secret@h/db",
+      // The connection would go to another host than the one shown.
+      "postgresql://u:p@shown.example.test/app_dev?host=other.example.test",
+      "postgresql:///app_dev?host=/tmp",
+    ]) {
+      let message = "";
+      try {
+        databaseTarget(bad);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message, String(bad)).toMatch(/DATABASE_URL is not set/);
+      expect(message).not.toContain("secret");
     }
   });
 });

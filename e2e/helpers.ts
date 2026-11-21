@@ -36,7 +36,9 @@ export function testDatabaseUrl(): string {
   const url = process.env.DATABASE_URL ?? "";
   let name = "";
   try {
-    name = new URL(url).pathname.replace(/^\//, "");
+    const parsed = new URL(url);
+    // A `host=` parameter would send the connection somewhere else than the address says.
+    if (!parsed.searchParams.has("host")) name = parsed.pathname.replace(/^\//, "");
   } catch {
     // Reported below.
   }

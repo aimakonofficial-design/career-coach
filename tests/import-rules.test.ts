@@ -29,6 +29,7 @@ describe("what code outside src/server may import", () => {
     'export const x = async () => (await import("@/server/content")).content();',
     'export const x = async () => import("../../../server/repositories/admin");',
     'export const x = async () => import("@/generated/prisma/client");',
+    'export const x = async () => import("@prisma/client");',
   ];
 
   it("forbids the content store, the operator repository and the Prisma client, by any spelling", async () => {

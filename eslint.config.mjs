@@ -61,7 +61,7 @@ const eslintConfig = [
         {
           // The import rules above see `import … from`; this sees `await import("…")`.
           selector:
-            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma/]",
+            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
           message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
         },
       ],
@@ -79,7 +79,7 @@ const eslintConfig = [
         {
           // The import rules above see `import … from`; this sees `await import("…")`.
           selector:
-            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma/]",
+            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
           message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
         },
         {
