@@ -23,4 +23,6 @@ pnpm content:build       # compile content/ into .content/ (server-only, git-ign
 pnpm content:check-urls  # request every external link (needs the network; never part of a pull request's checks)
 ```
 
-Course 1 is at http://localhost:3000/en/courses/w01-python-that-runs-unattended once signed in.
+Course 1 is at http://localhost:3000/en/courses/w01-python-that-runs-unattended once you are
+signed in and have been given access: `pnpm course-access enroll <your email> frontier` (see
+"Course access" in `docs/runbook.md`). Without it the page says "Page not found".

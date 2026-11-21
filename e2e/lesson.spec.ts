@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { grant, signIn } from "./helpers";
 
 type SourceScreen = {
   example: { code: string } | null;
@@ -19,9 +19,16 @@ const course = "w01-python-that-runs-unattended";
 const coursePath = (locale: string) => `/${locale}/courses/${course}`;
 const lessonPath = (locale: string, n: number | string) => `${coursePath(locale)}/lessons/${n}`;
 
-async function signedIn(page: Page, name: string) {
-  await signIn(page, `e2e-lesson-${name}-${Date.now()}@example.test`);
+/** Signs in a new learner; by default one enrolled in the (internal) Frontier track. */
+async function signedIn(
+  page: Page,
+  name: string,
+  access: { track?: string } = { track: "frontier" },
+) {
+  const email = `e2e-lesson-${name}-${Date.now()}@example.test`;
+  await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  await grant(email, access);
 }
 
 async function noSidewaysScroll(page: Page) {
@@ -317,4 +324,28 @@ test("a lesson opens no dialog on load", async ({ page }, testInfo) => {
     await expect(page.locator('[role="dialog"], dialog[open]')).toHaveCount(0);
   }
   expect(dialogs).toBe(0);
+});
+
+test("a learner who is not enrolled gets not-found for a lesson, exactly as for a lesson that does not exist", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, `unenrolled-${testInfo.project.name}`, {});
+  const seen: { status: number | undefined; text: string; title: string }[] = [];
+  for (const address of [
+    "/en/courses/w01-python-that-runs-unattended/lessons/2",
+    "/en/courses/w99-no-such-course/lessons/2",
+  ]) {
+    const response = await page.goto(address);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+    const html = await page.content();
+    expect(html).not.toContain("Python that runs unattended");
+    expect(html).not.toContain("countdown");
+    seen.push({
+      status: response?.status(),
+      text: await page.locator("body").innerText(),
+      title: await page.title(),
+    });
+  }
+  expect(seen[0]?.status).toBe(404);
+  expect(seen[0]).toEqual(seen[1]);
 });
