@@ -87,7 +87,7 @@ e2e/                  Playwright journeys
   **security** audits before phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
 - PRs under 400 changed lines of production code; test files, fixtures, schemas and
   generated files are not counted (owner, 2026-11-19). Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Do not
-  touch unrelated files. Never force-push a pushed branch: merge `main` into it.
+  touch unrelated files. Never force-push a pushed branch: merge `main` into it. At most two plan items are built or fixed by implementer agents at the same time, each with its reviewer, qa and (where marked) security agents (owner, 2026-11-21; `docs/decisions/0012`).
 - An architectural decision gets a file in `docs/decisions/` (`NNNN-title.md`: context,
   decision, consequences). Update `docs/` when behaviour changes, and keep `docs/plans/` and
   `docs/decisions/` current: they are how the owner reads what happened.
