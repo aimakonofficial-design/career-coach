@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isLocalStage, parseEnv } from "./env";
+import { isBareOrigin, isLocalStage, parseEnv } from "./env";
 
 const local = { DATABASE_URL: "postgresql://x", APP_ENV: "development" };
 const production = {
@@ -65,6 +65,55 @@ describe("APP_ORIGIN", () => {
       expect(() => parseEnv({ ...production, APP_ORIGIN: bad }), bad).toThrow(
         /^Invalid environment: .*APP_ORIGIN/,
       );
+    }
+  });
+
+  it("refuses each character that would mean something in a content security policy", () => {
+    // A URL parser accepts all of these inside a host; the policy that names the origin
+    // would be split by ";" or ",", opened to a keyword by "'" and widened by "*".
+    for (const bad of [
+      "https://app.example.test;script-src",
+      "https://app.example.test;",
+      "https://app.example.test,evil.example.test",
+      "https://app.example.test'unsafe-inline'",
+      "https://*.example.test",
+      "https://*",
+      "https://app.example.test:*",
+      "https://app_example.test",
+      "https://app.example.test!",
+      "https://app.example.test$",
+      "https://app.example.test(x)",
+      "https://app.example.test=x",
+      "https://app.example.test+x",
+      "https://app.example.test~x",
+      "https://app.example.test&x",
+      'https://app.example.test"x"',
+      "https://app.example.test{x}",
+      "https://app.example.test`x`",
+      "https://\u0430pp.example.test",
+      "https://[::1",
+      "https://[::1];x",
+    ]) {
+      expect(isBareOrigin(bad), bad).toBe(false);
+      for (const APP_ENV of ["production", "test"]) {
+        expect(
+          () => parseEnv({ ...production, APP_ENV, APP_ORIGIN: bad, AUTH_URL: bad }),
+          bad,
+        ).toThrow(
+          /^Invalid environment: .*APP_ORIGIN: must be an http\(s\) origin and nothing more/,
+        );
+      }
+    }
+    for (const good of [
+      "https://app.example.test",
+      "https://app-2.example.test:8443",
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "http://[::1]:3000",
+      "https://xn--80ak6aa92e.example.test",
+    ]) {
+      expect(isBareOrigin(good), good).toBe(true);
+      expect(parseEnv({ ...local, APP_ORIGIN: good }).APP_ORIGIN).toBe(good);
     }
   });
 

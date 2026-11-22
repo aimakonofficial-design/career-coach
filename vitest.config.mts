@@ -16,7 +16,7 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "tests/**/*.pyodide.test.ts", "**/*.db.test.ts"],
     coverage: {
       provider: "v8",
-      include: ["src/server/**/*.ts", "src/content/**/*.ts"],
+      include: ["src/server/**/*.ts", "src/content/**/*.ts", "src/runner/**/*.ts"],
       // db.ts and auth.ts are wiring with no branches of our own; they are
       // exercised by the Playwright sign-in journey instead.
       exclude: [

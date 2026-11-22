@@ -40,6 +40,16 @@ const raw = z.object({
   ),
 });
 
+/**
+ * Exactly an origin: http or https, a host of letters, digits, dots and hyphens (or an IPv6
+ * address in brackets) and an optional port. The value is written into a content security
+ * policy, where ";" or "," would end the directive or the policy, "'" could open a keyword
+ * and "*" is a wildcard: a URL parser lets all four through as part of a host.
+ */
+export const isBareOrigin = (value: string): boolean =>
+  /^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/.test(value) &&
+  httpOrigin(value) === value;
+
 /** The origin of an http(s) URL, or null when the value is not one. */
 function httpOrigin(value: string): string | null {
   try {
@@ -75,7 +85,7 @@ const schema = raw.transform((env, ctx) => {
   if (!origin) {
     // On a local stage this is reached only with a bad AUTH_URL or PORT, reported above.
     if (!local) issue("APP_ORIGIN", "is required on staging and production");
-  } else if (httpOrigin(origin) !== origin) {
+  } else if (!isBareOrigin(origin)) {
     // Exactly an origin: it is compared with a header and, later, written into a content
     // security policy, so no path, slash or other character may ride along.
     issue("APP_ORIGIN", "must be an http(s) origin and nothing more, like https://example.com");
