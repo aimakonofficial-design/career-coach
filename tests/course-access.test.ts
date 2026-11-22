@@ -242,6 +242,17 @@ describe("the operator's command", () => {
   it("who: the name typed with --by, wherever it is typed, up to 100 characters", async () => {
     const db = fakeDb({ id: "u7" });
     const longest = "x".repeat(100);
+    // Letters and digits of any script name someone.
+    for (const name of ["\u0410\u043b\u0438\u0441\u0430", "O\u2019Neil", "7", "ops-2 (night)"]) {
+      await run(["admin", "owner@example.test", "--by", name], db);
+    }
+    expect(db.written().map((row) => row.grantedBy)).toEqual([
+      "\u0410\u043b\u0438\u0441\u0430",
+      "O\u2019Neil",
+      "7",
+      "ops-2 (night)",
+    ]);
+    db.accessGrant.create.mockClear();
     await run(["--by", "Jane Doe", "admin", "owner@example.test"], db);
     await run(["enroll", "--by", "ops", "owner@example.test", "frontier"], db);
     await run(["admin", "owner@example.test", "--by", longest], db);
@@ -258,6 +269,8 @@ describe("the operator's command", () => {
     const empty = "--by needs a name: --by <name>";
     const long = "--by takes a name of at most 100 characters";
     const oneLine = "--by takes a name on one line, without control characters";
+    const invisible = "--by takes a name without invisible or text-direction characters";
+    const letter = "--by takes a name with at least one letter or digit";
     const refusals: [string[], string][] = [
       [[], required],
       [["--by"], empty],
@@ -266,13 +279,30 @@ describe("the operator's command", () => {
       [["--by", "x".repeat(101)], long],
       [["--by", "two\nlines"], oneLine],
       [["--by", "two\r\nlines"], oneLine],
-      [["--by", "two lines"], oneLine],
-      [["--by", "two lines"], oneLine],
+      [["--by", "two\u2028lines"], oneLine],
+      [["--by", "two\u2029lines"], oneLine],
       [["--by", "tab\there"], oneLine],
       [["--by", "bell\u0007"], oneLine],
       [["--by", "nul\u0000"], oneLine],
       [["--by", "escape\u001b[2J"], oneLine],
       [["--by", "c1\u0085"], oneLine],
+      // Format characters (Unicode Cf): the record would not read as it was typed.
+      [["--by", "zero\u200bwidth"], invisible],
+      [["--by", "joi\u200dner"], invisible],
+      [["--by", "\u200eleft-to-right mark"], invisible],
+      [["--by", "right-to-left mark\u200f"], invisible],
+      [["--by", "over\u202eride"], invisible],
+      [["--by", "iso\u2066late\u2069"], invisible],
+      [["--by", "\ufeffbom"], invisible],
+      [["--by", "soft\u00adhyphen"], invisible],
+      [["--by", "word\u2060joiner"], invisible],
+      // Nobody is named by punctuation alone.
+      [["--by", "."], letter],
+      [["--by", "..."], letter],
+      [["--by", "_"], letter],
+      [["--by", "---"], letter],
+      [["--by", "\u2014"], letter],
+      [["--by", "( )"], letter],
     ];
     for (const [by, message] of refusals) {
       for (const grant of [

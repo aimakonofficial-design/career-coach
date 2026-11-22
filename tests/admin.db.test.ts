@@ -104,6 +104,9 @@ describe("adminRepo against a real database", () => {
         ["--by", ""],
         ["--by", "x".repeat(101)],
         ["--by", "a\nb"],
+        ["--by", "over\u202eride"],
+        ["--by", "zero\u200bwidth"],
+        ["--by", "..."],
       ]) {
         await expect(run("admin", other, ...name)).rejects.toThrow(/^--by /);
         await expect(run("enroll", other, "frontier", ...name)).rejects.toThrow(/^--by /);

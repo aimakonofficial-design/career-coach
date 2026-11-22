@@ -22,8 +22,9 @@ export const usage =
 
 /**
  * Takes `--by <name>` out of the arguments, wherever it was typed. The name is 1 to 100
- * characters on one line; not an address, not an option. `by` is undefined when the
- * option was not typed at all.
+ * characters on one line, at least one of them a letter or a digit, none of them invisible
+ * (a control or format character: the record must read as it was typed); not an address,
+ * not an option. `by` is undefined when the option was not typed at all.
  */
 function splitBy(args: readonly string[]): { rest: string[]; by: string | undefined } {
   const at = args.indexOf("--by");
@@ -36,6 +37,12 @@ function splitBy(args: readonly string[]): { rest: string[]; by: string | undefi
   if (by.length > 100) throw new Error("--by takes a name of at most 100 characters");
   if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(by)) {
     throw new Error("--by takes a name on one line, without control characters");
+  }
+  if (/\p{Cf}/u.test(by)) {
+    throw new Error("--by takes a name without invisible or text-direction characters");
+  }
+  if (!/[\p{L}\p{N}]/u.test(by)) {
+    throw new Error("--by takes a name with at least one letter or digit");
   }
   if (by !== by.trim() || by.startsWith("-")) throw new Error(usage);
   return { rest, by };

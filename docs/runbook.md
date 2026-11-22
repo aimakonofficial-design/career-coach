@@ -74,11 +74,16 @@ pnpm course-access enroll you@example.com frontier --by "Your Name"   # the cour
 Every grant made with `pnpm course-access` writes one row to `access_grants`, in the same
 transaction as the grant: if the row cannot be written, the grant is not made, and there is
 no row without a grant. A repeat that changes nothing still writes a row, with `changed`
-false. The command prints who it recorded. To list the grants, newest first (times are UTC):
+false. The command prints who it recorded. To list the grants, newest first (times are UTC),
+put the database's address in the command itself:
 
 ```bash
-psql "$DATABASE_URL" -c "SELECT created_at, granted_by, command, action, track_id, subject_user_id, changed FROM access_grants ORDER BY created_at DESC"
+psql 'postgresql://…' -c "SELECT created_at, granted_by, command, action, track_id, subject_user_id, changed FROM access_grants ORDER BY created_at DESC"
 ```
+
+`psql` does not read `.env`. `psql "$DATABASE_URL"` works only in a shell where that variable
+is set; where the address is only in `.env` the variable is empty, and the query does not
+reach the database you mean.
 
 | Column            | Meaning                                                                     |
 | ----------------- | --------------------------------------------------------------------------- |
@@ -102,9 +107,15 @@ psql "$DATABASE_URL" -c "SELECT created_at, granted_by, command, action, track_i
 - **When a user is deleted,** their rows stay and `subject_user_id` becomes empty. What is
   lost is to whom the grant was made: the address was never stored, so it cannot be
   recovered from this table. Who granted, what, when and by which command remain.
-- **Rows are kept indefinitely and never deleted** (decision 0013, item 4). No command,
-  migration or job removes or changes a row, and nobody does so by hand. A row holds an
-  operator's name and a user id.
+- **Rows are kept indefinitely and never deleted** (decision 0013, item 4). No migration or
+  job removes a row, `pnpm course-access` only adds them, and nobody removes or edits one
+  by hand. A row holds an operator's name and a user id. Two things do touch rows:
+  - **One change is decided:** deleting a user empties `subject_user_id` in their rows (see
+    above). Nothing else in a row ever changes.
+  - **One command removes rows: `pnpm db:restore`.** It drops the whole `public` schema and
+    loads a dump, so every grant row written after that dump was taken is gone from the
+    restored database. "Restore from backup" below says how to bring those rows back; do
+    not skip that step on production.
 - **The migration's rollback is not run on staging or production.** The `down.sql` of
   `20261121211142_access_grants` drops the table and every row in it. It exists so that CI
   can prove the migration is reversible on a scratch database, and for a developer's own
@@ -354,9 +365,40 @@ TARGET_DATABASE_URL=<scratch-url> CONFIRM_RESTORE=<scratch-db-name> pnpm db:rest
 
 `restore.sh` replaces the target's `public` schema, never defaults to `DATABASE_URL`, and
 requires `CONFIRM_RESTORE` to equal the target database name. To restore production: put the
-site in maintenance, back up the current state, restore, run `pnpm db:deploy`, check sign-in,
-then reopen. Tested on 2026-11-18 against a local database (dump of the dev database restored
-into a second database; row and migration counts verified).
+site in maintenance, back up the current state, restore, run `pnpm db:deploy`, bring back the
+record of grants (below), check sign-in, then reopen. Tested on 2026-11-18 against a local
+database (dump of the dev database restored into a second database; row and migration counts
+verified).
+
+**Bring back the record of grants (production; every time).** The restore replaced
+`access_grants` with the dump's copy, so the rows written after the dump are missing, and
+those rows are never to be lost (decision 0013, item 4). They are in the backup you took of
+the current state just before restoring. Restore that backup into a scratch database, then
+copy the newer rows across:
+
+```bash
+# 1. The newest row the restored production database has (empty when it has none):
+psql '<production-url>' -Atc "SELECT max(created_at) FROM access_grants"
+
+# 2. Every later row, out of the scratch copy of the pre-restore backup. With no row in
+#    step 1, leave the WHERE clause out.
+psql '<scratch-url>' -v ON_ERROR_STOP=1 -c "\copy (SELECT * FROM access_grants WHERE created_at > '<time from step 1>' ORDER BY created_at) TO 'grants-after-dump.csv' CSV HEADER"
+
+# 3. Into production. It loads every row or none.
+psql '<production-url>' -v ON_ERROR_STOP=1 -c "\copy access_grants FROM 'grants-after-dump.csv' CSV HEADER"
+```
+
+- Step 3 fails with a foreign-key error when a row names a user who signed up after the
+  dump and so no longer exists. Empty that row's `subject_user_id` field in the file, as
+  happens when a user is deleted, and run step 3 again.
+- The rows come back; the grants do not. An admin role or an enrolment given after the dump
+  was undone by the restore: make it again with `pnpm course-access`, which records it anew.
+- Keep the pre-restore backup and the file with the incident's notes. If the rows cannot be
+  copied back (no pre-restore backup, or it cannot be read), write down in the incident's
+  notes that grant rows from the time of the dump to the time of the restore were lost, and
+  tell the owner. Do not reopen without one or the other.
+- Steps 1 to 3 were run on 2026-11-22 between two local scratch databases, not against a
+  real restore of production.
 
 ## Rotate keys
 
