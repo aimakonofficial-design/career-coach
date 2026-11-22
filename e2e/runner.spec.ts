@@ -5,8 +5,11 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
 
-// Plan phase 2, item R1a (sections 4.2, 4.6 and 11.4): the worker and Pyodide's files as a
-// browser gets them. The runs, limits and probes on this page arrive with R1b.
+// Plan phase 2, items R1a and R1b (sections 4.2, 4.6 and 11.4): the worker and Pyodide's
+// files as a browser gets them. This is the first part of R1b (the worker's self-test,
+// its messages, and the server's side). The page's client, the full check page with its
+// runs, limits, progress line, retry and probes, and the Firefox and WebKit projects
+// arrive with the later parts.
 const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(
   readFileSync(path.join(root, "scripts/pyodide/core-files.json"), "utf8"),
@@ -25,6 +28,10 @@ test.describe("/dev/runner", () => {
     test.setTimeout(120_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    const consoleLines: string[] = [];
+    page.on("console", (line) => {
+      if (/says|Traceback/.test(line.text())) consoleLines.push(line.text());
+    });
     const worker = page.waitForResponse((response) => response.url().endsWith(WORKER_URL));
     const loaded: string[] = [];
     page.on("response", (response) => {
@@ -43,7 +50,12 @@ test.describe("/dev/runner", () => {
 
     // Everything it loaded came from the versioned folder and was found there.
     expect(loaded.length).toBeGreaterThanOrEqual(5);
-    for (const line of loaded) expect(line).toMatch(/^(200|304) \/pyodide\/314\.0\.8\/[\w.-]+$/);
+    for (const line of loaded) {
+      expect(line.startsWith(`200 ${PYODIDE_BASE}`) || line.startsWith(`304 ${PYODIDE_BASE}`)).toBe(
+        true,
+      );
+      expect(line.slice(4 + PYODIDE_BASE.length)).toMatch(/^[\w.-]+$/);
+    }
     for (const name of Object.keys(manifest.files)) {
       expect(
         loaded.some((line) => line.endsWith(`/${name}`)),
@@ -51,6 +63,9 @@ test.describe("/dev/runner", () => {
       ).toBe(true);
     }
     expect(errors).toEqual([]);
+    // Nothing the worker or the program said went to the browser's console, which would
+    // travel with an error report.
+    expect(consoleLines).toEqual([]);
 
     // A phone in portrait: nothing scrolls sideways.
     const overflow = await page.evaluate(
@@ -82,15 +97,22 @@ test.describe("/dev/runner", () => {
     expect(core).toEqual([]);
   });
 
-  test("when no Pyodide file answers, a refused request proves nothing: unsafe again", async ({
+  test("when no Pyodide file answers, a refused request proves nothing: not ready, not 'unsafe', and nothing runs", async ({
     page,
   }) => {
+    // The positive control fails: this is a connection that does not work, which is not
+    // evidence about the policy either way. The page says Python could not be loaded.
     await page.route(`**${PYODIDE_BASE}**`, (route) => route.abort());
-    await page.goto("/en/dev/runner");
-    await expect(page.getByRole("status")).toHaveAttribute("data-state", "unsafe", {
-      timeout: 30_000,
+    const core: string[] = [];
+    page.on("request", (request) => {
+      if (/pyodide\.(asm\.)?(mjs|wasm)$/.test(request.url())) core.push(request.url());
     });
+    await page.goto("/en/dev/runner");
+    const status = page.getByRole("status");
+    await expect(status).toHaveAttribute("data-state", "failed", { timeout: 30_000 });
+    await expect(status).toContainText("Python could not be loaded");
     await expect(page.locator("pre")).toHaveCount(0);
+    expect(core).toEqual([]);
   });
 
   for (const [locale, title] of [
@@ -185,6 +207,30 @@ test.describe("what the server sends", () => {
       policy(originOf(baseURL)),
     );
 
+    // The worker's text is answered at its exact address only. Any other spelling would
+    // get the page's policy from next.config.ts in place of the worker's own, so it is
+    // not found: nowhere is the script served without the policy that confines it.
+    const version = PYODIDE_VERSION.replaceAll(".", "%2E");
+    for (const spelled of [
+      `/runner/${version}/worker.mjs`,
+      `/runner/${PYODIDE_VERSION}/worker%2Emjs`,
+      `/runner/${PYODIDE_VERSION}/worker%2emjs`,
+      `/runner/${PYODIDE_VERSION}/worker.mjs%2F`,
+      `/runner/${PYODIDE_VERSION}%2Fworker.mjs`,
+      `/RUNNER/${PYODIDE_VERSION}/worker.mjs`,
+      `/runner/${PYODIDE_VERSION}/WORKER.MJS`,
+      `/runner/${PYODIDE_VERSION}/worker.mjs/x`,
+    ]) {
+      const response = await request.get(spelled, { maxRedirects: 0 });
+      expect(response.status(), spelled).toBe(404);
+      expect(await response.text(), spelled).not.toContain("loadPyodide");
+    }
+    for (const same of [WORKER_URL, `${WORKER_URL}/`, `${WORKER_URL}?x=1`]) {
+      const response = await request.get(same, { maxRedirects: 0 });
+      expect(response.status(), same).toBe(200);
+      expect(response.headers()["content-security-policy"], same).toBe(policy(originOf(baseURL)));
+    }
+
     // The one redirect that is left: Next's server answers 308 to any address with a
     // doubled slash before anything of ours runs, and has no setting for it. It only
     // removes slashes, so it cannot lead out of the folder; that is pinned here.
@@ -238,7 +284,15 @@ test.describe("what the server sends", () => {
   });
 
   test("every page: nosniff, a referrer policy, and no framing", async ({ request }) => {
-    for (const address of ["/en/sign-in", "/ru/dev/runner", "/en/no-such-page", "/api/health"]) {
+    for (const address of [
+      "/en/sign-in",
+      "/ru/dev/runner",
+      "/en/no-such-page",
+      "/api/health",
+      // Under /runner/, everything but the worker's script itself is a page like any other.
+      "/runner/nothing-here",
+      `/runner/${PYODIDE_VERSION}/other.mjs`,
+    ]) {
       const headers = (await request.get(address)).headers();
       expect(headers["x-content-type-options"], address).toBe("nosniff");
       expect(headers["referrer-policy"], address).toBe("strict-origin-when-cross-origin");

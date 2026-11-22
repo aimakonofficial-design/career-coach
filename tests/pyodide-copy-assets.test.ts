@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -118,4 +119,55 @@ describe("copyCoreFiles", () => {
     expect(readdirSync(path.join(w.publicDir, "pyodide"))).toEqual(["1.2.3"]);
     expect(existsSync(wheels)).toBe(true);
   });
+});
+
+describe("pnpm pyodide:copy, as a command", () => {
+  // The script itself, started as `pnpm build` starts it, in a folder that has its own
+  // node_modules/pyodide: a build must stop when a file is not the reviewed one.
+  function project(tamper: boolean) {
+    const root = mkdtempSync(path.join(tmpdir(), "copy-command-"));
+    const scripts = path.join(root, "scripts", "pyodide");
+    const pkg = path.join(root, "node_modules", "pyodide");
+    mkdirSync(scripts, { recursive: true });
+    mkdirSync(pkg, { recursive: true });
+    const here = path.resolve(import.meta.dirname, "../scripts/pyodide");
+    writeFileSync(
+      path.join(scripts, "copy-assets.ts"),
+      readFileSync(path.join(here, "copy-assets.ts")),
+    );
+    const files = { "a.mjs": "export {};", "b.wasm": "\0asm" };
+    const listed = Object.fromEntries(
+      Object.entries(files).map(([name, text]) => [name, sha256(text)]),
+    );
+    writeFileSync(
+      path.join(scripts, "core-files.json"),
+      JSON.stringify({ version: "1.2.3", files: listed }),
+    );
+    writeFileSync(
+      path.join(pkg, "package.json"),
+      JSON.stringify({ name: "pyodide", version: "1.2.3" }),
+    );
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(pkg, name), text);
+    if (tamper) writeFileSync(path.join(pkg, "b.wasm"), "tampered");
+    const tsx = path.resolve(import.meta.dirname, "../node_modules/.bin/tsx");
+    const run = spawnSync(tsx, [path.join(scripts, "copy-assets.ts")], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    return { run, out: path.join(root, "public", "pyodide") };
+  }
+
+  it("exits non-zero on a hash mismatch, says which file, and publishes nothing", () => {
+    const { run, out } = project(true);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/pyodide:copy failed: b\.wasm does not match the SHA-256/);
+    expect(existsSync(out)).toBe(false);
+  }, 30_000);
+
+  it("exits zero and publishes when every file matches", () => {
+    const { run, out } = project(false);
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(0);
+    expect(readdirSync(path.join(out, "1.2.3")).sort()).toEqual(["a.mjs", "b.wasm"]);
+  }, 30_000);
 });

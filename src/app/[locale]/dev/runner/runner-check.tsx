@@ -6,7 +6,7 @@ import { PY_HARNESS } from "@/content/py-harness";
 import { parseWorkerMessage, WORKER_URL, type ToWorker } from "@/runner/protocol";
 
 type State = {
-  phase: "starting" | "ready" | "unsafe" | "failed";
+  phase: "starting" | "ready" | "unsafe" | "failed" | "unsupported";
   version?: string;
   output?: string;
 };
@@ -21,7 +21,12 @@ export function RunnerCheck() {
   useEffect(() => {
     const worker = new Worker(WORKER_URL, { type: "module" });
     const send = (message: ToWorker) => worker.postMessage(message);
-    worker.onerror = () => setState({ phase: "failed" });
+    worker.onerror = (event) => {
+      // Handled here: left alone it becomes an uncaught error of the page, and its text
+      // could travel with an error report.
+      event.preventDefault();
+      setState({ phase: "failed" });
+    };
     worker.onmessage = (event) => {
       const message = parseWorkerMessage(event.data);
       if (message?.type === "ready") {
@@ -29,13 +34,20 @@ export function RunnerCheck() {
         send({
           type: "run",
           id: 1,
-          job: { parts: [{ name: "program", code: PROGRAM, mode: "run" }] },
+          parts: [{ name: "program", code: PROGRAM, mode: "run" }],
         });
-      } else if (message?.type === "result") {
+      } else if (message?.type === "result" && message.result) {
         const { error, stdout } = message.result;
         setState((now) => ({ ...now, output: error ? `${error.type}: ${error.message}` : stdout }));
-      } else if (message?.type === "unsafe" || message?.type === "failed") {
+      } else if (
+        message?.type === "unsafe" ||
+        message?.type === "failed" ||
+        message?.type === "unsupported"
+      ) {
+        // The text of a "failed" message is not kept, shown or reported. None of the three
+        // is followed by a run: this worker is stopped, and code runs nowhere else.
         setState({ phase: message.type });
+        worker.terminate();
       }
     };
     send({ type: "init", harness: PY_HARNESS });
