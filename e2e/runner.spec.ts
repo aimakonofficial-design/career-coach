@@ -251,10 +251,7 @@ test.describe("what the server sends", () => {
       cwd: root,
       encoding: "utf8",
     });
-    expect(status.split("\n").filter((line) => line.includes("pyodide/"))).toEqual(
-      // Nothing, once this item's own new files are committed.
-      status.includes("?? scripts/pyodide/") ? ["?? scripts/pyodide/"] : [],
-    );
+    expect(status.split("\n").filter((line) => line.includes("pyodide/"))).toEqual([]);
     const ignored = execFileSync("git", ["check-ignore", `public/pyodide/${PYODIDE_VERSION}`], {
       cwd: root,
       encoding: "utf8",
