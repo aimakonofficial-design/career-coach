@@ -266,8 +266,8 @@ for that:
   brackets) and an optional port: the server does not start with anything else. The script
   is answered at that exact address only (and with a final slash); any other spelling of
   it, such as a percent-encoded dot, is not found.
-- **Every response** carries `X-Content-Type-Options: nosniff` and a `Referrer-Policy` of
-  `strict-origin-when-cross-origin`. Every response but the worker's script also forbids
+- **Every response** carries `X-Content-Type-Options: nosniff`, a `Referrer-Policy` of
+  `strict-origin-when-cross-origin` and `X-Frame-Options: DENY`. Every response but the worker's script also forbids
   framing, with a `Content-Security-Policy` of `frame-ancestors 'none'`. A header set in
   `next.config.ts` replaces the same header set by a route handler: a site-wide policy
   added there must keep leaving the worker script's exact address out, as the rule there
@@ -289,7 +289,20 @@ The worker tests itself before it runs anything, in three steps: a Pyodide file 
 again. If the request is answered, or the browser does not report the refusal as the
 policy's (a `securitypolicyviolation` event, within two seconds), the worker reports
 "unsafe" and runs no code. If a control fails, nothing is known about the policy: the
-worker reports that Python could not be loaded, and runs no code either. `/<locale>/dev/runner`
+worker reports that Python could not be loaded, and runs no code either.
+
+The page's side is `src/runner/client.ts`. Every Run gets a worker that has run nothing
+before, with one spare started in the background; a worker is stopped after its Run. A
+spare that cannot load is not started again until a Run has used a worker up, so a dead
+network does not start workers without end. The
+page stops a worker that has not loaded in 60 seconds, or whose program runs longer than 10
+seconds, or that sends more than 2,000 messages or 1,000,000 characters in one run. A
+browser that cannot start a module worker with WebAssembly is "unsupported": that is final,
+and code runs nowhere else. "Unsafe" is final until the page is loaded again; when it
+happens the page reports one of two fixed reasons to Sentry (`not-refused`: the request was
+answered; `not-reported`: it failed but the browser did not report the policy as the
+cause) and never any code or output. If a supported browser shows `not-reported`, take it
+to the security agent: the rule is not to be relaxed in a fix. `/<locale>/dev/runner`
 shows this on development and test; on staging and production the page is a 404.
 
 ## Learner progress (`lesson_progress`, `practice_code`)

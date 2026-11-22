@@ -38,7 +38,7 @@ export type FromWorker =
 
 /** One message, and all the messages of one run, may hold this much (plan 4.2, "Output"). */
 export const MAX_MESSAGE_SIZE = 1_000_000;
-/** Limits on a result's fields, tested before it is parsed. */
+/** Limits on a result's fields, applied before it is parsed: texts are cut, the rest refused. */
 const MAX = { text: 20_000, name: 200, line: 1_000_000, checks: 200 };
 
 /**
@@ -68,14 +68,30 @@ const within = (value: unknown, most: number) =>
 const upTo = (value: unknown, most: number) =>
   value === undefined || value === null || (typeof value === "number" && value <= most);
 
-/** A result's texts and counts are inside the limits; its shape is parseSnippetResult's to judge. */
+const cut = (holder: Record<string, unknown>, key: string): Record<string, unknown> =>
+  typeof holder[key] === "string" ? { ...holder, [key]: holder[key].slice(0, MAX.text) } : holder;
+
+/**
+ * The result with its long texts cut: an exception's message and a failing statement. One
+ * long text must not make a whole result unreadable. The error's message and the failed
+ * check's are cut alike, so they still agree. Anything that is not text is left as it is.
+ */
+function capped(result: unknown): unknown {
+  if (!isObject(result)) return result;
+  const error = isObject(result.error) ? cut(result.error, "message") : result.error;
+  const { checks } = result;
+  if (!isObject(checks) || !isObject(checks.failed)) return { ...result, error };
+  const failed = cut(cut(checks.failed, "message"), "source");
+  return { ...result, error, checks: { ...checks, failed } };
+}
+
+/** A result's names and counts are inside the limits; its shape is parseSnippetResult's to judge. */
 function bounded(result: unknown): boolean {
   if (!isObject(result)) return false;
   const error = isObject(result.error) ? result.error : {};
   const checks = isObject(result.checks) ? result.checks : {};
   const failed = isObject(checks.failed) ? checks.failed : {};
   return (
-    [error.message, failed.message, failed.source].every((text) => within(text, MAX.text)) &&
     [error.part, error.type, error.module, failed.type].every((text) => within(text, MAX.name)) &&
     [error.line, failed.line, failed.learnerLine].every((line) => upTo(line, MAX.line)) &&
     upTo(checks.total, MAX.checks)
@@ -107,5 +123,5 @@ export function parseWorkerMessage(data: unknown): FromWorker | null {
   if (!isId(id)) return null;
   if (type === "loaded") return { type, id };
   if (type !== "result") return null;
-  return { type, id, result: bounded(result) ? parseSnippetResult(result) : null };
+  return { type, id, result: bounded(result) ? parseSnippetResult(capped(result)) : null };
 }

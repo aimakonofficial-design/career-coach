@@ -246,6 +246,7 @@ describe("the worker's messages", () => {
     expect(w.imports).toHaveLength(1);
     for (const bad of [
       { type: "run", id: "1", parts },
+      { type: "run", id: -1, parts },
       { type: "run", id: 1.5, parts },
       { type: "run", id: 1, parts: "print(1)" },
       { type: "run", id: 1, job: { parts } },
