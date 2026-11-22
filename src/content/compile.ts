@@ -114,11 +114,10 @@ export function compileCourse(
     quiz: quiz && {
       locale,
       sourceLocale: quiz.from,
-      items: quiz.value.map((item, index) =>
+      items: quiz.value.map((item) =>
         Array.isArray(item)
           ? {
               kind: "choice" as const,
-              contentHash: quizItemFingerprint(englishAt("quiz", index)),
               question: item[0],
               options: [...item[1]],
               correctIndex: item[2],
@@ -126,12 +125,13 @@ export function compileCourse(
             }
           : {
               kind: "output" as const,
-              contentHash: quizItemFingerprint(englishAt("quiz", index)),
               code: item.code,
               answers: [...item.answers],
               explanation: item.expl,
             },
       ),
+      // Beside the items, never on one: what is made from an item for a learner has no fingerprint.
+      itemHashes: quiz.value.map((_, index) => quizItemFingerprint(englishAt("quiz", index))),
     },
     practice: practice && {
       locale,
