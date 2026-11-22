@@ -42,10 +42,15 @@ are an admin (decision 0010). Everyone else gets the not-found page. Until Phase
 enrolments from the path engine, they are made by hand, after the person has signed in once:
 
 ```bash
-pnpm course-access admin you@example.com              # every course, no enrolment needed
-pnpm course-access enroll you@example.com frontier    # the courses of one track
-pnpm course-access enroll you@example.com frontier --by "Your Name"   # say who is granting
+pnpm course-access admin you@example.com --by "Your Name"             # every course, no enrolment needed
+pnpm course-access enroll you@example.com frontier --by "Your Name"   # the courses of one track
 ```
+
+- **`--by <name>` is required** (decision 0013, item 4): it says who is making the grant, and
+  is what the record below holds. Without it the command stops with
+  `--by <name> is required`, exits with status 1 and changes nothing. The same happens when
+  the name is empty, longer than 100 characters, holds a control character or a line break,
+  or holds an `@` (so that no address enters the table).
 
 - **Which database.** The one in `DATABASE_URL`: the shell's value if there is one, otherwise
   the one in `.env`. The command prints `Database: <host>/<name>` before it changes
@@ -53,7 +58,7 @@ pnpm course-access enroll you@example.com frontier --by "Your Name"   # say who 
   that one command only, so that it does not stay in the shell for later commands (the
   browser tests delete test users in whatever database the shell points at, and refuse one
   whose name does not end in `_dev`, `_test` or `_ci`):
-  `DATABASE_URL='postgresql://…' pnpm course-access admin you@example.com`
+  `DATABASE_URL='postgresql://…' pnpm course-access admin you@example.com --by "Your Name"`
 - **The address** must be typed as it was at sign-in (magic-link addresses are stored in
   lower case). The command never acts on a near match; it says when one exists.
 - pnpm prints the command line, address included, in your own terminal. The script itself
@@ -77,18 +82,17 @@ psql "$DATABASE_URL" -c "SELECT created_at, granted_by, command, action, track_i
 
 | Column            | Meaning                                                                     |
 | ----------------- | --------------------------------------------------------------------------- |
-| `granted_by`      | Who: the name given with `--by`, otherwise the operating system's user name |
+| `granted_by`      | Who: the name given with `--by`                                             |
 | `command`         | The command as typed, with `<email>` in place of the address                |
 | `action`          | What: `admin` or `enroll`; `track_id` is the track of an enrolment          |
 | `subject_user_id` | To whom: `users.id`, never an email address                                 |
 | `changed`         | False when the user already was an admin, or already enrolled in that track |
 | `created_at`      | When                                                                        |
 
-- **Which of the two "who" is.** `command` contains `--by` exactly when the name was typed;
-  otherwise `granted_by` is the operating system's user name. `--by` takes a name of up to
-  80 characters and refuses anything with an `@`, so that no address enters the table.
+- **Who.** `granted_by` is the name typed with `--by`, which the command requires: 1 to 100
+  characters on one line, with no `@`. `command` holds the same name, as it was typed.
 - **What this record is, and is not.** It is an honest operator's log. `granted_by` is
-  whatever `--by` or the machine's user name says; nothing checks it. The application never
+  whatever the operator types after `--by`; nothing checks it. The application never
   updates or deletes a row and has no code that could, but the table is not tamper-proof:
   anyone who holds the database address can change or delete rows, or grant access with
   SQL and leave no row at all. Do not treat it as proof against a dishonest operator.
@@ -98,10 +102,14 @@ psql "$DATABASE_URL" -c "SELECT created_at, granted_by, command, action, track_i
 - **When a user is deleted,** their rows stay and `subject_user_id` becomes empty. What is
   lost is to whom the grant was made: the address was never stored, so it cannot be
   recovered from this table. Who granted, what, when and by which command remain.
-- **Retention is not decided.** Nothing deletes these rows, and how long they should be kept
-  is an open question for the owner. A row holds an operator's name and a user id.
-- **Rolling the migration back** (`down.sql`) drops the table and every row in it. Take a
-  backup first.
+- **Rows are kept indefinitely and never deleted** (decision 0013, item 4). No command,
+  migration or job removes or changes a row, and nobody does so by hand. A row holds an
+  operator's name and a user id.
+- **The migration's rollback is not run on staging or production.** The `down.sql` of
+  `20261121211142_access_grants` drops the table and every row in it. It exists so that CI
+  can prove the migration is reversible on a scratch database, and for a developer's own
+  machine; that is the only place it runs. To roll back a release on staging or production,
+  roll back the application and leave the table where it is: no page or route reads it.
 
 ## Content
 
@@ -284,6 +292,10 @@ pnpm exec prisma migrate resolve --rolled-back <name>
 ```
 
 A `down.sql` that drops a column or table destroys the data in it. Take a backup first.
+
+**One `down.sql` is never applied on staging or production:** that of
+`20261121211142_access_grants`. It drops the record of grants, whose rows are kept
+indefinitely (decision 0013, item 4; see "The record of grants" above).
 
 ## Backup
 

@@ -525,19 +525,97 @@ describe("pnpm course-access, as the owner types it", () => {
   }, 60_000);
 
   it("reports wrong arguments and unknown tracks without needing a database", () => {
-    const track = run("enroll", "someone@example.test", "no-such-track");
+    const track = run("enroll", "someone@example.test", "no-such-track", "--by", "Owner");
     expect(track.status).toBe(1);
     expect(track.stderr).toContain('course-access: there is no track "no-such-track"');
     expect(track.stdout).not.toContain("Database:");
   }, 60_000);
 
-  it("refuses --by without a name, or with an address, without needing a database", () => {
-    const none = run("admin", "someone@example.test", "--by");
-    expect(none.status).toBe(1);
-    expect(none.stderr).toContain("course-access: usage: pnpm course-access admin <email> [--by");
-    const address = run("admin", "someone@example.test", "--by", "someone@example.test");
-    expect(address.status).toBe(1);
-    expect(address.stderr).toContain("course-access: --by takes a name, not an email address");
-    for (const result of [none, address]) expect(result.stdout).not.toContain("Database:");
-  }, 60_000);
+  it("refuses to run without a usable --by: exit 1, the option named, no database opened", () => {
+    const grant = ["admin", "someone@example.test"];
+    const cases: [string, string[], string][] = [
+      ["no --by", grant, "--by <name> is required"],
+      [
+        "no --by, enrolment",
+        ["enroll", "someone@example.test", "frontier"],
+        "--by <name> is required",
+      ],
+      ["--by without a name", [...grant, "--by"], "--by needs a name"],
+      ["an empty name", [...grant, "--by", ""], "--by needs a name"],
+      ["101 characters", [...grant, "--by", "x".repeat(101)], "--by takes a name of at most 100"],
+      ["a line break", [...grant, "--by", "two\nlines"], "--by takes a name on one line"],
+      ["a control character", [...grant, "--by", "bell\u0007"], "--by takes a name on one line"],
+      ["an address", [...grant, "--by", "someone@example.test"], "--by takes a name, not an email"],
+    ];
+    for (const [label, args, message] of cases) {
+      const result = run(...args);
+      expect(result.status, label).toBe(1);
+      expect(result.stderr, label).toContain(`course-access: ${message}`);
+      // The database is named before anything is changed; it was never opened.
+      expect(result.stdout, label).not.toContain("Database:");
+      expect(result.stdout, label).not.toContain("Recorded in access_grants");
+    }
+  }, 240_000);
+});
+
+describe("access_grants rows are kept: nothing updates or deletes one (decision 0013, item 4)", () => {
+  const read = (...parts: string[]) => readFileSync(path.join(root, ...parts), "utf8");
+  const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+  const tsFiles = (folder: string) =>
+    (readdirSync(path.join(root, folder), { recursive: true }) as string[])
+      .filter((name) => /\.(ts|tsx|mts|mjs|js)$/.test(name) && !name.startsWith("generated"))
+      .map((name) => path.join(folder, name));
+  // SQL that removes or changes rows of the table, or the table itself.
+  const destructive =
+    /\b(UPDATE|DELETE\s+FROM|TRUNCATE(\s+TABLE)?|DROP\s+TABLE(\s+IF\s+EXISTS)?|ALTER\s+TABLE)\s+(ONLY\s+)?"?access_grants\b/i;
+
+  it("the operator repository only ever creates a row, and has no raw SQL", () => {
+    const admin = code(read("src/server/repositories/admin.ts"));
+    // The client's accessor appears twice: in the type of the transaction, and in the one call.
+    expect(admin.match(/[\w.[\]"']*accessGrant[\w.[\]"'(]*/gi)).toEqual([
+      '"accessGrant"',
+      "tx.accessGrant.create(",
+    ]);
+    expect(admin).not.toMatch(/\$(executeRaw|queryRaw)|\bsql`|access_grants/i);
+    // What it exports can grant, and nothing else (the same list at run time is in
+    // tests/course-access.test.ts).
+    expect(admin.match(/^export (?!type )[^\n]*/gm)).toEqual([
+      "export function adminRepo(db: Db) {",
+    ]);
+  });
+
+  it("no other code in src or scripts reaches the table", () => {
+    const reaching = [...tsFiles("src"), ...tsFiles("scripts")].filter((name) => {
+      const text = code(read(name));
+      return /accessGrant/i.test(text) || destructive.test(text);
+    });
+    expect(reaching).toEqual(["src/server/repositories/admin.ts"]);
+    expect(destructive.test('DELETE FROM "access_grants" WHERE true')).toBe(true);
+    expect(destructive.test("update access_grants set changed = false")).toBe(true);
+    expect(destructive.test("TRUNCATE TABLE access_grants")).toBe(true);
+    expect(destructive.test('DROP TABLE IF EXISTS "access_grants"')).toBe(true);
+    expect(destructive.test('SELECT created_at FROM "access_grants"')).toBe(false);
+  });
+
+  it("no migration changes or removes rows: only the one that created the table alters it, and only its rollback drops it", () => {
+    const folder = path.join("prisma", "migrations");
+    const hits = readdirSync(path.join(root, folder), { withFileTypes: true })
+      .filter((entry: Dirent) => entry.isDirectory())
+      .flatMap((entry) =>
+        ["migration.sql", "down.sql"]
+          .filter((file) => existsSync(path.join(root, folder, entry.name, file)))
+          .filter((file) =>
+            destructive.test(read(folder, entry.name, file).replace(/--[^\n]*/g, "")),
+          )
+          .map((file) => `${entry.name.replace(/^\d+_/, "")}/${file}`),
+      );
+    // migration.sql: ALTER TABLE adds the constraints to the new, empty table.
+    expect(hits.sort()).toEqual(["access_grants/down.sql", "access_grants/migration.sql"]);
+    const up = read(folder, "20261121211142_access_grants", "migration.sql");
+    // No statement of it starts with one of these, and its ALTER TABLE lines only add.
+    expect(up).not.toMatch(/^\s*(UPDATE|DELETE|TRUNCATE|DROP)\b/im);
+    expect(up.match(/^ALTER TABLE "access_grants" (\w+)/gm)).toEqual(
+      Array.from({ length: 4 }, () => 'ALTER TABLE "access_grants" ADD'),
+    );
+  });
 });

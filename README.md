@@ -24,5 +24,5 @@ pnpm content:check-urls  # request every external link (needs the network; never
 ```
 
 Course 1 is at http://localhost:3000/en/courses/w01-python-that-runs-unattended once you are
-signed in and have been given access: `pnpm course-access enroll <your email> frontier` (see
+signed in and have been given access: `pnpm course-access enroll <your email> frontier --by "<your name>"` (see
 "Course access" in `docs/runbook.md`). Without it the page says "Page not found".
