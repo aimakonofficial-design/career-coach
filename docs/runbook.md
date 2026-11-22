@@ -42,10 +42,15 @@ are an admin (decision 0010). Everyone else gets the not-found page. Until Phase
 enrolments from the path engine, they are made by hand, after the person has signed in once:
 
 ```bash
-pnpm course-access admin you@example.com              # every course, no enrolment needed
-pnpm course-access enroll you@example.com frontier    # the courses of one track
-pnpm course-access enroll you@example.com frontier --by "Your Name"   # say who is granting
+pnpm course-access admin you@example.com --by "Your Name"             # every course, no enrolment needed
+pnpm course-access enroll you@example.com frontier --by "Your Name"   # the courses of one track
 ```
+
+- **`--by <name>` is required** (decision 0013, item 4): it says who is making the grant, and
+  is what the record below holds. Without it the command stops with
+  `--by <name> is required`, exits with status 1 and changes nothing. The same happens when
+  the name is empty, longer than 100 characters, holds a control character or a line break,
+  or holds an `@` (so that no address enters the table).
 
 - **Which database.** The one in `DATABASE_URL`: the shell's value if there is one, otherwise
   the one in `.env`. The command prints `Database: <host>/<name>` before it changes
@@ -53,7 +58,7 @@ pnpm course-access enroll you@example.com frontier --by "Your Name"   # say who 
   that one command only, so that it does not stay in the shell for later commands (the
   browser tests delete test users in whatever database the shell points at, and refuse one
   whose name does not end in `_dev`, `_test` or `_ci`):
-  `DATABASE_URL='postgresql://…' pnpm course-access admin you@example.com`
+  `DATABASE_URL='postgresql://…' pnpm course-access admin you@example.com --by "Your Name"`
 - **The address** must be typed as it was at sign-in (magic-link addresses are stored in
   lower case). The command never acts on a near match; it says when one exists.
 - pnpm prints the command line, address included, in your own terminal. The script itself
@@ -69,26 +74,30 @@ pnpm course-access enroll you@example.com frontier --by "Your Name"   # say who 
 Every grant made with `pnpm course-access` writes one row to `access_grants`, in the same
 transaction as the grant: if the row cannot be written, the grant is not made, and there is
 no row without a grant. A repeat that changes nothing still writes a row, with `changed`
-false. The command prints who it recorded. To list the grants, newest first (times are UTC):
+false. The command prints who it recorded. To list the grants, newest first (times are UTC),
+put the database's address in the command itself:
 
 ```bash
-psql "$DATABASE_URL" -c "SELECT created_at, granted_by, command, action, track_id, subject_user_id, changed FROM access_grants ORDER BY created_at DESC"
+psql 'postgresql://…' -c "SELECT created_at, granted_by, command, action, track_id, subject_user_id, changed FROM access_grants ORDER BY created_at DESC"
 ```
+
+`psql` does not read `.env`. `psql "$DATABASE_URL"` works only in a shell where that variable
+is set; where the address is only in `.env` the variable is empty, and the query does not
+reach the database you mean.
 
 | Column            | Meaning                                                                     |
 | ----------------- | --------------------------------------------------------------------------- |
-| `granted_by`      | Who: the name given with `--by`, otherwise the operating system's user name |
+| `granted_by`      | Who: the name given with `--by`                                             |
 | `command`         | The command as typed, with `<email>` in place of the address                |
 | `action`          | What: `admin` or `enroll`; `track_id` is the track of an enrolment          |
 | `subject_user_id` | To whom: `users.id`, never an email address                                 |
 | `changed`         | False when the user already was an admin, or already enrolled in that track |
 | `created_at`      | When                                                                        |
 
-- **Which of the two "who" is.** `command` contains `--by` exactly when the name was typed;
-  otherwise `granted_by` is the operating system's user name. `--by` takes a name of up to
-  80 characters and refuses anything with an `@`, so that no address enters the table.
+- **Who.** `granted_by` is the name typed with `--by`, which the command requires: 1 to 100
+  characters on one line, with no `@`. `command` holds the same name, as it was typed.
 - **What this record is, and is not.** It is an honest operator's log. `granted_by` is
-  whatever `--by` or the machine's user name says; nothing checks it. The application never
+  whatever the operator types after `--by`; nothing checks it. The application never
   updates or deletes a row and has no code that could, but the table is not tamper-proof:
   anyone who holds the database address can change or delete rows, or grant access with
   SQL and leave no row at all. Do not treat it as proof against a dishonest operator.
@@ -98,10 +107,20 @@ psql "$DATABASE_URL" -c "SELECT created_at, granted_by, command, action, track_i
 - **When a user is deleted,** their rows stay and `subject_user_id` becomes empty. What is
   lost is to whom the grant was made: the address was never stored, so it cannot be
   recovered from this table. Who granted, what, when and by which command remain.
-- **Retention is not decided.** Nothing deletes these rows, and how long they should be kept
-  is an open question for the owner. A row holds an operator's name and a user id.
-- **Rolling the migration back** (`down.sql`) drops the table and every row in it. Take a
-  backup first.
+- **Rows are kept indefinitely and never deleted** (decision 0013, item 4). No migration or
+  job removes a row, `pnpm course-access` only adds them, and nobody removes or edits one
+  by hand. A row holds an operator's name and a user id. Two things do touch rows:
+  - **One change is decided:** deleting a user empties `subject_user_id` in their rows (see
+    above). Nothing else in a row ever changes.
+  - **One command removes rows: `pnpm db:restore`.** It drops the whole `public` schema and
+    loads a dump, so every grant row written after that dump was taken is gone from the
+    restored database. "Restore from backup" below says how to bring those rows back; do
+    not skip that step on production.
+- **The migration's rollback is not run on staging or production.** The `down.sql` of
+  `20261121211142_access_grants` drops the table and every row in it. It exists so that CI
+  can prove the migration is reversible on a scratch database, and for a developer's own
+  machine; that is the only place it runs. To roll back a release on staging or production,
+  roll back the application and leave the table where it is: no page or route reads it.
 
 ## Content
 
@@ -321,6 +340,10 @@ pnpm exec prisma migrate resolve --rolled-back <name>
 
 A `down.sql` that drops a column or table destroys the data in it. Take a backup first.
 
+**One `down.sql` is never applied on staging or production:** that of
+`20261121211142_access_grants`. It drops the record of grants, whose rows are kept
+indefinitely (decision 0013, item 4; see "The record of grants" above).
+
 ## Backup
 
 - Primary: the managed database's point-in-time recovery **(not yet set up)**.
@@ -342,9 +365,40 @@ TARGET_DATABASE_URL=<scratch-url> CONFIRM_RESTORE=<scratch-db-name> pnpm db:rest
 
 `restore.sh` replaces the target's `public` schema, never defaults to `DATABASE_URL`, and
 requires `CONFIRM_RESTORE` to equal the target database name. To restore production: put the
-site in maintenance, back up the current state, restore, run `pnpm db:deploy`, check sign-in,
-then reopen. Tested on 2026-11-18 against a local database (dump of the dev database restored
-into a second database; row and migration counts verified).
+site in maintenance, back up the current state, restore, run `pnpm db:deploy`, bring back the
+record of grants (below), check sign-in, then reopen. Tested on 2026-11-18 against a local
+database (dump of the dev database restored into a second database; row and migration counts
+verified).
+
+**Bring back the record of grants (production; every time).** The restore replaced
+`access_grants` with the dump's copy, so the rows written after the dump are missing, and
+those rows are never to be lost (decision 0013, item 4). They are in the backup you took of
+the current state just before restoring. Restore that backup into a scratch database, then
+copy the newer rows across:
+
+```bash
+# 1. The newest row the restored production database has (empty when it has none):
+psql '<production-url>' -Atc "SELECT max(created_at) FROM access_grants"
+
+# 2. Every later row, out of the scratch copy of the pre-restore backup. With no row in
+#    step 1, leave the WHERE clause out.
+psql '<scratch-url>' -v ON_ERROR_STOP=1 -c "\copy (SELECT * FROM access_grants WHERE created_at > '<time from step 1>' ORDER BY created_at) TO 'grants-after-dump.csv' CSV HEADER"
+
+# 3. Into production. It loads every row or none.
+psql '<production-url>' -v ON_ERROR_STOP=1 -c "\copy access_grants FROM 'grants-after-dump.csv' CSV HEADER"
+```
+
+- Step 3 fails with a foreign-key error when a row names a user who signed up after the
+  dump and so no longer exists. Empty that row's `subject_user_id` field in the file, as
+  happens when a user is deleted, and run step 3 again.
+- The rows come back; the grants do not. An admin role or an enrolment given after the dump
+  was undone by the restore: make it again with `pnpm course-access`, which records it anew.
+- Keep the pre-restore backup and the file with the incident's notes. If the rows cannot be
+  copied back (no pre-restore backup, or it cannot be read), write down in the incident's
+  notes that grant rows from the time of the dump to the time of the restore were lost, and
+  tell the owner. Do not reopen without one or the other.
+- Steps 1 to 3 were run on 2026-11-22 between two local scratch databases, not against a
+  real restore of production.
 
 ## Rotate keys
 

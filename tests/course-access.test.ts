@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 // The access layer's default wiring opens the database; these tests give it fakes instead.
@@ -175,14 +177,12 @@ describe("the operator's command", () => {
     return { db, user, enrollment, accessGrant, $transaction, open, written };
   }
   const exists = (id: string) => id === "frontier";
-  const osUser = () => "macbook-owner";
-  const run = (args: string[], db: ReturnType<typeof fakeDb>, os: () => string = osUser) =>
-    runAccess(args, db.open, exists, os);
+  const run = (args: string[], db: ReturnType<typeof fakeDb>) => runAccess(args, db.open, exists);
 
   it("makes a user an admin by email address, and records it in the same transaction", async () => {
     const db = fakeDb({ id: "u7" });
     expect(await run(["admin", " owner@example.test ", "--by", "Alice"], db)).toBe(
-      'That user is now an admin.\nRecorded in access_grants: granted by "Alice" (--by).',
+      'That user is now an admin.\nRecorded in access_grants: granted by "Alice".',
     );
     expect(db.user.findUnique.mock.calls[0]?.[0].where).toEqual({ email: "owner@example.test" });
     expect(db.user.updateMany.mock.calls[0]?.[0]).toEqual({
@@ -204,9 +204,8 @@ describe("the operator's command", () => {
 
   it("enrols a user in a track that exists, and records it in the same transaction", async () => {
     const db = fakeDb({ id: "u7" });
-    expect(await run(["enroll", "owner@example.test", "frontier"], db)).toBe(
-      'That user is enrolled in "frontier".\n' +
-        'Recorded in access_grants: granted by "macbook-owner" (the operating system\'s user name).',
+    expect(await run(["enroll", "owner@example.test", "frontier", "--by", "Alice"], db)).toBe(
+      'That user is enrolled in "frontier".\nRecorded in access_grants: granted by "Alice".',
     );
     expect(db.enrollment.createMany.mock.calls[0]?.[0]).toEqual({
       data: [{ userId: "u7", trackId: "frontier" }],
@@ -214,8 +213,8 @@ describe("the operator's command", () => {
     });
     expect(db.written()).toEqual([
       {
-        grantedBy: "macbook-owner",
-        command: "pnpm course-access enroll <email> frontier",
+        grantedBy: "Alice",
+        command: "pnpm course-access enroll <email> frontier --by Alice",
         action: "enroll",
         trackId: "frontier",
         subjectUserId: "u7",
@@ -228,12 +227,11 @@ describe("the operator's command", () => {
   it("a repeat that changes nothing still writes a row, with changed false", async () => {
     const db = fakeDb({ id: "u7" }, 0, true);
     const nothing = "; nothing changed, the user already had it.";
-    expect(await run(["admin", "owner@example.test"], db)).toBe(
-      "That user is now an admin.\n" +
-        `Recorded in access_grants: granted by "macbook-owner" (the operating system's user name)${nothing}`,
+    expect(await run(["admin", "owner@example.test", "--by", "Alice"], db)).toBe(
+      `That user is now an admin.\nRecorded in access_grants: granted by "Alice"${nothing}`,
     );
     expect(await run(["enroll", "owner@example.test", "frontier", "--by", "Alice"], db)).toBe(
-      `That user is enrolled in "frontier".\nRecorded in access_grants: granted by "Alice" (--by)${nothing}`,
+      `That user is enrolled in "frontier".\nRecorded in access_grants: granted by "Alice"${nothing}`,
     );
     expect(db.written()).toMatchObject([
       { action: "admin", trackId: null, subjectUserId: "u7", changed: false },
@@ -241,41 +239,113 @@ describe("the operator's command", () => {
     ]);
   });
 
-  it("who: --by when given, wherever it is typed; otherwise the operating system's user name", async () => {
+  it("who: the name typed with --by, wherever it is typed, up to 100 characters", async () => {
     const db = fakeDb({ id: "u7" });
-    const os = vi.fn(() => "macbook-owner");
-    await run(["--by", "Jane Doe", "admin", "owner@example.test"], db, os);
-    await run(["enroll", "--by", "ops", "owner@example.test", "frontier"], db, os);
-    expect(os).not.toHaveBeenCalled();
-    await run(["admin", "owner@example.test"], db, os);
-    // The command column tells the two apart: it holds "--by" only when it was typed.
+    const longest = "x".repeat(100);
+    // Letters and digits of any script name someone.
+    for (const name of ["\u0410\u043b\u0438\u0441\u0430", "O\u2019Neil", "7", "ops-2 (night)"]) {
+      await run(["admin", "owner@example.test", "--by", name], db);
+    }
+    expect(db.written().map((row) => row.grantedBy)).toEqual([
+      "\u0410\u043b\u0438\u0441\u0430",
+      "O\u2019Neil",
+      "7",
+      "ops-2 (night)",
+    ]);
+    db.accessGrant.create.mockClear();
+    await run(["--by", "Jane Doe", "admin", "owner@example.test"], db);
+    await run(["enroll", "--by", "ops", "owner@example.test", "frontier"], db);
+    await run(["admin", "owner@example.test", "--by", longest], db);
     expect(db.written().map((row) => [row.grantedBy, row.command])).toEqual([
       ["Jane Doe", "pnpm course-access --by Jane Doe admin <email>"],
       ["ops", "pnpm course-access enroll --by ops <email> frontier"],
-      ["macbook-owner", "pnpm course-access admin <email>"],
+      [longest, `pnpm course-access admin <email> --by ${longest}`],
     ]);
+  });
+
+  it("without a usable --by nothing is opened or written, and the message names the option", async () => {
+    const db = fakeDb({ id: "u7" });
+    const required = "--by <name> is required: say who is making this grant";
+    const empty = "--by needs a name: --by <name>";
+    const long = "--by takes a name of at most 100 characters";
+    const oneLine = "--by takes a name on one line, without control characters";
+    const invisible = "--by takes a name without invisible or text-direction characters";
+    const letter = "--by takes a name with at least one letter or digit";
+    const refusals: [string[], string][] = [
+      [[], required],
+      [["--by"], empty],
+      [["--by", ""], empty],
+      [["--by", "   "], empty],
+      [["--by", "x".repeat(101)], long],
+      [["--by", "two\nlines"], oneLine],
+      [["--by", "two\r\nlines"], oneLine],
+      [["--by", "two\u2028lines"], oneLine],
+      [["--by", "two\u2029lines"], oneLine],
+      [["--by", "tab\there"], oneLine],
+      [["--by", "bell\u0007"], oneLine],
+      [["--by", "nul\u0000"], oneLine],
+      [["--by", "escape\u001b[2J"], oneLine],
+      [["--by", "c1\u0085"], oneLine],
+      // Format characters (Unicode Cf): the record would not read as it was typed.
+      [["--by", "zero\u200bwidth"], invisible],
+      [["--by", "joi\u200dner"], invisible],
+      [["--by", "\u200eleft-to-right mark"], invisible],
+      [["--by", "right-to-left mark\u200f"], invisible],
+      [["--by", "over\u202eride"], invisible],
+      [["--by", "iso\u2066late\u2069"], invisible],
+      [["--by", "\ufeffbom"], invisible],
+      [["--by", "soft\u00adhyphen"], invisible],
+      [["--by", "word\u2060joiner"], invisible],
+      // Nobody is named by punctuation alone.
+      [["--by", "."], letter],
+      [["--by", "..."], letter],
+      [["--by", "_"], letter],
+      [["--by", "---"], letter],
+      [["--by", "\u2014"], letter],
+      [["--by", "( )"], letter],
+    ];
+    for (const [by, message] of refusals) {
+      for (const grant of [
+        ["admin", "owner@example.test"],
+        ["enroll", "owner@example.test", "frontier"],
+      ]) {
+        const label = JSON.stringify([...grant, ...by]);
+        await expect(run([...grant, ...by], db), label).rejects.toThrow(new Error(message));
+        // Typed first, too (a bare `--by` typed first would take the next word as the name).
+        if (by.length !== 1) {
+          await expect(run([...by, ...grant], db), label).rejects.toThrow(new Error(message));
+        }
+      }
+    }
+    // Each message is one line, so the command prints it as its own.
+    for (const [, message] of refusals) expect(message).toMatch(/^--by [^\n]*$/);
+    expect(db.open).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.user.updateMany).not.toHaveBeenCalled();
+    expect(db.enrollment.createMany).not.toHaveBeenCalled();
+    expect(db.written()).toEqual([]);
+  });
+
+  it("there is no other source for the name: the command takes no such argument and asks the machine nothing", () => {
+    // Arguments, a way to open the database, and a way to check a track: nothing else.
+    expect(runAccess).toHaveLength(3);
+    const script = readFileSync(
+      path.resolve(import.meta.dirname, "../scripts/admin/access.ts"),
+      "utf8",
+    );
+    expect(script).not.toMatch(
+      /node:os|userInfo|\bUSER\b|LOGNAME|USERNAME|whoami|operating system/,
+    );
   });
 
   it("the address never reaches the record, and --by takes a name, not an address", async () => {
     const db = fakeDb({ id: "u7" });
-    await run(["admin", " owner@example.test "], db);
+    await run(["admin", " owner@example.test ", "--by", "Alice"], db);
     await run(["enroll", "owner@example.test", "frontier", "--by", "Alice"], db);
     expect(JSON.stringify(db.accessGrant.create.mock.calls)).not.toMatch(/owner@|example\.test|@/);
     for (const by of ["owner@example.test", "a@b"]) {
       await expect(run(["admin", "owner@example.test", "--by", by], db)).rejects.toThrow(
         "--by takes a name, not an email address",
-      );
-    }
-    // The operating system's name is held to the same rule, and is never guessed.
-    for (const os of [
-      () => "someone@corp.example.test",
-      () => "",
-      () => {
-        throw new Error("no entry for this user id");
-      },
-    ]) {
-      await expect(run(["admin", "owner@example.test"], db, os)).rejects.toThrow(
-        "the operating system gave no usable user name; say who you are with --by <name>",
       );
     }
     expect(db.open).toHaveBeenCalledTimes(2);
@@ -285,10 +355,12 @@ describe("the operator's command", () => {
   it("if the record cannot be written the command fails, and nothing is written outside the transaction", async () => {
     const db = fakeDb({ id: "u7" });
     db.accessGrant.create.mockRejectedValue(new Error("the table refused the row"));
-    await expect(run(["admin", "owner@example.test"], db)).rejects.toThrow("refused the row");
-    await expect(run(["enroll", "owner@example.test", "frontier"], db)).rejects.toThrow(
+    await expect(run(["admin", "owner@example.test", "--by", "Alice"], db)).rejects.toThrow(
       "refused the row",
     );
+    await expect(
+      run(["enroll", "owner@example.test", "frontier", "--by", "Alice"], db),
+    ).rejects.toThrow("refused the row");
     // Both writes of each command went to the client the transaction handed out, so the
     // database undoes the grant with it (proved on a real database in tests/admin.db.test.ts).
     expect(db.$transaction).toHaveBeenCalledTimes(2);
@@ -303,24 +375,21 @@ describe("the operator's command", () => {
 
   it("refuses wrong arguments and unknown tracks before the database is opened", async () => {
     const db = fakeDb({ id: "u7" });
-    await expect(run(["enroll", "a@example.test", "nope"], db)).rejects.toThrow(
+    await expect(run(["enroll", "a@example.test", "nope", "--by", "Alice"], db)).rejects.toThrow(
       'there is no track "nope" in content/tracks',
     );
     for (const args of [
       [],
       ["admin"],
-      ["admin", "not-an-email"],
-      ["admin", "@"],
-      ["admin", "a b@example.test"],
-      ["enroll", "a@example.test"],
-      ["admin", "a@example.test", "frontier"],
-      ["delete", "a@example.test"],
-      ["enroll", "a@example.test", "frontier", "extra"],
-      ["admin", "a@example.test", "--by"],
-      ["admin", "a@example.test", "--by", ""],
+      ["admin", "--by", "Alice"],
+      ["admin", "not-an-email", "--by", "Alice"],
+      ["admin", "@", "--by", "Alice"],
+      ["admin", "a b@example.test", "--by", "Alice"],
+      ["enroll", "a@example.test", "--by", "Alice"],
+      ["admin", "a@example.test", "frontier", "--by", "Alice"],
+      ["delete", "a@example.test", "--by", "Alice"],
+      ["enroll", "a@example.test", "frontier", "extra", "--by", "Alice"],
       ["admin", "a@example.test", "--by", " padded "],
-      ["admin", "a@example.test", "--by", "two\nlines"],
-      ["admin", "a@example.test", "--by", "x".repeat(81)],
       ["admin", "a@example.test", "--by", "one", "--by", "two"],
       ["admin", "a@example.test", "--by", "--by"],
       ["admin", "a@example.test", "--by", "-x"],
@@ -334,13 +403,13 @@ describe("the operator's command", () => {
 
   it("says so when the user has never signed in, and never acts on a near match", async () => {
     const nobody = fakeDb(null);
-    await expect(run(["admin", "a@example.test"], nobody)).rejects.toThrow(
+    await expect(run(["admin", "a@example.test", "--by", "Alice"], nobody)).rejects.toThrow(
       "no user has that email address; they must sign in once first",
     );
     const near = fakeDb(null, 1);
-    await expect(run(["enroll", "A@Example.test", "frontier"], near)).rejects.toThrow(
-      /differs only in capital letters/,
-    );
+    await expect(
+      run(["enroll", "A@Example.test", "frontier", "--by", "Alice"], near),
+    ).rejects.toThrow(/differs only in capital letters/);
     expect(near.user.count.mock.calls[0]?.[0].where).toEqual({
       email: { equals: "A@Example.test", mode: "insensitive" },
     });

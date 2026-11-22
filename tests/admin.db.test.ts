@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { adminRepo } from "@/server/repositories/admin";
+import { runAccess } from "../scripts/admin/access";
 import { scratchDatabaseUrl } from "./helpers/test-database";
 
 // What the fake client in course-access.test.ts cannot prove: the grant and its
@@ -79,6 +80,54 @@ describe("adminRepo against a real database", () => {
       "no user has that email address",
     );
     expect(await records()).toHaveLength(before);
+  });
+
+  it("the command without a usable --by writes neither a grant nor a record; with one, both", async () => {
+    const who = `${by}-command`;
+    const other = `command-${email}`;
+    const user = await db.user.create({ data: { email: other } });
+    const state = async () => ({
+      role: (await db.user.findUnique({ where: { id: user.id } }))?.role,
+      enrolments: await db.enrollment.count({ where: { userId: user.id } }),
+      records: await db.accessGrant.count({ where: { subjectUserId: user.id } }),
+    });
+    const run = (...args: string[]) =>
+      runAccess(
+        args,
+        async () => repo,
+        (id) => id === "frontier",
+      );
+    try {
+      for (const name of [
+        [],
+        ["--by"],
+        ["--by", ""],
+        ["--by", "x".repeat(101)],
+        ["--by", "a\nb"],
+        ["--by", "over\u202eride"],
+        ["--by", "zero\u200bwidth"],
+        ["--by", "..."],
+      ]) {
+        await expect(run("admin", other, ...name)).rejects.toThrow(/^--by /);
+        await expect(run("enroll", other, "frontier", ...name)).rejects.toThrow(/^--by /);
+      }
+      expect(await state()).toEqual({ role: "learner", enrolments: 0, records: 0 });
+
+      await run("admin", other, "--by", who);
+      await run("enroll", other, "frontier", "--by", who);
+      expect(await state()).toEqual({ role: "admin", enrolments: 1, records: 2 });
+      const rows = await db.accessGrant.findMany({
+        where: { subjectUserId: user.id },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(rows.map((r) => [r.grantedBy, r.command, r.action, r.changed])).toEqual([
+        [who, `pnpm course-access admin <email> --by ${who}`, "admin", true],
+        [who, `pnpm course-access enroll <email> frontier --by ${who}`, "enroll", true],
+      ]);
+    } finally {
+      await db.accessGrant.deleteMany({ where: { grantedBy: who } });
+      await db.user.delete({ where: { id: user.id } });
+    }
   });
 
   it("a record names a track exactly when it records an enrolment", async () => {
