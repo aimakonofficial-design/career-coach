@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_MESSAGE_SIZE,
   parseWorkerMessage,
   PYODIDE_BASE,
   PYODIDE_VERSION,
+  SELF_TEST_STEPS,
+  sizeOf,
   WORKER_URL,
 } from "../src/runner/protocol";
 
@@ -17,15 +20,21 @@ describe("the runner's addresses", () => {
 });
 
 describe("parseWorkerMessage: what a worker says is data", () => {
-  it("accepts the five messages, exactly", () => {
+  it("accepts the eight messages, exactly", () => {
     const good = [
+      { type: "step", step: "control" },
+      { type: "step", step: "refused" },
+      { type: "step", step: "control-again" },
+      { type: "progress", loaded: 262144 },
       { type: "ready", version: PYODIDE_VERSION },
       { type: "unsafe" },
+      { type: "unsupported" },
       { type: "failed", message: "boom" },
       { type: "loaded", id: 3 },
       { type: "result", id: 3, result },
     ];
     for (const message of good) expect(parseWorkerMessage(message)).toEqual(message);
+    expect(SELF_TEST_STEPS).toEqual(["control", "refused", "control-again"]);
   });
 
   it("drops anything a message carries beyond its own fields", () => {
@@ -33,6 +42,10 @@ describe("parseWorkerMessage: what a worker says is data", () => {
     expect(parseWorkerMessage({ type: "loaded", id: 1, extra: 1 })).toEqual({
       type: "loaded",
       id: 1,
+    });
+    expect(parseWorkerMessage({ type: "progress", loaded: 5, total: 9 })).toEqual({
+      type: "progress",
+      loaded: 5,
     });
   });
 
@@ -59,12 +72,124 @@ describe("parseWorkerMessage: what a worker says is data", () => {
       { type: "loaded", id: "1" },
       { type: "loaded", id: 1.5 },
       { type: "loaded", id: -1 },
-      { type: "result", id: 1 },
-      { type: "result", id: 1, result: { stdout: "42\n" } },
-      { type: "result", id: 1, result: { ...result, stdout: 1 } },
       { type: "result", result },
+      { type: "step" },
+      { type: "step", step: "passed" },
+      { type: "step", step: ["control"] },
+      // Progress is a count of bytes: a whole number, not negative, not absurd.
+      { type: "progress" },
+      { type: "progress", loaded: "5" },
+      { type: "progress", loaded: 1.5 },
+      { type: "progress", loaded: -1 },
+      { type: "progress", loaded: NaN },
+      { type: "progress", loaded: Infinity },
+      { type: "progress", loaded: 2e9 },
+      { type: "progress", loaded: { valueOf: () => 5 } },
     ];
     for (const message of bad)
       expect(parseWorkerMessage(message), JSON.stringify(message)).toBeNull();
+  });
+
+  it("a result that is not one is told apart from no message: the run ends, it does not hang", () => {
+    const none = { type: "result", id: 1, result: null };
+    expect(parseWorkerMessage({ type: "result", id: 1 })).toEqual(none);
+    expect(parseWorkerMessage({ type: "result", id: 1, result: "x" })).toEqual(none);
+    expect(parseWorkerMessage({ type: "result", id: 1, result: { stdout: "42\n" } })).toEqual(none);
+    expect(parseWorkerMessage({ type: "result", id: 1, result: { ...result, stdout: 1 } })).toEqual(
+      none,
+    );
+  });
+
+  it("refuses a result over the limits before it is parsed", () => {
+    const error = { part: "program", type: "ValueError", message: "no", line: 1, module: null };
+    const failed = {
+      check: 1,
+      line: 1,
+      source: "assert f() == 1",
+      type: "ValueError",
+      message: "no",
+      learnerLine: 1,
+    };
+    const whole = { stdout: "", stderr: "", error, checks: { total: 3, passed: 0, failed } };
+    const parse = (changed: unknown) =>
+      parseWorkerMessage({ type: "result", id: 1, result: changed });
+    expect(parse(whole)?.type === "result" && parse(whole)).toEqual({
+      type: "result",
+      id: 1,
+      result: whole,
+    });
+    const long = "x".repeat(20_001);
+    const over: unknown[] = [
+      { ...whole, error: { ...error, message: long } },
+      { ...whole, error: { ...error, type: "T".repeat(201) } },
+      { ...whole, error: { ...error, part: "p".repeat(201) } },
+      { ...whole, error: { ...error, module: "m".repeat(201) } },
+      { ...whole, error: { ...error, line: 1_000_001 } },
+      { ...whole, checks: { total: 201, passed: 0, failed } },
+      { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, source: long } } },
+      { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, message: long } } },
+      { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, line: 1_000_001 } } },
+      { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, learnerLine: 1e7 } } },
+    ];
+    for (const changed of over) {
+      expect(parse(changed), JSON.stringify(changed).slice(0, 80)).toEqual({
+        type: "result",
+        id: 1,
+        result: null,
+      });
+    }
+  });
+
+  it("refuses any message past the size limit, whatever its type", () => {
+    const big = "x".repeat(MAX_MESSAGE_SIZE + 1);
+    expect(parseWorkerMessage({ type: "unsafe", padding: big })).toBeNull();
+    expect(
+      parseWorkerMessage({ type: "result", id: 1, result: { ...result, stdout: big } }),
+    ).toBeNull();
+    const fits = "x".repeat(MAX_MESSAGE_SIZE - 200);
+    expect(
+      parseWorkerMessage({ type: "result", id: 1, result: { ...result, stdout: fits } }),
+    ).not.toBeNull();
+  });
+});
+
+describe("sizeOf: how much a message holds, counted before it is read", () => {
+  it("counts strings by length and everything else by item", () => {
+    expect(sizeOf("abcd")).toBe(4);
+    expect(sizeOf(7)).toBe(8);
+    expect(sizeOf(null)).toBe(8);
+    expect(sizeOf({ ab: "cd" })).toBe(8 + 2 + 2);
+    expect(sizeOf(["ab", "cd"])).toBe(8 + 1 + 2 + 1 + 2);
+    expect(sizeOf({ a: { b: "x".repeat(100) } })).toBeGreaterThan(100);
+  });
+
+  it("stops counting once past the limit", () => {
+    let read = 0;
+    const many = Array.from({ length: 1000 }, () => "x".repeat(100));
+    const watched = new Proxy(many, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) read += 1;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    expect(sizeOf(watched, 1000)).toBeGreaterThan(1000);
+    expect(read).toBeLessThan(20);
+  });
+
+  it("counts what is not plain data, or is nested too deep, as over the limit", () => {
+    const over = (value: unknown) => expect(sizeOf(value, 1000)).toBeGreaterThan(1000);
+    over(new Uint8Array(4));
+    over(new ArrayBuffer(4));
+    over(new Map([["a", 1]]));
+    over(new Set([1]));
+    over(new Date(0));
+    over({ a: new Uint8Array(4) });
+    over(new Array(5000));
+    let deep: unknown = "x";
+    for (let i = 0; i < 12; i++) deep = { deep };
+    over(deep);
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    over(loop);
   });
 });

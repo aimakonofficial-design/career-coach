@@ -98,6 +98,7 @@
     "ready": "Python tayyor (Pyodide {version}).",
     "unsafe": "Vorker xavfsizlik tekshiruvidan o‘tmadi va hech qanday kodni bajarmaydi. Sahifani qayta yuklang; xabar qolsa, vorkerning xavfsizlik siyosati yuborilmayapti.",
     "failed": "Python yuklanmadi. Internet aloqasini tekshirib, sahifani qayta yuklang.",
+    "unsupported": "Bu brauzer Python’ni shu yerda ishga tushira olmaydi: unda modul vorkerlari yoki WebAssembly yo‘q. Hech narsa ishga tushirilmadi. Chrome, Edge, Firefox yoki Safari’ning joriy versiyasidan foydalaning.",
     "output": "Test dasturining natijasi"
   }
 }

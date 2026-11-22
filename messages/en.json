@@ -98,6 +98,7 @@
     "ready": "Python is ready (Pyodide {version}).",
     "unsafe": "The worker failed its safety check and will not run any code. Reload the page; if this stays, the worker's security policy is not being sent.",
     "failed": "Python could not be loaded. Check your connection and reload the page.",
+    "unsupported": "This browser cannot run Python here: it has no module workers or no WebAssembly. Nothing was run. Use a current version of Chrome, Edge, Firefox or Safari.",
     "output": "Output of the test program"
   }
 }

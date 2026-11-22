@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const env = vi.hoisted(() => ({
   get: (): { APP_ORIGIN: string } => ({ APP_ORIGIN: "https://app.example.test" }),
 }));
-vi.mock("@/server/env", () => ({ getEnv: () => env.get() }));
+// The real check of the origin, with a stand-in for the environment it reads.
+vi.mock("@/server/env", async (original) => ({
+  ...(await original<typeof import("@/server/env")>()),
+  getEnv: () => env.get(),
+}));
 
 import { dynamic, GET } from "../src/app/runner/[version]/worker.mjs/route";
 import * as route from "../src/app/runner/[version]/worker.mjs/route";
@@ -88,6 +92,13 @@ describe("GET /runner/<version>/worker.mjs", () => {
       "https://a.test/",
       "https://a.test; script-src *",
       "a.test",
+      // Each of these is a host to a URL parser, and would split or widen the policy.
+      "https://a.test;script-src",
+      "https://a.test,b.test",
+      "https://a.test'unsafe-inline'",
+      "https://*.a.test",
+      "https://*",
+      "https://A.test",
     ]) {
       env.get = () => ({ APP_ORIGIN: bad });
       const response = await call(new Request(url));
@@ -120,6 +131,28 @@ describe("GET /runner/<version>/worker.mjs", () => {
     }
   });
 
+  it("answers its exact address only: another spelling of it would not carry the worker's policy", async () => {
+    // Next hands the handler a decoded segment; the page policy's rule sees the address as sent.
+    for (const spelled of [
+      `/runner/${PYODIDE_VERSION.replaceAll(".", "%2E")}/worker.mjs`,
+      `/runner/${PYODIDE_VERSION}/worker%2Emjs`,
+      `/runner/${PYODIDE_VERSION}/worker.mjs/x`,
+      `/RUNNER/${PYODIDE_VERSION}/worker.mjs`,
+      `/runner/${PYODIDE_VERSION}/WORKER.MJS`,
+      `/x${WORKER_URL}`,
+    ]) {
+      const response = await call(new Request(`${ORIGIN}${spelled}`));
+      expect(response.status, spelled).toBe(404);
+      expect(response.headers.get("content-security-policy"), spelled).toBeNull();
+      expect(await response.text(), spelled).toBe("Not found");
+    }
+    for (const same of [`${WORKER_URL}/`, `${WORKER_URL}?x=1`, `${WORKER_URL}#x`]) {
+      const response = await call(new Request(`${ORIGIN}${same}`));
+      expect(response.status, same).toBe(200);
+      expect(response.headers.get("content-security-policy"), same).toContain("default-src 'none'");
+    }
+  });
+
   it("is computed on every request, and answers GET only", () => {
     expect(dynamic).toBe("force-dynamic");
     expect(Object.keys(route).sort()).toEqual(["GET", "dynamic"]);
@@ -132,6 +165,12 @@ describe("the worker's text", () => {
     // Its only import is Pyodide's loader, from the versioned path the policy allows.
     const imports = WORKER_SOURCE.match(/\bimport\s*\(([^)]*)\)|\bimport\s[^;]*;/g) ?? [];
     expect(imports).toEqual(['import(BASE + "pyodide.mjs")']);
+    // What it reads of a message: the harness, and a run's id and parts. Nothing else.
+    const read = [...WORKER_SOURCE.matchAll(/\bmessage\.(\w+)/g)].map((match) => match[1]);
+    expect([...new Set(read)].sort()).toEqual(["harness", "id", "parts", "type"]);
+    expect(WORKER_SOURCE).not.toContain("allowHostImports");
+    // It never writes to the console: a browser's console travels with error reports.
+    expect(WORKER_SOURCE).not.toMatch(/console\s*\./);
     expect(WORKER_SOURCE).toContain(`const BASE = "/pyodide/${PYODIDE_VERSION}/";`);
     expect(WORKER_SOURCE).not.toMatch(/importScripts|\beval\b|Function\(|https?:\/\//);
     // ASCII only: the response names no charset.
