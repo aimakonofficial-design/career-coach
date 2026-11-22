@@ -34,6 +34,9 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Also where the frame-ancestors rule below does not reach: Next matches a
+          // rule's source without regard to case, so /RUNNER/... is left out of it too.
+          { key: "X-Frame-Options", value: "DENY" },
         ],
       },
       {
