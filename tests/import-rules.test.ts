@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import path from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
@@ -559,19 +559,159 @@ describe("pnpm course-access, as the owner types it", () => {
   }, 60_000);
 
   it("reports wrong arguments and unknown tracks without needing a database", () => {
-    const track = run("enroll", "someone@example.test", "no-such-track");
+    const track = run("enroll", "someone@example.test", "no-such-track", "--by", "Owner");
     expect(track.status).toBe(1);
     expect(track.stderr).toContain('course-access: there is no track "no-such-track"');
     expect(track.stdout).not.toContain("Database:");
   }, 60_000);
 
-  it("refuses --by without a name, or with an address, without needing a database", () => {
-    const none = run("admin", "someone@example.test", "--by");
-    expect(none.status).toBe(1);
-    expect(none.stderr).toContain("course-access: usage: pnpm course-access admin <email> [--by");
-    const address = run("admin", "someone@example.test", "--by", "someone@example.test");
-    expect(address.status).toBe(1);
-    expect(address.stderr).toContain("course-access: --by takes a name, not an email address");
-    for (const result of [none, address]) expect(result.stdout).not.toContain("Database:");
-  }, 60_000);
+  it("refuses to run without a usable --by: exit 1, the option named, no database opened", () => {
+    const grant = ["admin", "someone@example.test"];
+    const cases: [string, string[], string][] = [
+      ["no --by", grant, "--by <name> is required"],
+      [
+        "no --by, enrolment",
+        ["enroll", "someone@example.test", "frontier"],
+        "--by <name> is required",
+      ],
+      ["--by without a name", [...grant, "--by"], "--by needs a name"],
+      ["an empty name", [...grant, "--by", ""], "--by needs a name"],
+      ["101 characters", [...grant, "--by", "x".repeat(101)], "--by takes a name of at most 100"],
+      ["a line break", [...grant, "--by", "two\nlines"], "--by takes a name on one line"],
+      ["a control character", [...grant, "--by", "bell\u0007"], "--by takes a name on one line"],
+      ["a format character", [...grant, "--by", "over\u202eride"], "--by takes a name without"],
+      ["a zero-width space", [...grant, "--by", "zero\u200bwidth"], "--by takes a name without"],
+      ["no letter or digit", [...grant, "--by", "..."], "--by takes a name with at least one"],
+      ["an address", [...grant, "--by", "someone@example.test"], "--by takes a name, not an email"],
+    ];
+    for (const [label, args, message] of cases) {
+      const result = run(...args);
+      expect(result.status, label).toBe(1);
+      expect(result.stderr, label).toContain(`course-access: ${message}`);
+      // The database is named before anything is changed; it was never opened.
+      expect(result.stdout, label).not.toContain("Database:");
+      expect(result.stdout, label).not.toContain("Recorded in access_grants");
+    }
+  }, 240_000);
+});
+
+describe("access_grants rows are kept: nothing updates or deletes one (decision 0013, item 4)", () => {
+  const read = (...parts: string[]) => readFileSync(path.join(root, ...parts), "utf8");
+  // Comments are removed and strings are kept: a `//` inside a string (an address, say)
+  // does not hide the rest of its line.
+  const code = (text: string) =>
+    text.replace(
+      /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+      (_match, text?: string) => text ?? "",
+    );
+  const tsFiles = (folder: string) =>
+    (readdirSync(path.join(root, folder), { recursive: true }) as string[])
+      .filter((name) => /\.(ts|tsx|mts|mjs|js)$/.test(name) && !name.startsWith("generated"))
+      .map((name) => path.join(folder, name))
+      // A route's folder can be named like a file (`worker.js/route.ts`).
+      .filter((name) => statSync(path.join(root, name)).isFile());
+  // SQL that removes or changes rows of the table, or the table itself.
+  // The table by any spelling: bare or quoted, with or without a schema.
+  const table = String.raw`(?<![\w"])(?:"?\w+"?\s*\.\s*)?"?access_grants\b`;
+  // SQL that removes or changes rows of the table, or the table itself. TRUNCATE and DROP
+  // TABLE take a list, so the table may stand anywhere in it.
+  const destructive = new RegExp(
+    String.raw`\b(?:(?:UPDATE|DELETE\s+FROM)\s+(?:ONLY\s+)?` +
+      String.raw`|ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?` +
+      String.raw`|(?:TRUNCATE|DROP\s+TABLE)\b[\w".,\s]*?)${table}`,
+    "i",
+  );
+
+  it("the operator repository only ever creates a row, and has no raw SQL", () => {
+    const admin = code(read("src/server/repositories/admin.ts"));
+    // The client's accessor appears twice: in the type of the transaction, and in the one call.
+    expect(admin.match(/[\w.[\]"']*accessGrant[\w.[\]"'(]*/gi)).toEqual([
+      '"accessGrant"',
+      "tx.accessGrant.create(",
+    ]);
+    expect(admin).not.toMatch(/\$(executeRaw|queryRaw)|\bsql`|access_grants/i);
+    // What it exports can grant, and nothing else (the same list at run time is in
+    // tests/course-access.test.ts).
+    expect(admin.match(/^export (?!type )[^\n]*/gm)).toEqual([
+      "export function adminRepo(db: Db) {",
+    ]);
+  });
+
+  it("no other code in src or scripts reaches the table", () => {
+    const reaching = [...tsFiles("src"), ...tsFiles("scripts")].filter((name) => {
+      const text = code(read(name));
+      return /accessGrant/i.test(text) || destructive.test(text);
+    });
+    expect(reaching).toEqual(["src/server/repositories/admin.ts"]);
+  });
+
+  it("the pattern that finds such SQL, and the comment stripper, see what they should", () => {
+    for (const sql of [
+      'DELETE FROM "access_grants" WHERE true',
+      "delete from only access_grants",
+      "DELETE FROM public.access_grants",
+      'DELETE FROM "public"."access_grants"',
+      "update access_grants set changed = false",
+      'UPDATE ONLY "public".access_grants SET changed = false',
+      "TRUNCATE TABLE access_grants",
+      "TRUNCATE access_grants",
+      "TRUNCATE TABLE ONLY public.access_grants RESTART IDENTITY",
+      'TRUNCATE "users", "access_grants" CASCADE',
+      "truncate users,\n  enrollments,\n  public.access_grants",
+      'DROP TABLE IF EXISTS "access_grants"',
+      "DROP TABLE access_grants",
+      'DROP TABLE IF EXISTS "rate_limits", "public"."access_grants" CASCADE',
+      'ALTER TABLE "access_grants" DROP COLUMN "command"',
+      "ALTER TABLE IF EXISTS ONLY public.access_grants RENAME TO old_grants",
+    ]) {
+      expect(destructive.test(sql), sql).toBe(true);
+    }
+    for (const sql of [
+      'SELECT created_at FROM "access_grants"',
+      'INSERT INTO "access_grants" ("id") VALUES (\'x\')',
+      'CREATE INDEX "i" ON "access_grants"("subject_user_id")',
+      'DROP TABLE IF EXISTS "rate_limits"; SELECT 1 FROM access_grants',
+      "TRUNCATE users; SELECT 1 FROM access_grants",
+      "DROP TABLE my_access_grants",
+      "DELETE FROM access_grants_archive",
+      'UPDATE "users" SET "role" = \'admin\' WHERE "id" IN (SELECT subject_user_id FROM access_grants)',
+      "FOREIGN KEY (subject_user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE",
+      "Recorded in access_grants: granted by",
+    ]) {
+      expect(destructive.test(sql), sql).toBe(false);
+    }
+    const kept = code(
+      [
+        'const url = "postgresql://host/name"; await run("DELETE FROM access_grants");',
+        "const other = 'https://example.test'; drop(`TRUNCATE access_grants`); // gone",
+        "/* gone: DROP TABLE access_grants */ const x = 1; // gone: accessGrant.deleteMany",
+      ].join("\n"),
+    );
+    expect(kept).toContain('"postgresql://host/name"; await run("DELETE FROM access_grants");');
+    expect(kept).toContain("'https://example.test'; drop(`TRUNCATE access_grants`);");
+    expect(kept).toContain("const x = 1;");
+    expect(kept).not.toMatch(/gone|DROP TABLE|deleteMany/);
+  });
+
+  it("no migration changes or removes rows: only the one that created the table alters it, and only its rollback drops it", () => {
+    const folder = path.join("prisma", "migrations");
+    const hits = readdirSync(path.join(root, folder), { withFileTypes: true })
+      .filter((entry: Dirent) => entry.isDirectory())
+      .flatMap((entry) =>
+        ["migration.sql", "down.sql"]
+          .filter((file) => existsSync(path.join(root, folder, entry.name, file)))
+          .filter((file) =>
+            destructive.test(read(folder, entry.name, file).replace(/--[^\n]*/g, "")),
+          )
+          .map((file) => `${entry.name.replace(/^\d+_/, "")}/${file}`),
+      );
+    // migration.sql: ALTER TABLE adds the constraints to the new, empty table.
+    expect(hits.sort()).toEqual(["access_grants/down.sql", "access_grants/migration.sql"]);
+    const up = read(folder, "20261121211142_access_grants", "migration.sql");
+    // No statement of it starts with one of these, and its ALTER TABLE lines only add.
+    expect(up).not.toMatch(/^\s*(UPDATE|DELETE|TRUNCATE|DROP)\b/im);
+    expect(up.match(/^ALTER TABLE "access_grants" (\w+)/gm)).toEqual(
+      Array.from({ length: 4 }, () => 'ALTER TABLE "access_grants" ADD'),
+    );
+  });
 });
