@@ -448,3 +448,115 @@ describe("the operator's command", () => {
     }
   });
 });
+
+describe("what the page-facing reads return carries no fingerprint (plan item A1, security's condition)", () => {
+  /** Every object reachable from a value, itself included. */
+  const objects = (value: unknown, found: object[] = []): object[] => {
+    if (typeof value !== "object" || value === null) return found;
+    found.push(value);
+    for (const inner of Object.values(value)) objects(inner, found);
+    return found;
+  };
+  const exercise = {
+    instructionsHtml: ["<p>Do it.</p>"],
+    starter: "x = ...",
+    tests: "assert x == 1",
+    testMessages: { "1": "x is 1" },
+    runtime: "pyodide",
+  };
+  // Compiled screens as the store holds them: each with its fingerprint, and one with a
+  // field no page type knows, as a later build might add.
+  const compiled = [
+    {
+      contentHash: null,
+      n: 1,
+      title: "Read",
+      conceptHtml: "<p>a</p>",
+      hook: "h",
+      example: null,
+      exercise: null,
+    },
+    {
+      contentHash: "0123456789abcdef",
+      n: 2,
+      title: "Do",
+      conceptHtml: "<p>b</p>",
+      hook: null,
+      example: { code: "x = 1", explainHtml: ["<p>e</p>"], output: "1" },
+      exercise,
+      solutionHash: "fedcba9876543210",
+    },
+  ];
+  const fullStore = () =>
+    ({
+      getCourse: (_locale: string, id: string) => ({ id }),
+      getScreens: (locale: string) => ({
+        locale,
+        sourceLocale: "en",
+        screens: compiled,
+        contentHash: "of-the-file",
+      }),
+      getScreen: (_locale: string, _id: string, n: string | number) => {
+        const screen = compiled[Number(n) - 1];
+        return screen
+          ? { screen, total: 2, sourceLocale: "en", contentHash: "of-the-answer" }
+          : null;
+      },
+      getTrack: () => ({ phases: [{ courses: ["w01-a"] }] }),
+    }) as unknown as Store;
+
+  it("no object that getScreen or getScreens returns has a contentHash key, at any depth, for a learner or an admin", async () => {
+    for (const role of ["learner", "admin"] as const) {
+      const a = await buildCourseAccess({
+        role: async () => role,
+        trackIds: async () => ["frontier"],
+        store: fullStore(),
+      });
+      const answers = [
+        a.getScreens("en", "w01-a"),
+        a.getScreens("uz", "w01-a"),
+        a.getScreen("en", "w01-a", 1),
+        a.getScreen("ru", "w01-a", "2"),
+      ];
+      for (const answer of answers) {
+        expect(answer).not.toBeNull();
+        const all = objects(answer);
+        expect(all.length).toBeGreaterThanOrEqual(2);
+        for (const object of all) expect(Object.keys(object)).not.toContain("contentHash");
+        expect(JSON.stringify(answer)).not.toMatch(
+          /contentHash|0123456789abcdef|fedcba9876543210|of-the-/,
+        );
+      }
+    }
+  });
+
+  it("a lesson is built from a list of fields: exactly these keys, so a field added to the store later does not reach a page by itself", async () => {
+    const a = await buildCourseAccess({
+      role: async () => "admin",
+      trackIds: async () => [],
+      store: fullStore(),
+    });
+    const keys = ["conceptHtml", "example", "exercise", "hook", "n", "title"];
+    const one = a.getScreen("en", "w01-a", 2)!;
+    expect(Object.keys(one).sort()).toEqual(["screen", "sourceLocale", "total"]);
+    expect(Object.keys(one.screen).sort()).toEqual(keys);
+    const all = a.getScreens("ru", "w01-a")!;
+    expect(Object.keys(all).sort()).toEqual(["locale", "screens", "sourceLocale"]);
+    for (const screen of all.screens) expect(Object.keys(screen).sort()).toEqual(keys);
+    // Everything a page shows is still there, unchanged.
+    expect(one).toEqual({
+      screen: {
+        n: 2,
+        title: "Do",
+        conceptHtml: "<p>b</p>",
+        hook: null,
+        example: { code: "x = 1", explainHtml: ["<p>e</p>"], output: "1" },
+        exercise,
+      },
+      total: 2,
+      sourceLocale: "en",
+    });
+    expect(all.screens.map((screen) => screen.n)).toEqual([1, 2]);
+    expect(a.getScreen("en", "w01-a", 3)).toBeNull();
+  });
+});

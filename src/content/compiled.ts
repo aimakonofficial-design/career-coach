@@ -32,13 +32,17 @@ export type CompiledCourse = Localised<{
  * stored beside a learner's progress and compared there; never sent to a browser and never
  * written to an export, a log or an error report.
  */
-export type CompiledScreen = {
+export type CompiledScreen = PageScreen & {
   /**
    * Null for a lesson without an exercise: nothing in it counts as a change (decision
    * 0012). The key is always written, so "no fingerprint" is a value a reader has to
    * handle and cannot be confused with a file from an older build.
    */
   contentHash: string | null;
+};
+
+/** A lesson as a page may have it: a compiled screen without its fingerprint. */
+export type PageScreen = {
   /** 1-based lesson number, as in the URL. */
   n: number;
   title: string;
