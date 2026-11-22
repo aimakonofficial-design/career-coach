@@ -110,6 +110,23 @@ describe("refuse: a handler's own refusal", () => {
     expect(await w.run(input)).toEqual({ ok: false, error: "not_found" });
   });
 
+  it("an invalid date is refused by refuse itself, so the action answers failed and never rejects", async () => {
+    const never = new Date(Number.NaN);
+    expect(() => refuse("rate_limited", never)).toThrow(TypeError);
+    for (const how of ["return", "throw"] as const) {
+      const w = world();
+      w.handler.mockImplementation(async () => {
+        const refusal = refuse("rate_limited", never);
+        if (how === "throw") throw refusal;
+        return refusal;
+      });
+      await expect(w.run(input), how).resolves.toEqual(failed);
+      expect(w.deps.report).toHaveBeenCalledTimes(1);
+    }
+    // With another code the date is not kept, so it cannot matter.
+    expect(refuse("not_found", never).retryAt).toBeUndefined();
+  });
+
   it("carries only the codes a handler may return: the guard's own codes and invented ones are not accepted", async () => {
     for (const code of ["forbidden_origin", "signed_out", "failed", "course w02-b is locked", ""]) {
       const w = world();

@@ -50,7 +50,9 @@ const isRefusal = (value: unknown): value is Refusal =>
  */
 export function refuse(code: HandlerCode, retryAt?: Date): Refusal {
   if (!HANDLER_CODES.includes(code)) throw new TypeError("refuse: not a code a handler may use");
-  const refusal = Object.freeze(new Refusal(code, code === "rate_limited" ? retryAt : undefined));
+  const until = code === "rate_limited" ? retryAt : undefined;
+  if (until && Number.isNaN(until.getTime())) throw new TypeError("refuse: not a valid date");
+  const refusal = Object.freeze(new Refusal(code, until));
   refusals.add(refusal);
   return refusal;
 }
