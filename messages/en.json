@@ -99,5 +99,17 @@
     "unsafe": "The worker failed its safety check and will not run any code. Reload the page; if this stays, the worker's security policy is not being sent.",
     "failed": "Python could not be loaded. Check your connection and reload the page.",
     "output": "Output of the test program"
+  },
+  "refusal": {
+    "forbidden_origin": "This request did not come from this site, so it was refused. Reload the page and try again.",
+    "signed_out": "You are signed out. Sign in again, then repeat what you were doing.",
+    "invalid": "The site could not read this request. Reload the page and try again.",
+    "rate_limited": "Too many requests in a short time. Wait a minute, then try again.",
+    "not_found": "This lesson is not available. Go back to the course and open the lesson from there.",
+    "failed": "Something went wrong on our side and this was not saved. Try again in a moment.",
+    "no_fetch_metadata": "This browser is too old for the exercises. Update it, or open the site in a current Chrome, Edge, Firefox or Safari.",
+    "too_large": "This code is too long to save: the limit is 50,000 characters. Shorten it and try again.",
+    "bad_characters": "This code holds a character that cannot be saved (a null character or a broken symbol). Delete it and try again.",
+    "conflict": "Newer code was saved from another device."
   }
 }
