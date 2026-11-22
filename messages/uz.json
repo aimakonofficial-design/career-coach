@@ -93,12 +93,33 @@
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",
-    "intro": "Ishlab chiqish va testlar uchun sahifa. U Python vorkerini ishga tushiradi, vorker o‘z cheklovlarini tekshiradi va bitta tayyor dastur bajariladi.",
-    "starting": "Python ishga tushirilmoqda…",
+    "intro": "Ishlab chiqish va testlar uchun sahifa. U Python vorkerini ishga tushiradi, vorker o‘z cheklovlarini tekshiradi va «Ishga tushirish» bosilganda quyidagi kodni shu vorkerda bajaradi.",
+    "loading": "Python yuklanmoqda… {percent}% (taxminan 6 MB, bu qurilmada birinchi marta)",
+    "preparing": "Python shu ishga tushirish uchun tayyorlanmoqda…",
     "ready": "Python tayyor (Pyodide {version}).",
+    "running": "Bajarilmoqda…",
     "unsafe": "Vorker xavfsizlik tekshiruvidan o‘tmadi va hech qanday kodni bajarmaydi. Sahifani qayta yuklang; xabar qolsa, vorkerning xavfsizlik siyosati yuborilmayapti.",
-    "failed": "Python yuklanmadi. Internet aloqasini tekshirib, sahifani qayta yuklang.",
+    "failed": "Python yuklanmadi. Internet aloqasini tekshirib, «Qayta urinish»ni bosing.",
+    "failedTimeout": "Python 60 soniya ichida yuklanmadi va yuklash to‘xtatildi. Internet aloqasini tekshirib, «Qayta urinish»ni bosing.",
+    "retry": "Qayta urinish",
     "unsupported": "Bu brauzer Python’ni shu yerda ishga tushira olmaydi: unda modul vorkerlari yoki WebAssembly yo‘q. Hech narsa ishga tushirilmadi. Chrome, Edge, Firefox yoki Safari’ning joriy versiyasidan foydalaning.",
-    "output": "Test dasturining natijasi"
+    "selfTest": "Vorkerning o‘zini tekshirishi",
+    "steps": {
+      "control": "Pyodide fayli javob berdi",
+      "refused": "Pyodide papkasidan tashqaridagi so‘rov rad etildi",
+      "controlAgain": "Pyodide fayli yana javob berdi"
+    },
+    "code": "Python kodi",
+    "run": "Ishga tushirish",
+    "output": "Natija",
+    "errors": "Xatolar chiqishi",
+    "cut": "… qolgani kesildi: faqat dastlabki 500 qator yoki 64 000 belgi ko‘rsatiladi.",
+    "errorLine": "{line}-qator",
+    "ended": {
+      "timeout": "Kodingiz 10 soniyadan ortiq ishladi va to‘xtatildi. Tugamaydigan sikl yoki uzoq kutishni qidiring.",
+      "flood": "Kodingiz bu sahifa qabul qila oladiganidan ko‘p matn chiqardi va to‘xtatildi. Kamroq chiqaring yoki tugamaydigan siklni qidiring.",
+      "failed": "Ishga tushirish kutilmaganda to‘xtadi, ko‘rsatadigan narsa yo‘q. Qayta urinish uchun «Ishga tushirish»ni bosing.",
+      "unavailable": "Python bu yerda mavjud emas, shuning uchun hech narsa ishga tushirilmadi."
+    }
   }
 }

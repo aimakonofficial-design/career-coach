@@ -77,12 +77,22 @@ describe("starting", () => {
     worker?.say({ type: "progress", loaded: 900_000 });
     worker?.say({ type: "ready", version: "1.0" });
     expect(states).toEqual([
-      { phase: "loading", steps: [], loaded: 0 },
-      { phase: "loading", steps: ["control"], loaded: 0 },
-      { phase: "loading", steps: ["control", "refused"], loaded: 0 },
-      { phase: "loading", steps: ["control", "refused", "control-again"], loaded: 0 },
-      { phase: "loading", steps: ["control", "refused", "control-again"], loaded: 300_000 },
-      { phase: "loading", steps: ["control", "refused", "control-again"], loaded: 900_000 },
+      { phase: "loading", steps: [], loaded: 0, again: false },
+      { phase: "loading", steps: ["control"], loaded: 0, again: false },
+      { phase: "loading", steps: ["control", "refused"], loaded: 0, again: false },
+      { phase: "loading", steps: ["control", "refused", "control-again"], loaded: 0, again: false },
+      {
+        phase: "loading",
+        steps: ["control", "refused", "control-again"],
+        loaded: 300_000,
+        again: false,
+      },
+      {
+        phase: "loading",
+        steps: ["control", "refused", "control-again"],
+        loaded: 900_000,
+        again: false,
+      },
       { phase: "ready", version: "1.0" },
     ]);
   });
@@ -117,7 +127,7 @@ describe("starting", () => {
     workers[0]?.say({ type: "progress", loaded: 200 });
     workers[0]?.say({ type: "progress", loaded: "900" });
     workers[0]?.say({ type: "progress", loaded: -5 });
-    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 500 });
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 500, again: false });
   });
 });
 
@@ -229,7 +239,6 @@ describe("after 'ready' the program is in the worker: what it says about the wor
     const { runner, workers, states, reported } = setup();
     workers[0]?.boot("1.0");
     workers[1]?.boot("1.0");
-    const before = states.length;
     const forged = [
       { type: "unsafe" },
       { type: "unsupported" },
@@ -237,8 +246,12 @@ describe("after 'ready' the program is in the worker: what it says about the wor
       { type: "step", step: "control" },
       { type: "progress", loaded: 5 },
     ];
+    let before = states.length;
     for (const message of forged) workers[0]?.say(message);
+    expect(states).toHaveLength(before);
     const run = runner.run(parts);
+    expect(states.at(-1)).toEqual({ phase: "running" });
+    before = states.length;
     for (const message of forged) workers[0]?.say(message);
     expect(states).toHaveLength(before);
     expect(reported).toEqual([]);
@@ -299,7 +312,7 @@ describe("a download that never completes, and Retry", () => {
     const [old] = workers;
     runner.retry();
     expect(workers).toHaveLength(2);
-    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0 });
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0, again: false });
     expect(workers[1]?.sent).toEqual([{ type: "init", harness: "HARNESS" }]);
     // The stopped worker's handlers are gone: whatever it would say is not heard.
     expect(old?.onmessage).toBeNull();
@@ -349,7 +362,7 @@ describe("a download that never completes, and Retry", () => {
     workers[0]?.say({ type: "result", id: workers[0].runId, result });
     await run;
     expect(workers).toHaveLength(3);
-    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0 });
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0, again: true });
   });
 
   // With the first worker ready and the network gone, each failed spare used to start the
@@ -377,16 +390,48 @@ describe("a download that never completes, and Retry", () => {
     });
   }
 
-  it("a ready worker that breaks while idle is dropped, not replaced; the next Run starts one", async () => {
-    const { runner, workers } = setup();
+  it("a ready worker that breaks while idle is dropped and not replaced while another is left", async () => {
+    const { workers, now } = setup();
+    workers[0]?.boot();
+    workers[1]?.boot();
+    workers[0]?.onerror?.({ preventDefault: () => {} });
+    await vi.advanceTimersByTimeAsync(10 * LOAD_LIMIT_MS);
+    expect(workers).toHaveLength(2);
+    expect(now()).toEqual({ phase: "ready", version: "1.0" });
+  });
+
+  it("when the last worker is lost, one is started: 'loading' always has a worker and a time limit", async () => {
+    // The spare never loaded, and then the ready worker broke while idle. Without a new
+    // worker the state would read "loading" for good, with nothing loading.
+    const { runner, workers, now } = setup();
+    workers[0]?.boot();
+    workers[1]?.say({ type: "failed", message: "x" });
+    workers[0]?.onerror?.({ preventDefault: () => {} });
+    expect(workers).toHaveLength(3);
+    expect(workers[2]?.sent).toEqual([{ type: "init", harness: "HARNESS" }]);
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0, again: true });
+    // It has the 60 seconds, and if it does not load the page says so: once, with no more workers.
+    vi.advanceTimersByTime(LOAD_LIMIT_MS - 1);
+    expect(now()?.phase).toBe("loading");
+    vi.advanceTimersByTime(1);
+    expect(now()).toEqual({ phase: "failed", reason: "timeout" });
+    await vi.advanceTimersByTimeAsync(10 * LOAD_LIMIT_MS);
+    expect(workers).toHaveLength(3);
+    // And Retry then works.
+    runner.retry();
+    workers[3]?.boot();
+    expect(now()).toEqual({ phase: "ready", version: "1.0" });
+  });
+
+  it("the same when both were ready and both break: one new worker, which loads and runs", async () => {
+    const { runner, workers, now } = setup();
     workers[0]?.boot();
     workers[1]?.boot();
     workers[0]?.onerror?.({ preventDefault: () => {} });
     workers[1]?.onerror?.({ preventDefault: () => {} });
-    await vi.advanceTimersByTimeAsync(10 * LOAD_LIMIT_MS);
-    expect(workers).toHaveLength(2);
-    const run = runner.run(parts);
     expect(workers).toHaveLength(3);
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0, again: true });
+    const run = runner.run(parts);
     workers[2]?.boot();
     await vi.advanceTimersByTimeAsync(0);
     workers[2]?.say({ type: "result", id: workers[2].runId, result });
@@ -429,6 +474,31 @@ describe("a Run", () => {
     expect(workers[0]?.sent.filter((m) => m.type === "run")).toHaveLength(1);
     workers[1]?.say({ type: "result", id: 2, result });
     expect(await second).toEqual({ kind: "result", result });
+  });
+
+  it("the state is 'running' while a program is in the worker, never 'ready'", async () => {
+    const { runner, workers, states } = setup();
+    workers[0]?.boot();
+    workers[1]?.boot();
+    const from = states.length;
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "loaded", id: 1 });
+    expect(states.slice(from)).toEqual([{ phase: "running" }]);
+    workers[0]?.say({ type: "result", id: 1, result });
+    await run;
+    // Then the spare is the worker for the next Run.
+    expect(states.slice(from)).toEqual([{ phase: "running" }, { phase: "ready", version: "1.0" }]);
+  });
+
+  it("after a Run that ends before the spare is ready, 'loading' says it is not the first time", async () => {
+    const { runner, workers, states } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "result", id: 1, result });
+    await run;
+    expect(states.at(-1)).toEqual({ phase: "loading", steps: [], loaded: 0, again: true });
+    workers[1]?.boot();
+    expect(states.at(-1)).toEqual({ phase: "ready", version: "1.0" });
   });
 
   it("pressed while Python loads: waits for the worker, then runs", async () => {

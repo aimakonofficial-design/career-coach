@@ -1,49 +1,144 @@
 "use client";
 
 import { captureMessage } from "@sentry/nextjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
 import { PY_HARNESS } from "@/content/py-harness";
-import { browserWorker, createRunner, type RunnerState } from "@/runner/client";
+import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
+import { outcomeOf, type Outcome } from "@/runner/outcome";
+import { PYODIDE_LOAD_BYTES, type SelfTestStep } from "@/runner/protocol";
 
-// The one program this page runs. Nothing typed, pasted or taken from the address runs here.
-const PROGRAM = 'import sys\nprint("Python", sys.version_info.major, "says", sum(range(10)))';
+// What the box holds at first. Code comes from typing or pasting here and from nowhere
+// else (never the address or another window), and runs only when Run is pressed.
+const STARTER = 'import sys\nprint("Python", sys.version_info.major, "says", sum(range(10)))';
+const STEP_KEYS = {
+  control: "control",
+  refused: "refused",
+  "control-again": "controlAgain",
+} as const;
 
 export function RunnerCheck() {
   const t = useTranslations("devRunner");
-  const [state, setState] = useState<RunnerState>({ phase: "loading", steps: [], loaded: 0 });
-  const [output, setOutput] = useState<string>();
+  const [state, setState] = useState<RunnerState>({
+    phase: "loading",
+    steps: [],
+    loaded: 0,
+    again: false,
+  });
+  const [steps, setSteps] = useState<readonly SelfTestStep[]>([]);
+  const [version, setVersion] = useState("");
+  const [code, setCode] = useState(STARTER);
+  const [waiting, setWaiting] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>();
+  const runner = useRef<Runner | null>(null);
 
   useEffect(() => {
-    const runner = createRunner({
+    const made = createRunner({
       harness: PY_HARNESS,
       createWorker: browserWorker,
-      onState: setState,
+      onState: (next) => {
+        setState(next);
+        if (next.phase === "ready") setVersion(next.version);
+        if (next.phase === "loading" && (next.steps.length > 0 || !next.again))
+          setSteps(next.steps);
+      },
       // A fixed sentence and one of two reasons: no code and nothing a program printed.
       onUnsafe: (reason) => captureMessage(`The runner's self-test failed: ${reason}`),
     });
-    // It waits for the worker: nothing runs unless the self-test passed.
-    void runner.run([{ name: "program", code: PROGRAM, mode: "run" }]).then((end) => {
-      if (end.kind !== "result") return;
-      const { error, stdout } = end.result;
-      // Text only, and never the browser's console: that would travel with error reports.
-      setOutput(error ? `${error.type}: ${error.message}` : stdout);
-    });
-    return () => runner.dispose();
+    runner.current = made;
+    return () => made.dispose();
   }, []);
 
-  const phase = state.phase === "loading" ? "starting" : state.phase;
+  async function run() {
+    if (!runner.current || waiting) return;
+    setWaiting(true);
+    setOutcome(undefined);
+    // It waits for a worker if none is ready. What comes back is shown as text only, and
+    // never written to the browser's console: that would travel with an error report.
+    const end = await runner.current.run([{ name: "program", code, mode: "run" }]);
+    setOutcome(outcomeOf(end));
+    setWaiting(false);
+  }
+
+  // What the status line says. The next worker starting after a Run is not news: the line
+  // stays "ready" (Run works, and waits for it) unless a Run is waiting for that worker.
+  const warming = state.phase === "loading" && state.again;
+  const shown = warming ? (waiting ? "preparing" : "ready") : state.phase;
+  const timedOut = state.phase === "failed" && state.reason === "timeout";
+  const percent =
+    state.phase === "loading"
+      ? Math.min(99, Math.floor((100 * state.loaded) / PYODIDE_LOAD_BYTES))
+      : 0;
+  const stopped = ["unsupported", "unsafe", "failed"].includes(state.phase);
+
   return (
     <>
-      <p role="status" data-state={phase}>
-        {t(phase, { version: state.phase === "ready" ? state.version : "" })}
+      <p role="status" data-state={shown}>
+        {t(timedOut ? "failedTimeout" : shown, { version, percent })}
       </p>
-      {output !== undefined && (
-        <section className="flex flex-col gap-2">
+      {state.phase === "failed" && (
+        <Button className="h-11 self-start px-4" onClick={() => runner.current?.retry()}>
+          {t("retry")}
+        </Button>
+      )}
+      {steps.length > 0 && (
+        <ol aria-label={t("selfTest")} className="text-muted-foreground list-decimal pl-6 text-sm">
+          {steps.map((step) => (
+            <li key={step} data-step={step}>
+              {t(`steps.${STEP_KEYS[step]}`)}
+            </li>
+          ))}
+        </ol>
+      )}
+      <label className="flex flex-col gap-2 font-medium">
+        {t("code")}
+        <textarea
+          className="border-input min-h-40 w-full rounded-lg border bg-transparent p-3 font-mono text-base font-normal"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </label>
+      <Button className="h-11 self-start px-6" onClick={run} disabled={waiting || stopped}>
+        {t("run")}
+      </Button>
+      {outcome && outcome.kind !== "result" && (
+        <p data-outcome={outcome.kind}>{t(`ended.${outcome.kind}`)}</p>
+      )}
+      {outcome?.kind === "result" && (
+        <section className="flex flex-col gap-2" data-outcome="result">
           <h2 className="font-medium">{t("output")}</h2>
-          <pre className="bg-muted rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap">
-            {output}
+          <pre
+            data-console="stdout"
+            className="bg-muted max-h-96 overflow-y-auto rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap"
+          >
+            {outcome.stdout.text}
           </pre>
+          {outcome.stdout.cut && <p data-cut>{t("cut")}</p>}
+          {outcome.stderr.text !== "" && (
+            <>
+              <h2 className="font-medium">{t("errors")}</h2>
+              <pre
+                data-console="stderr"
+                className="bg-muted max-h-96 overflow-y-auto rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap"
+              >
+                {outcome.stderr.text}
+              </pre>
+              {outcome.stderr.cut && <p>{t("cut")}</p>}
+            </>
+          )}
+          {outcome.error && (
+            <p data-python-error={outcome.error.type}>
+              <span lang="en" className="font-mono text-sm break-words">
+                {outcome.error.type}: {outcome.error.message}
+              </span>
+              {outcome.error.line !== null && ` (${t("errorLine", { line: outcome.error.line })})`}
+            </p>
+          )}
         </section>
       )}
     </>
