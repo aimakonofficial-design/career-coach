@@ -38,9 +38,12 @@ describe("what code outside src/server may import", () => {
     'export const x = async () => import("../../../server/repositories/admin");',
     'export const x = async () => import("@/generated/prisma/client");',
     'export const x = async () => import("@prisma/client");',
+    'import { contentFingerprints } from "@/server/fingerprints";',
+    'import { contentFingerprints } from "../../../server/fingerprints.ts";',
+    'export const x = async () => import("@/server/fingerprints");',
   ];
 
-  it("forbids the content store, the operator repository and the Prisma client, by any spelling", async () => {
+  it("forbids the content store, its fingerprints, the operator repository and the Prisma client, by any spelling", async () => {
     for (const code of forbidden) {
       for (const file of [
         page,
@@ -71,17 +74,48 @@ describe("what code outside src/server may import", () => {
     }
   }, 60_000);
 
-  it("in src, only the access layer imports the content store and nothing imports the operator repository", () => {
+  it("in src, only the access layer and the fingerprint reader import the content store and nothing imports the operator repository", () => {
     const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
       (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated"),
     );
     expect(files.length).toBeGreaterThan(20);
     const importing = (pattern: RegExp) =>
       files.filter((name) => pattern.test(readFileSync(path.join(root, "src", name), "utf8")));
+    // The second reader hands fingerprints to repositories and nothing else (plan item D1).
     expect(importing(/from "(\.\/|\.\.\/|@\/server\/)content"/).sort()).toEqual([
       "server/course-access.ts",
+      "server/fingerprints.ts",
     ]);
     expect(importing(/repositories\/admin|from "\.\/admin"/)).toEqual([]);
+  });
+
+  it("fingerprints stay in the build, the store's types and the repositories that compare them", () => {
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
+      (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated"),
+    );
+    const source = (name: string) => readFileSync(path.join(root, "src", name), "utf8");
+    const production = files.filter((name) => !/\.test\.tsx?$/.test(name));
+    // Whoever names the field or the column is on this list on purpose. A page, a component,
+    // an action or a route never is: they get a boolean from a repository.
+    expect(
+      production.filter((name) => /contentHash|content_hash|itemHash/i.test(source(name))).sort(),
+    ).toEqual([
+      "content/compile.ts",
+      "content/compiled.ts",
+      "server/fingerprints.ts",
+      "server/repositories/lesson-progress.ts",
+      "server/repositories/practice-code.ts",
+    ]);
+    // The reader is imported only inside src/server, and never by an action file.
+    const importers = production.filter((name) => /from "[^"]*\/fingerprints"/.test(source(name)));
+    expect(importers.filter((name) => !/^server\/(?!actions\/)/.test(name))).toEqual([]);
+    // No repository takes a fingerprint as an argument: it reads the content's.
+    for (const name of ["lesson-progress.ts", "practice-code.ts"]) {
+      const repository = source(`server/repositories/${name}`);
+      const signatures = repository.match(/^    async \w+\([^)]*\)/gm) ?? [];
+      expect(signatures.length, name).toBeGreaterThanOrEqual(2);
+      expect(signatures.filter((signature) => /hash|fingerprint/i.test(signature))).toEqual([]);
+    }
   });
 
   it("the record of grants is written by the operator repository only, and only ever added to", () => {

@@ -35,6 +35,7 @@ const eslintConfig = [
     // - Course content only through the access layer, which checks enrolment
     //   (docs/decisions/0010); never the content store itself.
     // - Never the operator-only repository.
+    // - Never the content's fingerprints (plan for Phase 2, section 12.2).
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/server/**"],
     rules: {
@@ -51,6 +52,10 @@ const eslintConfig = [
               message: "Use courseAccess() from @/server/course-access: it checks enrolment.",
             },
             {
+              group: ["**/server/fingerprints", "**/server/fingerprints.*"],
+              message: "Fingerprints never leave src/server; a repository answers with a boolean.",
+            },
+            {
               group: ["**/server/repositories/admin", "**/server/repositories/admin.*"],
               message: "Operator actions run from the command line only.",
             },
@@ -62,7 +67,7 @@ const eslintConfig = [
         {
           // The import rules above see `import … from`; this sees `await import("…")`.
           selector:
-            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
+            "ImportExpression[source.value=/server\\/(content|fingerprints|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
           message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
         },
       ],
@@ -80,7 +85,7 @@ const eslintConfig = [
         {
           // The import rules above see `import … from`; this sees `await import("…")`.
           selector:
-            "ImportExpression[source.value=/server\\/(content|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
+            "ImportExpression[source.value=/server\\/(content|fingerprints|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
           message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
         },
         {
