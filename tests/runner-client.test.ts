@@ -1,0 +1,512 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  browserWorker,
+  createRunner,
+  type RunEnd,
+  LOAD_LIMIT_MS,
+  MAX_MESSAGES,
+  RUN_LIMIT_MS,
+  type RunnerState,
+  type WorkerLike,
+} from "../src/runner/client";
+import { MAX_MESSAGE_SIZE, WORKER_URL, type ToWorker } from "../src/runner/protocol";
+
+const result = { stdout: "42\n", stderr: "", error: null };
+const parts = [{ name: "program", code: "print(42)", mode: "run" as const }];
+
+class FakeWorker implements WorkerLike {
+  sent: ToWorker[] = [];
+  terminated = false;
+  onmessage: WorkerLike["onmessage"] = null;
+  onerror: WorkerLike["onerror"] = null;
+  postMessage(message: ToWorker) {
+    this.sent.push(message);
+  }
+  terminate() {
+    this.terminated = true;
+  }
+  /** The worker says something. After terminate() a real worker cannot. */
+  say(data: unknown) {
+    this.onmessage?.({ data });
+  }
+  boot(version = "1.0") {
+    for (const step of ["control", "refused", "control-again"]) this.say({ type: "step", step });
+    this.say({ type: "ready", version });
+  }
+  get runId() {
+    const run = this.sent.find((message) => message.type === "run");
+    return run?.type === "run" ? run.id : -1;
+  }
+}
+
+function setup(create?: () => WorkerLike | null) {
+  const workers: FakeWorker[] = [];
+  const states: RunnerState[] = [];
+  const reported: unknown[][] = [];
+  const runner = createRunner({
+    harness: "HARNESS",
+    createWorker:
+      create ??
+      (() => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker;
+      }),
+    onState: (state) => states.push(state),
+    onUnsafe: (...told) => reported.push(told),
+  });
+  return { runner, workers, states, reported, now: () => states.at(-1) };
+}
+const ended = async (run: Promise<RunEnd>) => {
+  await vi.advanceTimersByTimeAsync(0);
+  return Promise.race([run, Promise.resolve("pending" as const)]);
+};
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+describe("starting", () => {
+  it("sends the harness first, shows the self-test's steps and the bytes, then ready", () => {
+    const { workers, states } = setup();
+    const [worker] = workers;
+    expect(worker?.sent).toEqual([{ type: "init", harness: "HARNESS" }]);
+    worker?.say({ type: "step", step: "control" });
+    worker?.say({ type: "step", step: "refused" });
+    worker?.say({ type: "step", step: "control-again" });
+    worker?.say({ type: "progress", loaded: 300_000 });
+    worker?.say({ type: "progress", loaded: 900_000 });
+    worker?.say({ type: "ready", version: "1.0" });
+    expect(states).toEqual([
+      { phase: "loading", steps: [], loaded: 0 },
+      { phase: "loading", steps: ["control"], loaded: 0 },
+      { phase: "loading", steps: ["control", "refused"], loaded: 0 },
+      { phase: "loading", steps: ["control", "refused", "control-again"], loaded: 0 },
+      { phase: "loading", steps: ["control", "refused", "control-again"], loaded: 300_000 },
+      { phase: "loading", steps: ["control", "refused", "control-again"], loaded: 900_000 },
+      { phase: "ready", version: "1.0" },
+    ]);
+  });
+
+  it("starts a spare once the first worker is ready, and not before", () => {
+    const { workers } = setup();
+    expect(workers).toHaveLength(1);
+    workers[0]?.boot();
+    expect(workers).toHaveLength(2);
+    workers[1]?.boot();
+    expect(workers).toHaveLength(2);
+  });
+
+  it("does not believe 'ready' from a worker that did not report the whole self-test, in order", () => {
+    for (const steps of [
+      [],
+      ["control"],
+      ["control", "refused"],
+      ["refused", "control", "control-again"],
+    ]) {
+      const { workers, now } = setup();
+      for (const step of steps) workers[0]?.say({ type: "step", step });
+      workers[0]?.say({ type: "ready", version: "1.0" });
+      expect(now(), steps.join()).toEqual({ phase: "failed", reason: "error" });
+      expect(workers[0]?.terminated).toBe(true);
+    }
+  });
+
+  it("progress never goes down, and a progress that is not a number changes nothing", () => {
+    const { workers, now } = setup();
+    workers[0]?.say({ type: "progress", loaded: 500 });
+    workers[0]?.say({ type: "progress", loaded: 200 });
+    workers[0]?.say({ type: "progress", loaded: "900" });
+    workers[0]?.say({ type: "progress", loaded: -5 });
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 500 });
+  });
+});
+
+describe("a browser that cannot start the runner", () => {
+  it("is unsupported, for good: no worker, Run runs nothing, Retry does nothing", async () => {
+    const create = vi.fn(() => null);
+    const { runner, now } = setup(create);
+    expect(now()).toEqual({ phase: "unsupported" });
+    expect(await runner.run(parts)).toEqual({ kind: "unavailable" });
+    runner.retry();
+    expect(now()).toEqual({ phase: "unsupported" });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a worker that reports no WebAssembly makes it unsupported too", async () => {
+    const { runner, workers, now } = setup();
+    workers[0]?.say({ type: "unsupported" });
+    expect(now()).toEqual({ phase: "unsupported" });
+    expect(workers[0]?.terminated).toBe(true);
+    expect(await runner.run(parts)).toEqual({ kind: "unavailable" });
+    runner.retry();
+    expect(workers).toHaveLength(1);
+  });
+
+  it("browserWorker: no Worker, no WebAssembly, classic workers only, or a refusal give null", () => {
+    const made: { url: string; terminated: boolean }[] = [];
+    const worker = (readsType: boolean) =>
+      class {
+        terminated = false;
+        constructor(url: string, options: WorkerOptions) {
+          if (readsType) expect(options.type).toBe("module");
+          made.push(Object.assign(this, { url }));
+        }
+        terminate() {
+          this.terminated = true;
+        }
+      };
+    vi.stubGlobal("Worker", undefined);
+    expect(browserWorker()).toBeNull();
+    vi.stubGlobal("Worker", worker(true));
+    expect(browserWorker()).toBe(made[0]);
+    expect(made[0]).toMatchObject({ url: WORKER_URL, terminated: false });
+    // Module workers unknown: `type` is never read, and the classic worker is stopped.
+    vi.stubGlobal("Worker", worker(false));
+    expect(browserWorker()).toBeNull();
+    expect(made[1]?.terminated).toBe(true);
+    vi.stubGlobal(
+      "Worker",
+      class {
+        constructor() {
+          throw new Error("refused");
+        }
+      },
+    );
+    expect(browserWorker()).toBeNull();
+    vi.stubGlobal("Worker", worker(true));
+    vi.stubGlobal("WebAssembly", undefined);
+    expect(browserWorker()).toBeNull();
+    expect(made).toHaveLength(2);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("unsafe", () => {
+  it("is final: every worker is stopped, nothing runs, Retry does nothing", async () => {
+    const { runner, workers, now } = setup();
+    workers[0]?.boot();
+    workers[1]?.say({ type: "step", step: "control" });
+    workers[1]?.say({ type: "unsafe" });
+    expect(now()).toEqual({ phase: "unsafe", reason: "not-refused" });
+    expect(workers.map((worker) => worker.terminated)).toEqual([true, true]);
+    expect(await runner.run(parts)).toEqual({ kind: "unavailable" });
+    runner.retry();
+    expect(workers).toHaveLength(2);
+    expect(workers.flatMap((worker) => worker.sent).some((m) => m.type === "run")).toBe(false);
+  });
+
+  it("tells a request that was answered from a refusal the browser did not report, once, and says nothing else", () => {
+    const answered = setup();
+    answered.workers[0]?.say({ type: "step", step: "control" });
+    answered.workers[0]?.say({ type: "unsafe", message: "print('mine')", code: "x = 1" });
+    expect(answered.now()).toEqual({ phase: "unsafe", reason: "not-refused" });
+    expect(answered.reported).toEqual([["not-refused"]]);
+
+    const unreported = setup();
+    unreported.workers[0]?.say({ type: "step", step: "control" });
+    unreported.workers[0]?.say({ type: "step", step: "refused" });
+    unreported.workers[0]?.say({ type: "unsafe" });
+    expect(unreported.now()).toEqual({ phase: "unsafe", reason: "not-reported" });
+    expect(unreported.reported).toEqual([["not-reported"]]);
+
+    // A worker that says "unsafe" before any step: the request cannot be said to have been refused.
+    const silent = setup();
+    silent.workers[0]?.say({ type: "unsafe" });
+    expect(silent.reported).toEqual([["not-refused"]]);
+  });
+
+  it("a run that was waiting for the worker ends without running", async () => {
+    const { runner, workers } = setup();
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "unsafe" });
+    expect(await run).toEqual({ kind: "unavailable" });
+    expect(workers[0]?.sent).toHaveLength(1);
+  });
+});
+
+describe("after 'ready' the program is in the worker: what it says about the worker is not read", () => {
+  it("ready, step, progress, unsafe and unsupported from a ready worker change nothing", async () => {
+    const { runner, workers, states, reported } = setup();
+    workers[0]?.boot("1.0");
+    workers[1]?.boot("1.0");
+    const before = states.length;
+    const forged = [
+      { type: "unsafe" },
+      { type: "unsupported" },
+      { type: "ready", version: "6.6.6" },
+      { type: "step", step: "control" },
+      { type: "progress", loaded: 5 },
+    ];
+    for (const message of forged) workers[0]?.say(message);
+    const run = runner.run(parts);
+    for (const message of forged) workers[0]?.say(message);
+    expect(states).toHaveLength(before);
+    expect(reported).toEqual([]);
+    expect(workers.map((worker) => worker.terminated)).toEqual([false, false]);
+    workers[0]?.say({ type: "result", id: 1, result });
+    expect(await run).toEqual({ kind: "result", result });
+    // The next Run still has its worker, and the state is still "ready" with the real version.
+    expect(states.at(-1)).toEqual({ phase: "ready", version: "1.0" });
+    for (const message of forged) workers[1]?.say(message);
+    expect(states.at(-1)).toEqual({ phase: "ready", version: "1.0" });
+  });
+
+  it("they are still counted: forged messages cannot be sent without end", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    for (let i = 0; i <= MAX_MESSAGES; i++) workers[0]?.say({ type: "unsafe" });
+    expect(await run).toEqual({ kind: "flood" });
+  });
+});
+
+describe("a download that never completes, and Retry", () => {
+  it("stops the worker at the time limit and says so; not a moment before", () => {
+    const { workers, now } = setup();
+    workers[0]?.say({ type: "step", step: "control" });
+    vi.advanceTimersByTime(LOAD_LIMIT_MS - 1);
+    expect(now()?.phase).toBe("loading");
+    expect(workers[0]?.terminated).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(now()).toEqual({ phase: "failed", reason: "timeout" });
+    expect(workers[0]?.terminated).toBe(true);
+  });
+
+  it("a worker that goes silent, or says only what cannot be read, is stopped at the limit too", () => {
+    // What a missing pyodide.asm.wasm does: the self-test passes and then nothing comes.
+    const silent = setup();
+    for (const step of ["control", "refused", "control-again"]) {
+      silent.workers[0]?.say({ type: "step", step });
+    }
+    vi.advanceTimersByTime(LOAD_LIMIT_MS);
+    expect(silent.now()).toEqual({ phase: "failed", reason: "timeout" });
+    expect(silent.workers[0]?.terminated).toBe(true);
+
+    const noise = setup();
+    for (const junk of [null, 7, "ready", [], {}, { type: "nothing" }, { type: "ready" }]) {
+      noise.workers[0]?.say(junk);
+    }
+    vi.advanceTimersByTime(LOAD_LIMIT_MS - 1);
+    expect(noise.now()?.phase).toBe("loading");
+    vi.advanceTimersByTime(1);
+    expect(noise.now()).toEqual({ phase: "failed", reason: "timeout" });
+    expect(noise.workers[0]?.terminated).toBe(true);
+  });
+
+  it("Retry starts a new worker that does the whole self-test again; the old one is never used", async () => {
+    const { runner, workers, now } = setup();
+    vi.advanceTimersByTime(LOAD_LIMIT_MS);
+    const [old] = workers;
+    runner.retry();
+    expect(workers).toHaveLength(2);
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0 });
+    expect(workers[1]?.sent).toEqual([{ type: "init", harness: "HARNESS" }]);
+    // The stopped worker's handlers are gone: whatever it would say is not heard.
+    expect(old?.onmessage).toBeNull();
+    expect(old?.onerror).toBeNull();
+    // The new one is not ready by the old one's steps: it needs its own.
+    workers[1]?.say({ type: "ready", version: "1.0" });
+    expect(now()).toEqual({ phase: "failed", reason: "error" });
+    runner.retry();
+    workers[2]?.boot();
+    expect(now()).toEqual({ phase: "ready", version: "1.0" });
+    const run = runner.run(parts);
+    workers[2]?.say({ type: "result", id: workers[2].runId, result });
+    expect(await run).toEqual({ kind: "result", result });
+    expect(old?.sent).toHaveLength(1);
+    expect(workers[1]?.sent).toHaveLength(1);
+  });
+
+  it("a worker that reports 'failed' or breaks is stopped; Retry works; its text goes nowhere", () => {
+    const { runner, workers, states } = setup();
+    workers[0]?.say({ type: "failed", message: "SECRET-MARKER print('mine')" });
+    expect(states.at(-1)).toEqual({ phase: "failed", reason: "error" });
+    expect(JSON.stringify(states)).not.toContain("SECRET-MARKER");
+    expect(workers[0]?.terminated).toBe(true);
+    runner.retry();
+    const prevented = vi.fn();
+    workers[1]?.onerror?.({ preventDefault: prevented });
+    expect(prevented).toHaveBeenCalledOnce();
+    expect(states.at(-1)).toEqual({ phase: "failed", reason: "error" });
+    expect(workers[1]?.terminated).toBe(true);
+    // Retry is for "failed" only, and once: a second call while loading starts nothing.
+    runner.retry();
+    runner.retry();
+    expect(workers).toHaveLength(3);
+  });
+
+  it("a spare that fails is dropped quietly, and asked for again after the next Run", async () => {
+    const { runner, workers, now } = setup();
+    workers[0]?.boot();
+    workers[1]?.say({ type: "failed", message: "x" });
+    expect(now()).toEqual({ phase: "ready", version: "1.0" });
+    expect(workers[1]?.terminated).toBe(true);
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "result", id: workers[0].runId, result });
+    await run;
+    expect(workers).toHaveLength(3);
+    expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0 });
+  });
+});
+
+describe("a Run", () => {
+  it("goes to a worker that has run nothing, which is stopped afterwards; the spare takes the next", async () => {
+    const { runner, workers, now } = setup();
+    workers[0]?.boot("1.0");
+    workers[1]?.boot("1.0");
+    const first = runner.run(parts);
+    expect(workers[0]?.sent.at(-1)).toEqual({ type: "run", id: 1, parts });
+    workers[0]?.say({ type: "loaded", id: 1 });
+    workers[0]?.say({ type: "result", id: 1, result });
+    expect(await first).toEqual({ kind: "result", result });
+    expect(workers[0]?.terminated).toBe(true);
+    expect(now()).toEqual({ phase: "ready", version: "1.0" });
+    // A third worker is started to be the new spare.
+    expect(workers).toHaveLength(3);
+
+    const second = runner.run(parts);
+    expect(workers[1]?.sent.at(-1)).toEqual({ type: "run", id: 2, parts });
+    expect(workers[0]?.sent.filter((m) => m.type === "run")).toHaveLength(1);
+    workers[1]?.say({ type: "result", id: 2, result });
+    expect(await second).toEqual({ kind: "result", result });
+  });
+
+  it("pressed while Python loads: waits for the worker, then runs", async () => {
+    const { runner, workers } = setup();
+    const run = runner.run(parts);
+    expect(await ended(run)).toBe("pending");
+    expect(workers[0]?.sent).toHaveLength(1);
+    workers[0]?.boot();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(workers[0]?.sent.at(-1)).toMatchObject({ type: "run", parts });
+    workers[0]?.say({ type: "result", id: workers[0].runId, result });
+    expect(await run).toEqual({ kind: "result", result });
+  });
+
+  it("one at a time: a second Run while one is running or waiting runs nothing", async () => {
+    const { runner, workers } = setup();
+    const waiting = runner.run(parts);
+    expect(await runner.run(parts)).toEqual({ kind: "unavailable" });
+    workers[0]?.boot();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await runner.run(parts)).toEqual({ kind: "unavailable" });
+    expect(workers.flatMap((w) => w.sent).filter((m) => m.type === "run")).toHaveLength(1);
+    workers[0]?.say({ type: "result", id: workers[0].runId, result });
+    await waiting;
+  });
+
+  it("is stopped 10 seconds after 'loaded', and the next Run works at once on the spare", async () => {
+    const { runner, workers, now } = setup();
+    workers[0]?.boot();
+    workers[1]?.boot();
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "loaded", id: 1 });
+    vi.advanceTimersByTime(RUN_LIMIT_MS - 1);
+    expect(workers[0]?.terminated).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(await run).toEqual({ kind: "timeout" });
+    expect(workers[0]?.terminated).toBe(true);
+    expect(now()).toEqual({ phase: "ready", version: "1.0" });
+
+    const next = runner.run(parts);
+    workers[1]?.say({ type: "result", id: workers[1].runId, result });
+    expect(await next).toEqual({ kind: "result", result });
+  });
+
+  it("the 10 seconds do not start before 'loaded'; loading what it imports has 60", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    vi.advanceTimersByTime(LOAD_LIMIT_MS - 1);
+    expect(await ended(run)).toBe("pending");
+    vi.advanceTimersByTime(1);
+    expect(await run).toEqual({ kind: "failed" });
+    expect(workers[0]?.terminated).toBe(true);
+  });
+
+  it("ignores a result or 'loaded' with another id", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "result", id: 99, result });
+    workers[0]?.say({ type: "loaded", id: 99 });
+    vi.advanceTimersByTime(RUN_LIMIT_MS);
+    expect(await ended(run)).toBe("pending");
+    workers[0]?.say({ type: "result", id: 1, result });
+    expect(await run).toEqual({ kind: "result", result });
+  });
+
+  it("a result that is not one, a 'failed' or a broken worker end the Run as failed", async () => {
+    const endings: ((worker: FakeWorker) => void)[] = [
+      (worker) => worker.say({ type: "result", id: 1, result: { stdout: 7 } }),
+      (worker) => worker.say({ type: "failed", message: "boom" }),
+      (worker) => worker.onerror?.({ preventDefault: () => {} }),
+    ];
+    for (const end of endings) {
+      const { runner, workers, now } = setup();
+      workers[0]?.boot();
+      workers[1]?.boot();
+      const run = runner.run(parts);
+      if (workers[0]) end(workers[0]);
+      expect(await run).toEqual({ kind: "failed" });
+      expect(workers[0]?.terminated).toBe(true);
+      expect(now()).toEqual({ phase: "ready", version: "1.0" });
+    }
+  });
+});
+
+describe("the page's own caps, whatever the worker sends", () => {
+  it("more than 2,000 messages in one run: the worker is stopped", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    for (let i = 0; i < MAX_MESSAGES; i++) workers[0]?.say({ type: "noise" });
+    expect(workers[0]?.terminated).toBe(false);
+    workers[0]?.say(null);
+    expect(await run).toEqual({ kind: "flood" });
+    expect(workers[0]?.terminated).toBe(true);
+  });
+
+  it("more than the size limit in one run, in one message or in many: stopped", async () => {
+    for (const chunks of [1, 40]) {
+      const { runner, workers } = setup();
+      workers[0]?.boot();
+      const run = runner.run(parts);
+      const text = "x".repeat(Math.ceil((MAX_MESSAGE_SIZE + 1) / chunks));
+      for (let i = 0; i < chunks; i++) workers[0]?.say({ type: "noise", text });
+      expect(await run).toEqual({ kind: "flood" });
+      expect(workers[0]?.terminated).toBe(true);
+    }
+  });
+
+  it("progress and steps are counted too: a worker that floods while loading is stopped", () => {
+    const { workers, now } = setup();
+    for (let i = 0; i <= MAX_MESSAGES; i++) workers[0]?.say({ type: "progress", loaded: i });
+    expect(now()).toEqual({ phase: "failed", reason: "error" });
+    expect(workers[0]?.terminated).toBe(true);
+  });
+
+  it("the count starts again with each run", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    for (let i = 0; i < 1500; i++) workers[0]?.say({ type: "noise" });
+    const run = runner.run(parts);
+    for (let i = 0; i < 1500; i++) workers[0]?.say({ type: "noise" });
+    workers[0]?.say({ type: "result", id: 1, result });
+    expect(await run).toEqual({ kind: "result", result });
+  });
+});
+
+describe("dispose", () => {
+  it("stops every worker and timer, ends a run, and starts nothing afterwards", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    runner.dispose();
+    expect(await run).toEqual({ kind: "unavailable" });
+    expect(workers.map((worker) => worker.terminated)).toEqual([true, true]);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await runner.run(parts)).toEqual({ kind: "unavailable" });
+    expect(workers).toHaveLength(2);
+  });
+});

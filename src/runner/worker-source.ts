@@ -99,7 +99,7 @@ async function handle(message) {
   if (message.type === "init" && !started && typeof message.harness === "string") {
     started = true;
     await boot(message.harness);
-  } else if (message.type === "run" && run && Number.isSafeInteger(message.id) && Array.isArray(message.parts)) {
+  } else if (message.type === "run" && run && message.id >= 0 && Number.isSafeInteger(message.id) && Array.isArray(message.parts)) {
     await runJob(message.id, message.parts);
   }
 }

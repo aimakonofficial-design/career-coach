@@ -118,16 +118,12 @@ describe("parseWorkerMessage: what a worker says is data", () => {
       id: 1,
       result: whole,
     });
-    const long = "x".repeat(20_001);
     const over: unknown[] = [
-      { ...whole, error: { ...error, message: long } },
       { ...whole, error: { ...error, type: "T".repeat(201) } },
       { ...whole, error: { ...error, part: "p".repeat(201) } },
       { ...whole, error: { ...error, module: "m".repeat(201) } },
       { ...whole, error: { ...error, line: 1_000_001 } },
       { ...whole, checks: { total: 201, passed: 0, failed } },
-      { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, source: long } } },
-      { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, message: long } } },
       { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, line: 1_000_001 } } },
       { ...whole, checks: { total: 3, passed: 0, failed: { ...failed, learnerLine: 1e7 } } },
     ];
@@ -138,6 +134,43 @@ describe("parseWorkerMessage: what a worker says is data", () => {
         result: null,
       });
     }
+  });
+
+  it("cuts one long exception text or failing statement, and the result is still read", () => {
+    const long = "x".repeat(50_000);
+    const kept = "x".repeat(20_000);
+    const error = { part: "program", type: "ValueError", message: long, line: 1, module: null };
+    const plain = parseWorkerMessage({ type: "result", id: 1, result: { ...result, error } });
+    expect(plain).toEqual({
+      type: "result",
+      id: 1,
+      result: { ...result, error: { ...error, message: kept } },
+    });
+    // The failed check repeats the error's message: both are cut alike and still agree.
+    const failed = {
+      check: 1,
+      line: 1,
+      source: `assert f() == "${long}"`,
+      type: "ValueError",
+      message: long,
+      learnerLine: null,
+    };
+    const sent = { ...result, error, checks: { total: 2, passed: 0, failed } };
+    const checked = parseWorkerMessage({ type: "result", id: 1, result: sent });
+    expect(checked?.type === "result" && checked.result?.checks?.failed).toMatchObject({
+      message: kept,
+      source: `assert f() == "${long}"`.slice(0, 20_000),
+    });
+    expect(checked?.type === "result" && checked.result?.error?.message).toBe(kept);
+    // What was sent is not changed.
+    expect(sent.error.message).toHaveLength(50_000);
+    // A text that is not text is not made into one: the result is refused as before.
+    const odd = { ...result, error: { ...error, message: 7 } };
+    expect(parseWorkerMessage({ type: "result", id: 1, result: odd })).toEqual({
+      type: "result",
+      id: 1,
+      result: null,
+    });
   });
 
   it("refuses any message past the size limit, whatever its type", () => {

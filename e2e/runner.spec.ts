@@ -6,10 +6,9 @@ import { expect, test } from "@playwright/test";
 import { PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
 
 // Plan phase 2, items R1a and R1b (sections 4.2, 4.6 and 11.4): the worker and Pyodide's
-// files as a browser gets them. This is the first part of R1b (the worker's self-test,
-// its messages, and the server's side). The page's client, the full check page with its
-// runs, limits, progress line, retry and probes, and the Firefox and WebKit projects
-// arrive with the later parts.
+// files as a browser gets them, and the page's client in front of the worker (parts 1 and
+// 2 of R1b). The full check page with its runs, limits, progress line, retry and probes,
+// and the Firefox and WebKit projects, arrive with part 3.
 const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(
   readFileSync(path.join(root, "scripts/pyodide/core-files.json"), "utf8"),
@@ -113,6 +112,29 @@ test.describe("/dev/runner", () => {
     await expect(status).toContainText("Python could not be loaded");
     await expect(page.locator("pre")).toHaveCount(0);
     expect(core).toEqual([]);
+  });
+
+  test("a browser without WebAssembly is told it is unsupported; no worker starts and nothing runs", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      // @ts-expect-error -- removed on purpose: a browser that cannot start the runner
+      delete globalThis.WebAssembly;
+    });
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/runner/") || pathname.startsWith("/pyodide/")) asked.push(pathname);
+    });
+    await page.goto("/en/dev/runner");
+    const status = page.getByRole("status");
+    await expect(status).toHaveAttribute("data-state", "unsupported");
+    await expect(status).toContainText("This browser cannot run Python here");
+    // Final: it is still so after a while, with no worker and no output.
+    await page.waitForTimeout(2_000);
+    await expect(status).toHaveAttribute("data-state", "unsupported");
+    await expect(page.locator("pre")).toHaveCount(0);
+    expect(asked).toEqual([]);
   });
 
   for (const [locale, title] of [
