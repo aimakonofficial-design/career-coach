@@ -4,7 +4,9 @@
  *   X1 a quiz output snippet prints exactly answers[0] (one final line break aside) and raises nothing
  *   X2 a runnable screen example prints its stored output (on the stated stream, exact or "endswith")
  *   X3 an example marked not runnable still compiles
- *   X4 an exercise's solution runs, and its tests then pass in the same namespace
+ *   X4 an exercise's solution runs, and its tests then pass in the same namespace. The
+ *      tests run in the harness's "checks" mode, the one the lesson page uses, so the
+ *      validator and a learner's browser judge with the same code
  *   X5 an exercise's starter compiles
  *   X6 the tests also pass against the starter, so they check nothing (warning)
  *   X7 a snippet that runs longer than the time limit
@@ -25,6 +27,7 @@ import { findDuplicateKeys } from "../../src/content/json";
 import {
   HOST_IMPORT,
   withoutFinalNewline,
+  type ChecksReport,
   type SnippetJob,
   type SnippetResult,
 } from "../../src/content/py-harness";
@@ -104,6 +107,29 @@ const shorten = (text: string) => {
   const shown = JSON.stringify(text);
   return shown.length > 120 ? `${shown.slice(0, 117)}..."` : shown;
 };
+
+const cut = (text: string) => (text.length > 120 ? `${text.slice(0, 117)}...` : text);
+
+/** Which check of the tests failed, its statement, and the two values when the harness has them. */
+function failedCheck({ total, passed, failed }: ChecksReport, codePart: string): string | null {
+  if (!failed) return null;
+  const where =
+    failed.check === null
+      ? `the tests stopped in a setup step, after ${passed} of ${total} checks`
+      : `check ${failed.check} of ${total} failed`;
+  const type = cut(failed.type);
+  const raised = failed.message === "" ? type : `${type}: ${cut(failed.message)}`;
+  // "Expected" is only honest for == against a literal; otherwise: left, operator, right.
+  const expected = failed.operator === "==" && failed.rightIsLiteral;
+  const values =
+    failed.left === undefined || failed.right === undefined
+      ? ""
+      : expected
+        ? `; got ${cut(failed.left)}, expected ${cut(failed.right)}`
+        : `; left ${cut(failed.left)}, ${failed.operator} right ${cut(failed.right)}`;
+  const inCode = failed.learnerLine === null ? "" : ` (${codePart} line ${failed.learnerLine})`;
+  return `${where} (tests line ${failed.line}): ${shorten(failed.source)} raised ${raised}${values}${inCode}`;
+}
 
 export async function executionRules(
   tree: ContentTree,
@@ -249,7 +275,8 @@ async function attempt(
     } else {
       const where = parts.length > 1 ? `${part} ` : "";
       const text = message === "" ? type : `${type}: ${message}`;
-      fail(rule, `${where}raised ${text}${line === null ? "" : ` (line ${line})`}`);
+      const check = outcome.result.checks && failedCheck(outcome.result.checks, parts[0]!.name);
+      fail(rule, check ?? `${where}raised ${text}${line === null ? "" : ` (line ${line})`}`);
     }
   } else {
     return outcome.result;
@@ -308,9 +335,11 @@ async function checkExercise(
 
   // The Phase 4 runner executes torch exercises; until then they are syntax-checked.
   const run = exercise.runtime === "torch" ? "compile" : "run";
+  // The tests run as the lesson page runs them: statement by statement ("checks").
+  const judge = run === "run" ? "checks" : "compile";
   const solved = await attempt(context, failSolution, "X4", [
     { name: "solution", code: exercise.solution, mode: run },
-    ...(tests === undefined ? [] : [{ name: "tests", code: tests, mode: run } as const]),
+    ...(tests === undefined ? [] : [{ name: "tests", code: tests, mode: judge } as const]),
   ]);
   if (solved) {
     count(run === "compile" || tests === undefined ? "notExecuted" : "executed");
@@ -323,7 +352,7 @@ async function checkExercise(
     parts: runTests
       ? [
           { name: "starter", code: exercise.starter, mode: "run" },
-          { name: "tests", code: tests, mode: "run" },
+          { name: "tests", code: tests, mode: "checks" },
         ]
       : [{ name: "starter", code: exercise.starter, mode: "compile" }],
   });

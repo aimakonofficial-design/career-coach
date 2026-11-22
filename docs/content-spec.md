@@ -136,6 +136,42 @@ Layout the screen is written for [SPEC 3]: explanation in two or three short par
 worked example with a bullet per line, then numbered instructions; editor, Run and console on
 the right.
 
+**How `tests` are run and counted** [phase 2 plan, section 4.2; the same code judges in the
+validator and in the learner's browser]. The tests run one top-level statement at a time, in
+order, with the learner's functions and variables in reach, and stop at the first statement
+that raises. The learner is told "check 2 of 5 failed", so what counts as a check matters:
+
+- **A check** is a top-level `assert`, a top-level `try` statement, or a top-level call written
+  on its own (`test_evens_empty()`, also `print(...)`). Checks are numbered from 1 in the
+  order they are written.
+- **Everything else is setup** and has no number: `import`, an assignment, `def`, `class`,
+  `for`, `if`, `with`. An `assert` inside a `for`, an `if` or a function is not a check of its
+  own. If a setup statement raises, the learner is shown that statement and the error, with
+  no check number.
+- **Splitting or joining asserts changes the count.** `assert a == 1 and b == 2` is one check;
+  `assert a == 1` and `assert b == 2` on two lines (or on one line with `;`) are two. Editing
+  the tests of a published lesson therefore changes "check n of m" for everyone.
+- **Which values the learner sees.** For an `assert` that is exactly one comparison
+  (`==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`, `is`, `is not`), a failure shows the
+  statement, your message if there is one, and both sides as Python prints them (`repr`, cut at
+  500 characters). The words "expected" and "got" are used only for `==` with a literal on the
+  right (`== [5, 4, 3, 2, 1]`, `== 'ok'`, `== {1, 2}`; not `== [['b'] * 5]`, not a variable):
+  put the call on the left and the expected literal on the right. Every other comparison
+  is shown as left, operator, right.
+- **No values are shown** for anything else: `assert a == 1 and b == 2`, `assert not x`,
+  `assert isinstance(...)`, a chained comparison (`0 < x < 5`), a `try` statement, a bare call.
+  The learner then sees the statement and its message only, so give such an assert a message.
+- The failing statement's own text is shown to the learner (a whole `try` block, if that is the
+  check). Statements that pass are only counted; their text is never shown.
+- A check that raises instead of failing (the starter returns `None` and the test calls
+  `list(...)` on it) is shown as "stopped with an error", with the exception.
+- Nothing else changes: both sides of a comparison are evaluated once, left first, and the
+  message only on failure, exactly as a plain `assert` does.
+- The tests may read the learner's code with `inspect.getsource(their_function)`. They cannot
+  read the source of a function defined in the tests themselves, and a warning or traceback
+  printed during a check shows the line number in the tests but not its text.
+- Tests with no check at all pass with "0 of 0" and prove nothing: write at least one `assert`.
+
 **Assertion messages and their translations** [owner decision 2026-11-19, `docs/decisions/0008`]. `tests` is identical in every language. Write each assertion message as one plain quoted string on the assert line (`assert x == 6, 'x must be 6'`): no f-strings, no escapes such as `\n`, no strings joined together, because such a message cannot be given a translation. A translated screens file may add, inside the exercise, `"test_messages": {"x must be 6": "x должно быть 6"}`, keyed by the exact English message; the lesson runner shows the translation when a test fails, and the English message when there is none. The English file never has `test_messages` (rule S5).
 
 **What an edit does to learners' progress** [Phase 2 plan, section 5.1; `docs/decisions/0005`]. A learner's saved code and "done" marks are kept by position: lesson 3, practice task 2, quiz item 7. So the build gives each of them a fingerprint, always taken from the **English** file, exactly as the text is written there (a changed space or line break counts):

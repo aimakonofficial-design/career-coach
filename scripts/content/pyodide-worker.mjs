@@ -24,7 +24,7 @@ try {
   // Fetch the packages (numpy, sqlite3, ...) that the parts to be executed import. Per
   // part, so that a syntax error in one part does not hide the imports of another.
   for (const part of job.parts) {
-    if (part.mode !== "run") continue;
+    if (part.mode === "compile") continue;
     try {
       await pyodide.loadPackagesFromImports(part.code, {
         messageCallback: quiet,

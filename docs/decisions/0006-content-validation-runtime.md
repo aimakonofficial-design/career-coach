@@ -22,9 +22,45 @@ with the same interpreter. Plan section 5.3 left several points "to be confirmed
 - **One harness for Node and the browser:** `src/content/py-harness.ts`. A job is a list of
   parts run in order in one real `__main__` module (a solution, then its tests), so pickle,
   doctest and type hints behave as in ordinary Python; output is captured in Python; the
-  source is registered in `linecache` so `inspect.getsource` works on functions. Everything the
-  harness uses is bound before content runs, so content cannot forge a result by replacing
-  `json.dumps`, `compile` and the like.
+  source is registered in `linecache` so `inspect.getsource` works on functions. The built-ins
+  and functions the harness calls by name (`compile`, `exec`, `eval`, `getattr`, `repr`,
+  `json.dumps`, the redirects and the like) are bound before content runs, so code that
+  replaces one of those names by accident does not change the verdict. That is all it does:
+  code that sets out to forge a result can, for example through the harness's own frame or
+  the JSON encoder (corrected 2026-11-22; the earlier text said content "cannot forge a
+  result", which was never true).
+- **One judge for exercises, from phase 2 item R2 (2026-11-21):** an exercise's `tests` run in
+  the harness's part mode `"checks"`: one top-level statement at a time, in the namespace the
+  code under test left, stopping at the first that raises. The result carries a report (how
+  many checks, how many passed, which statement failed, and for an `assert` with one
+  comparison the operator and `repr` of both sides). The validator uses this mode for X4 and
+  X6, and the lesson page will use the same text in the learner's browser, so the two cannot
+  judge differently. A checks part is the last part of a job. The report is read through
+  `parseSnippetResult`, which accepts only the exact shape. It is not evidence: code under
+  test runs in the interpreter that writes the report and can make it say anything (a test
+  demonstrates one way), which is why completion stays self-reported (phase 2 plan, 4.5).
+- **How `"checks"` compares with `"run"` on the same tests.** What holds, and is tested on
+  about sixty cases and on every Course 1 solution, starter and wrong answer
+  (`tests/*checks.pyodide.test.ts`): the same pass or fail; the same `error` (part, type,
+  message, line, module); the same stdout and stderr. Everything is compiled before the first
+  step runs and outside the capture of output, so a syntax error runs nothing and a compile
+  warning is in neither result. What is known to differ:
+  - The text of the tests is not registered in `linecache`, so a warning or a traceback
+    printed while a check runs shows `<tests>` and the line number but does not quote the
+    line (under `"run"` it does). This is deliberate: the source of a check that passed is
+    never in the result. For the same reason `inspect.getsource` on a function that the tests
+    themselves define fails under `"checks"`; on the code under test it works.
+  - Each statement is its own code object: the call stack is two or three frames deeper
+    (visible to `sys._getframe`, `traceback.extract_stack`, a recursion limit); module-level
+    annotations in the tests are set up per statement, not once.
+  - On a failed comparison the two operands live until their `repr` has been taken, so a
+    `__del__` or a generator's clean-up runs slightly later.
+  - What `__str__` of the exception and `__repr__` of the operands print while the failure is
+    described is discarded (under `"run"` `__str__` runs outside the capture as well).
+  - A line reported for an `assert` with one comparison that fails inside the harness (false,
+    or the comparison raises) is the line where the comparison starts, which is what `"run"`
+    gives in every case tested; a comparison spread over lines in a way not tested could
+    differ by a line.
 - **Packages:** `loadPackagesFromImports`, per part that will run, fetches what the code
   imports. numpy 2.4.6 and sqlite3 come from the Pyodide CDN on first use and are kept in
   `node_modules/pyodide`.
