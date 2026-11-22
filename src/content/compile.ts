@@ -100,7 +100,8 @@ export function compileCourse(
           starter: screen.exercise.starter,
           tests: english?.[index]?.exercise?.tests ?? screen.exercise.tests ?? null,
           testMessages: screen.exercise.test_messages ?? {},
-          runtime: screen.exercise.runtime ?? "pyodide",
+          // From English, as the tests are: a translation cannot change which runtime it is.
+          runtime: (english?.[index] ?? screen).exercise?.runtime ?? "pyodide",
         },
       })),
     },
