@@ -138,13 +138,20 @@ describe("learner code and action input never go to Sentry", () => {
     const files = (dir: string): string[] =>
       readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
         const name = path.posix.join(dir, entry.name);
-        if (entry.isDirectory()) return skip.test(entry.name) ? [] : files(name);
+        // public/pyodide holds Pyodide's own files, copied from node_modules and
+        // git-ignored: that one folder, by its path. scripts/pyodide is ours and is read.
+        if (entry.isDirectory()) {
+          return skip.test(entry.name) || name === "public/pyodide" ? [] : files(name);
+        }
         return /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(name) && !/\.test\.ts$/.test(name)
           ? [name]
           : [];
       });
     const all = files("");
     expect(all.length).toBeGreaterThan(80);
+    expect(all).toContain("scripts/pyodide/copy-assets.ts");
+    expect(all).toContain("src/runner/worker-source.ts");
+    expect(all.filter((name) => name.startsWith("public/pyodide/"))).toEqual([]);
     const calling = all.filter((name) => call.test(readFileSync(path.join(root, name), "utf8")));
     expect(calling).toEqual(["src/instrumentation-client.ts", "src/instrumentation.ts"]);
     expect(call.test("Sentry.init({ dsn });")).toBe(true);

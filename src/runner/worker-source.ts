@@ -29,7 +29,7 @@ async function selfTest() {
   return allowed && refused;
 }
 
-async function init(harness) {
+async function boot(harness) {
   if (!(await selfTest())) return post({ type: "unsafe" });
   const { loadPyodide } = await import(BASE + "pyodide.mjs");
   pyodide = await loadPyodide({ indexURL: BASE, stdout: quiet, stderr: quiet });
@@ -62,7 +62,7 @@ self.onmessage = (event) => {
   };
   if (message.type === "init" && !started) {
     started = true;
-    init(String(message.harness)).catch(fail);
+    boot(String(message.harness)).catch(fail);
   } else if (message.type === "run" && run) {
     runJob(message.id, message.job).catch(fail);
   }
