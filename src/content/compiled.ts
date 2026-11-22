@@ -32,16 +32,24 @@ export type CompiledCourse = Localised<{
  * stored beside a learner's progress and compared there; never sent to a browser and never
  * written to an export, a log or an error report.
  */
-export type CompiledScreen = PageScreen & {
+export type CompiledScreen = Omit<PageScreen, "exercise"> & {
   /**
    * Null for a lesson without an exercise: nothing in it counts as a change (decision
    * 0012). The key is always written, so "no fingerprint" is a value a reader has to
    * handle and cannot be confused with a file from an older build.
    */
   contentHash: string | null;
+  exercise: (NonNullable<PageScreen["exercise"]> & HiddenTests) | null;
 };
 
-/** A lesson as a page may have it: a compiled screen without its fingerprint. */
+/** An exercise's hidden tests. Only the tests route sends them to a browser (plan 4.1). */
+export type HiddenTests = {
+  /** Null until the content has them. Always the English ones. */
+  tests: string | null;
+  testMessages: Record<string, string>;
+};
+
+/** A lesson as a page may have it: without its fingerprint and without its hidden tests. */
 export type PageScreen = {
   /** 1-based lesson number, as in the URL. */
   n: number;
@@ -52,9 +60,6 @@ export type PageScreen = {
   exercise: {
     instructionsHtml: SanitizedHtml[];
     starter: string;
-    /** Hidden tests run in the learner's browser from Phase 2; null until the content has them. */
-    tests: string | null;
-    testMessages: Record<string, string>;
     runtime: "pyodide" | "torch";
   } | null;
 };

@@ -27,9 +27,7 @@ export async function GET(
   if (!allowed.ok) return refusal(allowed, { hide: true });
 
   const { access, input } = allowed.context;
-  const exercise = access.getScreen(input.locale, input.courseId, input.n)?.screen.exercise;
-  if (!exercise || exercise.tests === null || exercise.runtime === "torch") {
-    return refusal({ error: "not_found" });
-  }
-  return json(200, { tests: exercise.tests, testMessages: exercise.testMessages });
+  const tests = access.getTests(input.locale, input.courseId, input.n);
+  if (!tests) return refusal({ error: "not_found" });
+  return json(200, { tests: tests.tests, testMessages: tests.testMessages });
 }

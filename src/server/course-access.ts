@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import type { Localised, PageScreen } from "@/content/compiled";
+import type { CompiledScreen, Localised, PageScreen } from "@/content/compiled";
 import type { ContentLocale } from "@/content/types";
 import type { ContentStore } from "./content";
 import { content } from "./content";
@@ -10,7 +10,8 @@ import { usersRepo } from "./repositories/users";
 
 /**
  * The part of the content a page, an action or a route may use, for one signed-in user.
- * Lessons come as `PageScreen`: without the fingerprint, which never leaves src/server.
+ * Lessons come as `PageScreen`: without the fingerprint, which never leaves src/server,
+ * and without the hidden tests, which only the tests route may ask for (`getTests`).
  */
 export type CourseAccess = {
   getCourse: ContentStore["getCourse"];
@@ -20,16 +21,33 @@ export type CourseAccess = {
     id: string,
     n: string | number,
   ): { screen: PageScreen; total: number; sourceLocale: ContentLocale } | null;
+  /** Null when there is nothing to serve: no exercise, no tests yet, or a torch exercise. */
+  getTests(
+    locale: ContentLocale,
+    id: string,
+    n: string | number,
+  ): { tests: string; testMessages: Record<string, string> } | null;
 };
 
-/** Built field by field from this list, never by spreading or omitting. */
-const pageScreen = (screen: PageScreen): PageScreen => ({
+/**
+ * Built field by field from this list, never by spreading or omitting, and as copies: the
+ * store keeps what it read, and a caller that changed its answer would change the content.
+ */
+const pageScreen = (screen: CompiledScreen): PageScreen => ({
   n: screen.n,
   title: screen.title,
   conceptHtml: screen.conceptHtml,
   hook: screen.hook,
-  example: screen.example,
-  exercise: screen.exercise,
+  example: screen.example && {
+    code: screen.example.code,
+    explainHtml: [...screen.example.explainHtml],
+    output: screen.example.output,
+  },
+  exercise: screen.exercise && {
+    instructionsHtml: [...screen.exercise.instructionsHtml],
+    starter: screen.exercise.starter,
+    runtime: screen.exercise.runtime,
+  },
 });
 
 type Deps = {
@@ -82,6 +100,12 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
           sourceLocale: found.sourceLocale,
         }
       );
+    },
+    getTests(locale, id, n) {
+      const exercise = may(id) ? store.getScreen(locale, id, n)?.screen.exercise : null;
+      // A torch exercise's tests are for the server's runner and never leave the server.
+      if (!exercise || exercise.tests === null || exercise.runtime === "torch") return null;
+      return { tests: exercise.tests, testMessages: { ...exercise.testMessages } };
     },
   };
 }

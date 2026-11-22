@@ -19,13 +19,9 @@ const perMinute = (bucket: string, max: number) => ({ bucket, max, windowSeconds
 export const recordRun = guard(
   { name: "recordRun", schema: runInput, limit: perMinute("recordRun", 30), courseId },
   async ({ repos, access, input }) => {
-    const found = access.getScreen("en", input.courseId, input.n);
-    if (!found) return refuse("not_found");
+    if (!access.getScreen("en", input.courseId, input.n)) return refuse("not_found");
     // Only an exercise whose tests run in the browser has a Run to report.
-    const exercise = found.screen.exercise;
-    if (!exercise || exercise.tests === null || exercise.runtime === "torch") {
-      return refuse("invalid");
-    }
+    if (!access.getTests("en", input.courseId, input.n)) return refuse("invalid");
     const { passed, total, failedCheck } = input;
     const report = { passed, total, failedCheck };
     const row = await repos.lessonProgress.recordRun(input.courseId, input.n, report, now());
