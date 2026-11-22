@@ -228,6 +228,32 @@ Not yet checked against Sentry itself: after the first deploy with a DSN, cause 
 in a server action on staging and look at the event in Sentry for a request body, cookies,
 headers, a query string or the learner's address.
 
+## Learner progress (`lesson_progress`, `practice_code`)
+
+Since plan item D1 of Phase 2 the database holds each learner's progress on lessons (one row
+per learner, course and lesson number) and the code they saved for practice tasks. What an
+operator needs to know:
+
+- **Everything in these tables is self-reported** by the learner's browser: status, attempts,
+  run results, times. It must never be the basis of a certificate, a payment or a plan gate,
+  or be shown to anyone as verified (plan for Phase 2, section 4.5).
+- **`content_hash` is a fingerprint of the exercise** the row was made against (decision
+  0012). It is a hash of the exercise's tests, solution and starter, so it stays on the
+  server: leave the column out of every export, report, log line and support reply, and do
+  not paste it into an issue. The application writes it only from the compiled content and
+  never returns it; pages get "needs re-check" as a yes or no.
+- **A content deploy can put the "needs re-check" note on completed lessons.** That is
+  expected whenever an exercise's tests, solution or starter changed. Nothing in the
+  database changes at the deploy: the note is worked out when a row is read, and it goes when
+  the learner passes the lesson again. A lesson inserted before others moves their marks,
+  because progress is kept by lesson number (plan section 5.1).
+- **Never edit `content_hash`, `status` or `completed_at` by hand** to clear the note or to
+  mark a lesson done. `status` is `completed` exactly when `completed_at` is set; the
+  database refuses anything else.
+- **Deleting a user** deletes their rows in both tables.
+- **Rolling the migration back** (`20261122124116_progress_tables/down.sql`) drops both
+  tables: every learner's progress and saved code. Take a backup first.
+
 ## Database tests
 
 `pnpm test:db` runs the tests that need a real Postgres (files named `*.db.test.ts`): what
