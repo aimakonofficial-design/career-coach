@@ -69,9 +69,12 @@ exercise in `content/` at 96c5beb (one course has screens so far): one exercise 
 rule, `w01-python-that-runs-unattended`, lesson 9 ("Retries with exponential backoff"),
 whose tests hold two asserts inside `except` blocks (lines 14 and 21 of its tests, the same
 in the English and Russian files). Those two `try` statements also raise `AssertionError`
-by hand, which the rule as worded does not cover. `docs/content-spec.md` today counts a
+by hand, which the rule as worded does not cover; so does lesson 8 (line 7 of its tests,
+inside a `try`). `docs/content-spec.md` today counts a
 top-level `try` statement as a check; the owner updates the spec and the lesson. VA1 merges
-after the lesson is fixed, or the content gate would turn red on `main`.
+after the lesson is fixed, or the content gate would turn red on `main`. A test file,
+`tests/course1-checks.pyodide.test.ts`, quotes lesson 9's tests, so the pull request that
+fixes the lesson also updates that file; an implementer does that part.
 
 **Item 6** is recorded in the plan (section 9). The notice for an unsupported browser is
 new text on approved screens: the runner item R1b detects it, the lesson item L1 shows it,
@@ -89,5 +92,10 @@ offered against a changed task, never progress. D1 proceeds.
 
 **Item 9** is added to plan item R1b.
 
-**Item 10.** No Sentry project is connected. The security agent says in its review of #60
-whether connecting one is safe once #60 is merged; the owner is told when it is.
+**Item 10.** No Sentry project is connected. The security agent's review of #60 answers in
+two steps. After #60 merges, a Sentry project may be connected on staging, with test
+accounts only. For real learners it may be connected only after: the scrubber returns the
+cleaned copy for an object it has seen twice; database and Auth.js error messages and
+console breadcrumbs are scrubbed, or accepted by the owner; the two Sentry project settings
+that review names are set (no storing of IP addresses, and the default data scrubber); and
+a check of a staging event is recorded. The owner is told at each step.
