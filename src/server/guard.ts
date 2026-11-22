@@ -17,8 +17,45 @@ import { usersRepo } from "./repositories/users";
 export type GuardError =
   "forbidden_origin" | "signed_out" | "invalid" | "rate_limited" | "not_found" | "failed";
 
+type Refused = { ok: false; error: GuardError; retryAt?: string };
+
 /** What every action answers. `retryAt` (an ISO instant) comes with `rate_limited`. */
-export type Result<T> = { ok: true; data: T } | { ok: false; error: GuardError; retryAt?: string };
+export type Result<T> = { ok: true; data: T } | Refused;
+
+/** The codes a handler may answer itself. The others are the guard's alone. */
+const HANDLER_CODES = ["not_found", "invalid", "rate_limited"] as const;
+type HandlerCode = (typeof HANDLER_CODES)[number];
+
+class Refusal extends Error {
+  constructor(
+    readonly code: HandlerCode,
+    readonly retryAt?: Date,
+  ) {
+    super(code);
+  }
+}
+export type { Refusal };
+
+// A refusal is known by being one that refuse() made, never by its shape: an object built
+// from input that looks like one is ordinary data.
+const refusals = new WeakSet<object>();
+const isRefusal = (value: unknown): value is Refusal =>
+  typeof value === "object" && value !== null && refusals.has(value);
+
+/**
+ * A handler's own "no", for what only it can know (a lesson that is not there, a row that
+ * is not due): `return refuse("not_found")`, or throw it. Answered with that code and
+ * never reported. Do not call `redirect()` or `notFound()` in a handler: they work by
+ * throwing, and the guard answers every other throw `failed` and reports it.
+ */
+export function refuse(code: HandlerCode, retryAt?: Date): Refusal {
+  if (!HANDLER_CODES.includes(code)) throw new TypeError("refuse: not a code a handler may use");
+  const until = code === "rate_limited" ? retryAt : undefined;
+  if (until && Number.isNaN(until.getTime())) throw new TypeError("refuse: not a valid date");
+  const refusal = Object.freeze(new Refusal(code, until));
+  refusals.add(refusal);
+  return refusal;
+}
 
 type Db = Parameters<typeof rateLimitRepo>[0] &
   Parameters<typeof usersRepo>[0] &
@@ -120,6 +157,48 @@ function courseIsOpen(access: CourseAccess, courseId: string): boolean {
   return access.getCourse("en", courseId) !== null;
 }
 
+/** Session, validation, rate limit, course access, in that order. May throw. */
+async function check<S extends z.ZodType>(
+  deps: GuardDeps,
+  options: GuardOptions<S>,
+  input: unknown,
+): Promise<{ ok: true; context: GuardContext<z.output<S>> } | Refused> {
+  const userId = (await deps.auth())?.user?.id;
+  if (!userId) return { ok: false, error: "signed_out" };
+
+  const parsed = options.schema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+
+  const { bucket, max, windowSeconds } = options.limit;
+  const limiter = rateLimitRepo(deps.db, userId);
+  const hit = await limiter.hit(bucket, max, windowSeconds, deps.now());
+  if (!hit.allowed) {
+    return { ok: false, error: "rate_limited", retryAt: hit.retryAt.toISOString() };
+  }
+
+  const access = await deps.courseAccess(userId);
+  if (options.courseId && !courseIsOpen(access, options.courseId(parsed.data))) {
+    return { ok: false, error: "not_found" };
+  }
+
+  const repos = reposFor(deps.db, userId);
+  return { ok: true, context: { userId, repos, access, input: parsed.data } };
+}
+
+/** The answer to a returned or thrown value that is not data: a refusal, or `failed`. */
+function refused(deps: GuardDeps, value: unknown, action: string): Refused {
+  if (isRefusal(value)) {
+    const retryAt = value.retryAt?.toISOString();
+    return { ok: false, error: value.code, ...(retryAt && { retryAt }) };
+  }
+  try {
+    deps.report(reportable(value), action);
+  } catch {
+    // A reporter that fails must not change the answer.
+  }
+  return { ok: false, error: "failed" };
+}
+
 /**
  * Builds `guard` over the given dependencies. For this module's own wiring and for tests
  * only: an action file may not import it (tests/import-rules.test.ts), because whoever
@@ -129,51 +208,60 @@ function courseIsOpen(access: CourseAccess, courseId: string): boolean {
  * order: the Origin header must be present and equal APP_ORIGIN exactly (Next lets a
  * missing one through); session; validation; rate limit; course access; then the handler.
  * Anything that throws refuses the request (fails closed): it is reported without the
- * action's input and answered `failed`.
+ * action's input and answered `failed`. The one exception is a handler's `refuse()`.
  */
 export function createGuard(deps: GuardDeps) {
   return function guard<S extends z.ZodType, T>(
     options: GuardOptions<S>,
-    handler: (context: GuardContext<z.output<S>>) => Promise<T>,
-  ): (input: unknown) => Promise<Result<T>> {
+    handler: (context: GuardContext<z.output<S>>) => Promise<T | Refusal>,
+  ): (input: unknown) => Promise<Result<Exclude<T, Refusal>>> {
     return async (input) => {
       try {
         const origin = (await deps.headers()).get("origin");
         if (!origin || origin !== deps.appOrigin()) {
           return { ok: false, error: "forbidden_origin" };
         }
+        const allowed = await check(deps, options, input);
+        if (!allowed.ok) return allowed;
 
-        const userId = (await deps.auth())?.user?.id;
-        if (!userId) return { ok: false, error: "signed_out" };
-
-        const parsed = options.schema.safeParse(input);
-        if (!parsed.success) return { ok: false, error: "invalid" };
-
-        const { bucket, max, windowSeconds } = options.limit;
-        const limiter = rateLimitRepo(deps.db, userId);
-        const hit = await limiter.hit(bucket, max, windowSeconds, deps.now());
-        if (!hit.allowed) {
-          return { ok: false, error: "rate_limited", retryAt: hit.retryAt.toISOString() };
-        }
-
-        const access = await deps.courseAccess(userId);
-        if (options.courseId && !courseIsOpen(access, options.courseId(parsed.data))) {
-          return { ok: false, error: "not_found" };
-        }
-
-        const repos = reposFor(deps.db, userId);
-        return { ok: true, data: await handler({ userId, repos, access, input: parsed.data }) };
+        const data = await handler(allowed.context);
+        if (isRefusal(data)) return refused(deps, data, options.name);
+        return { ok: true, data: data as Exclude<T, Refusal> };
       } catch (error) {
-        try {
-          deps.report(reportable(error), options.name);
-        } catch {
-          // A reporter that fails must not change the answer.
-        }
-        return { ok: false, error: "failed" };
+        return refused(deps, error, options.name);
       }
     };
   };
 }
 
+/**
+ * Builds `authorize` over the given dependencies; like `createGuard`, for this module and
+ * for tests only.
+ *
+ * `authorize` is for a GET route handler that changes nothing, and only for that
+ * (tests/import-rules.test.ts: only `route.ts` files under src/app may import it, and not
+ * beside a POST, PUT, PATCH or DELETE). A browser sends no Origin on a same-origin GET, so
+ * there is no Origin check; the rest is what `guard` does, with the same codes, failing
+ * closed the same way. It does write a rate-limit hit, and the session cookie is
+ * SameSite=Lax, which a link on another site carries: so a request the browser marks as
+ * coming from anywhere but this origin (or typed by the user) is refused first.
+ */
+export function createAuthorize(deps: GuardDeps) {
+  return async function authorize<S extends z.ZodType>(options: GuardOptions<S>, input: unknown) {
+    try {
+      const site = (await deps.headers()).get("sec-fetch-site");
+      if (site !== null && site !== "same-origin" && site !== "none") {
+        return { ok: false, error: "forbidden_origin" } satisfies Refused;
+      }
+      return await check(deps, options, input);
+    } catch (error) {
+      return refused(deps, error, options.name);
+    }
+  };
+}
+
 /** What action files use. It takes the options and the handler, and no dependencies. */
 export const guard = createGuard(defaults);
+
+/** What GET route handlers use. It takes the options and the input, and no dependencies. */
+export const authorize = createAuthorize(defaults);
