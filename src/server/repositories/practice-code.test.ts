@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ProgressRefusal } from "./lesson-progress";
 import { practiceCodeRepo } from "./practice-code";
 
 type Db = Parameters<typeof practiceCodeRepo>[0];
@@ -81,5 +82,19 @@ describe("practiceCodeRepo", () => {
     expect(await repo.save("c1", 1, "old", 3)).toEqual({ saved: false, version: 7, code: "newer" });
     expect(practiceCode.findUnique.mock.calls[0]?.[0].where).toEqual(mine);
     await expect(fakeDb({ raw: [] }).repo.save("c1", 1, "x", 0)).rejects.toThrow(/neither/);
+  });
+});
+
+describe("what the practice repository refuses has a type (plan item A1)", () => {
+  it("a task that is not there is not_found, a bad version is invalid, and neither names the input", async () => {
+    const { repo, $queryRaw } = fakeDb();
+    const missing = await repo.save("c1", 2, "learner-code-marker", 0).catch((e: unknown) => e);
+    const version = await repo.save("c1", 1, "learner-code-marker", -1).catch((e: unknown) => e);
+    expect(missing).toBeInstanceOf(ProgressRefusal);
+    expect(version).toBeInstanceOf(ProgressRefusal);
+    expect((missing as ProgressRefusal).outcome).toBe("not_found");
+    expect((version as ProgressRefusal).outcome).toBe("invalid");
+    expect(`${String(missing)} ${String(version)}`).not.toContain("learner-code-marker");
+    expect($queryRaw).not.toHaveBeenCalled();
   });
 });
