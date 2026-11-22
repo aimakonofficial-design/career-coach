@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import type { Localised, PageScreen } from "@/content/compiled";
 import type { ContentLocale } from "@/content/types";
 import type { ContentStore } from "./content";
 import { content } from "./content";
@@ -7,8 +8,29 @@ import { db } from "./db";
 import { enrollmentsRepo } from "./repositories/enrollments";
 import { usersRepo } from "./repositories/users";
 
-/** The part of the content store a page may use, for one signed-in user. */
-export type CourseAccess = Pick<ContentStore, "getCourse" | "getScreens" | "getScreen">;
+/**
+ * The part of the content a page, an action or a route may use, for one signed-in user.
+ * Lessons come as `PageScreen`: without the fingerprint, which never leaves src/server.
+ */
+export type CourseAccess = {
+  getCourse: ContentStore["getCourse"];
+  getScreens(locale: ContentLocale, id: string): Localised<{ screens: PageScreen[] }> | null;
+  getScreen(
+    locale: ContentLocale,
+    id: string,
+    n: string | number,
+  ): { screen: PageScreen; total: number; sourceLocale: ContentLocale } | null;
+};
+
+/** Built field by field from this list, never by spreading or omitting. */
+const pageScreen = (screen: PageScreen): PageScreen => ({
+  n: screen.n,
+  title: screen.title,
+  conceptHtml: screen.conceptHtml,
+  hook: screen.hook,
+  example: screen.example,
+  exercise: screen.exercise,
+});
 
 type Deps = {
   /** The signed-in user's role, or null when there is no such user. */
@@ -41,8 +63,26 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
   }
   return {
     getCourse: (locale: ContentLocale, id) => (may(id) ? store.getCourse(locale, id) : null),
-    getScreens: (locale: ContentLocale, id) => (may(id) ? store.getScreens(locale, id) : null),
-    getScreen: (locale: ContentLocale, id, n) => (may(id) ? store.getScreen(locale, id, n) : null),
+    getScreens(locale, id) {
+      const found = may(id) ? store.getScreens(locale, id) : null;
+      return (
+        found && {
+          locale: found.locale,
+          sourceLocale: found.sourceLocale,
+          screens: found.screens.map(pageScreen),
+        }
+      );
+    },
+    getScreen(locale, id, n) {
+      const found = may(id) ? store.getScreen(locale, id, n) : null;
+      return (
+        found && {
+          screen: pageScreen(found.screen),
+          total: found.total,
+          sourceLocale: found.sourceLocale,
+        }
+      );
+    },
   };
 }
 

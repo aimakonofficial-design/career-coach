@@ -21,6 +21,20 @@ export type LastRun = RunReport & { at: string };
 export type SaveResult =
   { saved: true; version: number } | { saved: false; version: number; code: string };
 
+/**
+ * A write the repository will not make because of what was asked, not because something
+ * broke. The guard answers it with `outcome` and does not report it, so a caller never has
+ * to read the message, which is fixed text and never holds input.
+ */
+export class ProgressRefusal extends Error {
+  constructor(
+    readonly outcome: "not_found" | "invalid",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 const whole = (value: number, min: number, max: number) =>
   Number.isInteger(value) && value >= min && value <= max;
 const MAX_VERSION = 2_147_483_647;
@@ -42,7 +56,8 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
   /** The lesson's fingerprint now. Throws for a lesson that is not in the content. */
   const current = (courseId: string, n: number): string | null => {
     const hash = whole(n, 1, 9999) ? fingerprints.lesson(courseId, n) : undefined;
-    if (hash === undefined) throw new Error("lessonProgressRepo: no such lesson");
+    if (hash === undefined)
+      throw new ProgressRefusal("not_found", "lessonProgressRepo: no such lesson");
     return hash;
   };
   /** A lesson without an exercise has nothing that counts as a change. */
@@ -186,9 +201,10 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
       baseVersion: number,
     ): Promise<SaveResult> {
       const hash = current(courseId, n);
-      if (hash === null) throw new Error("lessonProgressRepo: the lesson has no exercise");
+      if (hash === null)
+        throw new ProgressRefusal("invalid", "lessonProgressRepo: the lesson has no exercise");
       if (!whole(baseVersion, 0, MAX_VERSION)) {
-        throw new Error("lessonProgressRepo: not a version");
+        throw new ProgressRefusal("invalid", "lessonProgressRepo: not a version");
       }
       const rows = await db.$queryRaw<{ code_version: number }[]>`
         INSERT INTO "lesson_progress" AS p
@@ -221,11 +237,12 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
      */
     async recordRun(courseId: string, n: number, run: RunReport, at: Date) {
       const hash = current(courseId, n);
-      if (hash === null) throw new Error("lessonProgressRepo: the lesson has no exercise");
+      if (hash === null)
+        throw new ProgressRefusal("invalid", "lessonProgressRepo: the lesson has no exercise");
       const { passed, total, failedCheck } = run;
       const failedOk = failedCheck === null || (!passed && whole(failedCheck, 1, total));
       if (typeof passed !== "boolean" || !whole(total, 1, 200) || !failedOk) {
-        throw new Error("lessonProgressRepo: not a valid run report");
+        throw new ProgressRefusal("invalid", "lessonProgressRepo: not a valid run report");
       }
       const lastRun: LastRun = { passed, total, failedCheck, at: at.toISOString() };
       return record(courseId, n, hash, passed, lastRun, at);
@@ -234,7 +251,7 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
     /** Marks a lesson without an exercise as read. It has no fingerprint (decision 0012). */
     async markRead(courseId: string, n: number, at: Date) {
       if (current(courseId, n) !== null) {
-        throw new Error("lessonProgressRepo: the lesson has an exercise");
+        throw new ProgressRefusal("invalid", "lessonProgressRepo: the lesson has an exercise");
       }
       const { status, completedAt } = await record(courseId, n, null, true, null, at);
       return { status, completedAt };

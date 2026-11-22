@@ -410,6 +410,8 @@ describe("guard: success", () => {
     // made from input. Never the database client.
     expect(Object.keys(context.repos as object).sort()).toEqual([
       "enrollments",
+      "lessonProgress",
+      "practiceCode",
       "subscriptions",
       "users",
     ]);

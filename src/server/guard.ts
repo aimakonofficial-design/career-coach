@@ -9,13 +9,22 @@ import { now } from "./clock";
 import { courseAccess, type CourseAccess } from "./course-access";
 import { db } from "./db";
 import { getEnv } from "./env";
+import { contentFingerprints } from "./fingerprints";
 import { enrollmentsRepo } from "./repositories/enrollments";
+import { lessonProgressRepo, ProgressRefusal } from "./repositories/lesson-progress";
+import { practiceCodeRepo } from "./repositories/practice-code";
 import { rateLimitRepo } from "./repositories/rate-limit";
 import { subscriptionsRepo } from "./repositories/subscriptions";
 import { usersRepo } from "./repositories/users";
 
 export type GuardError =
-  "forbidden_origin" | "signed_out" | "invalid" | "rate_limited" | "not_found" | "failed";
+  | "forbidden_origin"
+  | "signed_out"
+  | "invalid"
+  | "rate_limited"
+  | "not_found"
+  | "failed"
+  | "no_fetch_metadata"; // from `authorize` only: not a supported browser
 
 type Refused = { ok: false; error: GuardError; retryAt?: string };
 
@@ -60,14 +69,20 @@ export function refuse(code: HandlerCode, retryAt?: Date): Refusal {
 type Db = Parameters<typeof rateLimitRepo>[0] &
   Parameters<typeof usersRepo>[0] &
   Parameters<typeof enrollmentsRepo>[0] &
-  Parameters<typeof subscriptionsRepo>[0];
+  Parameters<typeof subscriptionsRepo>[0] &
+  Parameters<typeof lessonProgressRepo>[0] &
+  Parameters<typeof practiceCodeRepo>[0];
 
 /**
  * Repositories already bound to the signed-in user. Later items add theirs here. The
  * limiter is not one of them: its buckets are named by guard options, never by a handler.
  */
 function reposFor(client: Db, userId: string) {
+  // Fingerprints go from the content into the repositories here, and no further.
+  const fingerprints = contentFingerprints();
   return {
+    lessonProgress: lessonProgressRepo(client, userId, fingerprints),
+    practiceCode: practiceCodeRepo(client, userId, fingerprints),
     users: usersRepo(client, userId),
     enrollments: enrollmentsRepo(client, userId),
     subscriptions: subscriptionsRepo(client, userId),
@@ -191,6 +206,9 @@ function refused(deps: GuardDeps, value: unknown, action: string): Refused {
     const retryAt = value.retryAt?.toISOString();
     return { ok: false, error: value.code, ...(retryAt && { retryAt }) };
   }
+  // A repository's own "no" (a lesson that is not there, a save for a lesson that has no
+  // exercise): known by its class, never by its message, and not reported either.
+  if (value instanceof ProgressRefusal) return { ok: false, error: value.outcome };
   try {
     deps.report(reportable(value), action);
   } catch {
@@ -243,14 +261,23 @@ export function createGuard(deps: GuardDeps) {
  * beside a POST, PUT, PATCH or DELETE). A browser sends no Origin on a same-origin GET, so
  * there is no Origin check; the rest is what `guard` does, with the same codes, failing
  * closed the same way. It does write a rate-limit hit, and the session cookie is
- * SameSite=Lax, which a link on another site carries: so a request the browser marks as
- * coming from anywhere but this origin (or typed by the user) is refused first.
+ * SameSite=Lax, which a link on another site carries. So the request's fetch metadata is
+ * read first, and the answer depends on those headers alone: it is given before the
+ * session, the limit and the access check, and is the same for any course, real or not.
+ * Only a request the browser marks `same-origin` and not a navigation goes on. One with no
+ * fetch metadata at all comes from a browser older than the supported ones (decision 0013,
+ * item 6) and is told so with its own code; anything else is `forbidden_origin`.
  */
 export function createAuthorize(deps: GuardDeps) {
   return async function authorize<S extends z.ZodType>(options: GuardOptions<S>, input: unknown) {
     try {
-      const site = (await deps.headers()).get("sec-fetch-site");
-      if (site !== null && site !== "same-origin" && site !== "none") {
+      const sent = await deps.headers();
+      const site = sent.get("sec-fetch-site");
+      const mode = sent.get("sec-fetch-mode");
+      if (site === null && mode === null) {
+        return { ok: false, error: "no_fetch_metadata" } satisfies Refused;
+      }
+      if (site !== "same-origin" || mode === "navigate") {
         return { ok: false, error: "forbidden_origin" } satisfies Refused;
       }
       return await check(deps, options, input);

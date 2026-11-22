@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { lessonProgressRepo } from "./lesson-progress";
+import { lessonProgressRepo, ProgressRefusal } from "./lesson-progress";
 
 type Db = Parameters<typeof lessonProgressRepo>[0];
 type Row = Record<string, unknown>;
@@ -248,5 +248,54 @@ describe("lessonProgressRepo", () => {
     expect(sql().values.slice(1)).toEqual(["u1", "c1", 2, null, "completed", 0, null, null, at]);
     await expect(repo.markRead("c1", 1, at)).rejects.toThrow(/has an exercise/);
     await expect(repo.markRead("c1", 2, new Date(Number.NaN))).rejects.toThrow(/valid date/);
+  });
+});
+
+describe("what the repository refuses has a type, so no caller reads a message (plan item A1)", () => {
+  const outcome = (call: Promise<unknown>) =>
+    call.then(
+      () => "resolved",
+      (error: unknown) => (error instanceof ProgressRefusal ? error.outcome : error),
+    );
+  const pass = { passed: true, total: 1, failedCheck: null };
+
+  it("a lesson that is not there is not_found; the wrong kind of lesson, a bad version and a bad report are invalid", async () => {
+    const { repo, $queryRaw } = fakeDb();
+    expect(await outcome(repo.saveCode("c1", 3, "x", 0))).toBe("not_found");
+    expect(await outcome(repo.recordRun("c2", 1, pass, at))).toBe("not_found");
+    expect(await outcome(repo.markRead("c1", 0, at))).toBe("not_found");
+    expect(await outcome(repo.saveCode("c1", 2, "x", 0))).toBe("invalid");
+    expect(await outcome(repo.recordRun("c1", 2, pass, at))).toBe("invalid");
+    expect(await outcome(repo.markRead("c1", 1, at))).toBe("invalid");
+    expect(await outcome(repo.saveCode("c1", 1, "x", -1))).toBe("invalid");
+    expect(await outcome(repo.recordRun("c1", 1, { ...pass, total: 0 }, at))).toBe("invalid");
+    expect($queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("something that broke is not a refusal: a bad clock, a statement that returned nothing", async () => {
+    const { repo } = fakeDb({ raw: [] });
+    for (const call of [
+      repo.markRead("c1", 2, new Date(Number.NaN)),
+      repo.recordRun("c1", 1, pass, at),
+      repo.saveCode("c1", 1, "x", 0),
+    ]) {
+      const thrown = await outcome(call);
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown).not.toBeInstanceOf(ProgressRefusal);
+    }
+  });
+
+  it("a refusal's message is fixed text: nothing of the code, the course id or the report is in it", async () => {
+    const { repo } = fakeDb();
+    const secret = "learner-code-marker";
+    for (const call of [
+      repo.saveCode(secret, 1, secret, 0),
+      repo.saveCode("c1", 2, secret, 0),
+      repo.saveCode("c1", 1, secret, -1),
+    ]) {
+      const thrown = await call.catch((error: unknown) => error);
+      expect(thrown).toBeInstanceOf(ProgressRefusal);
+      expect((thrown as Error).message).not.toContain(secret);
+    }
   });
 });

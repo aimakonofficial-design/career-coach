@@ -25,6 +25,15 @@ vi.mock("./course-access", () => ({
     getScreen: () => null,
   }),
 }));
+// The compiled content's fingerprints, as the repositories get them from the guard.
+vi.mock("./fingerprints", () => ({
+  contentFingerprints: () => ({
+    lesson: (courseId: string, n: number) =>
+      courseId === "w01-a" && n <= 3 ? `lesson-${n}` : undefined,
+    practiceTask: (courseId: string, k: number) =>
+      courseId === "w01-a" && k === 1 ? "task-1" : undefined,
+  }),
+}));
 vi.mock("./env", () => ({
   getEnv: () => ({ APP_ORIGIN: "http://localhost:3000", TEST_NOW: undefined }),
 }));
@@ -32,6 +41,7 @@ vi.mock("@sentry/nextjs", () => ({ captureException: wired.captureException }));
 
 import * as guardModule from "./guard";
 import { authorize, createAuthorize, createGuard, guard, refuse, type GuardDeps } from "./guard";
+import { ProgressRefusal } from "./repositories/lesson-progress";
 
 const ORIGIN = "https://app.example.test";
 const at = new Date("2026-11-21T10:00:42.500Z");
@@ -39,6 +49,8 @@ const schema = z.object({ courseId: z.string().regex(/^w\d\d-[a-z]$/), n: z.numb
 const input = { courseId: "w01-a", n: 2 };
 const SECRET = "learner code that must never reach Sentry";
 const failed = { ok: false, error: "failed" };
+/** What a supported browser sends with a fetch() to its own origin. */
+const SAME = { "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors" };
 
 /** Dependencies that let everything through, each one a spy. */
 function world(requestHeaders: Record<string, string> = { origin: ORIGIN }) {
@@ -218,12 +230,68 @@ describe("refuse: a handler's own refusal", () => {
   });
 });
 
+describe("the progress repositories reach handlers through the guard (plan item A1)", () => {
+  type Repos = {
+    lessonProgress: { get(courseId: string, n: number): Promise<unknown> };
+    practiceCode: { get(courseId: string, k: number): Promise<unknown> };
+  };
+
+  it("are bound to the session's user and take fingerprints from the content, whatever the input says", async () => {
+    const w = world();
+    const lesson = vi.fn(async (...[]: unknown[]) => ({
+      screenIndex: 2,
+      status: "completed",
+      contentHash: "an-older-fingerprint",
+    }));
+    const task = vi.fn(async (...[]: unknown[]) => ({ code: "x = 1", contentHash: "task-1" }));
+    Object.assign(w.deps.db, {
+      lessonProgress: { findUnique: lesson },
+      practiceCode: { findUnique: task },
+    });
+    w.handler.mockImplementation(async (context) => {
+      const repos = context.repos as Repos;
+      return [await repos.lessonProgress.get("w01-a", 2), await repos.practiceCode.get("w01-a", 1)];
+    });
+    const result = await w.run({ ...input, userId: "u2", contentHash: "lesson-2" });
+    expect(lesson).toHaveBeenCalledWith({
+      where: { userId_courseId_screenIndex: { userId: "u1", courseId: "w01-a", screenIndex: 2 } },
+    });
+    expect(task).toHaveBeenCalledWith({
+      where: { userId_courseId_taskIndex: { userId: "u1", courseId: "w01-a", taskIndex: 1 } },
+    });
+    // Compared with the content's fingerprint, and answered as booleans: none comes back.
+    expect(result).toMatchObject({ ok: true, data: [{ needsRecheck: true }, { changed: false }] });
+    expect(JSON.stringify(result)).not.toMatch(/fingerprint|lesson-2|task-1|contentHash/);
+  });
+
+  it("a repository's refusal is answered with its outcome and not reported; it is known by its class, never by its message", async () => {
+    for (const outcome of ["not_found", "invalid"] as const) {
+      const w = world();
+      w.handler.mockRejectedValue(new ProgressRefusal(outcome, "any text at all"));
+      expect(await w.run(input)).toEqual({ ok: false, error: outcome });
+      expect(w.deps.report).not.toHaveBeenCalled();
+    }
+    const lookAlikes: unknown[] = [
+      new Error("lessonProgressRepo: no such lesson"),
+      { outcome: "not_found", message: "lessonProgressRepo: no such lesson" },
+      Object.assign(new Error("no such lesson"), { outcome: "not_found", name: "ProgressRefusal" }),
+    ];
+    for (const thrown of lookAlikes) {
+      const w = world();
+      w.handler.mockRejectedValue(thrown);
+      expect(await w.run(input)).toEqual(failed);
+      expect(w.deps.report).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
 describe("authorize: the checks a GET route handler reuses", () => {
   it("does not need an Origin: a browser sends none on a same-origin GET", async () => {
     const sent: Record<string, string>[] = [
-      {},
+      SAME,
       { "sec-fetch-site": "same-origin" },
-      { "sec-fetch-site": "none" },
+      { "sec-fetch-site": "same-origin", "sec-fetch-mode": "same-origin" },
+      { "sec-fetch-site": "same-origin", "sec-fetch-mode": "no-cors", "sec-fetch-dest": "empty" },
     ];
     for (const headers of sent) {
       const w = world(headers);
@@ -233,25 +301,59 @@ describe("authorize: the checks a GET route handler reuses", () => {
     }
   });
 
-  it("refuses a request that comes from another site, before the session is read or a hit is written", async () => {
+  /** Nothing but the request's headers was looked at. */
+  const onlyHeadersRead = (w: ReturnType<typeof world>) => {
+    expect(w.deps.headers).toHaveBeenCalledTimes(1);
+    expect(w.deps.auth).not.toHaveBeenCalled();
+    expect(w.queryRaw).not.toHaveBeenCalled();
+    expect(w.deps.courseAccess).not.toHaveBeenCalled();
+    expect(w.access.getCourse).not.toHaveBeenCalled();
+    expect(w.deps.report).not.toHaveBeenCalled();
+  };
+
+  it("refuses a request that comes from another site, or is a navigation, before the session is read or a hit is written", async () => {
     // The session cookie is SameSite=Lax (Auth.js's default, not changed in auth.ts), so a
     // link or redirect on another site does carry it; without this check that site could
-    // spend the learner's rate limit.
-    for (const site of ["cross-site", "same-site", "CROSS-SITE", "anything-else", ""]) {
-      const w = world({ "sec-fetch-site": site, origin: ORIGIN });
-      expect(await w.authorize(w.options, input), site).toEqual({
+    // spend the learner's rate limit. `none` is an address typed or a bookmark opened.
+    const sent: Record<string, string>[] = [
+      ...["cross-site", "same-site", "none", "CROSS-SITE", "Same-Origin", "anything-else", ""].map(
+        (site) => ({ "sec-fetch-site": site, "sec-fetch-mode": "cors", origin: ORIGIN }),
+      ),
+      { "sec-fetch-site": "cross-site" },
+      { "sec-fetch-site": "same-origin", "sec-fetch-mode": "navigate" },
+      // Half of the metadata is not "none of it": the plain refusal, not the browser notice.
+      { "sec-fetch-mode": "cors" },
+      { "sec-fetch-mode": "navigate" },
+      { "sec-fetch-mode": "" },
+    ];
+    for (const headers of sent) {
+      const w = world(headers);
+      expect(await w.authorize(w.options, input), JSON.stringify(headers)).toEqual({
         ok: false,
         error: "forbidden_origin",
       });
-      expect(w.deps.auth).not.toHaveBeenCalled();
-      expect(w.queryRaw).not.toHaveBeenCalled();
-      expect(w.deps.courseAccess).not.toHaveBeenCalled();
-      expect(w.deps.report).not.toHaveBeenCalled();
+      onlyHeadersRead(w);
+    }
+  });
+
+  it("a request with no fetch metadata gets its own code, from the headers alone: the same for a real course, an unknown one, a bad input and no session", async () => {
+    const none = { ok: false, error: "no_fetch_metadata" };
+    const sent: Record<string, string>[] = [{}, { origin: ORIGIN }, { "sec-fetch-dest": "empty" }];
+    for (const headers of sent) {
+      for (const asked of [input, { courseId: "w99-z", n: 1 }, { nonsense: true }, undefined]) {
+        const w = world(headers);
+        expect(await w.authorize(w.options, asked)).toEqual(none);
+        onlyHeadersRead(w);
+      }
+      const out = world(headers);
+      out.deps.auth.mockResolvedValue(null);
+      expect(await out.authorize(out.options, input)).toEqual(none);
+      onlyHeadersRead(out);
     }
   });
 
   it("gives the same context a handler gets, and nothing else", async () => {
-    const w = world({});
+    const w = world(SAME);
     const result = await w.authorize(w.options, { ...input, extra: 1 });
     if (!result.ok) throw new Error("expected to be authorized");
     expect(Object.keys(result).sort()).toEqual(["context", "ok"]);
@@ -261,6 +363,8 @@ describe("authorize: the checks a GET route handler reuses", () => {
     expect(result.context.access).toBe(w.access);
     expect(Object.keys(result.context.repos).sort()).toEqual([
       "enrollments",
+      "lessonProgress",
+      "practiceCode",
       "subscriptions",
       "users",
     ]);
@@ -268,17 +372,17 @@ describe("authorize: the checks a GET route handler reuses", () => {
   });
 
   it("refuses with the same codes, in the same order, as guard", async () => {
-    const out = world({});
+    const out = world(SAME);
     out.deps.auth.mockResolvedValue(null);
     expect(await out.authorize(out.options, input)).toEqual({ ok: false, error: "signed_out" });
     expect(out.queryRaw).not.toHaveBeenCalled();
 
-    const bad = world({});
+    const bad = world(SAME);
     expect(await bad.authorize(bad.options, { n: 1 })).toEqual({ ok: false, error: "invalid" });
     expect(bad.deps.auth).toHaveBeenCalledTimes(1);
     expect(bad.queryRaw).not.toHaveBeenCalled();
 
-    const flood = world({});
+    const flood = world(SAME);
     flood.queryRaw.mockResolvedValue([{ count: 31 }]);
     expect(await flood.authorize(flood.options, input)).toEqual({
       ok: false,
@@ -287,7 +391,7 @@ describe("authorize: the checks a GET route handler reuses", () => {
     });
     expect(flood.deps.courseAccess).not.toHaveBeenCalled();
 
-    const closed = world({});
+    const closed = world(SAME);
     const unknown = await closed.authorize(closed.options, { courseId: "w99-z", n: 1 });
     expect(unknown).toEqual({ ok: false, error: "not_found" });
     expect(await closed.authorize(closed.options, { courseId: "w02-b", n: 1 })).toEqual(unknown);
@@ -295,7 +399,7 @@ describe("authorize: the checks a GET route handler reuses", () => {
   });
 
   it("the hit is this user's, on the route's bucket, at the clock's time", async () => {
-    const w = world({});
+    const w = world(SAME);
     await w.authorize(w.options, input);
     expect(w.queryRaw).toHaveBeenCalledTimes(1);
     const values = w.queryRaw.mock.calls[0]!.slice(1);
@@ -307,7 +411,7 @@ describe("authorize: the checks a GET route handler reuses", () => {
   it("fails closed, and reports, at every step that can throw", async () => {
     const error = new Error("boom");
     const boom = () => Promise.reject(error);
-    const worlds = [world({}), world({}), world({}), world({}), world({}), world({})];
+    const worlds = [world(SAME), world(SAME), world(SAME), world(SAME), world(SAME), world(SAME)];
     worlds[0]!.deps.headers.mockImplementation(boom);
     worlds[1]!.deps.auth.mockImplementation(boom);
     worlds[2]!.queryRaw.mockImplementation(boom);
@@ -321,7 +425,7 @@ describe("authorize: the checks a GET route handler reuses", () => {
       expect(w.deps.report).toHaveBeenCalledTimes(1);
       expect(w.deps.report.mock.calls[0]![1]).toBe("markRead");
     }
-    const silent = world({});
+    const silent = world(SAME);
     silent.queryRaw.mockImplementation(boom);
     silent.deps.report.mockImplementation(() => {
       throw new Error("Sentry is down");
@@ -340,7 +444,7 @@ describe("guard, authorize and refuse: as application code imports them", () => 
 
   it("authorize takes the options and the input, and no dependencies", async () => {
     expect(authorize).toHaveLength(2);
-    wired.headers = {};
+    wired.headers = SAME;
     expect(await authorize(options, input)).toMatchObject({
       ok: true,
       context: { userId: "u-wired", input },
@@ -348,6 +452,8 @@ describe("guard, authorize and refuse: as application code imports them", () => 
     wired.headers = { "sec-fetch-site": "cross-site" };
     expect(await authorize(options, input)).toEqual({ ok: false, error: "forbidden_origin" });
     wired.headers = {};
+    expect(await authorize(options, input)).toEqual({ ok: false, error: "no_fetch_metadata" });
+    wired.headers = SAME;
     wired.session = null;
     expect(await authorize(options, input)).toEqual({ ok: false, error: "signed_out" });
     wired.session = { user: { id: "u-wired" } };
