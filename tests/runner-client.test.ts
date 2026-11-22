@@ -341,11 +341,71 @@ describe("a download that never completes, and Retry", () => {
     workers[1]?.say({ type: "failed", message: "x" });
     expect(now()).toEqual({ phase: "ready", version: "1.0" });
     expect(workers[1]?.terminated).toBe(true);
+    // Not before the Run, however long it takes to come.
+    await vi.advanceTimersByTimeAsync(10 * LOAD_LIMIT_MS);
+    expect(workers).toHaveLength(2);
     const run = runner.run(parts);
+    expect(workers).toHaveLength(2);
     workers[0]?.say({ type: "result", id: workers[0].runId, result });
     await run;
     expect(workers).toHaveLength(3);
     expect(now()).toEqual({ phase: "loading", steps: [], loaded: 0 });
+  });
+
+  // With the first worker ready and the network gone, each failed spare used to start the
+  // next at once: thousands of workers and requests in seconds.
+  const causes: [string, (worker: FakeWorker) => void][] = [
+    ["its script is unreachable or answers 500", (w) => w.onerror?.({ preventDefault: () => {} })],
+    ["its control gets no answer", (w) => w.say({ type: "failed", message: "x" })],
+    ["it never loads", () => void vi.advanceTimersByTime(LOAD_LIMIT_MS)],
+    ["it claims to be ready without the self-test", (w) => w.say({ type: "ready", version: "1" })],
+    ["it floods", (w) => w.say({ type: "noise", text: "x".repeat(MAX_MESSAGE_SIZE + 1) })],
+  ];
+  for (const [cause, fail] of causes) {
+    it(`a spare that cannot load is not started again by its own failure: ${cause}`, async () => {
+      // A world in which every worker after the first fails as soon as it is made.
+      const { workers, now } = setup();
+      workers[0]?.boot();
+      expect(workers).toHaveLength(2);
+      for (let i = 0; i < 50 && workers[i + 1]; i++) fail(workers[i + 1] as FakeWorker);
+      await vi.advanceTimersByTimeAsync(10 * LOAD_LIMIT_MS);
+      expect(workers).toHaveLength(2);
+      expect(workers[1]?.terminated).toBe(true);
+      // The worker that is ready is untouched, and so is the state.
+      expect(workers[0]?.terminated).toBe(false);
+      expect(now()).toEqual({ phase: "ready", version: "1.0" });
+    });
+  }
+
+  it("a ready worker that breaks while idle is dropped, not replaced; the next Run starts one", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    workers[1]?.boot();
+    workers[0]?.onerror?.({ preventDefault: () => {} });
+    workers[1]?.onerror?.({ preventDefault: () => {} });
+    await vi.advanceTimersByTimeAsync(10 * LOAD_LIMIT_MS);
+    expect(workers).toHaveLength(2);
+    const run = runner.run(parts);
+    expect(workers).toHaveLength(3);
+    workers[2]?.boot();
+    await vi.advanceTimersByTimeAsync(0);
+    workers[2]?.say({ type: "result", id: workers[2].runId, result });
+    expect(await run).toEqual({ kind: "result", result });
+  });
+
+  it("with every later worker failing, a whole Run costs two workers, not a stream of them", async () => {
+    const { runner, workers, now } = setup();
+    workers[0]?.boot();
+    workers[1]?.say({ type: "failed", message: "x" });
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "result", id: workers[0].runId, result });
+    await run;
+    // The Run used the worker up: one is started for the next Run. It fails while it is
+    // the first, so the page says so and waits for Retry.
+    workers[2]?.say({ type: "failed", message: "x" });
+    await vi.advanceTimersByTimeAsync(10 * LOAD_LIMIT_MS);
+    expect(workers).toHaveLength(3);
+    expect(now()).toEqual({ phase: "failed", reason: "error" });
   });
 });
 
@@ -411,6 +471,32 @@ describe("a Run", () => {
     const next = runner.run(parts);
     workers[1]?.say({ type: "result", id: workers[1].runId, result });
     expect(await next).toEqual({ kind: "result", result });
+  });
+
+  it("a worker that repeats 'loaded' is stopped 10 seconds after the first", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    workers[0]?.say({ type: "loaded", id: 1 });
+    // Every second, for as long as it likes: the limit is not started again.
+    for (let second = 1; second < 10; second++) {
+      vi.advanceTimersByTime(1000);
+      workers[0]?.say({ type: "loaded", id: 1 });
+      expect(workers[0]?.terminated, `${second} s`).toBe(false);
+    }
+    vi.advanceTimersByTime(999);
+    expect(workers[0]?.terminated).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(await run).toEqual({ kind: "timeout" });
+    expect(workers[0]?.terminated).toBe(true);
+  });
+
+  it("repeated 'loaded' messages are counted toward the caps like any other", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    const run = runner.run(parts);
+    for (let i = 0; i <= MAX_MESSAGES; i++) workers[0]?.say({ type: "loaded", id: 1 });
+    expect(await run).toEqual({ kind: "flood" });
   });
 
   it("the 10 seconds do not start before 'loaded'; loading what it imports has 60", async () => {

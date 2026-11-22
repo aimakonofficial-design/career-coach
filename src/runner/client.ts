@@ -95,7 +95,8 @@ type Session = {
   count: number;
   size: number;
   timer: ReturnType<typeof setTimeout> | undefined;
-  job: { id: number; done: (end: RunEnd) => void } | null;
+  /** `timed`: the 10 seconds have started. They start once. */
+  job: { id: number; done: (end: RunEnd) => void; timed: boolean } | null;
 };
 
 export type Runner = {
@@ -143,12 +144,18 @@ export function createRunner(options: {
     waiting?.();
     publish();
   };
-  /** A worker that broke or ran out of time: the first one decides the state, a spare is just dropped. */
+  /**
+   * A worker that broke or ran out of time. The first one, while it loads, decides the
+   * state. Any other is dropped, and is replaced only if it was running a job: a Run has
+   * then used a worker up. A spare that cannot load is never started again by its own
+   * failure, or a dead network would start workers without end; the next Run asks again.
+   */
   const lose = (session: Session, reason: "error" | "timeout", end: RunEnd) => {
     const loading = session === sessions[0] && session.version === null;
+    const ran = session.job !== null;
     drop(session, end);
     if (loading) return stopAll({ phase: "failed", reason });
-    fill();
+    if (ran) fill();
     publish();
   };
   const within = (session: Session, ms: number, onTime: () => void) => {
@@ -237,7 +244,10 @@ export function createRunner(options: {
         fill();
         break;
       case "loaded":
-        if (job?.id !== message.id) return;
+        // The first "loaded" of a job starts the limit. A repeat is counted like any
+        // message and otherwise ignored: a program must not be able to start it again.
+        if (job?.id !== message.id || job.timed) return;
+        job.timed = true;
         within(session, RUN_LIMIT_MS, () => lose(session, "error", { kind: "timeout" }));
         return;
       case "result":
@@ -263,7 +273,7 @@ export function createRunner(options: {
     const session = sessions[0];
     if (final || !session || session.version === null) return { kind: "unavailable" };
     return new Promise((done) => {
-      session.job = { id: nextId++, done };
+      session.job = { id: nextId++, done, timed: false };
       session.count = session.size = 0;
       within(session, LOAD_LIMIT_MS, () => lose(session, "error", { kind: "failed" }));
       session.worker.postMessage({ type: "run", id: session.job.id, parts });
