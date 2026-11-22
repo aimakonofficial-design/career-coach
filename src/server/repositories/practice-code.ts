@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { SaveResult } from "./lesson-progress";
+import { ProgressRefusal, type SaveResult } from "./lesson-progress";
 
 type Db = Pick<PrismaClient, "$queryRaw" | "practiceCode">;
 
@@ -54,9 +54,10 @@ export function practiceCodeRepo(db: Db, userId: string, fingerprints: PracticeF
       baseVersion: number,
     ): Promise<SaveResult> {
       const hash = current(courseId, k);
-      if (hash === undefined) throw new Error("practiceCodeRepo: no such task");
+      if (hash === undefined)
+        throw new ProgressRefusal("not_found", "practiceCodeRepo: no such task");
       if (!Number.isInteger(baseVersion) || baseVersion < 0 || baseVersion > 2_147_483_647) {
-        throw new Error("practiceCodeRepo: not a version");
+        throw new ProgressRefusal("invalid", "practiceCodeRepo: not a version");
       }
       // Raw SQL because the version check and the write must be one statement. Every value
       // is a bound parameter of the tagged template.
