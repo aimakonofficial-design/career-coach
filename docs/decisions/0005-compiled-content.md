@@ -37,29 +37,44 @@ that is `pnpm content:validate`, which is a CI gate.
 
 Layout, per locale (`en`, `ru`, `uz`) and course:
 
-| File             | Holds                                                                                                                                                          | May reach a browser                                                                                                           |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `course.json`    | number, hours, title, goal, deliverables, project, lesson titles, `fieldLocales`                                                                               | yes                                                                                                                           |
-| `screens.json`   | each lesson: concept and explanation HTML (sanitised), example, instructions, starter, the exercise `tests` and `testMessages`, and the lesson's `contentHash` | fields, by a page that renders them; the tests only from Phase 2, when they run in the learner's browser; `contentHash` never |
-| `answers.json`   | exercise solutions and the tutor's notes                                                                                                                       | never                                                                                                                         |
-| `quiz.json`      | questions with the correct answers and explanations, and each item's `contentHash`                                                                             | never as a whole; `contentHash` never                                                                                         |
-| `practice.json`  | practice tasks with grader notes, and each task's `contentHash`                                                                                                | never as a whole; `contentHash` never                                                                                         |
-| `reference.json` | the long lesson as sanitised HTML                                                                                                                              | yes                                                                                                                           |
+| File             | Holds                                                                                                                                                                                     | May reach a browser                                                                                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `course.json`    | number, hours, title, goal, deliverables, project, lesson titles, `fieldLocales`                                                                                                          | yes                                                                                                                           |
+| `screens.json`   | each lesson: concept and explanation HTML (sanitised), example, instructions, starter, the exercise `tests` and `testMessages`, and the lesson's `contentHash` (null without an exercise) | fields, by a page that renders them; the tests only from Phase 2, when they run in the learner's browser; `contentHash` never |
+| `answers.json`   | exercise solutions and the tutor's notes                                                                                                                                                  | never                                                                                                                         |
+| `quiz.json`      | questions with the correct answers and explanations, and `itemHashes`, one fingerprint per item                                                                                           | never as a whole; `itemHashes` never                                                                                          |
+| `practice.json`  | practice tasks with grader notes, and each task's `contentHash`                                                                                                                           | never as a whole; `contentHash` never                                                                                         |
+| `reference.json` | the long lesson as sanitised HTML                                                                                                                                                         | yes                                                                                                                           |
 
 Plus `manifest.json` (course ids in track order, track ids, locales), `tracks/<id>.json`
 (including internal tracks), the marker `.content-build`, and `link-status.json` when the link
 checker has run (plan item 10).
 
-- **`contentHash`** (added 2026-11-21 by Phase 2 plan item CF1; plan section 5.1) is the
-  fingerprint of one lesson, practice task or quiz item: the first 16 hex characters of a
-  SHA-256, made by `src/content/fingerprint.ts` **from the English source**, so it is the same
-  in `en`, `ru` and `uz` and a translation never changes it. A lesson with an exercise: its
-  starter and tests (a `runtime: "torch"` exercise: its starter only). A lesson without an
-  exercise: its title and concept. A practice task: its title and starter. A quiz item: its
-  question, or its code for an output-prediction item. Never a solution, an answer, an
-  explanation or the tutor's notes. It is for the server to store beside a learner's progress
-  and compare later; it is never sent to a browser (`e2e/lesson.spec.ts` checks every lesson
-  of Course 1). Nothing reads it yet.
+- **`contentHash`** and **`itemHashes`** (added 2026-11-21 by Phase 2 plan item CF1; the rule
+  changed the same week by plan item CF2, after the owner's decision 0012; plan section 5.1)
+  are the fingerprints of lessons, practice tasks and quiz items: the first 16 hex characters
+  of a SHA-256, made by `src/content/fingerprint.ts` **from the English source**, so they are
+  the same in `en`, `ru` and `uz` and a translation never changes one.
+  - A lesson with an exercise: the exercise's tests, solution and starter (a
+    `runtime: "torch"` exercise like any other). Each field is hashed after its name, and
+    an absent field is left out with its name, so absent and empty differ.
+  - A lesson without an exercise: none. `contentHash` is `null`; the key is always written,
+    so a reader has to handle "none" and cannot mistake it for a file from an older build.
+  - A practice task: its title and starter.
+  - A quiz item: an output item's code and answers; a multiple-choice item's four options
+    and correct index. Never the wording or the explanation. The values are in
+    `itemHashes`, a list beside `items` in the same order, and **not on the items**: an
+    item's fingerprint is a hash of its answers (four guesses against it would give away a
+    choice question's answer), so it must not travel with anything made from an item for a
+    learner. Whatever maps an item to a question for the browser (plan item QZ1) reads
+    `items` only.
+  - They are for the server to store beside a learner's progress and compare later. They
+    are never sent to a browser (`e2e/lesson.spec.ts` searches the HTML and RSC responses
+    of every lesson of Course 1 for the values), and never written to an export, a log or
+    an error report. Nothing reads them yet.
+  - Until CF2 the rule was: starter and tests (starter only for `torch`); title and concept
+    for a lesson without an exercise; the question or code of a quiz item; never a solution
+    or an answer. Nothing had stored a value, so no learner data was affected.
 - **Fallback.** `course.json`, `screens.json`, `quiz.json`, `practice.json` and
   `reference.json` record `sourceLocale`, the language their text is really in
   (`answers.json`, the manifest and the track files do not).
@@ -96,8 +111,8 @@ checker has run (plan item 10).
   loader listed every file in it when the course page was built (pull request #28). Nothing
   has been deployed yet, so this is not proven on a host.
 - Differences from plan section 6: tracks are at `tracks/<id>.json`, not per locale; the long
-  lesson is `reference.json`, not `.html`; there is no hash of the whole build in the manifest (the per-piece `contentHash` above
-  is a different thing, added later), and what a
+  lesson is `reference.json`, not `.html`; there is no hash of the whole build in the manifest (the per-piece `contentHash` and `itemHashes` above
+  are a different thing, added later), and what a
   course has (lessons, quiz, practice) is in `course.json`, not the manifest; quiz items have kind `"choice"`, not `"mc"`; examples'
   `runnable`, `output_stream` and `output_match` are not carried into `screens.json` (Phase 2
   will need them if examples get a Run button).

@@ -193,44 +193,89 @@ test("no lesson sends its hidden tests, its solution or the tutor's notes", asyn
 });
 
 test("no lesson and no course page sends a content fingerprint", async ({ page }, testInfo) => {
-  // Fingerprints are compared on the server (plan for Phase 2, section 5.1). They are read
-  // here from the compiled content the server under test was built with.
-  type Hashed = { contentHash: string };
-  const compiled = (locale: string, file: string, list: string) =>
-    (
-      JSON.parse(
-        readFileSync(
-          path.resolve(__dirname, `../.content/${locale}/courses/${course}/${file}`),
-          "utf8",
-        ),
-      ) as Record<string, Hashed[]>
-    )[list]!.map((piece) => piece.contentHash);
-  const all = (locale: string) => [
-    ...compiled(locale, "screens.json", "screens"),
-    ...compiled(locale, "practice.json", "tasks"),
-    ...compiled(locale, "quiz.json", "items"),
-  ];
-  const hashes = all("en");
-  const lessons = compiled("en", "screens.json", "screens").length;
-  expect(lessons).toBe(source.length);
-  expect(hashes.length).toBeGreaterThanOrEqual(lessons + 3 + 10);
+  // Fingerprints are compared on the server (plan for Phase 2, section 5.1; decision 0012).
+  // They are read here from the compiled content the server under test was built with.
+  const compiled = <T>(locale: string, file: string) =>
+    JSON.parse(
+      readFileSync(
+        path.resolve(__dirname, `../.content/${locale}/courses/${course}/${file}`),
+        "utf8",
+      ),
+    ) as T;
+  type Hashed = { contentHash: string | null };
+  const all = (locale: string) => ({
+    lessons: compiled<{ screens: Hashed[] }>(locale, "screens.json").screens.map(
+      (screen) => screen.contentHash,
+    ),
+    tasks: compiled<{ tasks: Hashed[] }>(locale, "practice.json").tasks.map(
+      (task) => task.contentHash,
+    ),
+    items: compiled<{ itemHashes: string[] }>(locale, "quiz.json").itemHashes,
+  });
+  const { lessons, tasks, items } = all("en");
+  // A lesson has a fingerprint exactly when it has an exercise: nine do, two do not.
+  expect(lessons.map((hash) => hash !== null)).toEqual(source.map((s) => s.exercise !== null));
+  const withExercise = lessons.filter((hash) => hash !== null);
+  expect(withExercise).toHaveLength(9);
+  expect(lessons.filter((hash) => hash === null)).toHaveLength(2);
+  expect(tasks).toHaveLength(4);
+  expect(items).toHaveLength(10);
+  const hashes = [...withExercise, ...tasks, ...items] as string[];
+  expect(hashes.length).toBeGreaterThanOrEqual(23);
   for (const hash of hashes) expect(hash).toMatch(/^[0-9a-f]{16}$/);
-  expect(new Set(hashes).size).toBe(hashes.length);
-  expect(all("ru")).toEqual(hashes);
+  // Lessons and practice tasks all differ. Two choice questions may share their options and
+  // correct index, so quiz items are not required to.
+  expect(new Set([...withExercise, ...tasks]).size).toBe(9 + 4);
+  expect(all("ru")).toEqual({ lessons, tasks, items });
+
+  const clean = (sent: string, what: string) => {
+    expect(sent.length, what).toBeGreaterThan(2000);
+    expect(sent.includes("contentHash"), `${what} names the field`).toBe(false);
+    expect(sent.includes("itemHashes"), `${what} names the list`).toBe(false);
+    for (const hash of hashes) {
+      expect(sent.includes(hash), `${what} sends the fingerprint ${hash}`).toBe(false);
+    }
+  };
 
   await signedIn(page, `fingerprint-${testInfo.project.name}`);
+  // What the router itself fetches (prefetches and client navigations), kept as it arrives.
+  const fetched: Promise<{ url: string; body: string } | null>[] = [];
+  page.on("response", (response) => {
+    if (!(response.headers()["content-type"] ?? "").startsWith("text/x-component")) return;
+    fetched.push(
+      response.text().then(
+        (body) => ({ url: response.url(), body }),
+        () => null, // the page moved on before the body arrived
+      ),
+    );
+  });
   for (const locale of ["en", "ru"]) {
     const paths = [coursePath(locale), ...source.map((_, index) => lessonPath(locale, index + 1))];
     for (const address of paths) {
       const response = await page.goto(address);
       expect(response!.status(), address).toBe(200);
       // The HTML the server sent (with the data for the client inside it) and the page.
-      const sent = (await response!.text()) + (await page.content());
-      expect(sent.length, address).toBeGreaterThan(2000);
-      expect(sent.includes("contentHash"), `${address} names the field`).toBe(false);
-      for (const hash of hashes) {
-        expect(sent.includes(hash), `${address} sends the fingerprint ${hash}`).toBe(false);
-      }
+      clean((await response!.text()) + (await page.content()), address);
+      // The same page as the router asks for it: the RSC payload.
+      const rsc = await page.request.get(address, { headers: { RSC: "1" } });
+      expect(rsc.status(), `${address} (RSC)`).toBe(200);
+      expect(rsc.headers()["content-type"], `${address} (RSC)`).toContain("text/x-component");
+      clean(await rsc.text(), `${address} (RSC)`);
+    }
+    // A navigation made in the browser, without a page load: lesson 2 to 3 and back.
+    await page.goto(lessonPath(locale, 2));
+    await page.locator('nav[aria-label] a[href$="/lessons/3"]:visible').last().click();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(locale, 3)}$`));
+    await page.locator('nav[aria-label] a[href$="/lessons/2"]:visible').first().click();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(locale, 2)}$`));
+    clean(await page.content(), `${lessonPath(locale, 2)} after a client navigation`);
+  }
+  const payloads = (await Promise.all(fetched)).filter((payload) => payload !== null);
+  expect(payloads.filter((payload) => payload.url.includes("/lessons/")).length).toBeGreaterThan(0);
+  for (const { url, body } of payloads) {
+    expect(body.includes("contentHash") || body.includes("itemHashes"), url).toBe(false);
+    for (const hash of hashes) {
+      expect(body.includes(hash), `${url} sends the fingerprint ${hash}`).toBe(false);
     }
   }
 });

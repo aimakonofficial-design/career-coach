@@ -6,9 +6,23 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildContent } from "../scripts/content/build";
 import { compileCourse } from "@/content/compile";
 import type { CompiledPractice, CompiledQuiz, CompiledScreens } from "@/content/compiled";
-import { fingerprint } from "@/content/fingerprint";
+import {
+  fingerprint,
+  practiceFingerprint,
+  quizItemFingerprint,
+  screenFingerprint,
+} from "@/content/fingerprint";
 import type { CourseEntry } from "@/content/tree";
-import type { PracticeSource, QuizSource, ScreensSource } from "@/content/types";
+import type {
+  ExerciseSource,
+  PracticeSource,
+  QuizItemSource,
+  QuizMultipleChoiceSource,
+  QuizOutputSource,
+  QuizSource,
+  ScreenSource,
+  ScreensSource,
+} from "@/content/types";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const fixture = "w01-fixture-course";
@@ -34,7 +48,8 @@ const writeAll = (dir: string, locale: string, sources: Partial<Sources>) => {
     writeJson(path.join(dir, `${kind}.${locale}.json`), value);
 };
 
-type Hashes = { screens: string[]; tasks: string[]; items: string[] };
+/** A lesson without an exercise has no fingerprint: `null` (decision 0012). */
+type Hashes = { screens: (string | null)[]; tasks: string[]; items: string[] };
 /** The fingerprints the build wrote for one course in one locale. */
 function hashes(out: string, locale: string, course: string): Hashes {
   const dir = path.join(out, locale, "courses", course);
@@ -48,7 +63,8 @@ function hashes(out: string, locale: string, course: string): Hashes {
   return {
     screens: (read<CompiledScreens>("screens.json")?.screens ?? []).map((s) => s.contentHash),
     tasks: (read<CompiledPractice>("practice.json")?.tasks ?? []).map((t) => t.contentHash),
-    items: (read<CompiledQuiz>("quiz.json")?.items ?? []).map((i) => i.contentHash),
+    // A quiz item's fingerprint is not on the item: it is in a list beside the items.
+    items: read<CompiledQuiz>("quiz.json")?.itemHashes ?? [],
   };
 }
 
@@ -111,6 +127,27 @@ describe("fingerprint", () => {
   });
 });
 
+/** The rule of decision 0012, written out here so the test does not lean on the code under test. */
+const lessonHash = (exercise: ExerciseSource) =>
+  fingerprint([
+    ...["tests", exercise.tests!],
+    ...["solution", exercise.solution],
+    ...["starter", exercise.starter],
+  ]);
+const itemHash = (item: QuizItemSource) =>
+  Array.isArray(item)
+    ? fingerprint(["choice", "options", "4", ...item[1], "correctIndex", String(item[2])])
+    : fingerprint([
+        "output",
+        "code",
+        item.code,
+        "answers",
+        `${item.answers.length}`,
+        ...item.answers,
+      ]);
+const choiceAt = (s: Sources, i: number) => s.quiz[i] as QuizMultipleChoiceSource;
+const outputAt = (s: Sources, i: number) => s.quiz[i] as QuizOutputSource;
+
 describe("fingerprints in the compiled fixture course", () => {
   let base: ReturnType<typeof built>;
   let source: Sources;
@@ -120,23 +157,22 @@ describe("fingerprints in the compiled fixture course", () => {
   });
 
   it("are made from exactly these English fields, in this order", () => {
-    const [welcome, doubling, logging, database] = source.screens;
+    const [, doubling, logging] = source.screens;
     expect(base.en.screens).toEqual([
-      // No exercise: the title and the concept as written in the source (not the sanitised HTML).
-      fingerprint([welcome!.title, welcome!.concept]),
-      // An exercise: its starter and its tests.
-      fingerprint([doubling!.exercise!.starter, doubling!.exercise!.tests!]),
-      fingerprint([logging!.exercise!.starter, logging!.exercise!.tests!]),
+      // No exercise: no fingerprint.
+      null,
+      // An exercise: its tests, its solution and its starter, each after its name.
+      lessonHash(doubling!.exercise!),
+      lessonHash(logging!.exercise!),
       // An example but no exercise counts as no exercise.
-      fingerprint([database!.title, database!.concept]),
+      null,
     ]);
     expect(base.en.tasks).toEqual(source.practice.map((t) => fingerprint([t.title, t.starter])));
-    expect(base.en.items).toEqual(
-      source.quiz.map((item) => fingerprint([Array.isArray(item) ? item[0] : item.code])),
-    );
+    // A choice item: its options and its correct index. An output item: its code and answers.
+    expect(base.en.items).toEqual(source.quiz.map(itemHash));
     expect(base.en.items).toHaveLength(10);
     for (const hash of [...base.en.screens, ...base.en.tasks, ...base.en.items])
-      expect(hash).toMatch(/^[0-9a-f]{16}$/);
+      if (hash !== null) expect(hash).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it("are the same in every locale, with and without a translation, and a changed Russian text changes none", () => {
@@ -149,13 +185,25 @@ describe("fingerprints in the compiled fixture course", () => {
         screen.title = `Перевод: ${screen.title}`;
         screen.concept = "<p>Русский текст.</p>";
         // A comment is the only thing a translation may change in code (rule S2).
-        if (screen.exercise) screen.exercise.starter = `# подсказка\n${screen.exercise.starter}`;
+        if (!screen.exercise) continue;
+        screen.exercise.starter = `# подсказка\n${screen.exercise.starter}`;
+        screen.exercise.solution = `# решение\n${screen.exercise.solution}`;
+        screen.exercise.instructions[0] += " По-русски.";
+        screen.exercise.checks += " По-русски.";
       }
       for (const task of practice) {
         task.title = `Задача: ${task.title}`;
         task.starter = `# подсказка\n${task.starter}`;
       }
-      for (const item of quiz) if (Array.isArray(item)) item[0] = `Вопрос: ${item[0]}`;
+      for (const item of quiz) {
+        if (Array.isArray(item)) {
+          item[0] = `Вопрос: ${item[0]}`;
+          item[1][0] = `Ответ: ${item[1][0]}`;
+          item[3] = `Объяснение: ${item[3]}`;
+        } else {
+          item.expl = `Объяснение: ${item.expl}`;
+        }
+      }
       writeAll(dir, "ru", { screens, practice, quiz });
     });
     expect(translated.output).not.toContain("not used");
@@ -165,13 +213,18 @@ describe("fingerprints in the compiled fixture course", () => {
     expect(ruScreens).toMatchObject({ sourceLocale: "ru" });
     expect(ruScreens.screens[1]!.title).toBe("Перевод: Doubling a number");
     expect(ruScreens.screens[1]!.exercise!.starter).toContain("# подсказка");
+    expect(readFileSync(path.join(dir, "answers.json"), "utf8")).toContain("# решение");
     expect(readJson<CompiledPractice>(path.join(dir, "practice.json")).sourceLocale).toBe("ru");
-    expect(readJson<CompiledQuiz>(path.join(dir, "quiz.json")).sourceLocale).toBe("ru");
+    const ruQuiz = readJson<CompiledQuiz>(path.join(dir, "quiz.json"));
+    expect(ruQuiz.sourceLocale).toBe("ru");
+    expect(ruQuiz.items[0]).toMatchObject({
+      options: ["Ответ: Hands a value back", "Prints a value", "Stops Python", "Imports a module"],
+    });
     for (const locale of locales) expect(hashes(translated.out, locale, fixture)).toEqual(base.en);
   });
 
-  it("a changed starter or test changes that lesson's fingerprint and no other", () => {
-    for (const field of ["starter", "tests"] as const) {
+  it("a changed test, solution or starter changes that lesson's fingerprint and no other", () => {
+    for (const field of ["tests", "solution", "starter"] as const) {
       const after = built((dir) => {
         const { screens } = english(dir);
         screens[1]!.exercise![field] += "\n# one more line";
@@ -182,95 +235,154 @@ describe("fingerprints in the compiled fixture course", () => {
     }
   });
 
-  it("a lesson without an exercise changes with its title or concept; one with an exercise does not", () => {
-    for (const field of ["title", "concept"] as const) {
-      const after = built((dir) => {
-        const { screens } = english(dir);
-        for (const screen of screens) screen[field] = screen[field].replace(/\.?(<\/p>)?$/, "!$1");
-        writeAll(dir, "en", { screens });
-      });
-      expect(changed(base.en, after.en), field).toEqual(["screens/0", "screens/3"]);
+  it("a changed title, concept, hook, example, instructions or `checks` text changes no fingerprint", () => {
+    const after = built((dir) => {
+      const { screens } = english(dir);
+      for (const screen of screens) {
+        screen.title += "!";
+        screen.concept = screen.concept.replace(/(<\/p>)?$/, " More.$1");
+        screen.hook = "A new hook.";
+        if (screen.example) {
+          screen.example.code += "\n# a comment";
+          screen.example.explain[0] += " Now.";
+        }
+        if (screen.exercise) {
+          screen.exercise.instructions[0] += " Now.";
+          screen.exercise.instructions.push("One more step.");
+          screen.exercise.checks += " And more.";
+        }
+      }
+      writeAll(dir, "en", { screens });
+    });
+    expect(changed(base.en, after.en)).toEqual([]);
+    // The changes did reach the compiled files.
+    const dir = path.join(after.out, "en", "courses", fixture);
+    const compiled = readJson<CompiledScreens>(path.join(dir, "screens.json")).screens;
+    expect(compiled[1]).toMatchObject({ title: "Doubling a number!", hook: "A new hook." });
+    expect(compiled[1]!.example!.code).toContain("# a comment");
+    expect(compiled[1]!.exercise!.instructionsHtml).toHaveLength(2);
+    expect(readFileSync(path.join(dir, "answers.json"), "utf8")).toContain("And more.");
+  });
+
+  it("a lesson without an exercise has no fingerprint, whatever is edited: the key is there and holds null", () => {
+    expect([base.en.screens[0], base.en.screens[3]]).toEqual([null, null]);
+    const after = built((dir) => {
+      const { screens } = english(dir);
+      for (const n of [0, 3]) {
+        screens[n]!.title = "Another title";
+        screens[n]!.concept = "<p>Another concept altogether.</p>";
+        screens[n]!.hook = "Another hook.";
+      }
+      screens[3]!.example!.code = "print('something else')";
+      screens[3]!.example!.explain = ["Something else."];
+      writeAll(dir, "en", { screens });
+    });
+    expect(after.en).toEqual(base.en);
+    for (const locale of locales) {
+      const file = path.join(after.out, locale, "courses", fixture, "screens.json");
+      const compiled = readJson<{ screens: object[] }>(file).screens;
+      expect(compiled[0]).toMatchObject({ title: "Another title", contentHash: null });
+      for (const screen of compiled) expect(Object.keys(screen)).toContain("contentHash");
     }
   });
 
-  it("a practice task changes with its title or starter, a quiz item with its question or code", () => {
+  it("a practice task changes with its title or starter, as before, and not with its task text or notes", () => {
+    const cases: [string[], (s: Sources) => void][] = [
+      [["tasks/1"], (s) => void (s.practice[1]!.title += "!")],
+      [["tasks/2"], (s) => void (s.practice[2]!.starter += "\n")],
+      [[], (s) => void (s.practice[0]!.task += " Now.")],
+      [[], (s) => void (s.practice[0]!.checks += " And more.")],
+    ];
+    for (const [positions, change] of cases) {
+      const after = built((dir) => {
+        const sources = english(dir);
+        change(sources);
+        writeAll(dir, "en", sources);
+      });
+      expect(changed(base.en, after.en)).toEqual(positions);
+    }
+  });
+
+  it("a quiz item changes with its code, an answer, an option or its correct index, and no other item does", () => {
     const cases: [string, (s: Sources) => void][] = [
-      ["tasks/1", (s) => void (s.practice[1]!.title += "!")],
-      ["tasks/2", (s) => void (s.practice[2]!.starter += "\n")],
-      ["items/0", (s) => void ((s.quiz[0] as string[])[0] += "?")],
-      ["items/6", (s) => void ((s.quiz[6] as { code: string }).code = "print(2 + 2)")],
+      ["items/6", (s) => void (outputAt(s, 6).code = "print(4 - 2)")],
+      ["items/7", (s) => void (outputAt(s, 7).answers[0] = "aa ")],
+      ["items/8", (s) => void outputAt(s, 8).answers.push("1.0")],
+      ["items/9", (s) => void outputAt(s, 9).answers.reverse()],
+      ["items/0", (s) => void (choiceAt(s, 0)[1][3] += "!")],
+      ["items/1", (s) => void (choiceAt(s, 1)[2] = 2)],
+      // The same four options in another order, the correct one still first.
+      ["items/4", (s) => void choiceAt(s, 4)[1].splice(1, 3, "[]", "None", "1")],
     ];
     for (const [position, change] of cases) {
       const after = built((dir) => {
         const sources = english(dir);
         change(sources);
-        // The output item's answer has to stay true for the file to be valid; it is not hashed.
-        if (position === "items/6") (sources.quiz[6] as { answers: string[] }).answers = ["4"];
         writeAll(dir, "en", sources);
       });
       expect(changed(base.en, after.en), position).toEqual([position]);
+      for (const locale of locales) expect(hashes(after.out, locale, fixture)).toEqual(after.en);
     }
   });
 
-  it("nothing a learner must not see is in a fingerprint: solutions, notes, answers, explanations", () => {
+  it("a quiz item does not change with its wording or its explanation", () => {
     const after = built((dir) => {
-      const { screens, practice, quiz } = english(dir);
-      for (const screen of screens) {
-        if (!screen.exercise) continue;
-        screen.exercise.solution += "\n# another way";
-        screen.exercise.checks += " And more.";
-        screen.exercise.instructions[0] += " Now.";
-      }
-      for (const task of practice) {
-        task.checks += " And more.";
-        task.task += " Now.";
-      }
+      const { quiz } = english(dir);
       for (const item of quiz) {
         if (Array.isArray(item)) {
+          item[0] = `Put another way: ${item[0]}`;
           item[3] += " Really.";
-          item[1][3] += "!";
         } else {
           item.expl += " Really.";
-          item.answers.push(`${item.answers[0]} `);
         }
       }
-      writeAll(dir, "en", { screens, practice, quiz });
+      writeAll(dir, "en", { quiz });
     });
     expect(changed(base.en, after.en)).toEqual([]);
-    // The changes did reach the compiled files.
-    const dir = path.join(after.out, "en", "courses", fixture);
-    expect(readFileSync(path.join(dir, "answers.json"), "utf8")).toContain("# another way");
-    expect(readFileSync(path.join(dir, "quiz.json"), "utf8")).toContain("Really.");
-    expect(readFileSync(path.join(dir, "practice.json"), "utf8")).toContain("And more.");
+    const text = readFileSync(path.join(after.out, "en", "courses", fixture, "quiz.json"), "utf8");
+    expect(text).toContain("Put another way: What is 2 * 3?");
+    expect(text).toContain("Really.");
   });
 
-  it("a torch exercise's fingerprint is made from its starter only: its tests do not change it", () => {
-    const torch = (tests: string) =>
+  it("a quiz item holds no fingerprint: the values are in `itemHashes`, beside the items and in their order", () => {
+    for (const locale of locales) {
+      const file = path.join(base.out, locale, "courses", fixture, "quiz.json");
+      const quiz = readJson<Record<string, unknown> & { items: Record<string, unknown>[] }>(file);
+      expect(Object.keys(quiz).sort()).toEqual(["itemHashes", "items", "locale", "sourceLocale"]);
+      expect(quiz.itemHashes).toEqual(base.en.items);
+      expect(quiz.items).toHaveLength(10);
+      for (const item of quiz.items) {
+        expect(Object.keys(item).sort()).toEqual(
+          item.kind === "choice"
+            ? ["correctIndex", "explanation", "kind", "options", "question"]
+            : ["answers", "code", "explanation", "kind"],
+        );
+        for (const value of Object.values(item))
+          for (const hash of base.en.items) expect(JSON.stringify(value)).not.toContain(hash);
+      }
+    }
+  });
+
+  it("a torch exercise is fingerprinted like any other: a changed test changes it (CF1's opposite rule, reversed deliberately by decision 0012)", () => {
+    const torch = (change?: (exercise: ExerciseSource) => void) =>
       built((dir) => {
         const { screens } = english(dir);
         screens[2]!.exercise!.runtime = "torch";
-        screens[2]!.exercise!.tests = tests;
+        change?.(screens[2]!.exercise!);
         writeAll(dir, "en", { screens });
       });
-    const first = torch("assert result == 'ok'");
-    const second = torch("assert result == 'ok', 'a different, hidden test'");
+    const first = torch();
     const compiled = readJson<CompiledScreens>(
-      path.join(second.out, "en", "courses", fixture, "screens.json"),
+      path.join(first.out, "en", "courses", fixture, "screens.json"),
     );
     expect(compiled.screens[2]!.exercise).toMatchObject({ runtime: "torch" });
-    expect(compiled.screens[2]!.exercise!.tests).toContain("a different, hidden test");
-    expect(second.en).toEqual(first.en);
-    expect(first.en.screens[2]).toBe(fingerprint([source.screens[2]!.exercise!.starter]));
-    // The same exercise run in the browser is fingerprinted with its tests, so it differs.
-    expect(changed(base.en, first.en)).toEqual(["screens/2"]);
-    // And the starter still counts.
-    const other = built((dir) => {
-      const { screens } = english(dir);
-      screens[2]!.exercise!.runtime = "torch";
-      screens[2]!.exercise!.starter = "result = None";
-      writeAll(dir, "en", { screens });
-    });
-    expect(changed(first.en, other.en)).toEqual(["screens/2"]);
+    // The runtime is not part of the fingerprint: the three fields are.
+    expect(first.en).toEqual(base.en);
+    expect(first.en.screens[2]).toBe(lessonHash(source.screens[2]!.exercise!));
+    for (const field of ["tests", "solution", "starter"] as const) {
+      const other = torch((exercise) => void (exercise[field] += "\n# a different, hidden line"));
+      expect(changed(first.en, other.en), field).toEqual(["screens/2"]);
+    }
   });
 
   it("refuses to compile a translation that has a piece English does not have", () => {
@@ -293,6 +405,92 @@ describe("fingerprints in the compiled fixture course", () => {
   });
 });
 
+describe("two different sources never give one fingerprint", () => {
+  const exercise: ExerciseSource = {
+    instructions: ["Do it."],
+    starter: "x = ...",
+    solution: "x = 1",
+    tests: "assert x == 1",
+    checks: "x is 1.",
+  };
+  const screen = (change: Partial<ExerciseSource>): ScreenSource => ({
+    title: "T",
+    concept: "<p>C</p>",
+    example: null,
+    exercise: { ...exercise, ...change },
+  });
+  const distinct = (values: (string | null)[]) => {
+    for (const value of values) expect(value).toMatch(/^[0-9a-f]{16}$/);
+    expect(new Set(values).size).toBe(values.length);
+  };
+
+  it("a lesson: text moved from one field to the next, fields swapped, and absent tests against empty tests", () => {
+    const withoutTests: ExerciseSource = { ...exercise };
+    delete withoutTests.tests;
+    distinct([
+      screenFingerprint(screen({})),
+      // The same text overall, with the boundary between two fields moved.
+      screenFingerprint(screen({ tests: "assert x == 1\nx = 1", solution: "" })),
+      screenFingerprint(screen({ tests: "", solution: "assert x == 1\nx = 1" })),
+      screenFingerprint(screen({ solution: "x = 1\nx = ...", starter: "" })),
+      screenFingerprint(screen({ solution: "x = ...", starter: "x = 1" })),
+      screenFingerprint(screen({ tests: "x = 1", solution: "assert x == 1" })),
+      // Empty tests are not absent tests (absent is validator error S3 and stops the build).
+      screenFingerprint(screen({ tests: "" })),
+      screenFingerprint({ ...screen({}), exercise: withoutTests }),
+      // Absent tests with a solution that reads like the name and text of a tests field.
+      screenFingerprint({ ...screen({}), exercise: { ...withoutTests, solution: "tests" } }),
+      screenFingerprint(screen({ tests: "solution", solution: "x = 1" })),
+    ]);
+    expect(screenFingerprint({ ...screen({}), exercise: null })).toBeNull();
+    // Nothing but the three fields: not the runtime, the notes or the instructions.
+    expect(
+      screenFingerprint(screen({ runtime: "torch", checks: "Other.", instructions: [] })),
+    ).toBe(screenFingerprint(screen({})));
+  });
+
+  it("a quiz item: an answer split in two, an option moved, a choice item against an output item", () => {
+    const output = (code: string, answers: string[]): QuizOutputSource => ({
+      t: "out",
+      code,
+      answers: answers as QuizOutputSource["answers"],
+      expl: "E",
+    });
+    const choice = (options: string[], index: number): QuizMultipleChoiceSource => [
+      "Q",
+      options as QuizMultipleChoiceSource[1],
+      index as QuizMultipleChoiceSource[2],
+      "E",
+    ];
+    distinct([
+      quizItemFingerprint(output("print(12)", ["12"])),
+      quizItemFingerprint(output("print(12)", ["1", "2"])),
+      quizItemFingerprint(output("print(12)", ["12", ""])),
+      quizItemFingerprint(output("print(12)12", [""])),
+      quizItemFingerprint(output("print(12)", ["12", "12"])),
+      quizItemFingerprint(output("", ["print(12)", "12"])),
+      // An output item whose code and answers are a choice item's options and index.
+      quizItemFingerprint(output("a", ["b", "c", "d", "0"])),
+      quizItemFingerprint(choice(["a", "b", "c", "d"], 0)),
+      quizItemFingerprint(choice(["a", "b", "c", "d"], 1)),
+      quizItemFingerprint(choice(["b", "a", "c", "d"], 0)),
+      quizItemFingerprint(choice(["ab", "", "c", "d"], 0)),
+      quizItemFingerprint(choice(["a", "b", "c", "d0"], 0)),
+    ]);
+    // The wording and the explanation are not part of it.
+    const reworded: QuizMultipleChoiceSource = ["Other?", ["a", "b", "c", "d"], 0, "Other."];
+    expect(quizItemFingerprint(reworded)).toBe(
+      quizItemFingerprint(choice(["a", "b", "c", "d"], 0)),
+    );
+    expect(quizItemFingerprint({ ...output("print(12)", ["12"]), expl: "Other." })).toBe(
+      quizItemFingerprint(output("print(12)", ["12"])),
+    );
+    expect(practiceFingerprint({ title: "T", task: "x", starter: "s", checks: "y" })).toBe(
+      fingerprint(["T", "s"]),
+    );
+  });
+});
+
 describe("fingerprints in the real content", () => {
   let out: string;
   let courses: string[];
@@ -304,42 +502,55 @@ describe("fingerprints in the real content", () => {
     courses = readdirSync(path.join(out, "en", "courses")).sort();
   }, 120_000);
 
-  it("are the same in en, ru and uz for every screen, task and quiz item of every course", () => {
+  it("are the same in en, ru and uz for every screen, task and quiz item of every course; a lesson has one exactly when it has an exercise", () => {
     expect(courses.length).toBeGreaterThan(60);
     let pieces = 0;
+    let lessons = 0;
     for (const course of courses) {
       const en = hashes(out, "en", course);
       for (const hash of [...en.screens, ...en.tasks, ...en.items]) {
+        if (hash === null) continue;
         expect(hash, course).toMatch(/^[0-9a-f]{16}$/);
         pieces += 1;
       }
       expect(en.items, course).toHaveLength(10);
       expect(en.tasks.length, course).toBeGreaterThan(0);
       for (const locale of ["ru", "uz"]) expect(hashes(out, locale, course), course).toEqual(en);
+      const file = path.join(repo, "content/courses", course, "screens.en.json");
+      if (en.screens.length === 0) continue;
+      const screens = readJson<ScreensSource>(file);
+      expect(en.screens.map((hash) => hash !== null)).toEqual(
+        screens.map((screen) => screen.exercise !== null),
+      );
+      lessons += en.screens.filter((hash) => hash !== null).length;
     }
-    expect(pieces).toBeGreaterThan(62 * 13);
+    expect(lessons).toBeGreaterThan(0);
+    expect(pieces).toBeGreaterThan(62 * 11 + lessons - 1);
   });
 
-  it("Course 1: Russian is a real translation, the values come from the English source, and no two lessons share one", () => {
+  it("Course 1: Russian is a real translation, the values come from the English source, and no two lessons or tasks share one", () => {
     const dir = path.join(repo, "content/courses", courseOne);
     const ru = readJson<CompiledScreens>(path.join(out, "ru/courses", courseOne, "screens.json"));
     expect(ru.sourceLocale).toBe("ru");
     const screens = readJson<ScreensSource>(path.join(dir, "screens.en.json"));
     const expected = screens.map((screen) =>
-      screen.exercise
-        ? fingerprint([screen.exercise.starter, screen.exercise.tests!])
-        : fingerprint([screen.title, screen.concept]),
+      screen.exercise ? lessonHash(screen.exercise) : null,
     );
     expect(ru.screens.map((screen) => screen.contentHash)).toEqual(expected);
     expect(expected).toHaveLength(11);
-    expect(new Set(expected).size).toBe(11);
+    const withExercise = expected.filter((hash) => hash !== null);
+    expect(withExercise).toHaveLength(9);
     const { tasks, items } = hashes(out, "ru", courseOne);
-    expect(new Set(tasks).size).toBe(tasks.length);
-    expect(new Set(items).size).toBe(10);
+    // Two choice questions may share their options and correct index, so quiz items are
+    // not required to differ; lessons and practice tasks are.
+    expect(new Set([...withExercise, ...tasks]).size).toBe(9 + tasks.length);
+    expect(items).toEqual(readJson<QuizSource>(path.join(dir, "quiz.en.json")).map(itemHash));
     // Never in the file that holds nothing but solutions and notes, nor in course.json.
-    for (const name of ["answers.json", "course.json", "reference.json"])
-      expect(readFileSync(path.join(out, "en/courses", courseOne, name), "utf8")).not.toContain(
-        "contentHash",
-      );
+    for (const name of ["answers.json", "course.json", "reference.json"]) {
+      const text = readFileSync(path.join(out, "en/courses", courseOne, name), "utf8");
+      expect(text).not.toContain("contentHash");
+      expect(text).not.toContain("itemHashes");
+      for (const hash of [...withExercise, ...tasks, ...items]) expect(text).not.toContain(hash);
+    }
   });
 });

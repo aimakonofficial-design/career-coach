@@ -562,6 +562,38 @@ describe("screen rules", () => {
     ]);
   });
 
+  it("S6: a space at the end of a line or a carriage return in tests, solution or starter is information, in the English file only", () => {
+    // Each of these is part of the lesson's fingerprint (decision 0012), exactly as written.
+    const found = withScreens((ruScreens, enScreens) => {
+      for (const all of [ruScreens, enScreens]) {
+        all[1]!.exercise!.starter = "def triple(n): \n    ...";
+        all[1]!.exercise!.solution = "def triple(n):\r\n    return n * 3\r\n";
+        all[1]!.exercise!.tests = "assert triple(2) == 6\nassert triple(0) == 0\t\n\n \n";
+        all[2]!.exercise!.starter = "result = ... ";
+        // Not reported: spaces before text, an empty line, a final newline, other fields.
+        all[2]!.exercise!.solution = "  result = 'ok'\n\n";
+        all[2]!.exercise!.checks = "result is the string ok. ";
+        all[2]!.exercise!.instructions[0] += " \r\n";
+        all[2]!.example!.code += " \r\n";
+      }
+    });
+    expect(found.filter((line) => !line.includes(" S2 "))).toEqual([
+      `info S6 ${en} /1/exercise/tests: has a space or tab at the end of a line (line 2, 4); every character of tests, solution and starter is part of the lesson's fingerprint, so removing it later asks every learner who completed the lesson to pass it again`,
+      `info S6 ${en} /1/exercise/solution: has a carriage return (line 1, 2); every character of tests, solution and starter is part of the lesson's fingerprint, so removing it later asks every learner who completed the lesson to pass it again`,
+      `info S6 ${en} /1/exercise/starter: has a space or tab at the end of a line (line 1); every character of tests, solution and starter is part of the lesson's fingerprint, so removing it later asks every learner who completed the lesson to pass it again`,
+      `info S6 ${en} /2/exercise/starter: has a space or tab at the end of a line (line 1); every character of tests, solution and starter is part of the lesson's fingerprint, so removing it later asks every learner who completed the lesson to pass it again`,
+    ]);
+  });
+
+  it("S6: a field with both is reported for both, and the fixture has neither", () => {
+    expect(
+      withScreens((_ru, enScreens) => {
+        enScreens[1]!.exercise!.tests = "assert triple(2) == 6 \r\nassert triple(0) == 0";
+      }).filter((line) => line.includes(" S6 ")),
+    ).toHaveLength(2);
+    expect(withScreens(() => undefined)).toEqual([]);
+  });
+
   it("S2: a translation must have the same number of screens", () => {
     expect(withScreens((ruScreens) => void ruScreens.pop())).toEqual([
       `error S2 ${ru}: has 3 screens, English has 4`,
