@@ -35,6 +35,13 @@ Sign in with any email address: with no `AUTH_RESEND_KEY`, the sign-in link is p
 `pnpm dev` console. Google sign-in appears once `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are
 set (redirect URI: `<AUTH_URL>/api/auth/callback/google`).
 
+**Testing from a phone on the same network.** Open the site through `http://localhost`
+(port forwarding from the phone's browser tools) or an https tunnel, not through the
+computer's LAN address over plain http. Browsers send the `Sec-Fetch-*` headers only to
+trustworthy origins (https, or localhost), and the route that serves a lesson's tests refuses
+a request without them as an unsupported browser (`no_fetch_metadata`, plan for Phase 2,
+section 9). Saving code is refused there too, because `APP_ORIGIN` is not that address.
+
 ## Course access
 
 A signed-in user can open a course only if they are enrolled in a track that contains it, or
