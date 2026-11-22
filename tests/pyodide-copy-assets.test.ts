@@ -1,0 +1,121 @@
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { copyCoreFiles, type CoreFiles } from "../scripts/pyodide/copy-assets";
+import manifest from "../scripts/pyodide/core-files.json";
+import { PYODIDE_VERSION } from "../src/runner/protocol";
+
+const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+const installed = path.dirname(createRequire(import.meta.url).resolve("pyodide/package.json"));
+
+/** A stand-in for node_modules/pyodide and an empty public folder. */
+function world(files: Record<string, string> = { "a.mjs": "export {};", "b.wasm": "\0asm" }) {
+  const root = mkdtempSync(path.join(tmpdir(), "copy-assets-"));
+  const from = path.join(root, "pyodide");
+  const publicDir = path.join(root, "public");
+  mkdirSync(from);
+  writeFileSync(path.join(from, "package.json"), JSON.stringify({ version: "1.2.3" }));
+  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(from, name), text);
+  const manifest: CoreFiles = {
+    version: "1.2.3",
+    files: Object.fromEntries(Object.entries(files).map(([name, text]) => [name, sha256(text)])),
+  };
+  return { from, publicDir, manifest, out: path.join(publicDir, "pyodide", "1.2.3") };
+}
+
+describe("the checked-in list of Pyodide's core files", () => {
+  it("names the installed version, which is the one the worker's address carries", () => {
+    const pkg = JSON.parse(readFileSync(path.join(installed, "package.json"), "utf8")) as {
+      version: string;
+    };
+    expect(manifest.version).toBe(pkg.version);
+    expect(PYODIDE_VERSION).toBe(manifest.version);
+  });
+
+  it("lists exactly the five files a browser needs, each with the hash of the installed file", () => {
+    expect(Object.keys(manifest.files).sort()).toEqual([
+      "pyodide-lock.json",
+      "pyodide.asm.mjs",
+      "pyodide.asm.wasm",
+      "pyodide.mjs",
+      "python_stdlib.zip",
+    ]);
+    for (const [name, hash] of Object.entries(manifest.files)) {
+      expect(hash, name).toMatch(/^[0-9a-f]{64}$/);
+      expect(sha256(readFileSync(path.join(installed, name))), name).toBe(hash);
+    }
+  });
+});
+
+describe("copyCoreFiles", () => {
+  it("copies every listed file, byte for byte, under the version", () => {
+    const w = world();
+    expect(copyCoreFiles(w).sort()).toEqual(["a.mjs", "b.wasm"]);
+    expect(readdirSync(w.out).sort()).toEqual(["a.mjs", "b.wasm"]);
+    expect(readFileSync(path.join(w.out, "b.wasm"), "utf8")).toBe("\0asm");
+  });
+
+  it("refuses a file whose hash is not the listed one, and publishes nothing", () => {
+    const w = world();
+    writeFileSync(path.join(w.from, "b.wasm"), "tampered");
+    expect(() => copyCoreFiles(w)).toThrow(/b\.wasm.*does not match/);
+    expect(existsSync(w.out)).toBe(false);
+  });
+
+  it("refuses a missing file, and another version than the listed one", () => {
+    const w = world();
+    expect(() =>
+      copyCoreFiles({ ...w, manifest: { ...w.manifest, files: { "gone.mjs": sha256("") } } }),
+    ).toThrow(/gone\.mjs/);
+    expect(() => copyCoreFiles({ ...w, manifest: { ...w.manifest, version: "1.2.4" } })).toThrow(
+      /1\.2\.3.*1\.2\.4|1\.2\.4.*1\.2\.3/,
+    );
+    expect(existsSync(w.out)).toBe(false);
+  });
+
+  it("refuses a name that could leave the folder", () => {
+    const w = world();
+    for (const name of ["../a.mjs", "sub/a.mjs", "/etc/hosts", ".", ".."]) {
+      const files = { [name]: w.manifest.files["a.mjs"]! };
+      expect(() => copyCoreFiles({ ...w, manifest: { ...w.manifest, files } }), name).toThrow(
+        /not a plain file name/,
+      );
+    }
+  });
+
+  it("replaces a published file that differs, and leaves an identical one untouched", () => {
+    const w = world();
+    copyCoreFiles(w);
+    const kept = path.join(w.out, "a.mjs");
+    const before = statSync(kept).mtimeMs;
+    writeFileSync(path.join(w.out, "b.wasm"), "changed after publishing");
+    copyCoreFiles(w);
+    expect(readFileSync(path.join(w.out, "b.wasm"), "utf8")).toBe("\0asm");
+    expect(statSync(kept).mtimeMs).toBe(before);
+    // No temporary file is left behind.
+    expect(readdirSync(w.out).sort()).toEqual(["a.mjs", "b.wasm"]);
+  });
+
+  it("removes the folders of other versions, and keeps what else is under this one", () => {
+    const w = world();
+    const old = path.join(w.publicDir, "pyodide", "0.9.0");
+    mkdirSync(old, { recursive: true });
+    writeFileSync(path.join(old, "pyodide.mjs"), "old");
+    const wheels = path.join(w.out, "packages-abc");
+    mkdirSync(wheels, { recursive: true });
+    copyCoreFiles(w);
+    expect(readdirSync(path.join(w.publicDir, "pyodide"))).toEqual(["1.2.3"]);
+    expect(existsSync(wheels)).toBe(true);
+  });
+});

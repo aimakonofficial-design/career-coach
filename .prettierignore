@@ -11,6 +11,7 @@ docs/SPEC.md
 .content
 .content.*
 .tmp
+public/pyodide
 # Course content is byte-exact (code and answers must match across locales).
 # Schemas are ordinary JSON and are formatted. The host list is the content team's
 # reviewed file and stays as delivered.
