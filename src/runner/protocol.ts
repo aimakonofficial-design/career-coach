@@ -3,7 +3,7 @@
  * The worker is plain JavaScript text and cannot import this file: it is the page's side
  * of the agreement, and src/runner/worker-source.ts is the other.
  */
-import { parseSnippetResult, type SnippetJob, type SnippetResult } from "@/content/py-harness";
+import { parseSnippetResult, type SnippetPart, type SnippetResult } from "@/content/py-harness";
 
 /** The installed Pyodide. scripts/pyodide/core-files.json must name the same one (a test). */
 export const PYODIDE_VERSION = "314.0.8";
@@ -12,20 +12,75 @@ export const PYODIDE_BASE = `/pyodide/${PYODIDE_VERSION}/`;
 /** The worker's script, served with its own content security policy. */
 export const WORKER_URL = `/runner/${PYODIDE_VERSION}/worker.mjs`;
 
+/** The harness's job is built by the worker from `parts` alone: nothing else is sent. */
 export type ToWorker =
   /** The first message: the Python harness. The worker tests itself, then loads Pyodide. */
-  { type: "init"; harness: string } | { type: "run"; id: number; job: SnippetJob };
+  { type: "init"; harness: string } | { type: "run"; id: number; parts: SnippetPart[] };
+
+/** The self-test, in the order it must happen: control, a refused request, control again. */
+export const SELF_TEST_STEPS = ["control", "refused", "control-again"] as const;
+export type SelfTestStep = (typeof SELF_TEST_STEPS)[number];
 
 export type FromWorker =
+  | { type: "step"; step: SelfTestStep }
+  /** Bytes of Pyodide downloaded so far. */
+  | { type: "progress"; loaded: number }
   | { type: "ready"; version: string }
   /** The self-test failed: the policy is not in force here. The worker runs no code. */
   | { type: "unsafe" }
+  /** This browser has no WebAssembly in a worker. Final: code runs nowhere else. */
+  | { type: "unsupported" }
   | { type: "failed"; message: string }
   /** The packages a job imports are loaded: the time limit for running starts now. */
   | { type: "loaded"; id: number }
-  | { type: "result"; id: number; result: SnippetResult };
+  /** `result` is null when what the worker sent was not a result, or was over the limits. */
+  | { type: "result"; id: number; result: SnippetResult | null };
+
+/** One message, and all the messages of one run, may hold this much (plan 4.2, "Output"). */
+export const MAX_MESSAGE_SIZE = 1_000_000;
+/** Limits on a result's fields, tested before it is parsed. */
+const MAX = { text: 20_000, name: 200, line: 1_000_000, checks: 200 };
+
+/**
+ * Roughly how much a message holds: strings by length, everything else by item. It stops
+ * counting once past `limit`, and anything that is not text, a number, a plain object or
+ * an array (a buffer, a map) counts as over it.
+ */
+export function sizeOf(value: unknown, limit = MAX_MESSAGE_SIZE, depth = 0): number {
+  if (typeof value === "string") return value.length;
+  if (typeof value !== "object" || value === null) return 8;
+  const proto: unknown = Object.getPrototypeOf(value);
+  const plain = proto === Object.prototype || proto === Array.prototype || proto === null;
+  if (!plain || depth > 8 || (Array.isArray(value) && value.length > limit)) return limit + 1;
+  let size = 8;
+  for (const key in value) {
+    size += key.length + sizeOf((value as Record<string, unknown>)[key], limit - size, depth + 1);
+    if (size > limit) break;
+  }
+  return size;
+}
 
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+const within = (value: unknown, most: number) =>
+  value === undefined || value === null || (typeof value === "string" && value.length <= most);
+const upTo = (value: unknown, most: number) =>
+  value === undefined || value === null || (typeof value === "number" && value <= most);
+
+/** A result's texts and counts are inside the limits; its shape is parseSnippetResult's to judge. */
+function bounded(result: unknown): boolean {
+  if (!isObject(result)) return false;
+  const error = isObject(result.error) ? result.error : {};
+  const checks = isObject(result.checks) ? result.checks : {};
+  const failed = isObject(checks.failed) ? checks.failed : {};
+  return (
+    [error.message, failed.message, failed.source].every((text) => within(text, MAX.text)) &&
+    [error.part, error.type, error.module, failed.type].every((text) => within(text, MAX.name)) &&
+    [error.line, failed.line, failed.learnerLine].every((line) => upTo(line, MAX.line)) &&
+    upTo(checks.total, MAX.checks)
+  );
+}
 
 /**
  * Reads a message from the worker. It is untrusted: the learner's code runs in the worker
@@ -33,9 +88,16 @@ const isId = (value: unknown): value is number => Number.isSafeInteger(value) &&
  * null means it was not a message. Every string in it is to be shown as text only.
  */
 export function parseWorkerMessage(data: unknown): FromWorker | null {
-  if (typeof data !== "object" || data === null) return null;
-  const { type, id, version, message, result } = data as Record<string, unknown>;
-  if (type === "unsafe") return { type };
+  if (!isObject(data) || sizeOf(data) > MAX_MESSAGE_SIZE) return null;
+  const { type, id, version, message, result, step, loaded } = data;
+  if (type === "unsafe" || type === "unsupported") return { type };
+  if (type === "step") {
+    const known = SELF_TEST_STEPS.find((name) => name === step);
+    return known ? { type, step: known } : null;
+  }
+  if (type === "progress") {
+    return isId(loaded) && loaded <= 1e9 ? { type, loaded } : null;
+  }
   if (type === "ready") {
     return typeof version === "string" && version.length <= 40 ? { type, version } : null;
   }
@@ -44,6 +106,6 @@ export function parseWorkerMessage(data: unknown): FromWorker | null {
   }
   if (!isId(id)) return null;
   if (type === "loaded") return { type, id };
-  const parsed = type === "result" ? parseSnippetResult(result) : null;
-  return parsed && { type: "result", id, result: parsed };
+  if (type !== "result") return null;
+  return { type, id, result: bounded(result) ? parseSnippetResult(result) : null };
 }

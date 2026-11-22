@@ -261,12 +261,17 @@ for that:
 - **`/runner/<version>/worker.mjs`**: the worker's script, from a route handler, with the
   content security policy that confines the worker. The policy names `APP_ORIGIN` and is
   built on every request, so a build promoted from staging to production carries
-  production's origin. Without a valid `APP_ORIGIN` the route answers 500.
+  production's origin. Without a valid `APP_ORIGIN` the route answers 500. `APP_ORIGIN` is
+  a scheme, a host of lower-case letters, digits, dots and hyphens (or an IPv6 address in
+  brackets) and an optional port: the server does not start with anything else. The script
+  is answered at that exact address only (and with a final slash); any other spelling of
+  it, such as a percent-encoded dot, is not found.
 - **Every response** carries `X-Content-Type-Options: nosniff` and a `Referrer-Policy` of
   `strict-origin-when-cross-origin`. Every response but the worker's script also forbids
   framing, with a `Content-Security-Policy` of `frame-ancestors 'none'`. A header set in
   `next.config.ts` replaces the same header set by a route handler: a site-wide policy
-  added there must keep leaving `/runner/` out.
+  added there must keep leaving the worker script's exact address out, as the rule there
+  does now. Everything else under `/runner/` is a page like any other.
 
 **When Pyodide's version changes** the copy and a unit test fail until the list is reviewed:
 compare the new files with the published package (`npm pack pyodide@<version>`, then
@@ -279,8 +284,12 @@ unchanged. The application itself has no redirect there, except one that Next's 
 cannot be told to drop: an address with a doubled slash is answered 308 to the same address
 with single slashes (it stays in the same folder; `e2e/runner.spec.ts` pins that).
 
-The worker tests itself before it runs anything: a request outside `/pyodide/` must be
-refused. If it is not, the worker reports "unsafe" and runs no code. `/<locale>/dev/runner`
+The worker tests itself before it runs anything, in three steps: a Pyodide file must answer
+(the control), a request outside `/pyodide/` must be refused, and the control must answer
+again. If the request is answered, or the browser does not report the refusal as the
+policy's (a `securitypolicyviolation` event, within two seconds), the worker reports
+"unsafe" and runs no code. If a control fails, nothing is known about the policy: the
+worker reports that Python could not be loaded, and runs no code either. `/<locale>/dev/runner`
 shows this on development and test; on staging and production the page is a 404.
 
 ## Learner progress (`lesson_progress`, `practice_code`)

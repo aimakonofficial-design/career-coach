@@ -11,11 +11,17 @@ const coreFiles = Object.keys(coreFilesList.files)
   .map((name) => name.replaceAll(".", "\\."))
   .join("|");
 
+const version = coreFilesList.version.replaceAll(".", "\\.");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // Next's own redirect that drops a final slash is replaced by the same redirect for
-  // every address except those under /pyodide/ and /runner/: nothing there may redirect
-  // (a content security policy stops checking the path after a redirect).
+  // Next's own redirect that drops a final slash is switched off and replaced by the rule
+  // below, which leaves /pyodide/ and /runner/ out: a content security policy stops
+  // checking the path after a redirect, so no redirect there may lead out of its folder.
+  // Two things this does not do. The rule is ours, so it does not reach Next's own
+  // addresses (/_next/.../ is answered, not redirected). And one redirect is left under
+  // those folders: Next's server answers 308 to a doubled slash before any rule runs and
+  // has no setting for it; it only removes slashes, which e2e/runner.spec.ts pins.
   skipTrailingSlashRedirect: true,
   async redirects() {
     return [{ source: "/:path((?!pyodide/|runner/).+)/", destination: "/:path", permanent: true }];
@@ -32,8 +38,10 @@ const nextConfig: NextConfig = {
       },
       {
         // Not the worker's script: a header set here replaces the one a route handler
-        // sets, and that response must carry the worker's own policy and no other.
-        source: "/((?!runner/).*)",
+        // sets, and that response must carry the worker's own policy and no other. Only
+        // its exact address is left out (with the final slash Next also answers it on), so
+        // a "not found" under /runner/ is a page like any other.
+        source: `/((?!runner/${version}/worker\\.mjs/?$).*)`,
         headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }],
       },
       {
