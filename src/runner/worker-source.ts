@@ -10,61 +10,98 @@ export const WORKER_SOURCE = `// Runs Python in this browser. Served with its ow
 const BASE = "${PYODIDE_BASE}";
 const quiet = () => {};
 const post = (message) => self.postMessage(message);
+const realFetch = self.fetch.bind(self);
+const check = { cache: "no-store", credentials: "omit" };
 let started = false;
 let pyodide = null;
 let run = null; // Stays null, and no code runs, unless the self-test passed.
+// Settles once the browser itself reports that the policy refused the self-test's request.
+const violated = new Promise((reported) => {
+  const refusal = (event) => String(event.blockedURI).endsWith("/api/health") && reported(true);
+  self.addEventListener("securitypolicyviolation", refusal);
+});
+
+// The positive control: a Pyodide file answers, so a refusal is not just a dead network.
+const control = () =>
+  realFetch(BASE + "pyodide-lock.json", { ...check, method: "HEAD" }).then((r) => r.ok, () => false);
 
 // The policy must be in force before any code runs: a request outside ${PYODIDE_BASE} must
-// be refused. A Pyodide file must answer first, so that a refusal is not just a dead network.
+// be refused, with the control before it and again after it, so that a connection that
+// dropped cannot pass as a refusal; and the browser must report the refusal as the policy's
+// (Chromium, Firefox and WebKit all do, in a worker; the report may come a moment after
+// the request fails). Returns what to report instead of starting, or null.
 async function selfTest() {
-  const check = { cache: "no-store", credentials: "omit" };
-  const allowed = await fetch(BASE + "pyodide-lock.json", { ...check, method: "HEAD" }).then(
-    (response) => response.ok,
-    () => false,
-  );
-  const refused = await fetch("/api/health", check).then(
-    () => false,
-    () => true,
-  );
-  return allowed && refused;
+  if (!(await control())) return "failed";
+  post({ type: "step", step: "control" });
+  if (await realFetch("/api/health", check).then(() => true, () => false)) return "unsafe";
+  post({ type: "step", step: "refused" });
+  if (!(await control())) return "failed";
+  const late = new Promise((unreported) => setTimeout(unreported, 2000, false));
+  if (!(await Promise.race([violated, late]))) return "unsafe";
+  post({ type: "step", step: "control-again" });
+  return null;
+}
+
+// Counts the bytes Pyodide downloads, for the progress line. The requests are Pyodide's
+// own, to the same addresses: nothing is fetched twice and the policy allows nothing new.
+function counting() {
+  let loaded = 0, told = 0;
+  return async (input, init) => {
+    const response = await realFetch(input, init);
+    if (!response.ok || !response.body) return response;
+    const count = (chunk, controller) => {
+      loaded += chunk.byteLength;
+      if (loaded - told >= 262144) post({ type: "progress", loaded: (told = loaded) });
+      controller.enqueue(chunk);
+    };
+    return new Response(response.body.pipeThrough(new TransformStream({ transform: count })), response);
+  };
 }
 
 async function boot(harness) {
-  if (!(await selfTest())) return post({ type: "unsafe" });
-  const { loadPyodide } = await import(BASE + "pyodide.mjs");
-  pyodide = await loadPyodide({ indexURL: BASE, stdout: quiet, stderr: quiet });
+  if (typeof WebAssembly !== "object") return post({ type: "unsupported" });
+  const verdict = await selfTest();
+  if (verdict) return post({ type: verdict, message: "The self-test did not pass" });
+  self.fetch = counting();
+  try {
+    const { loadPyodide } = await import(BASE + "pyodide.mjs");
+    pyodide = await loadPyodide({ indexURL: BASE, stdout: quiet, stderr: quiet });
+  } finally {
+    self.fetch = realFetch;
+  }
   pyodide.runPython(harness);
   run = pyodide.globals.get("__run_job");
   post({ type: "ready", version: String(pyodide.version) });
 }
 
-async function runJob(id, job) {
-  // The packages that the parts to be executed import, as the validator loads them.
-  for (const part of job.parts) {
-    if (part.mode === "compile") continue;
-    try {
-      await pyodide.loadPackagesFromImports(part.code, {
-        messageCallback: quiet,
-        errorCallback: quiet,
-      });
-    } catch {
-      // Unparsable code, or a package that is not served: the harness reports it.
-    }
+async function runJob(id, parts) {
+  // The job is built here, from the parts alone: no other field of a message reaches Python.
+  const part = ({ name, code, mode }) => ({ name: String(name), code: String(code), mode: String(mode) });
+  const job = { parts: parts.map(part) };
+  for (const { code, mode } of job.parts) {
+    if (mode === "compile") continue;
+    // The packages the code imports, as the validator loads them. Unparsable code, or a
+    // package that is not served: the harness reports it.
+    await pyodide.loadPackagesFromImports(code, { messageCallback: quiet, errorCallback: quiet }).catch(quiet);
   }
   post({ type: "loaded", id });
-  post({ type: "result", id, result: JSON.parse(run(JSON.stringify(job))) });
+  const result = JSON.parse(run(JSON.stringify(job)));
+  // The page shows far less than this and counts what it gets; this keeps the message small.
+  for (const stream of ["stdout", "stderr"]) result[stream] = String(result[stream]).slice(0, 100000);
+  post({ type: "result", id, result });
 }
 
-self.onmessage = (event) => {
-  const message = event.data;
-  const fail = (error) => {
-    post({ type: "failed", message: String((error && error.message) || error).slice(0, 500) });
-  };
-  if (message.type === "init" && !started) {
+// Whatever is thrown, at once or later, ends here (handle is async for that): the page is
+// never left waiting for an error it cannot see.
+const fail = (error) => post({ type: "failed", message: String((error && error.message) || error).slice(0, 500) });
+async function handle(message) {
+  if (typeof message !== "object" || message === null) return;
+  if (message.type === "init" && !started && typeof message.harness === "string") {
     started = true;
-    boot(String(message.harness)).catch(fail);
-  } else if (message.type === "run" && run) {
-    runJob(message.id, message.job).catch(fail);
+    await boot(message.harness);
+  } else if (message.type === "run" && run && Number.isSafeInteger(message.id) && Array.isArray(message.parts)) {
+    await runJob(message.id, message.parts);
   }
-};
+}
+self.onmessage = (event) => handle(event.data).catch(fail);
 `;
