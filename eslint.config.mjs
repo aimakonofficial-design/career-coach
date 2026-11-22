@@ -18,6 +18,7 @@ const eslintConfig = [
       "content/**",
       ".content/**",
       ".content.*/**",
+      "public/pyodide/**",
       "next-env.d.ts",
     ],
   },
