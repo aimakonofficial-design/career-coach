@@ -90,5 +90,14 @@
     "yourTask": "Topshiriq",
     "starterCode": "Boshlang‘ich kod",
     "exampleCode": "Misol kodi"
+  },
+  "devRunner": {
+    "title": "Kod ishga tushirishni tekshirish",
+    "intro": "Ishlab chiqish va testlar uchun sahifa. U Python vorkerini ishga tushiradi, vorker o‘z cheklovlarini tekshiradi va bitta tayyor dastur bajariladi.",
+    "starting": "Python ishga tushirilmoqda…",
+    "ready": "Python tayyor (Pyodide {version}).",
+    "unsafe": "Vorker xavfsizlik tekshiruvidan o‘tmadi va hech qanday kodni bajarmaydi. Sahifani qayta yuklang; xabar qolsa, vorkerning xavfsizlik siyosati yuborilmayapti.",
+    "failed": "Python yuklanmadi. Internet aloqasini tekshirib, sahifani qayta yuklang.",
+    "output": "Test dasturining natijasi"
   }
 }
