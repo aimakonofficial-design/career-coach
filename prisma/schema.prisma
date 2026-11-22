@@ -48,12 +48,14 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  accounts     Account[]
-  sessions     Session[]
-  subscription Subscription?
-  enrollments  Enrollment[]
-  rateLimits   RateLimit[]
-  accessGrants AccessGrant[]
+  accounts       Account[]
+  sessions       Session[]
+  subscription   Subscription?
+  enrollments    Enrollment[]
+  rateLimits     RateLimit[]
+  accessGrants   AccessGrant[]
+  lessonProgress LessonProgress[]
+  practiceCode   PracticeCode[]
 
   @@map("users")
 }
@@ -133,6 +135,62 @@ model RateLimit {
 
   @@unique([userId, bucket, windowStart])
   @@map("rate_limits")
+}
+
+enum LessonStatus {
+  started
+  completed
+}
+
+// A learner's progress on one lesson, addressed by position (`screen_index` is the 1-based
+// lesson number of the URL), so it carries the fingerprint of the exercise it was made
+// against (`content_hash`; plan for Phase 2, section 5.1; decision 0012). The fingerprint is
+// null for a lesson without an exercise. It is written and compared only inside
+// src/server/repositories/lesson-progress.ts and never leaves the server. Everything here
+// is self-reported by the learner's browser: never the basis for anything shown as verified.
+// `last_run` is { passed, total, failedCheck, at }. The CHECK constraints are in the
+// migration (Prisma does not model them).
+model LessonProgress {
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  courseId    String       @map("course_id")
+  screenIndex Int          @map("screen_index")
+  contentHash String?      @map("content_hash")
+  status      LessonStatus @default(started)
+  attempts    Int          @default(0)
+  lastCode    String?      @map("last_code")
+  codeVersion Int          @default(0) @map("code_version")
+  lastRun     Json?        @map("last_run")
+  firstRunAt  DateTime?    @map("first_run_at")
+  completedAt DateTime?    @map("completed_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId, screenIndex])
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("lesson_progress")
+}
+
+// The code a learner saved for one practice task (`task_index` is 1-based, like a lesson
+// number). `content_hash` is the task's fingerprint when the code was saved; server only,
+// as above. A practice task has no completion.
+model PracticeCode {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  courseId    String   @map("course_id")
+  taskIndex   Int      @map("task_index")
+  contentHash String   @map("content_hash")
+  code        String
+  codeVersion Int      @map("code_version")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId, taskIndex])
+  @@map("practice_code")
 }
 
 // ---- Auth.js standard tables ----
