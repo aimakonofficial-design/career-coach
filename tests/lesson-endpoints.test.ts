@@ -220,6 +220,28 @@ describe("markRead and recordRun (server actions)", () => {
     expect(wired.captured).toEqual([]);
   });
 
+  it("each action names its course: for one the user may not open, the answer is the same whether the course or the lesson exists and whatever kind the lesson is, and no repository is reached", async () => {
+    const notFound = { ok: false, error: "not_found" };
+    // w02-b exists and has the same four lessons; the learner's track does not hold it.
+    for (const courseId of ["w02-b", "w99-none"]) {
+      for (const n of [1, 2, 3, 4, 5]) {
+        expect(await markRead(lesson(n, courseId)), `${courseId} ${n}`).toEqual(notFound);
+        expect(await recordRun({ ...lesson(n, courseId), ...pass })).toEqual(notFound);
+      }
+    }
+    expect(writes()).toEqual([]);
+    expect(wired.captured).toEqual([]);
+    // The id that reaches the repository is the validated one the access check was made on.
+    wired.rows = [{ status: "completed", completed_at: new Date(), content_hash: null }];
+    await markRead(lesson(1));
+    await recordRun({ ...lesson(2), ...pass });
+    for (const { values } of writes()) {
+      expect(values.filter((value) => typeof value === "string" && /^w\d\d-/.test(value))).toEqual([
+        COURSE,
+      ]);
+    }
+  });
+
   it("recordRun stores the report and the server's time, takes the fingerprint from the content, and answers status and completion only", async () => {
     const completedAt = new Date("2026-11-22T09:00:30Z");
     wired.rows = [
@@ -358,6 +380,8 @@ describe("GET /api/courses/<id>/lessons/<n>/tests", () => {
       () => get(2, { headers: { ...BROWSER, "sec-fetch-site": "cross-site" } }),
       () => get(2, { headers: { ...BROWSER, "sec-fetch-site": "none" } }),
       () => get(2, { headers: { ...BROWSER, "sec-fetch-mode": "navigate" } }),
+      () => get(2, { headers: { ...BROWSER, "sec-fetch-mode": "NAVIGATE" } }),
+      () => get(2, { headers: { ...BROWSER, "sec-fetch-mode": "navigate, navigate" } }),
     ];
     for (const [index, ask] of cases.entries()) {
       expect(await snapshot(await ask()), String(index)).toEqual(same);
@@ -445,6 +469,19 @@ describe("POST /api/courses/<id>/lessons/<n>/code", () => {
     expect(limiterHits()[0]!.values).toEqual(expect.arrayContaining(["u1", "lessonCode"]));
     // A torch exercise's code is saved like any other; it is only never run here.
     expect((await post(3, save)).status).toBe(200);
+  });
+
+  it("the route names its course: for one the user may not open, every lesson answers the same 404 and no repository is reached", async () => {
+    for (const courseId of ["w02-b", "w99-none"]) {
+      for (const n of [1, 2, 3, 5]) {
+        const response = await post(n, save, { courseId });
+        expect([response.status, await response.json()], `${courseId} ${n}`).toEqual([
+          404,
+          { error: "not_found" },
+        ]);
+      }
+    }
+    expect(writes()).toEqual([]);
   });
 
   it("a save from an older version is a 409 with the newer code and its version", async () => {

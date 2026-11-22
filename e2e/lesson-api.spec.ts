@@ -102,6 +102,52 @@ test("an enrolled learner's browser gets a lesson's tests, never cached, with no
   }
 });
 
+test("a lesson's hidden tests reach the browser by the tests route only: not in the lesson page's HTML, not in its RSC payload, in any locale", async ({
+  page,
+}) => {
+  await learner(page, "no-tests-in-page");
+  const lines = (text: string) =>
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length >= 20);
+  let checked = 0;
+  for (let n = 2; n <= 10; n += 1) {
+    const shown = JSON.stringify(source[n - 1]);
+    const { tests } = source[n - 1]!.exercise!;
+    // A line the lesson itself shows (in its starter, example or text) is not a leak.
+    const hidden = lines(tests).filter((line) => shown.split(line).length === 2);
+    expect(hidden.length, `lesson ${n} has test lines to look for`).toBeGreaterThan(0);
+    const served = (await ask(page, testsUrl(n))).body;
+    for (const locale of ["en", "ru", "uz"]) {
+      for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) {
+        const response = await page.request.get(`/${locale}/courses/${course}/lessons/${n}`, {
+          headers,
+        });
+        expect(response.status()).toBe(200);
+        const body = (await response.text())
+          .replaceAll("&gt;", ">")
+          .replaceAll("&lt;", "<")
+          .replaceAll("&amp;", "&")
+          .replaceAll("&#x27;", "'")
+          .replaceAll("&quot;", '"')
+          .replaceAll("\\u003e", ">")
+          .replaceAll("\\u003c", "<")
+          .replaceAll("\\u0026", "&")
+          .replaceAll('\\"', '"');
+        expect(body).not.toMatch(/testMessages|"tests"/);
+        for (const line of hidden) {
+          expect(body.includes(line), `lesson ${n} (${locale}) sends: ${line}`).toBe(false);
+          // The control: the same line is what the tests route serves.
+          expect(JSON.parse(served).tests).toContain(line);
+          checked += 1;
+        }
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(100);
+});
+
 test("every other visitor gets the same 404: signed out, not enrolled, a lesson without an exercise, an unknown course or lesson, a bad locale", async ({
   page,
   browser,

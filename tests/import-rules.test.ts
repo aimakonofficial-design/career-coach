@@ -593,8 +593,57 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
     ]);
     for (const name of open) expect(routes.map((route) => route.name)).toContain(name);
+    // Nothing else lives under the lesson routes, and each file has its one method.
+    const under = sources(path.join(src, "app", "api", "courses"), /./).map(({ name, source }) => [
+      name.split(path.sep).join("/"),
+      [...source.matchAll(/^export (?:async function|const|function|\{|\*) ?(\w*)/gm)].map(
+        (m) => m[1],
+      ),
+    ]);
+    expect(under).toEqual([
+      ["[courseId]/lessons/[n]/code/route.ts", ["POST"]],
+      ["[courseId]/lessons/[n]/tests/route.ts", ["dynamic", "GET"]],
+    ]);
     for (const { name, source } of routes) {
       if (!open.includes(name)) expect(routeFileProblems(name, source), name).toEqual([]);
+    }
+  });
+
+  it("the lesson handlers and their schemas: nothing thrown or built into an error, safeParse only, no redirect or notFound, and the schemas read no content (conditions 7 and 8 on item A1)", () => {
+    const handlers = [
+      "server/actions/lesson.ts",
+      "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
+      "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
+    ];
+    const source = (name: string) => readFileSync(path.join(src, name), "utf8");
+    const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    for (const name of [...handlers, "server/lesson-input.ts", "server/http.ts"]) {
+      const code = withoutComments(source(name));
+      // A handler's only "no" is refuse(); an error it made could carry input.
+      expect(code, name).not.toMatch(/\bthrow\b|new \w*Error\b|console\./);
+      // The guard validates with safeParse; a parse() here would throw the input's issues.
+      expect(code, name).not.toMatch(/(?<!\bJSON)\.parse(Async)?\(/);
+      expect(code, name).not.toMatch(
+        /\b(redirect|permanentRedirect|notFound|forbidden|unauthorized)\(/,
+      );
+      expect(moduleSpecifiers(name, source(name)), name).not.toContain("next/navigation");
+    }
+    // JSON.parse is the one parse there is, in the reader that catches what it throws.
+    const parses = (name: string) => withoutComments(source(name)).match(/\bparse\(/g) ?? [];
+    expect([...handlers, "server/lesson-input.ts"].flatMap(parses)).toEqual([]);
+    expect(parses("server/http.ts")).toHaveLength(1);
+    // The schemas know forms, not content: zod and the list of locales, nothing else.
+    expect(moduleSpecifiers("lesson-input.ts", source("server/lesson-input.ts")).sort()).toEqual([
+      "@/i18n/locales",
+      "zod",
+    ]);
+    // Every guarded endpoint names its course, so the access check is always made.
+    for (const name of handlers) {
+      const options = source(name).match(/\b(guard|authorize)\(/g)?.length ?? 0;
+      expect(options, name).toBeGreaterThan(0);
+      expect(source(name).match(/\bcourseId[,:]/g)?.length ?? 0, name).toBeGreaterThanOrEqual(
+        options,
+      );
     }
   });
 
