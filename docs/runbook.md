@@ -236,6 +236,42 @@ Not yet checked against Sentry itself: after the first deploy with a DSN, cause 
 in a server action on staging and look at the event in Sentry for a request body, cookies,
 headers, a query string or the learner's address.
 
+## The Python runner's files (phase 2, item R1a)
+
+Learners' code runs in Pyodide in a Web Worker in their own browser. What the server sends
+for that:
+
+- **`/pyodide/<version>/`**: Pyodide's five core files. `pnpm pyodide:copy` (it runs before
+  `dev` and `build`) copies them from `node_modules/pyodide` to `public/pyodide/<version>/`,
+  which is git-ignored. It copies a file only if its SHA-256 is the one listed in
+  `scripts/pyodide/core-files.json`, and removes the folder of any other version. They are
+  served with `Cache-Control: public, max-age=31536000, immutable`; everything but the
+  standard library (a zip, compressed in itself) is sent compressed.
+- **`/runner/<version>/worker.mjs`**: the worker's script, from a route handler, with the
+  content security policy that confines the worker. The policy names `APP_ORIGIN` and is
+  built on every request, so a build promoted from staging to production carries
+  production's origin. Without a valid `APP_ORIGIN` the route answers 500.
+- **Every response** carries `X-Content-Type-Options: nosniff` and a `Referrer-Policy` of
+  `strict-origin-when-cross-origin`. Every response but the worker's script also forbids
+  framing, with a `Content-Security-Policy` of `frame-ancestors 'none'`. A header set in
+  `next.config.ts` replaces the same header set by a route handler: a site-wide policy
+  added there must keep leaving `/runner/` out.
+
+**When Pyodide's version changes** the copy and a unit test fail until the list is reviewed:
+compare the new files with the published package (`npm pack pyodide@<version>`, then
+`shasum -a 256` on the five files), update `core-files.json`, and set `PYODIDE_VERSION` in
+`src/runner/protocol.ts` to the same version.
+
+**In front of the server** (a CDN or proxy, when there is one): it must not add a redirect
+under `/pyodide/` or `/runner/`, and must pass the worker script's policy header through
+unchanged. The application itself has no redirect there, except one that Next's server
+cannot be told to drop: an address with a doubled slash is answered 308 to the same address
+with single slashes (it stays in the same folder; `e2e/runner.spec.ts` pins that).
+
+The worker tests itself before it runs anything: a request outside `/pyodide/` must be
+refused. If it is not, the worker reports "unsafe" and runs no code. `/<locale>/dev/runner`
+shows this on development and test; on staging and production the page is a 404.
+
 ## Database tests
 
 `pnpm test:db` runs the tests that need a real Postgres (files named `*.db.test.ts`): what

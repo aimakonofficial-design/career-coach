@@ -1,0 +1,140 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const env = vi.hoisted(() => ({
+  get: (): { APP_ORIGIN: string } => ({ APP_ORIGIN: "https://app.example.test" }),
+}));
+vi.mock("@/server/env", () => ({ getEnv: () => env.get() }));
+
+import { dynamic, GET } from "../src/app/runner/[version]/worker.mjs/route";
+import * as route from "../src/app/runner/[version]/worker.mjs/route";
+import { PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
+import { WORKER_SOURCE } from "../src/runner/worker-source";
+
+const ORIGIN = "https://app.example.test";
+const url = `${ORIGIN}${WORKER_URL}`;
+const call = (request: Request, version: string = PYODIDE_VERSION) =>
+  GET(request, { params: Promise.resolve({ version }) });
+const snapshot = async (response: Response) => ({
+  status: response.status,
+  headers: [...response.headers.entries()].sort(),
+  body: await response.text(),
+});
+
+beforeEach(() => {
+  env.get = () => ({ APP_ORIGIN: ORIGIN });
+});
+
+describe("GET /runner/<version>/worker.mjs", () => {
+  it("answers the fixed worker text with the policy built from APP_ORIGIN, and nothing else", async () => {
+    const response = await call(new Request(url));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(WORKER_SOURCE);
+    expect([...response.headers.entries()].sort()).toEqual([
+      ["cache-control", "no-cache"],
+      [
+        "content-security-policy",
+        `default-src 'none'; script-src ${ORIGIN}/runner/ ${ORIGIN}/pyodide/ 'wasm-unsafe-eval'; ` +
+          `connect-src ${ORIGIN}/pyodide/; worker-src 'none'`,
+      ],
+      ["content-type", "text/javascript"],
+      ["x-content-type-options", "nosniff"],
+    ]);
+  });
+
+  it("a forged Host, X-Forwarded-Host, Origin, cookie or query changes nothing", async () => {
+    const plain = await snapshot(await call(new Request(url)));
+    const forged = new Request(`http://evil.example.test${WORKER_URL}?origin=http://evil.example`, {
+      headers: {
+        host: "evil.example.test",
+        "x-forwarded-host": "evil.example.test",
+        "x-forwarded-proto": "http",
+        forwarded: "host=evil.example.test",
+        origin: "http://evil.example.test",
+        referer: "http://evil.example.test/",
+        cookie: "theme=dark",
+      },
+    });
+    const answer = await snapshot(await call(forged));
+    expect(answer).toEqual(plain);
+    expect(JSON.stringify(answer)).not.toContain("evil");
+  });
+
+  it("an unset APP_ORIGIN answers 500 without the worker text or a policy", async () => {
+    const broken = [
+      () => ({ APP_ORIGIN: "" }),
+      () => {
+        throw new Error("Invalid environment: APP_ORIGIN: is required on staging and production");
+      },
+    ];
+    for (const get of broken) {
+      env.get = get;
+      const response = await call(new Request(url));
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-security-policy")).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      const body = await response.text();
+      expect(body).not.toContain("loadPyodide");
+      expect(body).not.toContain("APP_ORIGIN: is required");
+    }
+  });
+
+  it("never falls back to 'self' or to a value that is not a bare origin", async () => {
+    for (const bad of [
+      "'self'",
+      "*",
+      "https://a.test/",
+      "https://a.test; script-src *",
+      "a.test",
+    ]) {
+      env.get = () => ({ APP_ORIGIN: bad });
+      const response = await call(new Request(url));
+      expect(response.status, bad).toBe(500);
+      expect(response.headers.get("content-security-policy"), bad).toBeNull();
+    }
+    expect(
+      readFileSync(
+        path.resolve(import.meta.dirname, "../src/app/runner/[version]/worker.mjs/route.ts"),
+        "utf8",
+      ),
+    ).not.toContain("'self'");
+  });
+
+  it("a wrong version is 404, whatever it looks like, and is the same for all of them", async () => {
+    const wrong = [
+      "314.0.7",
+      "latest",
+      "",
+      `${PYODIDE_VERSION}x`,
+      ` ${PYODIDE_VERSION}`,
+      "..",
+      "%2e%2e",
+    ];
+    for (const version of wrong) {
+      const response = await call(new Request(url), version);
+      expect(response.status, version).toBe(404);
+      expect(response.headers.get("content-security-policy"), version).toBeNull();
+      expect(await response.text(), version).toBe("Not found");
+    }
+  });
+
+  it("is computed on every request, and answers GET only", () => {
+    expect(dynamic).toBe("force-dynamic");
+    expect(Object.keys(route).sort()).toEqual(["GET", "dynamic"]);
+  });
+});
+
+describe("the worker's text", () => {
+  it("is short, plain JavaScript that imports nothing from the application", () => {
+    expect(WORKER_SOURCE.split("\n").length).toBeLessThan(100);
+    // Its only import is Pyodide's loader, from the versioned path the policy allows.
+    const imports = WORKER_SOURCE.match(/\bimport\s*\(([^)]*)\)|\bimport\s[^;]*;/g) ?? [];
+    expect(imports).toEqual(['import(BASE + "pyodide.mjs")']);
+    expect(WORKER_SOURCE).toContain(`const BASE = "/pyodide/${PYODIDE_VERSION}/";`);
+    expect(WORKER_SOURCE).not.toMatch(/importScripts|\beval\b|Function\(|https?:\/\//);
+    // ASCII only: the response names no charset.
+    expect(WORKER_SOURCE).toMatch(/^[\x09\x0a\x20-\x7e]*$/);
+  });
+});

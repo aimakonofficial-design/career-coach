@@ -58,5 +58,7 @@ next-env.d.ts
 
 # compiled content (pnpm content:build)
 /.content/
+# Pyodide's core files (pnpm pyodide:copy)
+/public/pyodide/
 /.content.lock/
 /.content.tmp-*/
