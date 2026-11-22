@@ -153,46 +153,157 @@ describe("enrollmentsRepo", () => {
 });
 
 describe("the operator's command", () => {
-  function fakeDb(found: { id: string } | null, near = 0) {
+  type Row = Record<string, unknown>;
+  /**
+   * A database that offers nothing but a transaction, as the repository's type demands:
+   * whatever the command writes, it writes inside one. `already` says the user is an
+   * admin or enrolled already, so the grant changes nothing.
+   */
+  function fakeDb(found: { id: string } | null, near = 0, already = false) {
     const user = {
       findUnique: vi.fn(async (...[]: [{ where: unknown }]) => found),
       count: vi.fn(async (...[]: [{ where: unknown }]) => near),
-      update: vi.fn(),
+      updateMany: vi.fn(async (...[]: [Row]) => ({ count: already ? 0 : 1 })),
     };
-    const enrollment = { upsert: vi.fn() };
-    const db = { user, enrollment } as unknown as Parameters<typeof adminRepo>[0];
+    const enrollment = { createMany: vi.fn(async (...[]: [Row]) => ({ count: already ? 0 : 1 })) };
+    const accessGrant = { create: vi.fn(async (...[]: [{ data: Row }]) => ({})) };
+    const tx = { user, enrollment, accessGrant };
+    const $transaction = vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx));
+    const db = { $transaction } as unknown as Parameters<typeof adminRepo>[0];
     const open = vi.fn(async () => adminRepo(db));
-    return { user, enrollment, open };
+    const written = () => accessGrant.create.mock.calls.map((call) => call[0].data);
+    return { db, user, enrollment, accessGrant, $transaction, open, written };
   }
   const exists = (id: string) => id === "frontier";
+  const osUser = () => "macbook-owner";
+  const run = (args: string[], db: ReturnType<typeof fakeDb>, os: () => string = osUser) =>
+    runAccess(args, db.open, exists, os);
 
-  it("makes a user an admin by email address", async () => {
-    const { open, user } = fakeDb({ id: "u7" });
-    expect(await runAccess(["admin", " owner@example.test "], open, exists)).toBe(
-      "That user is now an admin.",
+  it("makes a user an admin by email address, and records it in the same transaction", async () => {
+    const db = fakeDb({ id: "u7" });
+    expect(await run(["admin", " owner@example.test ", "--by", "Alice"], db)).toBe(
+      'That user is now an admin.\nRecorded in access_grants: granted by "Alice" (--by).',
     );
-    expect(user.findUnique.mock.calls[0]?.[0].where).toEqual({ email: "owner@example.test" });
-    expect(user.update.mock.calls[0]?.[0]).toEqual({
-      where: { id: "u7" },
+    expect(db.user.findUnique.mock.calls[0]?.[0].where).toEqual({ email: "owner@example.test" });
+    expect(db.user.updateMany.mock.calls[0]?.[0]).toEqual({
+      where: { id: "u7", role: { not: "admin" } },
       data: { role: "admin" },
     });
+    expect(db.written()).toEqual([
+      {
+        grantedBy: "Alice",
+        command: "pnpm course-access admin <email> --by Alice",
+        action: "admin",
+        trackId: null,
+        subjectUserId: "u7",
+        changed: true,
+      },
+    ]);
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
   });
 
-  it("enrols a user in a track that exists", async () => {
-    const { open, enrollment } = fakeDb({ id: "u7" });
-    expect(await runAccess(["enroll", "owner@example.test", "frontier"], open, exists)).toBe(
-      'That user is enrolled in "frontier".',
+  it("enrols a user in a track that exists, and records it in the same transaction", async () => {
+    const db = fakeDb({ id: "u7" });
+    expect(await run(["enroll", "owner@example.test", "frontier"], db)).toBe(
+      'That user is enrolled in "frontier".\n' +
+        'Recorded in access_grants: granted by "macbook-owner" (the operating system\'s user name).',
     );
-    expect(enrollment.upsert.mock.calls[0]?.[0]).toEqual({
-      where: { userId_trackId: { userId: "u7", trackId: "frontier" } },
-      create: { userId: "u7", trackId: "frontier" },
-      update: {},
+    expect(db.enrollment.createMany.mock.calls[0]?.[0]).toEqual({
+      data: [{ userId: "u7", trackId: "frontier" }],
+      skipDuplicates: true,
     });
+    expect(db.written()).toEqual([
+      {
+        grantedBy: "macbook-owner",
+        command: "pnpm course-access enroll <email> frontier",
+        action: "enroll",
+        trackId: "frontier",
+        subjectUserId: "u7",
+        changed: true,
+      },
+    ]);
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("a repeat that changes nothing still writes a row, with changed false", async () => {
+    const db = fakeDb({ id: "u7" }, 0, true);
+    const nothing = "; nothing changed, the user already had it.";
+    expect(await run(["admin", "owner@example.test"], db)).toBe(
+      "That user is now an admin.\n" +
+        `Recorded in access_grants: granted by "macbook-owner" (the operating system's user name)${nothing}`,
+    );
+    expect(await run(["enroll", "owner@example.test", "frontier", "--by", "Alice"], db)).toBe(
+      `That user is enrolled in "frontier".\nRecorded in access_grants: granted by "Alice" (--by)${nothing}`,
+    );
+    expect(db.written()).toMatchObject([
+      { action: "admin", trackId: null, subjectUserId: "u7", changed: false },
+      { action: "enroll", trackId: "frontier", subjectUserId: "u7", changed: false },
+    ]);
+  });
+
+  it("who: --by when given, wherever it is typed; otherwise the operating system's user name", async () => {
+    const db = fakeDb({ id: "u7" });
+    const os = vi.fn(() => "macbook-owner");
+    await run(["--by", "Jane Doe", "admin", "owner@example.test"], db, os);
+    await run(["enroll", "--by", "ops", "owner@example.test", "frontier"], db, os);
+    expect(os).not.toHaveBeenCalled();
+    await run(["admin", "owner@example.test"], db, os);
+    // The command column tells the two apart: it holds "--by" only when it was typed.
+    expect(db.written().map((row) => [row.grantedBy, row.command])).toEqual([
+      ["Jane Doe", "pnpm course-access --by Jane Doe admin <email>"],
+      ["ops", "pnpm course-access enroll --by ops <email> frontier"],
+      ["macbook-owner", "pnpm course-access admin <email>"],
+    ]);
+  });
+
+  it("the address never reaches the record, and --by takes a name, not an address", async () => {
+    const db = fakeDb({ id: "u7" });
+    await run(["admin", " owner@example.test "], db);
+    await run(["enroll", "owner@example.test", "frontier", "--by", "Alice"], db);
+    expect(JSON.stringify(db.accessGrant.create.mock.calls)).not.toMatch(/owner@|example\.test|@/);
+    for (const by of ["owner@example.test", "a@b"]) {
+      await expect(run(["admin", "owner@example.test", "--by", by], db)).rejects.toThrow(
+        "--by takes a name, not an email address",
+      );
+    }
+    // The operating system's name is held to the same rule, and is never guessed.
+    for (const os of [
+      () => "someone@corp.example.test",
+      () => "",
+      () => {
+        throw new Error("no entry for this user id");
+      },
+    ]) {
+      await expect(run(["admin", "owner@example.test"], db, os)).rejects.toThrow(
+        "the operating system gave no usable user name; say who you are with --by <name>",
+      );
+    }
+    expect(db.open).toHaveBeenCalledTimes(2);
+    expect(db.written()).toHaveLength(2);
+  });
+
+  it("if the record cannot be written the command fails, and nothing is written outside the transaction", async () => {
+    const db = fakeDb({ id: "u7" });
+    db.accessGrant.create.mockRejectedValue(new Error("the table refused the row"));
+    await expect(run(["admin", "owner@example.test"], db)).rejects.toThrow("refused the row");
+    await expect(run(["enroll", "owner@example.test", "frontier"], db)).rejects.toThrow(
+      "refused the row",
+    );
+    // Both writes of each command went to the client the transaction handed out, so the
+    // database undoes the grant with it (proved on a real database in tests/admin.db.test.ts).
+    expect(db.$transaction).toHaveBeenCalledTimes(2);
+    expect(await db.$transaction.mock.results[0]?.value.catch(() => "rolled back")).toBe(
+      "rolled back",
+    );
+  });
+
+  it("the repository can grant and nothing else: no way to read, change or delete a record", () => {
+    expect(Object.keys(adminRepo(fakeDb(null).db)).sort()).toEqual(["enroll", "makeAdmin"]);
   });
 
   it("refuses wrong arguments and unknown tracks before the database is opened", async () => {
-    const { open, enrollment, user } = fakeDb({ id: "u7" });
-    await expect(runAccess(["enroll", "a@example.test", "nope"], open, exists)).rejects.toThrow(
+    const db = fakeDb({ id: "u7" });
+    await expect(run(["enroll", "a@example.test", "nope"], db)).rejects.toThrow(
       'there is no track "nope" in content/tracks',
     );
     for (const args of [
@@ -205,29 +316,39 @@ describe("the operator's command", () => {
       ["admin", "a@example.test", "frontier"],
       ["delete", "a@example.test"],
       ["enroll", "a@example.test", "frontier", "extra"],
+      ["admin", "a@example.test", "--by"],
+      ["admin", "a@example.test", "--by", ""],
+      ["admin", "a@example.test", "--by", " padded "],
+      ["admin", "a@example.test", "--by", "two\nlines"],
+      ["admin", "a@example.test", "--by", "x".repeat(81)],
+      ["admin", "a@example.test", "--by", "one", "--by", "two"],
+      ["admin", "a@example.test", "--by", "--by"],
+      ["admin", "a@example.test", "--by", "-x"],
+      ["--by", "admin", "a@example.test"],
     ]) {
-      await expect(runAccess(args, open, exists), args.join(" ")).rejects.toThrow(usage);
+      await expect(run(args, db), args.join(" ")).rejects.toThrow(usage);
     }
-    expect(open).not.toHaveBeenCalled();
-    expect(user.update).not.toHaveBeenCalled();
-    expect(enrollment.upsert).not.toHaveBeenCalled();
+    expect(db.open).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
   });
 
   it("says so when the user has never signed in, and never acts on a near match", async () => {
     const nobody = fakeDb(null);
-    await expect(runAccess(["admin", "a@example.test"], nobody.open, exists)).rejects.toThrow(
+    await expect(run(["admin", "a@example.test"], nobody)).rejects.toThrow(
       "no user has that email address; they must sign in once first",
     );
     const near = fakeDb(null, 1);
-    await expect(
-      runAccess(["enroll", "A@Example.test", "frontier"], near.open, exists),
-    ).rejects.toThrow(/differs only in capital letters/);
+    await expect(run(["enroll", "A@Example.test", "frontier"], near)).rejects.toThrow(
+      /differs only in capital letters/,
+    );
     expect(near.user.count.mock.calls[0]?.[0].where).toEqual({
       email: { equals: "A@Example.test", mode: "insensitive" },
     });
     for (const db of [nobody, near]) {
-      expect(db.user.update).not.toHaveBeenCalled();
-      expect(db.enrollment.upsert).not.toHaveBeenCalled();
+      expect(db.user.updateMany).not.toHaveBeenCalled();
+      expect(db.enrollment.createMany).not.toHaveBeenCalled();
+      // No grant, so no record either.
+      expect(db.accessGrant.create).not.toHaveBeenCalled();
     }
   });
 
