@@ -10,6 +10,7 @@ import {
   moduleSpecifiers,
   countUseServer,
   guardImportProblems,
+  routeFileProblems,
 } from "./helpers/source-rules";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -358,9 +359,10 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     ]);
   });
 
-  it("src/server/actions holds only guarded action files (the folder arrives with item A1)", () => {
-    const folder = path.join(server, "actions");
-    if (existsSync(folder)) expect(actionFolderProblems(sources(folder, /./))).toEqual([]);
+  it("src/server/actions holds only guarded action files", () => {
+    const files = sources(path.join(server, "actions"), /./);
+    expect(files.map(({ name }) => name)).toContain("lesson.ts");
+    expect(actionFolderProblems(files)).toEqual([]);
   });
 
   it('"use server" appears nowhere else in src, except in the three sign-in actions that predate the guard', () => {
@@ -475,12 +477,124 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       expect(guardImportProblems(name, source).join("; "), `${name}: ${source}`).toMatch(problem);
     }
 
-    // The tree as it is: no route uses authorize yet (the first is item A1's tests route).
+    // The tree as it is: item A1's tests route is the first to use authorize.
     const files = sources(src).filter(({ name }) => !/\.test\.tsx?$/.test(name));
     expect(files.length).toBeGreaterThan(30);
     for (const { name, source } of files) {
       if (name === path.join("server", "guard.ts")) continue;
       expect(guardImportProblems(name.split(path.sep).join("/"), source), name).toEqual([]);
+    }
+  });
+
+  it("a route handler that changes something does it inside guard, one that reads goes through authorize, and neither reaches the database, a repository or the content itself", () => {
+    const post = [
+      'import { guard, refuse } from "@/server/guard";',
+      'import { json } from "@/server/http";',
+      "const save = guard(options, async ({ repos }) => repos.lessonProgress.saveCode());",
+      "export async function POST(request: Request) {",
+      "  return json(200, await save(await request.json()));",
+      "}",
+    ].join("\n");
+    const get = [
+      'import { authorize } from "@/server/guard";',
+      "export async function GET() {",
+      "  return Response.json((await authorize(options, {})).ok);",
+      "}",
+    ].join("\n");
+    const check = (source: string) => routeFileProblems("app/api/x/route.ts", source).join("; ");
+    expect(check(post)).toBe("");
+    expect(check(get)).toBe("");
+    expect(check(get.replace("GET()", "HEAD()"))).toBe("");
+
+    const wrong: [string, string, string, RegExp][] = [
+      // A write that is not the guard's.
+      [post, 'import { guard, refuse } from "@/server/guard";', "", /without guard\(\)/],
+      [post, "guard(options,", "unguarded(options,", /without guard\(\)/],
+      [post, "{ guard, refuse }", "{ type guard, refuse }", /without guard\(\)/],
+      [post, "{ guard, refuse }", "{ createGuard as guard, refuse }", /without guard\(\)/],
+      [post, '"@/server/guard"', '"./my/guard"', /imports a guard from \.\/my\/guard/],
+      [post, "const save = guard(", "const wrap = guard; const save = wrap(", /without guard\(\)/],
+      [post, "POST(", "DELETE(", /^$/],
+      [post, "export async function POST", "export async function PUT", /^$/],
+      // A read that is not authorized.
+      [get, 'import { authorize } from "@/server/guard";', "", /without authorize\(\)/],
+      [get, "await authorize(options, {})", "{ ok: true }", /without authorize\(\)/],
+      [post, "}", "}\nexport async function GET() { return new Response(); }", /without authorize/],
+      // No road of its own to rows or content.
+      [
+        post,
+        'import { json } from "@/server/http";',
+        'import { db } from "@/server/db";',
+        /database client/,
+      ],
+      [
+        post,
+        'import { json } from "@/server/http";',
+        'import { P } from "@/generated/prisma/client";',
+        /database client/,
+      ],
+      [
+        post,
+        'import { json } from "@/server/http";',
+        'import { usersRepo } from "@/server/repositories/users";',
+        /a handler gets access and repos/,
+      ],
+      [
+        get,
+        "export async",
+        'import { courseAccess } from "@/server/course-access";\nexport async',
+        /a handler gets access/,
+      ],
+      [
+        get,
+        "export async",
+        'import { content } from "@/server/content";\nexport async',
+        /a handler gets access/,
+      ],
+      [get, "export async", "const m = await import(where);\nexport async", /computed path/],
+      // Handlers this cannot see.
+      [
+        get,
+        "export async function GET() {",
+        "export const GET = async () => {",
+        /must be declared as/,
+      ],
+      [
+        post,
+        "export async function POST(request: Request) {",
+        "async function POST(request: Request) {",
+        /exports no handler/,
+      ],
+      [post, "}", '}\nexport * from "./other";', /hides which handlers/],
+      [post, "}", "}\nexport const { GET } = handlers;", /hides which handlers/],
+    ];
+    for (const [base, from, to, problem] of wrong) {
+      expect(base, from).toContain(from);
+      expect(check(base.replace(from, to)), to).toMatch(problem);
+    }
+
+    // The tree as it is. Open on purpose, and named here: Auth.js's own endpoints, the
+    // liveness probe, and the worker's fixed text (R1a); none returns a learner's data.
+    const open = [
+      "app/api/auth/[...nextauth]/route.ts",
+      "app/api/health/route.ts",
+      "app/runner/[version]/worker.mjs/route.ts",
+    ];
+    const routes = sources(src)
+      .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
+      .filter(({ name }) => /(^|\/)route\.[cm]?[jt]sx?$/.test(name));
+    expect(
+      routes
+        .map(({ name }) => name)
+        .filter((name) => !open.includes(name))
+        .sort(),
+    ).toEqual([
+      "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
+      "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
+    ]);
+    for (const name of open) expect(routes.map((route) => route.name)).toContain(name);
+    for (const { name, source } of routes) {
+      if (!open.includes(name)) expect(routeFileProblems(name, source), name).toEqual([]);
     }
   });
 
