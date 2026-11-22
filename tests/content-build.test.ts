@@ -52,7 +52,8 @@ describe("content:build", () => {
 
     // A second copy of the same content, in another folder, gives the same bytes too:
     // nothing depends on where the content is or when it was built. That includes the
-    // fingerprints, which every screen, task and quiz item carries.
+    // fingerprints: one on every screen (null without an exercise) and every task, and one
+    // for every quiz item in the list beside the items (plan item CF2).
     const copy = tree();
     expect(buildContent(copy.root, copy.out)).toMatchObject({ ok: true, files: first.files });
     expect(allFiles(copy.out)).toEqual(files);
@@ -64,7 +65,18 @@ describe("content:build", () => {
     for (const file of hashed) {
       const text = snapshot[files.indexOf(file)]!;
       const pieces = text.match(/^ {6}"(n|kind|checks)": /gm)!.length;
-      expect(text.match(/^ {6}"contentHash": "[0-9a-f]{16}",?$/gm), file).toHaveLength(pieces);
+      const onPieces = text.match(/^ {6}"contentHash": ("[0-9a-f]{16}"|null),?$/gm) ?? [];
+      if (!file.endsWith("/quiz.json")) {
+        expect(onPieces, file).toHaveLength(pieces);
+        // The fixture's four lessons: two with an exercise, two without.
+        const none = onPieces.filter((line) => line.includes("null"));
+        expect(none, file).toHaveLength(file.endsWith("/screens.json") ? 2 : 0);
+        continue;
+      }
+      expect(onPieces, file).toHaveLength(0);
+      const { itemHashes } = JSON.parse(text) as { itemHashes: string[] };
+      expect(itemHashes, file).toHaveLength(pieces);
+      for (const hash of itemHashes) expect(hash, file).toMatch(/^[0-9a-f]{16}$/);
     }
 
     expect(files).toContain("manifest.json");

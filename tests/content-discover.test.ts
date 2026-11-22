@@ -4,6 +4,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -435,6 +436,32 @@ describe("validateContent and the command line", () => {
       execution: { status: "skipped" },
     });
     expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(10);
+  });
+
+  it("a trailing space in an exercise's starter adds one info finding (S6) and changes nothing else", async () => {
+    const root = tree((dir) => {
+      const file = path.join(dir, "screens.en.json");
+      const screens = JSON.parse(readFileSync(file, "utf8")) as {
+        exercise: { starter: string } | null;
+      }[];
+      screens[1]!.exercise!.starter = "def triple(n): \n    ...";
+      writeFileSync(file, JSON.stringify(screens));
+    });
+    const text = await run(["--root", root, "--no-exec"]);
+    expect(text.exitCode).toBe(0);
+    expect(text.output).toMatch(
+      /1 course checked · 0 errors · 6 warnings · 5 info\nOK: no errors\.$/,
+    );
+    // Information is counted, not listed, in the text report; --json has the finding.
+    expect(text.output).not.toContain("S6");
+    const json = JSON.parse((await run(["--root", root, "--no-exec", "--json"])).output) as {
+      ok: boolean;
+      findings: Finding[];
+    };
+    expect(json.ok).toBe(true);
+    expect(json.findings.filter((f) => f.rule === "S6")).toMatchObject([
+      { level: "info", file: `courses/${course}/screens.en.json`, at: "/1/exercise/starter" },
+    ]);
   });
 
   it("exit 1 when content has an error", async () => {

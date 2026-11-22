@@ -27,12 +27,18 @@ export type CompiledCourse = Localised<{
 }>;
 
 /**
- * `contentHash` on a screen, a practice task and a quiz item is its fingerprint
+ * `contentHash` on a screen and a practice task, and `itemHashes` in a quiz, are fingerprints
  * (`fingerprint.ts`): made from the English source, the same in every locale. Server only:
- * it is stored beside a learner's progress and compared there, never sent to a browser.
+ * stored beside a learner's progress and compared there; never sent to a browser and never
+ * written to an export, a log or an error report.
  */
 export type CompiledScreen = {
-  contentHash: string;
+  /**
+   * Null for a lesson without an exercise: nothing in it counts as a change (decision
+   * 0012). The key is always written, so "no fingerprint" is a value a reader has to
+   * handle and cannot be confused with a file from an older build.
+   */
+  contentHash: string | null;
   /** 1-based lesson number, as in the URL. */
   n: number;
   title: string;
@@ -58,15 +64,19 @@ export type CompiledAnswers = { n: number; solution: string; checks: string }[];
 export type CompiledQuizItem =
   | {
       kind: "choice";
-      contentHash: string;
       question: string;
       options: string[];
       correctIndex: number;
       explanation: string;
     }
-  | { kind: "output"; contentHash: string; code: string; answers: string[]; explanation: string };
+  | { kind: "output"; code: string; answers: string[]; explanation: string };
 
-export type CompiledQuiz = Localised<{ items: CompiledQuizItem[] }>;
+/**
+ * `itemHashes[i]` is the fingerprint of `items[i]`. It is kept beside the items and not on
+ * them: a hash of an item's answers must not travel with anything made from the item for a
+ * learner, and four guesses against it would give away a choice question's answer.
+ */
+export type CompiledQuiz = Localised<{ items: CompiledQuizItem[]; itemHashes: string[] }>;
 
 /** Server only: `checks` are notes for the grader, not for the learner. */
 export type CompiledPractice = Localised<{

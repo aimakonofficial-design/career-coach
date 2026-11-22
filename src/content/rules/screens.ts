@@ -12,6 +12,9 @@ import { CONCEPT_WORD_LIMIT, countStrayLessThan, countWords } from "../words";
  * S4 a screen has an example and an exercise, or neither (warning)
  * S5 `test_messages` appears only in translations, and each key is an
  *    assertion message of that exercise's tests
+ * S6 a space or tab at the end of a line, or a carriage return, in an exercise's
+ *    `tests`, `solution` or `starter` (information; English file only): each is part of
+ *    the lesson's fingerprint, so tidying it later puts "needs re-check" on completions
  * H3 a "<" in a screen's HTML text that starts no tag must be written &lt;
  * S2 a translation has the same screens: the same parts on each screen, the
  *    same code (comments may differ) and byte-identical outputs and settings;
@@ -54,6 +57,22 @@ export function screenRules(entry: CourseEntry): Finding[] {
         if (screen.exercise && screen.exercise.tests === undefined) {
           const message = "has no tests; every exercise needs tests that pass against its solution";
           add("S3", message, `/${index}/exercise`);
+        }
+        for (const name of ["tests", "solution", "starter"] as const) {
+          const lines = (screen.exercise?.[name] ?? "").split("\n");
+          const kinds: [string, RegExp][] = [
+            ["a space or tab at the end of a line", /[ \t]\r?$/],
+            ["a carriage return", /\r/],
+          ];
+          for (const [what, pattern] of kinds) {
+            const where = lines.flatMap((line, i) => (pattern.test(line) ? [i + 1] : []));
+            if (where.length === 0) continue;
+            const message =
+              `has ${what} (line ${where.join(", ")}); every character of tests, solution and ` +
+              "starter is part of the lesson's fingerprint, so removing it later asks every " +
+              "learner who completed the lesson to pass it again";
+            add("S6", message, `/${index}/exercise/${name}`, "info");
+          }
         }
         if (screen.example && screen.example.runnable === undefined) {
           const message =

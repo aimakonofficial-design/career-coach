@@ -1,11 +1,14 @@
 /**
- * Content fingerprints (plan for Phase 2, section 5.1). A learner's progress is stored by
- * position (lesson 3, task 2, quiz item 7), so each stored row carries the fingerprint of
- * the content it was made against; a different fingerprint later means the content changed.
+ * Content fingerprints (plan for Phase 2, section 5.1; decision 0012). A learner's progress
+ * is stored by position (lesson 3, task 2, quiz item 7), so each stored row carries the
+ * fingerprint of the content it was made against; a different fingerprint later means the
+ * content changed in a way that counts.
  *
- * Always made from the English source, so a translation never changes one. Never made from
- * a solution, an answer, an explanation or the tutor's notes. Server only: a fingerprint is
- * never sent to a browser and never read from a request.
+ * Always made from the English source, so a translation never changes one. What counts is
+ * the owner's rule: a lesson's tests, solution and starter; a quiz item's code, answers,
+ * options and correct index. Wording never does. Server only: a fingerprint holds a hash of
+ * a solution or of an answer, so it is never sent to a browser, never read from a request,
+ * and never written to an export, a log or an error report.
  */
 import { createHash } from "node:crypto";
 import type { PracticeTaskSource, QuizItemSource, ScreenSource } from "./types";
@@ -27,24 +30,44 @@ export function fingerprint(parts: readonly string[]): string {
 }
 
 /**
- * A lesson, from its English source. With an exercise: the starter and the tests, which
- * are what the learner's saved code and "done" mark depend on. A `torch` exercise: the
- * starter only, because its tests become hidden in Phase 4 and a hash of them would confirm
- * a guessed copy. Without an exercise: the title and the concept as written.
+ * A lesson, from its English source: the tests, the solution and the starter of its
+ * exercise, whatever its `runtime`. A lesson without an exercise has nothing that counts as
+ * a change, so it has no fingerprint: null.
+ *
+ * Each field is written after its name, and a field that is absent is left out with its
+ * name, so absent tests and empty tests give different values. (Absent tests are validator
+ * error S3, which stops the build before this runs.)
  */
-export function screenFingerprint(english: ScreenSource): string {
+export function screenFingerprint(english: ScreenSource): string | null {
   const exercise = english.exercise;
-  if (!exercise) return fingerprint([english.title, english.concept]);
-  // Missing tests are validator error S3, which stops the build before this runs.
-  return fingerprint(
-    exercise.runtime === "torch" ? [exercise.starter] : [exercise.starter, exercise.tests ?? ""],
-  );
+  if (!exercise) return null;
+  return fingerprint([
+    ...(exercise.tests === undefined ? [] : ["tests", exercise.tests]),
+    ...["solution", exercise.solution],
+    ...["starter", exercise.starter],
+  ]);
 }
 
 /** A practice task, from its English source: the title and the starter. */
 export const practiceFingerprint = (english: PracticeTaskSource): string =>
   fingerprint([english.title, english.starter]);
 
-/** A quiz item, from its English source: the question, or the code of an output item. */
+/**
+ * A quiz item, from its English source. An output item: its code and its accepted answers,
+ * in the order written. A multiple-choice item, which has neither: its four options, in
+ * order, and its correct index. The question's wording and the explanation are not part of
+ * it. The kind comes first and each list after its length, so no output item and no choice
+ * item can give the same value, however their texts are split.
+ */
 export const quizItemFingerprint = (english: QuizItemSource): string =>
-  fingerprint([Array.isArray(english) ? english[0] : english.code]);
+  Array.isArray(english)
+    ? fingerprint([
+        "choice",
+        ...["options", String(english[1].length), ...english[1]],
+        ...["correctIndex", String(english[2])],
+      ])
+    : fingerprint([
+        "output",
+        ...["code", english.code],
+        ...["answers", String(english.answers.length), ...english.answers],
+      ]);

@@ -69,7 +69,9 @@ const GUARD_IMPORTS = ["../guard", "@/server/guard"];
  * What is wrong with a file of src/server/actions/, in words; empty when nothing is.
  * Such a file is a "use server" file, so each export is an endpoint anyone can call: every
  * export must be made by the two-argument `guard` of src/server/guard.ts, and the file
- * must have no way to the database client or to `createGuard`.
+ * must have no way to the database client, to `createGuard` or `createAuthorize`, or to
+ * `authorize` (which has no Origin check). A handler may refuse with `refuse`, which must
+ * be the one from the same module.
  */
 export function actionFileProblems(name: string, source: string): string[] {
   const file = parse(name, source);
@@ -85,8 +87,9 @@ export function actionFileProblems(name: string, source: string): string[] {
     }
   }
 
-  // The one binding that may be called `guard`: a named, untyped, unrenamed import.
-  const bindings: ts.Node[] = [];
+  // The one binding that may be called `guard`, and the one that may be called `refuse`:
+  // a named, untyped, unrenamed import from the guard module.
+  const bindings: Record<"guard" | "refuse", ts.Node[]> = { guard: [], refuse: [] };
   for (const statement of file.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
       continue;
@@ -104,18 +107,20 @@ export function actionFileProblems(name: string, source: string): string[] {
       }
     }
     for (const element of named) {
+      const local = element.name.text;
       if (
         GUARD_IMPORTS.includes(from) &&
-        element.name.text === "guard" &&
+        (local === "guard" || local === "refuse") &&
         !element.propertyName &&
         !element.isTypeOnly &&
         !clause?.isTypeOnly
       ) {
-        bindings.push(element.name);
+        bindings[local].push(element.name);
       }
     }
   }
-  if (bindings.length !== 1) problems.push("does not import guard from src/server/guard");
+  if (bindings.guard.length !== 1) problems.push("does not import guard from src/server/guard");
+  let usesRefuse = false;
   for (const { text, node } of specifierNodes(file)) {
     if (text !== null && GUARD_MODULE.test(text) && !ts.isImportDeclaration(node)) {
       problems.push("reaches the guard module other than by a static import");
@@ -123,14 +128,26 @@ export function actionFileProblems(name: string, source: string): string[] {
   }
   walk(file, (node) => {
     if (!ts.isIdentifier(node)) return;
-    if (node.text === "createGuard") problems.push("uses createGuard, which is for tests only");
+    if (node.text === "createGuard" || node.text === "createAuthorize") {
+      problems.push(`uses ${node.text}, which is for tests only`);
+    }
+    if (node.text === "authorize") {
+      problems.push("uses authorize, which is for GET route handlers only: it has no Origin check");
+    }
     if (/^(exports|module)$/.test(node.text) && ts.isPropertyAccessExpression(node.parent)) {
       problems.push("assigns exports by hand");
     }
-    if (node.text !== "guard" || bindings.includes(node)) return;
+    if (node.text !== "guard" && node.text !== "refuse") return;
+    if (node.text === "refuse") usesRefuse = true;
+    if (bindings[node.text].includes(node)) return;
     const called = ts.isCallExpression(node.parent) && node.parent.expression === node;
-    if (!called) problems.push("gives the name guard to something else, or passes guard around");
+    if (!called) {
+      problems.push(`gives the name ${node.text} to something else, or passes ${node.text} around`);
+    }
   });
+  if (usesRefuse && bindings.refuse.length !== 1) {
+    problems.push("does not import refuse from src/server/guard");
+  }
 
   let actions = 0;
   for (const statement of file.statements) {
@@ -168,6 +185,66 @@ export function actionFileProblems(name: string, source: string): string[] {
     }
   }
   if (actions === 0) problems.push("exports no action");
+  return problems;
+}
+
+const WRITING_METHODS = /^(POST|PUT|PATCH|DELETE)$/;
+
+/**
+ * What is wrong with how a file under src/ (its path from there, with forward slashes)
+ * uses the guard module, in words; empty when nothing is. `authorize` has no Origin check,
+ * so only a route.ts under src/app may import it, and not beside a handler that changes
+ * something; `createGuard` and `createAuthorize` are for guard.ts and tests.
+ */
+export function guardImportProblems(name: string, source: string): string[] {
+  const file = parse(name, source);
+  const problems: string[] = [];
+  let authorizes = false;
+  for (const { text, node } of specifierNodes(file)) {
+    if (text === null || !GUARD_MODULE.test(text)) continue;
+    const clause = ts.isImportDeclaration(node) ? node.importClause : undefined;
+    const named =
+      clause?.namedBindings && ts.isNamedImports(clause.namedBindings)
+        ? clause.namedBindings.elements
+        : undefined;
+    if (!ts.isImportDeclaration(node) || clause?.name || (clause?.namedBindings && !named)) {
+      problems.push("the guard module may be reached only by a named, static import");
+    }
+    for (const element of named ?? []) {
+      const imported = (element.propertyName ?? element.name).text;
+      if (imported === "createGuard" || imported === "createAuthorize") {
+        problems.push(`${imported} is for guard.ts and tests`);
+      }
+      if (imported !== "authorize") continue;
+      authorizes = true;
+      if (!/^app\/(.+\/)?route\.ts$/.test(name)) {
+        problems.push("only a route.ts file under src/app may import authorize");
+      }
+    }
+  }
+  if (!authorizes) return problems;
+  const beside = (exported: string) => {
+    if (WRITING_METHODS.test(exported)) {
+      problems.push(`authorize must not sit beside a ${exported} handler: it has no Origin check`);
+    }
+  };
+  for (const statement of file.statements) {
+    const isExported =
+      ts.canHaveModifiers(statement) &&
+      ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    if (ts.isExportDeclaration(statement)) {
+      const clause = statement.exportClause;
+      if (clause && ts.isNamedExports(clause)) clause.elements.forEach((e) => beside(e.name.text));
+      else problems.push("authorize must not sit beside a re-export of everything");
+    } else if (isExported && ts.isFunctionDeclaration(statement) && statement.name) {
+      beside(statement.name.text);
+    } else if (isExported && ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name)) beside(declaration.name.text);
+        else problems.push("authorize must not sit beside a destructured export");
+      }
+    }
+  }
   return problems;
 }
 

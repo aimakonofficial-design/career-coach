@@ -181,6 +181,53 @@ another address than that (another port, `127.0.0.1` instead of `localhost`), se
 Promoting a build from staging to production: each stage has its own `APP_ORIGIN` and
 `AUTH_URL`; they are read when the server starts, never fixed at build time.
 
+### Sentry: what is sent and what is not
+
+Only errors are sent. Every `Sentry.init` call (`src/instrumentation.ts` for the server and
+the edge runtime, `src/instrumentation-client.ts` for the browser) spreads `sentryPrivacy`
+(`src/lib/sentry-data.ts`) into its options:
+
+- **No performance traces.** There is no `tracesSampleRate`, so no span or transaction is
+  sent, from the server or the browser. A trace span carries the request's path with its
+  query string (a sign-in link's token and address) in attributes the SDK's
+  `dataCollection` setting does not cover. What this costs: no request timings and no web
+  vitals in Sentry. Turning traces back on needs a scrubber for spans first.
+- **`dataCollection`**: no request or response bodies, cookies, headers, query strings,
+  user information, database query parameters or local variables. A server action's
+  request body is its input, which can be a learner's code.
+- **`beforeSend`**: the last step before an error event is sent. Of the request it keeps
+  the method and the address without its query; it drops the user; and it cuts everything
+  from the first `?` or `#` off every URL or path in any string of the event (message,
+  breadcrumbs, tags, extra).
+- **No trace headers** on requests the app makes to other services
+  (`tracePropagationTargets: []`).
+
+What is still sent with an error: its type, message and stack with source lines, the page
+or route address without its query, the route name, breadcrumbs (navigation, clicks by
+element selector, fetch addresses without queries, console lines, including the server's
+log lines), release and environment, and the browser's or runtime's name and version.
+Sessions (counts, no addresses) are sent too. An error message is sent as it is: a message
+that itself quotes a token or an address outside a URL is not cleaned.
+
+Two tests hold this. `tests/sentry-privacy.test.ts` reads the options each file really
+passes to `init` and fails if one is loosened or if another file starts calling `init`.
+`tests/sentry-output.test.ts` runs the real SDK with a transport that keeps every
+envelope, makes requests whose address, cookies, headers and body carry markers, and
+fails if a marker, a span or a trace header appears in anything sent. The browser SDK
+itself does not run under Vitest; it was observed once by hand (a production build with a
+local listener as DSN, a real browser): no marker in anything received.
+
+What the guard adds (`src/server/guard.ts`): an action's input is never attached to a
+report; an error from the database is reported by name, code and stack frames, without its
+message, because that message can repeat the values of the query; a handler's own refusal
+(`refuse("not_found")`) is not an error and is not reported at all. An ordinary error is
+reported with its message as it is, so a handler must never put input into one. Database
+errors raised outside the guard (in a page, in Auth.js) are not scrubbed yet.
+
+Not yet checked against Sentry itself: after the first deploy with a DSN, cause one error
+in a server action on staging and look at the event in Sentry for a request body, cookies,
+headers, a query string or the learner's address.
+
 ## The Python runner's files (phase 2, item R1a)
 
 Learners' code runs in Pyodide in a Web Worker in their own browser. What the server sends
