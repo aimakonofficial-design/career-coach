@@ -59,8 +59,19 @@ function privacyProblems(options: Options | undefined): string[] {
     "integrations",
     "attachRpcInput",
     "maxRequestBodySize",
+    // No traces: a span carries the request's path with its query string in attributes
+    // that dataCollection does not cover (tests/sentry-output.test.ts).
+    "tracesSampleRate",
+    "tracesSampler",
+    "enableLogs",
   ]) {
     if (options[name] !== undefined) problems.push(`${name} must not be set`);
+  }
+  // Every error event passes the scrubber, and no trace header goes to another service.
+  if (typeof options.beforeSend !== "function") problems.push("beforeSend must be the scrubber");
+  const targets = options.tracePropagationTargets;
+  if (!Array.isArray(targets) || targets.length !== 0) {
+    problems.push("tracePropagationTargets must be []");
   }
   return problems;
 }
@@ -155,8 +166,9 @@ describe("learner code and action input never go to Sentry", () => {
       queues: false,
       stackFrameVariables: false,
     };
+    const rest = { beforeSend: (event: unknown) => event, tracePropagationTargets: [] };
     const problems = (dataCollection: unknown, more: Options = {}) =>
-      privacyProblems({ dsn: "x", dataCollection, ...more });
+      privacyProblems({ dsn: "x", dataCollection, ...rest, ...more });
     expect(problems(strict)).toEqual([]);
     expect(problems({ ...strict, httpHeaders: { allow: ["user-agent"] } })).toEqual([]);
     expect(
@@ -199,6 +211,13 @@ describe("learner code and action input never go to Sentry", () => {
       { integrations: [] },
       { attachRpcInput: true },
       { maxRequestBodySize: "always" },
+      { tracesSampleRate: 0.1 },
+      { tracesSampleRate: 0 },
+      { tracesSampler: () => 1 },
+      { enableLogs: true },
+      { beforeSend: undefined },
+      { tracePropagationTargets: undefined },
+      { tracePropagationTargets: ["localhost"] },
     ]) {
       expect(problems(strict, more), JSON.stringify(more)).toHaveLength(1);
     }
