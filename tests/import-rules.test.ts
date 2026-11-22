@@ -315,6 +315,18 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       [zod, 'import db = require("../db");', /imports the database client/],
       [zod, 'export { db } from "../db";', /imports the database client/],
       [zod, 'type Db = import("../db").Db;', /imports the database client/],
+      // What the guard hands over is not imported (condition N2 on item A1).
+      [zod, 'import { courseAccess } from "../course-access";', /a handler gets access and repos/],
+      [zod, 'import { courseAccess } from "@/server/course-access";', /a handler gets access/],
+      [zod, 'import { content } from "../content";', /a handler gets access and repos/],
+      [zod, 'import { contentFingerprints } from "../fingerprints";', /a handler gets access/],
+      [zod, 'import { usersRepo } from "../repositories/users";', /a handler gets access/],
+      [
+        zod,
+        'import { lessonProgressRepo } from "@/server/repositories/lesson-progress";',
+        /a handler gets access and repos/,
+      ],
+      [zod, 'const { courseAccess } = await import("../course-access");', /a handler gets access/],
       [zod, 'const where = "../db";\nconst m = await import(where);', /imports a computed path/],
       [zod, "const m = await import(`../${'db'}`);", /imports a computed path/],
     ];
@@ -470,6 +482,44 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       if (name === path.join("server", "guard.ts")) continue;
       expect(guardImportProblems(name.split(path.sep).join("/"), source), name).toEqual([]);
     }
+  });
+
+  it("only these modules import the database client, and none passes it on (condition N1 on item A1)", () => {
+    const files = sources(src)
+      .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
+      .filter(({ name }) => !/\.test\.tsx?$/.test(name) && name !== "server/db.ts");
+    const reaches = (source: string) =>
+      moduleSpecifiers("x.tsx", source).some(
+        (specifier) => specifier !== null && /(^|\/)db(\.[cm]?[jt]sx?)?$/.test(specifier),
+      );
+    // The session adapter, the access layer and the guard; and the home page, which
+    // predates the guard and reads the signed-in user's own row through usersRepo.
+    expect(
+      files
+        .filter(({ source }) => reaches(source))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual([
+      "app/[locale]/page.tsx",
+      "server/auth.ts",
+      "server/course-access.ts",
+      "server/guard.ts",
+    ]);
+    // A re-export would let a file reach the client through a module that is allowed to.
+    const passesOn =
+      /export\s*(\*|\{[^}]*\})\s*from\s*"[^"]*(^|\/)db(\.[cm]?[jt]sx?)?"|export\s*\{[^}]*\bdb\b[^}]*\}|export\s+(const|let|var)\s+db\b/;
+    expect(files.filter(({ source }) => passesOn.test(source)).map(({ name }) => name)).toEqual([]);
+    for (const leak of [
+      'export { db } from "./db";',
+      'export * from "./db";',
+      "export { db };",
+      "export const db = client;",
+    ]) {
+      expect(passesOn.test(leak), leak).toBe(true);
+    }
+    expect(
+      passesOn.test('import { db } from "./db";\nexport const guard = createGuard(defaults);'),
+    ).toBe(false);
   });
 
   it('guard.ts is not a "use server" file: its exports must not become endpoints', () => {

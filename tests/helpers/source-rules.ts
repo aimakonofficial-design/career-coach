@@ -62,6 +62,11 @@ export function moduleSpecifiers(name: string, source: string): (string | null)[
 
 const DATABASE_CLIENT =
   /(^|\/)db(\.[cm]?[jt]sx?)?$|generated\/prisma|^@prisma\/|^pg($|\/)|^pg-|(^|\/)repositories\/admin/;
+// What a handler is handed instead of importing: the content the user may read (`access`)
+// and repositories bound to the user (`repos`). Importing any of these would let a handler
+// read content without the access check, or build a repository for another user.
+const HANDED_BY_GUARD =
+  /(^|\/)(course-access|content|fingerprints)(\.[cm]?[jt]sx?)?$|(^|\/)repositories(\/|$)/;
 const GUARD_MODULE = /(^|\/)guard(\.[cm]?[jt]sx?)?$/;
 const GUARD_IMPORTS = ["../guard", "@/server/guard"];
 
@@ -84,6 +89,8 @@ export function actionFileProblems(name: string, source: string): string[] {
     if (specifier === null) problems.push("imports a computed path");
     else if (DATABASE_CLIENT.test(specifier)) {
       problems.push(`imports the database client (${specifier})`);
+    } else if (HANDED_BY_GUARD.test(specifier)) {
+      problems.push(`imports ${specifier}: a handler gets access and repos from the guard`);
     }
   }
 
