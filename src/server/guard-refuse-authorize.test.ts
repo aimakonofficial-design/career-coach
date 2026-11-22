@@ -321,6 +321,15 @@ describe("authorize: the checks a GET route handler reuses", () => {
       ),
       { "sec-fetch-site": "cross-site" },
       { "sec-fetch-site": "same-origin", "sec-fetch-mode": "navigate" },
+      // The mode is one of the three a fetch() to this origin has, to the letter (qa on
+      // #69): not that word in capitals, not a header sent twice, not a socket.
+      ...["NAVIGATE", "Navigate", "navigate, navigate", "cors, navigate", "navigate, cors"].map(
+        (mode) => ({ "sec-fetch-site": "same-origin", "sec-fetch-mode": mode }),
+      ),
+      ...["CORS", "cors, cors", "websocket", "nested-navigate", "anything", ""].map((mode) => ({
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": mode,
+      })),
       // Half of the metadata is not "none of it": the plain refusal, not the browser notice.
       { "sec-fetch-mode": "cors" },
       { "sec-fetch-mode": "navigate" },

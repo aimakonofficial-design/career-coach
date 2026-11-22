@@ -268,6 +268,8 @@ export function createGuard(deps: GuardDeps) {
  * fetch metadata at all comes from a browser older than the supported ones (decision 0013,
  * item 6) and is told so with its own code; anything else is `forbidden_origin`.
  */
+const FETCH_MODES = ["cors", "same-origin", "no-cors"];
+
 export function createAuthorize(deps: GuardDeps) {
   return async function authorize<S extends z.ZodType>(options: GuardOptions<S>, input: unknown) {
     try {
@@ -277,7 +279,9 @@ export function createAuthorize(deps: GuardDeps) {
       if (site === null && mode === null) {
         return { ok: false, error: "no_fetch_metadata" } satisfies Refused;
       }
-      if (site !== "same-origin" || mode === "navigate") {
+      // A mode that is present must be one a fetch() to this origin has: not a navigation,
+      // and not that word in other letters or twice (a repeated header arrives joined).
+      if (site !== "same-origin" || (mode !== null && !FETCH_MODES.includes(mode))) {
         return { ok: false, error: "forbidden_origin" } satisfies Refused;
       }
       return await check(deps, options, input);
