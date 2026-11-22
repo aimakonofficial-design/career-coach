@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { sentryPrivacy } from "./lib/sentry-data";
 
 export async function register() {
   // Start-up validation: an invalid environment stops the server here, with the message
@@ -27,7 +28,7 @@ export async function register() {
   Sentry.init({
     dsn,
     environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
-    tracesSampleRate: 0.1,
+    ...sentryPrivacy,
   });
 }
 
