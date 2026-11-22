@@ -85,8 +85,8 @@ e2e/                  Playwright journeys
 - Loop per plan item: implementer builds on a branch → **qa** and **reviewer** review in
   parallel → implementer fixes → both sign off on the final commit → squash-merge.
   **security** audits before phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
-- PRs under 400 changed lines of production code; test files, fixtures, schemas and
-  generated files are not counted (owner, 2026-11-19). Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Do not
+- PRs under 400 changed lines of production code; tests, fixtures, schemas, lock files,
+  generated files and hash manifests are excluded (owner, 2026-11-19 and 2026-11-22). Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Do not
   touch unrelated files. Never force-push a pushed branch: merge `main` into it. At most two plan items are built or fixed by implementer agents at the same time, each with its reviewer, qa and (where marked) security agents (owner, 2026-11-21; `docs/decisions/0012`).
 - An architectural decision gets a file in `docs/decisions/` (`NNNN-title.md`: context,
   decision, consequences). Update `docs/` when behaviour changes, and keep `docs/plans/` and
@@ -106,7 +106,7 @@ signed off on the final commit.
 anything that spends money or needs an account the owner holds (Stripe, Vercel, domains, API
 keys, GPU runners); deleting or rewriting production data; sending anything to a real
 customer or publishing the site; force-pushing a shared branch; skipping, weakening or
-removing a quality gate; changing prices, plans, legal texts or terms.
+removing a quality gate; changing prices, plans, legal texts or terms. Deleting the pushed branch of a closed or replaced pull request is not a hard stop (`docs/decisions/0013`).
 
 **Report** with a short status note at the end of each phase and at every hard stop.
 
