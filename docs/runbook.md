@@ -501,7 +501,11 @@ request to `main` runs.
 - `SCANNER ERROR:` the scan did not run to the end (a hash that does not resolve, a shallow
   checkout, an empty range, an unknown event, or gitleaks itself failing; gitleaks 8.21.2
   exits 0 when `git log` fails, so the script also reads its `ERR` lines). Nothing was
-  found and nothing was proven clean: fix the cause and re-run.
+  found and nothing was proven clean: fix the cause and re-run. Any exit of gitleaks other
+  than 0 and 42 (its finding code here) counts as a scanner error, including a crash.
+
+If `FOUND:` appears at all, treat the value as leaked, even when `SCANNER ERROR:` appears
+too (then it reads "in addition to the finding above").
 
 **A red scan (`FOUND:`) means the value is treated as leaked.** Rotate it (table above),
 whatever the branch: deleting the branch, closing the pull request or rewriting history does
@@ -516,15 +520,16 @@ not undo it, because the commit was pushed to GitHub. Then:
 - If the value is a made-up test marker, replace it with one that cannot look like a key
   (for example `not-a-real-token-marker-abc`, as in #60; decision 0013).
 - Do not make the job green with a `.gitleaks.toml`, a `.gitleaksignore` or an inline
-  allow comment. `tests/ci-workflows.test.ts` fails if one appears outside `tests/` and
-  `docs/`.
+  allow comment. `tests/ci-workflows.test.ts` fails if one appears anywhere in the
+  repository.
 
 **Updating gitleaks.** The version and the SHA-256 of `gitleaks_<version>_linux_x64.tar.gz`
 are pinned in `.github/workflows/ci.yml`. To bump it, take the new hash from the release's
 `gitleaks_<version>_checksums.txt` and change both in one pull request. Then prove again
 with the real binary that a `git log` failure still shows as an `ERR` line (the script
-relies on it) and that `--exit-code 2` still separates a finding from a fatal error (exit 1),
-and record it in that pull request.
+relies on it) and that `--exit-code 42` still separates a finding from a fatal error (exit 1),
+and that 42 is still a code the new version does not use for anything else. Record it in that
+pull request.
 
 ## Incidents
 

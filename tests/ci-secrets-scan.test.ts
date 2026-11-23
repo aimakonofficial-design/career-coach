@@ -77,6 +77,10 @@ beforeAll(() => {
       'case "$STUB" in',
       '  error) echo "1:00PM ERR failed to scan Git repository"; exit 0 ;;',
       '  fatal) echo "1:00PM FTL could not start"; exit 1 ;;',
+      // Dies without an ERR or FTL line: only the exit code shows it.
+      '  missing) echo "gitleaks: command not found"; exit 127 ;;',
+      '  panic) echo "panic: runtime error"; exit 2 ;;',
+      '  nogit-missing) [ "$nogit" = 1 ] && { echo "killed"; exit 137; } ;;',
       "esac",
       'if [ "$nogit" = 1 ]; then',
       `  grep -rq --exclude-dir=.git ${MARKER} . && { echo "1:00PM WRN leaks found: 1"; exit "$code"; }`,
@@ -125,7 +129,7 @@ const pr = (head = sha.head!) => ({
   BASE_SHA: sha.m2!,
   HEAD_SHA: head,
 });
-const common = "detect --source . --redact --verbose --no-color --exit-code 2";
+const common = "detect --source . --redact --verbose --no-color --exit-code 42";
 const history = "--log-opts=--full-history --diff-merges=first-parent";
 
 describe("the secrets scan script", () => {
@@ -249,6 +253,31 @@ describe("the secrets scan script", () => {
     expect(out).toContain("gitleaks reported an error");
     expect(out).toContain("SCANNER ERROR");
     expect(out).not.toContain("FOUND:");
+  });
+
+  it.each([
+    ["missing", 127],
+    ["panic", 2],
+  ])(
+    "calls a scanner that dies silently (%s, exit %i) a scanner error, not a finding",
+    (mode, code) => {
+      const { status, out } = scan(pr(), mode);
+      expect(status).not.toBe(0);
+      expect(out).toContain(`gitleaks failed (exit ${code})`);
+      expect(out).toContain(
+        "SCANNER ERROR: gitleaks did not scan everything. This is not a finding",
+      );
+      expect(out).not.toContain("FOUND:");
+      expect(out).not.toContain("No value found.");
+    },
+  );
+
+  it("keeps the finding when a later pass also fails", () => {
+    const { status, out } = scan(pr(sha.removed), "nogit-missing");
+    expect(status).not.toBe(0);
+    expect(out).toContain("FOUND:");
+    expect(out).toContain("in addition to the finding above");
+    expect(out).not.toContain("This is not a finding");
   });
 
   it("calls a gitleaks failure (exit 1) a scanner error, not a finding", () => {

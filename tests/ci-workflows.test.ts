@@ -135,18 +135,18 @@ describe("the secrets scan (issue #61)", () => {
 
   // Security review of #76 (F1): an allowlist would make the job green without anyone
   // seeing why. Adding one must be a visible change to this test, reviewed like any other.
-  it("has no gitleaks allowlist, ignore file or inline allow outside tests and docs", () => {
+  // Reads the repository with git, so it needs a git checkout (CI's unit job has one).
+  it("has no gitleaks allowlist, ignore file or inline allow anywhere in the repository", () => {
     const root = path.resolve(import.meta.dirname, "..");
     const files = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
     expect(files.status, files.stderr).toBe(0);
-    const outside = files.stdout
-      .split("\0")
-      .filter((file) => file !== "" && !/^(tests|docs)\//.test(file));
-    expect(outside.length).toBeGreaterThan(50);
-    expect(outside.filter((file) => /(^|\/)\.gitleaks(\.toml|ignore)$/.test(file))).toEqual([]);
+    const tracked = files.stdout.split("\0").filter((file) => file !== "");
+    expect(tracked.length).toBeGreaterThan(50);
+    expect(tracked.filter((file) => /(^|\/)\.gitleaks(\.toml|ignore)$/.test(file))).toEqual([]);
     const allow = spawnSync(
       "git",
-      ["grep", "-l", "-I", "-F", ["gitleaks", "allow"].join(":"), "--", ".", ":!tests", ":!docs"],
+      // Built from pieces so this file does not match itself.
+      ["grep", "-l", "-I", "-F", ["gitleaks", "allow"].join(":")],
       { cwd: root, encoding: "utf8" },
     );
     // git grep answers 1 when nothing matches, 0 with the files that do.

@@ -20,9 +20,11 @@ set -euo pipefail
 GITLEAKS="${GITLEAKS:-gitleaks}"
 # The one branch whose history is always scanned. A fixed name, never taken from the event.
 MAIN_REF="refs/remotes/origin/main"
-# gitleaks' exit code when it finds something. Not 1: gitleaks also exits 1 on a fatal
-# error, and the two must be told apart.
-FOUND_CODE=2
+# gitleaks' exit code when it finds something (its --exit-code). A code nothing else uses,
+# so a finding and a failure are told apart: gitleaks 8.21.2 exits 1 on a fatal error and
+# 126 on an unknown flag, Go's runtime exits 2 on a panic, the shell gives 126, 127 and
+# 128+N (a signal). Any other non-zero exit is a scanner error, never a finding.
+FOUND_CODE=42
 # `git log -p` prints no change for a merge commit. With this, a merge is shown as its
 # change against its first parent, so a value that only a merge commit brings in (and a
 # later commit removes) is found. Each merge is read once, so a finding is not doubled.
@@ -119,7 +121,9 @@ run_gitleaks "the checked-out files" --no-git
 if [ "$found" -ne 0 ]; then
   echo "FOUND: a value was found. It is treated as leaked: rotate it (docs/runbook.md, \"Secrets scan\")."
 fi
-if [ "$errored" -ne 0 ]; then
+if [ "$errored" -ne 0 ] && [ "$found" -ne 0 ]; then
+  echo "SCANNER ERROR: also, gitleaks did not scan everything, in addition to the finding above. The finding stands."
+elif [ "$errored" -ne 0 ]; then
   echo "SCANNER ERROR: gitleaks did not scan everything. This is not a finding; see docs/runbook.md, \"Secrets scan\"."
 fi
 if [ "$found" -eq 0 ] && [ "$errored" -eq 0 ]; then
