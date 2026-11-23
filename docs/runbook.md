@@ -468,6 +468,69 @@ psql '<production-url>' -v ON_ERROR_STOP=1 -c "\copy access_grants FROM 'grants-
 
 If a secret was committed: rotate it first, then remove it from history. gitleaks runs in CI.
 
+### Secrets scan
+
+The CI job "Secrets and dependency audit" runs `scripts/ci/secrets-scan.sh` with gitleaks
+(issue #61; decision 0013 item 2). It scans:
+
+- **On a pull request:** the full history of `main`, and the pull request's own commits
+  (from the event's base commit to its head commit), the whole range again on every push.
+  Commits that exist only on other branches are not scanned, so a marker on someone else's
+  branch does not turn your pull request red.
+- **On a push to `main`:** the full history of `main`.
+- **Always, last:** the checked-out files, without history.
+
+There is no nightly secrets scan: CI runs on pull requests and on pushes to `main`.
+
+History is read commit by commit, each commit's own change, and a merge commit as its change
+against its first parent (`--diff-merges=first-parent`; plain `git log -p` shows nothing for a
+merge). So a secret that a later commit deletes is still found, also when only a merge
+brought it in. The step fails, rather than passing, if the checkout is shallow, a commit hash
+cannot be resolved, or a range holds no commit. The log prints how many commits and merges
+of `main` and of the pull request are in the scan; gitleaks' own "commits scanned" can be
+lower (it left out commits that only delete lines in our runs).
+
+A pull request onto a branch other than `main` is scanned against that branch: commits that
+are on its base branch but not on `main` are scanned only when that branch's own pull
+request to `main` runs.
+
+**Finding or scanner error.** The last lines of the step say which:
+
+- `FOUND:` gitleaks flagged a value (its `RuleID`, file and commit are in the log, the value
+  itself redacted). Treat it as below.
+- `SCANNER ERROR:` the scan did not run to the end (a hash that does not resolve, a shallow
+  checkout, an empty range, an unknown event, or gitleaks itself failing; gitleaks 8.21.2
+  exits 0 when `git log` fails, so the script also reads its `ERR` lines). Nothing was
+  found and nothing was proven clean: fix the cause and re-run. Any exit of gitleaks other
+  than 0 and 42 (its finding code here) counts as a scanner error, including a crash.
+
+If `FOUND:` appears at all, treat the value as leaked, even when `SCANNER ERROR:` appears
+too (then it reads "in addition to the finding above").
+
+**A red scan (`FOUND:`) means the value is treated as leaked.** Rotate it (table above),
+whatever the branch: deleting the branch, closing the pull request or rewriting history does
+not undo it, because the commit was pushed to GitHub. Then:
+
+- A forward fix (a commit that deletes the value) does not turn the pull request green: the
+  flagged commit is still in its range. Reissue the change from `main` on a fresh branch
+  without that commit, open a new pull request, close the old one and delete its branch, as
+  was done with #55 and #60. A pushed branch is never force-pushed.
+- A finding in `main`'s history turns every pull request red. Rewriting `main` is the
+  owner's decision: stop and ask.
+- If the value is a made-up test marker, replace it with one that cannot look like a key
+  (for example `not-a-real-token-marker-abc`, as in #60; decision 0013).
+- Do not make the job green with a `.gitleaks.toml`, a `.gitleaksignore` or an inline
+  allow comment. `tests/ci-workflows.test.ts` fails if one appears anywhere in the
+  repository.
+
+**Updating gitleaks.** The version and the SHA-256 of `gitleaks_<version>_linux_x64.tar.gz`
+are pinned in `.github/workflows/ci.yml`. To bump it, take the new hash from the release's
+`gitleaks_<version>_checksums.txt` and change both in one pull request. Then prove again
+with the real binary that a `git log` failure still shows as an `ERR` line (the script
+relies on it) and that `--exit-code 42` still separates a finding from a fatal error (exit 1),
+and that 42 is still a code the new version does not use for anything else. Record it in that
+pull request.
+
 ## Incidents
 
 Sentry shows the error and the release. If learners are affected: roll back first, diagnose
