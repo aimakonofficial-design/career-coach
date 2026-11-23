@@ -5,6 +5,7 @@ import type { ContentLocale } from "@/content/types";
 import type { ContentStore } from "./content";
 import { content } from "./content";
 import { db } from "./db";
+import { gradeQuiz, quizQuestion, type GradedQuiz, type QuizQuestion } from "./quiz";
 import { enrollmentsRepo } from "./repositories/enrollments";
 import { usersRepo } from "./repositories/users";
 
@@ -27,6 +28,27 @@ export type CourseAccess = {
     id: string,
     n: string | number,
   ): { tests: string; testMessages: Record<string, string> } | null;
+  /** A quiz's questions without their answers, for the quiz page; null when there is none. */
+  getQuizQuestions(
+    locale: ContentLocale,
+    id: string,
+  ): Localised<{ questions: QuizQuestion[] }> | null;
+  /**
+   * Grades answers against the quiz in that locale, here, so the answers never leave the
+   * access layer ungraded. Null when there is no quiz; "invalid" when the answers do not
+   * fit it. For `submitQuiz` only.
+   */
+  gradeQuiz(
+    locale: ContentLocale,
+    id: string,
+    answers: readonly unknown[],
+  ): GradedQuiz | "invalid" | null;
+  /**
+   * Of the courses whose quiz was passed (`passedCourseIds()`), those still in the content
+   * and open to this user, once each: "course done" (plan section 7.5). A pass of a course
+   * the content no longer has, or one in a track the user left, counts for nothing.
+   */
+  doneCourseIds(passed: readonly string[]): string[];
 };
 
 /**
@@ -55,7 +77,7 @@ type Deps = {
   role(): Promise<"learner" | "mentor" | "admin" | null>;
   /** Ids of the tracks the user is enrolled in. */
   trackIds(): Promise<string[]>;
-  store: Pick<ContentStore, "getCourse" | "getScreens" | "getScreen" | "getTrack">;
+  store: Pick<ContentStore, "getCourse" | "getScreens" | "getScreen" | "getTrack" | "getQuiz">;
 };
 
 /**
@@ -107,6 +129,22 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
       if (!exercise || exercise.tests === null || exercise.runtime === "torch") return null;
       return { tests: exercise.tests, testMessages: { ...exercise.testMessages } };
     },
+    getQuizQuestions(locale, id) {
+      const quiz = may(id) ? store.getQuiz(locale, id) : null;
+      return (
+        quiz && {
+          locale: quiz.locale,
+          sourceLocale: quiz.sourceLocale,
+          questions: quiz.items.map(quizQuestion),
+        }
+      );
+    },
+    gradeQuiz(locale, id, answers) {
+      const quiz = may(id) ? store.getQuiz(locale, id) : null;
+      return quiz && (gradeQuiz(quiz.items, answers) ?? "invalid");
+    },
+    doneCourseIds: (passed) =>
+      [...new Set(passed)].filter((id) => may(id) && store.getCourse("en", id) !== null),
   };
 }
 
