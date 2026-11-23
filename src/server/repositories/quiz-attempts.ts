@@ -1,0 +1,134 @@
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { ProgressRefusal } from "./lesson-progress";
+
+type Db = Pick<PrismaClient, "$transaction" | "quizAttempt">;
+type Tx = Pick<Prisma.TransactionClient, "$queryRaw" | "quizAttempt">;
+
+/**
+ * Where a quiz's question fingerprints come from: the compiled content
+ * (`contentFingerprints()` in src/server/fingerprints.ts), one per item, in order.
+ * Undefined when the course has no quiz. This repository uses only how many there are.
+ */
+export type QuizFingerprints = {
+  quizItems(courseId: string): readonly string[] | undefined;
+};
+
+/** One answer per item: an option's position, an output answer's text, or none. */
+export type QuizAnswer = number | string | null;
+/** An attempt as graded by the server (QZ1). Stored as given, once its shape is checked. */
+export type GradedAttempt = { answers: QuizAnswer[]; score: number; passed: boolean };
+
+/** Assumption N4 of the plan for Phase 2: rolling, counted from the attempt rows. */
+export const QUIZ_ATTEMPT_LIMITS = { perCourse: 5, perLearner: 20, windowMs: 3_600_000 } as const;
+
+const MAX_ANSWER = 2000;
+// U+0000, and a surrogate without its pair: neither can be stored in jsonb.
+const unstorable = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const isAnswer = (value: unknown) =>
+  value === null ||
+  (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 3) ||
+  (typeof value === "string" && value.length <= MAX_ANSWER && !unstorable.test(value));
+const validDate = (value: Date, name: string) => {
+  if (Number.isNaN(value.getTime()))
+    throw new Error(`quizAttemptsRepo: ${name} is not a valid date`);
+};
+
+/**
+ * A learner's quiz attempts, scoped to one user id: every statement names it, and there is
+ * deliberately nothing here that reads another user's attempts. Rows are only added, never
+ * changed or removed: a passed quiz stays passed (decision 0012). Whether the learner may
+ * open the course is the caller's question (`courseAccess`), asked before any call.
+ */
+export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFingerprints) {
+  if (!userId) throw new Error("quizAttemptsRepo requires a user id");
+  const { perCourse, perLearner, windowMs } = QUIZ_ATTEMPT_LIMITS;
+
+  return {
+    /**
+     * Stores a graded attempt unless it would be the sixth on this course, or the
+     * twenty-first in all, within the hour before `at` (the caller's clock, `clock.now()`).
+     * A refusal answers when the next attempt is allowed. The learner's row is locked
+     * first, in the same transaction as the count and the insert, so of parallel submits
+     * exactly as many are stored as the limits allow (plan section 5.2).
+     */
+    async createIfUnderLimit(
+      courseId: string,
+      attempt: GradedAttempt,
+      at: Date,
+    ): Promise<{ stored: true } | { stored: false; retryAt: Date }> {
+      const items = fingerprints.quizItems(courseId)?.length;
+      if (!items) throw new ProgressRefusal("not_found", "quizAttemptsRepo: no such quiz");
+      const { answers, score, passed } = attempt;
+      const shaped =
+        Array.isArray(answers) &&
+        answers.length === items &&
+        answers.every(isAnswer) &&
+        Number.isInteger(score) &&
+        score >= 0 &&
+        score <= items &&
+        typeof passed === "boolean";
+      if (!shaped) throw new ProgressRefusal("invalid", "quizAttemptsRepo: not a graded attempt");
+      validDate(at, "the time");
+
+      return db.$transaction(async (tx: Tx) => {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+        if (!locked[0]) throw new Error("quizAttemptsRepo: no such user");
+        // The newest twenty are enough: with more, the learner's limit refuses, and its
+        // time is later than any the course's limit would give.
+        const recent = await tx.quizAttempt.findMany({
+          where: { userId, takenAt: { gt: new Date(at.getTime() - windowMs) } },
+          select: { courseId: true, takenAt: true },
+          orderBy: { takenAt: "desc" },
+          take: perLearner,
+        });
+        const freeAt = (rows: { takenAt: Date }[], limit: number) =>
+          rows.length >= limit ? rows[limit - 1]!.takenAt.getTime() + windowMs : 0;
+        const retryAt = Math.max(
+          freeAt(recent, perLearner),
+          freeAt(
+            recent.filter((row) => row.courseId === courseId),
+            perCourse,
+          ),
+        );
+        if (retryAt > 0) return { stored: false as const, retryAt: new Date(retryAt) };
+        await tx.quizAttempt.create({
+          data: { userId, courseId, answers, score, passed, takenAt: at },
+        });
+        return { stored: true as const };
+      });
+    },
+
+    /** The courses whose quiz this learner has passed at least once ("course done"). */
+    async passedCourseIds(): Promise<string[]> {
+      const rows = await db.quizAttempt.findMany({
+        where: { userId, passed: true },
+        select: { courseId: true },
+        distinct: ["courseId"],
+        orderBy: { courseId: "asc" },
+      });
+      return rows.map((row) => row.courseId);
+    },
+
+    /** This learner's newest attempt on a course, or null. */
+    async latest(courseId: string) {
+      const row = await db.quizAttempt.findFirst({
+        where: { userId, courseId },
+        select: { answers: true, score: true, passed: true, takenAt: true },
+        orderBy: [{ takenAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      });
+      // Written only by `createIfUnderLimit` above, in this shape.
+      return row && { ...row, answers: row.answers as QuizAnswer[] };
+    },
+
+    /** This learner's attempts taken at or after `since`, oldest first, without answers. */
+    async since(since: Date) {
+      validDate(since, "since");
+      return db.quizAttempt.findMany({
+        where: { userId, takenAt: { gte: since } },
+        select: { courseId: true, score: true, passed: true, takenAt: true },
+        orderBy: { takenAt: "asc" },
+      });
+    },
+  };
+}

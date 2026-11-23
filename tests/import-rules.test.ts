@@ -106,12 +106,18 @@ describe("what code outside src/server may import", () => {
       "server/fingerprints.ts",
       "server/repositories/lesson-progress.ts",
       "server/repositories/practice-code.ts",
+      "server/repositories/review-items.ts",
     ]);
     // The reader is imported only inside src/server, and never by an action file.
     const importers = production.filter((name) => /from "[^"]*\/fingerprints"/.test(source(name)));
     expect(importers.filter((name) => !/^server\/(?!actions\/)/.test(name))).toEqual([]);
     // No repository takes a fingerprint as an argument: it reads the content's.
-    for (const name of ["lesson-progress.ts", "practice-code.ts"]) {
+    for (const name of [
+      "lesson-progress.ts",
+      "practice-code.ts",
+      "quiz-attempts.ts",
+      "review-items.ts",
+    ]) {
       const repository = source(`server/repositories/${name}`);
       const signatures = repository.match(/^    async \w+\([^)]*\)/gm) ?? [];
       expect(signatures.length, name).toBeGreaterThanOrEqual(2);
