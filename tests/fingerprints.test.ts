@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildContent } from "../scripts/content/build";
-import { practiceFingerprint, screenFingerprint } from "@/content/fingerprint";
-import type { PracticeTaskSource, ScreenSource } from "@/content/types";
+import { practiceFingerprint, quizItemFingerprint, screenFingerprint } from "@/content/fingerprint";
+import type { PracticeTaskSource, QuizItemSource, ScreenSource } from "@/content/types";
 import { createContentStore } from "@/server/content";
 import { contentFingerprints } from "@/server/fingerprints";
 
@@ -27,11 +27,12 @@ function built() {
     store: createContentStore(path.join(base, ".content")),
     screens: source<ScreenSource[]>("screens.en.json"),
     tasks: source<PracticeTaskSource[]>("practice.en.json"),
+    quiz: source<QuizItemSource[]>("quiz.en.json"),
   };
 }
 
 describe("contentFingerprints", () => {
-  const { store, screens, tasks } = built();
+  const { store, screens, tasks, quiz } = built();
   const fingerprints = contentFingerprints(store);
 
   it("gives each lesson the fingerprint of its English exercise, and null without one", () => {
@@ -49,6 +50,13 @@ describe("contentFingerprints", () => {
     expect(store.getPractice("en", "w99-none")).toBeNull();
   });
 
+  it("gives each quiz question the fingerprint of its English item, in order (plan item D2)", () => {
+    expect(quiz).toHaveLength(10);
+    expect(fingerprints.quizItems(course)).toEqual(quiz.map(quizItemFingerprint));
+    expect(store.getQuiz("en", course)?.items).toHaveLength(10);
+    expect(store.getQuiz("ru", "w99-none")).toBeNull();
+  });
+
   it("answers undefined for what the content does not have", () => {
     for (const n of [0, 5, -1, 1.5, Number.NaN]) {
       expect(fingerprints.lesson(course, n), String(n)).toBeUndefined();
@@ -59,6 +67,7 @@ describe("contentFingerprints", () => {
     for (const id of ["w99-none", "../w01-fixture-course", ""]) {
       expect(fingerprints.lesson(id, 1)).toBeUndefined();
       expect(fingerprints.practiceTask(id, 1)).toBeUndefined();
+      expect(fingerprints.quizItems(id)).toBeUndefined();
     }
   });
 });

@@ -2,8 +2,9 @@ import "server-only";
 import { content, type ContentStore } from "./content";
 import type { LessonFingerprints } from "./repositories/lesson-progress";
 import type { PracticeFingerprints } from "./repositories/practice-code";
+import type { QuizFingerprints } from "./repositories/quiz-attempts";
 
-type Store = Pick<ContentStore, "getScreen" | "getPractice">;
+type Store = Pick<ContentStore, "getScreen" | "getPractice" | "getQuiz">;
 
 /**
  * The fingerprints of the compiled content, for the repositories that store one beside a
@@ -17,9 +18,10 @@ type Store = Pick<ContentStore, "getScreen" | "getPractice">;
  */
 export function contentFingerprints(
   store: Store = content(),
-): LessonFingerprints & PracticeFingerprints {
+): LessonFingerprints & PracticeFingerprints & QuizFingerprints {
   return {
     lesson: (courseId, n) => store.getScreen("en", courseId, n)?.screen.contentHash,
     practiceTask: (courseId, k) => store.getPractice("en", courseId)?.tasks[k - 1]?.contentHash,
+    quizItems: (courseId) => store.getQuiz("en", courseId)?.itemHashes,
   };
 }
