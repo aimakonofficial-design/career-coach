@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "asyncio and httpx",
     "note": "Event loop, `async`/`await`, `asyncio.gather`, semaphores for concurrency limits.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Threads vs processes vs async",
     "note": "The GIL, when `multiprocessing` beats threads, `concurrent.futures`.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Profiling",
     "note": "`cProfile`, `py-spy top` on a running process, reading a flame graph.",
@@ -54,6 +57,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "Async batch labeler",
     "note": "Rewrite last week's script with asyncio: 50 concurrent API calls, a semaphore, progress bar, 10× faster. Profile before and after.",
@@ -67,6 +71,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "asyncio и httpx",
     "note": "Цикл событий, `async`/`await`, `asyncio.gather`, семафоры для ограничения параллелизма.",
@@ -82,6 +87,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Потоки, процессы, async",
     "note": "GIL, когда `multiprocessing` лучше потоков, `concurrent.futures`.",
@@ -93,6 +99,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Профилирование",
     "note": "`cProfile`, `py-spy top` на работающем процессе, чтение flame graph.",
@@ -108,6 +115,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "Асинхронная разметка данных",
     "note": "Перепиши прошлый скрипт на asyncio: 50 параллельных вызовов API, семафор, прогресс-бар, ускорение в 10×. Профилируй до и после.",

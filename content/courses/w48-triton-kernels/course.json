@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Triton tutorials",
     "note": "Vector add, fused softmax, matmul, layer norm.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "FlashAttention",
     "note": "Tiling, online softmax, IO-awareness. Understand why it is exact yet faster.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Fused RMSNorm + a minimal flash-attention forward",
     "note": "In Triton; benchmark vs PyTorch; verify numerics.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Туториалы Triton",
     "note": "Сложение векторов, fused softmax, matmul, layer norm.",
@@ -63,6 +67,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "FlashAttention",
     "note": "Тайлинг, online softmax, IO-awareness. Пойми, почему оно точное и при этом быстрее.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Fused RMSNorm + минимальный forward flash-attention",
     "note": "На Triton; бенчмарк против PyTorch; проверь численно.",

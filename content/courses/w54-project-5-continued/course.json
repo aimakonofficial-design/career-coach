@@ -13,18 +13,21 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Second PR",
     "note": "Ideally in a different repo or a deeper part of the first.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Engage with maintainers' work",
     "note": "Review others' PRs; answer issues; be useful.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Paper of the week: a systems paper",
     "note": "Pick from MLSys or recent arXiv cs.DC.",
@@ -38,18 +41,21 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Второй PR",
     "note": "Лучше в другой репозиторий или в более глубокую часть первого.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Участвуй в работе мейнтейнеров",
     "note": "Ревьюй чужие PR; отвечай на issue; будь полезной.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Статья недели: системная",
     "note": "Из MLSys или свежего arXiv cs.DC.",

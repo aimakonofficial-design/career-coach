@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "DPO",
     "note": "Derive the DPO loss from the RLHF objective; understand the implicit reward.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Variants",
     "note": "KTO, SimPO, ORPO: what each changes and why.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "DPO on your SFT model",
     "note": "Train with TRL's DPOTrainer on UltraFeedback; sweep β; evaluate win rate vs SFT with your judge and on AlpacaEval-style prompts.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "DPO",
     "note": "Выведи loss DPO из цели RLHF; пойми неявную награду.",
@@ -63,6 +67,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Варианты",
     "note": "KTO, SimPO, ORPO: что меняет каждый и почему.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "DPO на своей SFT-модели",
     "note": "Обучи DPOTrainer из TRL на UltraFeedback; перебери β; оцени win rate против SFT своим судьёй и на промптах в стиле AlpacaEval.",

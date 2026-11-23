@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Tülu 3",
     "note": "A full open post-training recipe: data mixes, SFT, preference tuning, RLVR.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Alignment handbook",
     "note": "Reproducible SFT/DPO recipes with real configs.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Full SFT on an 8B model",
     "note": "Full-parameter (not LoRA) SFT on a curated 50k mix. Loss masking on prompts, packing, chat template. Eval with your suite plus IFEval.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Tülu 3",
     "note": "Полный открытый рецепт post-training: смеси данных, SFT, preference tuning, RLVR.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Alignment handbook",
     "note": "Воспроизводимые рецепты SFT/DPO с реальными конфигами.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Полный SFT модели 8B",
     "note": "Полнопараметрический (не LoRA) SFT на курированной смеси 50k. Маскирование loss на промптах, packing, чат-шаблон. Оцени своим набором + IFEval.",

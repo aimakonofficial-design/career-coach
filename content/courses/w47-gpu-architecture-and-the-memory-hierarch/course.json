@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "GPU MODE lectures 1–4",
     "note": "Profiling, CUDA basics, PMPP chapters.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Roofline model",
     "note": "Arithmetic intensity, memory-bound vs compute-bound, why attention and layernorm are memory-bound.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Microbenchmarks",
     "note": "Measure achieved bandwidth and FLOPs for matmul at many sizes; place them on a roofline chart.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "GPU MODE, лекции 1–4",
     "note": "Профилирование, основы CUDA, главы PMPP.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Модель roofline",
     "note": "Арифметическая интенсивность, memory-bound vs compute-bound, почему внимание и layernorm — memory-bound.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Микробенчмарки",
     "note": "Измерь достигнутую пропускную способность и FLOPs для matmul разных размеров; размести на графике roofline.",

@@ -13,18 +13,21 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Project narratives",
     "note": "For each project: problem, approach, result with numbers, what failed, what you'd do next. 3 minutes each, rehearsed.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Research design questions",
     "note": "Practice: 'How would you post-train a model for X?' Cover data, reward, evals, risks, compute. Write 5 full answers.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Re-read the key papers",
     "note": "InstructGPT, DPO, DeepSeek-R1, FlashAttention, Chinchilla, Constitutional AI, Llama 3. Be able to critique each.",
@@ -38,18 +41,21 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Рассказы о проектах",
     "note": "Для каждого проекта: задача, подход, результат с числами, что не удалось, что дальше. По 3 минуты, отрепетировано.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Вопросы о дизайне исследований",
     "note": "Тренируйся: «Как бы ты сделала post-training модели для X?» Данные, награда, evals, риски, вычисления. Напиши 5 полных ответов.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Перечитай ключевые статьи",
     "note": "InstructGPT, DPO, DeepSeek-R1, FlashAttention, Chinchilla, Constitutional AI, Llama 3. Умей критиковать каждую.",

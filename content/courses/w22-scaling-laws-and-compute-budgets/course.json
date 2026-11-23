@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Chinchilla",
     "note": "Compute-optimal training; the ~20 tokens/parameter heuristic and its limits.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "FLOPs accounting",
     "note": "Derive 6·N·D for training FLOPs; estimate cost and time for a 300M model on 6B tokens on one H100.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Run a tiny scaling sweep",
     "note": "Train 4 model sizes (5M–50M) on the same data, fit a power law to final loss, plot it.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Chinchilla",
     "note": "Compute-оптимальное обучение; эвристика ~20 токенов на параметр и её границы.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Подсчёт FLOPs",
     "note": "Выведи 6·N·D для FLOPs обучения; оцени стоимость и время модели 300M на 6B токенов на одном H100.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Маленький scaling-эксперимент",
     "note": "Обучи 4 размера моделей (5M–50M) на одних данных, подбери степенной закон к финальному loss, построй график.",

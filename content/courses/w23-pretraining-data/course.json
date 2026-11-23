@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "FineWeb report",
     "note": "The full pipeline: extraction, filtering, dedup, quality classifiers.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "datatrove pipelines",
     "note": "Run a small pipeline over Common Crawl samples.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Prepare 6B tokens",
     "note": "Download a FineWeb-Edu subset, tokenize with your tokenizer, shard into binary files with a document index. Measure throughput.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Отчёт FineWeb",
     "note": "Полный пайплайн: извлечение, фильтрация, дедупликация, классификаторы качества.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Пайплайны datatrove",
     "note": "Прогони небольшой пайплайн по сэмплам Common Crawl.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Подготовь 6B токенов",
     "note": "Скачай подмножество FineWeb-Edu, токенизируй своим токенизатором, разложи на бинарные шарды с индексом документов. Измерь throughput.",

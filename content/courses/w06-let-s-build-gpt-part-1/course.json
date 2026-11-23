@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "Let's build GPT: from scratch, in code",
     "note": "Pause and type every line. Do not copy.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "The Illustrated Transformer",
     "note": "Visual intuition for attention before the math.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Self-attention head by hand",
     "note": "Implement a single causal attention head with explicit Q, K, V matmuls and the mask. Verify against `F.scaled_dot_product_attention`.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "Let's build GPT: from scratch, in code",
     "note": "Останавливай и набирай каждую строку. Не копируй.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "The Illustrated Transformer",
     "note": "Визуальная интуиция внимания до математики.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Голова внимания вручную",
     "note": "Реализуй одну каузальную голову внимания с явными Q, K, V и маской. Сверь с `F.scaled_dot_product_attention`.",

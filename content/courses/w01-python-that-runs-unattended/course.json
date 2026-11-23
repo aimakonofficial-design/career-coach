@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Python data model, iterators, generators",
     "note": "Dunder methods, `__iter__`/`__next__`, generator functions, `itertools`. Write a generator that streams a 2 GB file line by line without loading it.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Type hints and pytest",
     "note": "Annotate everything; run `mypy`. Write tests for every function you keep.",
@@ -43,6 +45,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Logging, argparse, retries",
     "note": "Structured logging to a file, CLI flags, exponential backoff on API calls.",
@@ -58,6 +61,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "Resilient batch script",
     "note": "A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a rate limit, writes results incrementally, and resumes after a crash.",
@@ -71,6 +75,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Модель данных Python, итераторы, генераторы",
     "note": "Dunder-методы, `__iter__`/`__next__`, генераторы, `itertools`. Напиши генератор, читающий файл 2 ГБ построчно без загрузки в память.",
@@ -86,6 +91,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Аннотации типов и pytest",
     "note": "Аннотируй всё, запускай `mypy`. Пиши тесты на каждую функцию, которую оставляешь.",
@@ -101,6 +107,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Логирование, argparse, повторы запросов",
     "note": "Структурированные логи в файл, флаги CLI, экспоненциальная задержка при повторах вызовов API.",
@@ -116,6 +123,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "Устойчивый пакетный скрипт",
     "note": "CLI, который читает 10 тыс. строк из SQLite, вызывает HTTP API с повторами и лимитом частоты, пишет результаты инкрементально и продолжает после сбоя.",

@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Synthetic data papers",
     "note": "Phi-style textbook data; rejection sampling; distillation from stronger models.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Quality classifiers and mixing",
     "note": "Train a fastText/BERT quality classifier; design a data mix with per-domain weights.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Curate a 1M-example SFT corpus",
     "note": "Combine public sets, generate targeted synthetic data for weak skills from Project 3 evals, dedup with MinHash, score with a classifier, document the mix. Store in Parquet and query with DuckDB.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Статьи о синтетических данных",
     "note": "Данные-«учебники» в стиле Phi; rejection sampling; дистилляция из сильных моделей.",
@@ -67,6 +71,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Классификаторы качества и смеси",
     "note": "Обучи fastText/BERT-классификатор качества; спроектируй смесь данных с весами по доменам.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Собери SFT-корпус на 1M примеров",
     "note": "Объедини публичные наборы, сгенерируй целевые синтетические данные для слабых навыков из evals Проекта 3, дедуплицируй MinHash, оцени классификатором, задокументируй смесь. Храни в Parquet, запрашивай через DuckDB.",
