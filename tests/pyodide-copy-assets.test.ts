@@ -15,7 +15,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { copyCoreFiles, type CoreFiles } from "../scripts/pyodide/copy-assets";
 import manifest from "../scripts/pyodide/core-files.json";
-import { PYODIDE_VERSION } from "../src/runner/protocol";
+import { PYODIDE_LOAD_BYTES, PYODIDE_VERSION } from "../src/runner/protocol";
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 const installed = path.dirname(createRequire(import.meta.url).resolve("pyodide/package.json"));
@@ -56,6 +56,15 @@ describe("the checked-in list of Pyodide's core files", () => {
       expect(hash, name).toMatch(/^[0-9a-f]{64}$/);
       expect(sha256(readFileSync(path.join(installed, name))), name).toBe(hash);
     }
+  });
+});
+
+describe("the size the progress line counts up to", () => {
+  it("is the size of the files Pyodide fetches while it loads: all but the two scripts", () => {
+    const fetched = Object.keys(manifest.files).filter((name) => !name.endsWith(".mjs"));
+    expect(fetched.sort()).toEqual(["pyodide-lock.json", "pyodide.asm.wasm", "python_stdlib.zip"]);
+    const bytes = fetched.map((name) => statSync(path.join(installed, name)).size);
+    expect(PYODIDE_LOAD_BYTES).toBe(bytes.reduce((sum, size) => sum + size, 0));
   });
 });
 

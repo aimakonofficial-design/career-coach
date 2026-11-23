@@ -309,7 +309,13 @@ and code runs nowhere else. "Unsafe" is final until the page is loaded again; wh
 happens the page reports one of two fixed reasons to Sentry (`not-refused`: the request was
 answered; `not-reported`: it failed but the browser did not report the policy as the
 cause) and never any code or output. If a supported browser shows `not-reported`, take it
-to the security agent: the rule is not to be relaxed in a fix. `/<locale>/dev/runner`
+to the security agent: the rule is not to be relaxed in a fix.
+
+`/<locale>/dev/runner` (development and test only) is where this is tried by hand and by
+`e2e/runner.spec.ts`: a box of code, Run, the self-test's steps, the progress line while
+Python downloads, and Retry when it could not be loaded. The progress line shows a
+percentage of the bytes Pyodide reads (`PYODIDE_LOAD_BYTES`, about 12 MB unpacked) and
+names the download's size in words (about 6 MB): the two are different numbers. `/<locale>/dev/runner`
 shows this on development and test; on staging and production the page is a 404.
 
 ## Learner progress (`lesson_progress`, `practice_code`)

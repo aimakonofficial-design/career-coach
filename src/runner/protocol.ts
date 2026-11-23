@@ -17,6 +17,15 @@ export type ToWorker =
   /** The first message: the Python harness. The worker tests itself, then loads Pyodide. */
   { type: "init"; harness: string } | { type: "run"; id: number; parts: SnippetPart[] };
 
+/**
+ * What the worker's "progress" counts up to: the bytes of the files Pyodide fetches while
+ * it loads (the wasm, the standard library and the lock file), as they are after the
+ * browser has unpacked them. It is for a percentage only: it is about twice what travels
+ * over the network, and must not be shown as the size of the download. A test compares
+ * it with the installed files.
+ */
+export const PYODIDE_LOAD_BYTES = 12_262_519;
+
 /** The self-test, in the order it must happen: control, a refused request, control again. */
 export const SELF_TEST_STEPS = ["control", "refused", "control-again"] as const;
 export type SelfTestStep = (typeof SELF_TEST_STEPS)[number];

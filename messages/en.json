@@ -93,13 +93,35 @@
   },
   "devRunner": {
     "title": "Runner check",
-    "intro": "A page for development and tests. It starts the Python worker, lets it test its own restrictions, and runs one fixed program.",
-    "starting": "Starting Python…",
+    "intro": "A page for development and tests. It starts the Python worker, lets it test its own restrictions, and runs the code below in it when you press Run.",
+    "loading": "Loading Python…",
+    "progress": "{percent}% (about 6 MB, the first time on this device)",
+    "preparing": "Getting Python ready for this run…",
     "ready": "Python is ready (Pyodide {version}).",
+    "running": "Running…",
     "unsafe": "The worker failed its safety check and will not run any code. Reload the page; if this stays, the worker's security policy is not being sent.",
-    "failed": "Python could not be loaded. Check your connection and reload the page.",
+    "failed": "Python could not be loaded. Check your connection and press Retry.",
+    "failedTimeout": "Python did not load within 60 seconds and was stopped. Check your connection and press Retry.",
+    "retry": "Retry",
     "unsupported": "This browser cannot run Python here: it has no module workers or no WebAssembly. Nothing was run. Use a current version of Chrome, Edge, Firefox or Safari.",
-    "output": "Output of the test program"
+    "selfTest": "The worker's self-test",
+    "steps": {
+      "control": "A Pyodide file answered",
+      "refused": "A request outside Pyodide's folder was refused",
+      "controlAgain": "A Pyodide file answered again"
+    },
+    "code": "Python code",
+    "run": "Run",
+    "output": "Output",
+    "errors": "Error output",
+    "cut": "… the rest was cut: only the first 500 lines or 64,000 characters are shown.",
+    "errorLine": "line {line}",
+    "ended": {
+      "timeout": "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.",
+      "flood": "Your code printed more than this page can take and was stopped. Print less, or look for a loop that never ends.",
+      "failed": "The run stopped unexpectedly and there is nothing to show. Press Run to try again.",
+      "unavailable": "Python is not available here, so nothing was run."
+    }
   },
   "refusal": {
     "forbidden_origin": "This request did not come from this site, so it was refused. Reload the page and try again.",

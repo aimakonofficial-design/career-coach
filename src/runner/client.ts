@@ -47,8 +47,11 @@ export type RunEnd =
 export type UnsafeReason = "not-refused" | "not-reported";
 
 export type RunnerState =
-  | { phase: "loading"; steps: readonly SelfTestStep[]; loaded: number }
+  /** `again`: a worker was ready here before, and this is the next one starting. */
+  | { phase: "loading"; steps: readonly SelfTestStep[]; loaded: number; again: boolean }
   | { phase: "ready"; version: string }
+  /** A program is in the worker. */
+  | { phase: "running" }
   /** This browser cannot start the runner. Final. */
   | { phase: "unsupported" }
   /** A worker failed its self-test. Final until the page is loaded again. */
@@ -120,13 +123,15 @@ export function createRunner(options: {
   let nextId = 1;
   let waiting: (() => void) | null = null;
   let disposed = false;
+  let again = false;
 
   const publish = () => {
     const head = sessions[0];
     if (final) options.onState(final);
-    else if (!head) options.onState({ phase: "loading", steps: [], loaded: 0 });
+    else if (!head) options.onState({ phase: "loading", steps: [], loaded: 0, again });
+    else if (head.job) options.onState({ phase: "running" });
     else if (head.version !== null) options.onState({ phase: "ready", version: head.version });
-    else options.onState({ phase: "loading", steps: [...head.steps], loaded: head.loaded });
+    else options.onState({ phase: "loading", steps: [...head.steps], loaded: head.loaded, again });
   };
 
   /** Stops a worker for good. Nothing it says afterwards is read, and it is never reused. */
@@ -149,13 +154,16 @@ export function createRunner(options: {
    * state. Any other is dropped, and is replaced only if it was running a job: a Run has
    * then used a worker up. A spare that cannot load is never started again by its own
    * failure, or a dead network would start workers without end; the next Run asks again.
+   * One exception, which cannot repeat: when the last worker is lost, one is started, so
+   * that "loading" always has a worker and a time limit behind it. If that one fails, it
+   * is the first, and the state is "failed".
    */
   const lose = (session: Session, reason: "error" | "timeout", end: RunEnd) => {
     const loading = session === sessions[0] && session.version === null;
     const ran = session.job !== null;
     drop(session, end);
     if (loading) return stopAll({ phase: "failed", reason });
-    if (ran) fill();
+    if (ran || sessions.length === 0) fill();
     publish();
   };
   const within = (session: Session, ms: number, onTime: () => void) => {
@@ -240,6 +248,7 @@ export function createRunner(options: {
         }
         clearTimeout(session.timer);
         session.version = message.version;
+        again = true;
         waiting?.();
         fill();
         break;
@@ -277,6 +286,7 @@ export function createRunner(options: {
       session.count = session.size = 0;
       within(session, LOAD_LIMIT_MS, () => lose(session, "error", { kind: "failed" }));
       session.worker.postMessage({ type: "run", id: session.job.id, parts });
+      publish();
     });
   }
 

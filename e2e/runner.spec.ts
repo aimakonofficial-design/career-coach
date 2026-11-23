@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
 
 // Plan phase 2, items R1a and R1b (sections 4.2, 4.6 and 11.4): the worker and Pyodide's
@@ -18,6 +18,18 @@ const policy = (origin: string) =>
   `default-src 'none'; script-src ${origin}/runner/ ${origin}/pyodide/ 'wasm-unsafe-eval'; ` +
   `connect-src ${origin}/pyodide/; worker-src 'none'`;
 const originOf = (baseURL: string | undefined) => new URL(baseURL ?? "").origin;
+
+const status = (page: Page) => page.getByRole("status");
+const stdout = (page: Page) => page.locator('[data-console="stdout"]');
+const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
+const STARTER_OUTPUT = "Python 3 says 45\n";
+const whenReady = (page: Page) =>
+  expect(status(page)).toHaveAttribute("data-state", "ready", { timeout: 90_000 });
+/** Types the program into the box and presses Run: the only way code runs on this page. */
+async function run(page: Page, code: string) {
+  await page.getByLabel("Python code").fill(code);
+  await runButton(page).click();
+}
 
 test.describe("/dev/runner", () => {
   test("the worker starts under its policy, passes its self-test, imports Pyodide and runs Python", async ({
@@ -41,11 +53,21 @@ test.describe("/dev/runner", () => {
     await page.goto("/en/dev/runner");
     expect((await worker).headers()["content-security-policy"]).toBe(policy(originOf(baseURL)));
 
-    const status = page.getByRole("status");
-    await expect(status).toHaveAttribute("data-state", "ready", { timeout: 90_000 });
-    await expect(status).toHaveText(`Python is ready (Pyodide ${PYODIDE_VERSION}).`);
-    // The fixed program ran in the interpreter, through the harness the validator uses.
-    await expect(page.locator("pre")).toHaveText("Python 3 says 45");
+    // While it loads, the self-test's steps appear in their order: control, refused, control.
+    await whenReady(page);
+    await expect(status(page)).toHaveText(`Python is ready (Pyodide ${PYODIDE_VERSION}).`);
+    await expect(
+      page.getByRole("list", { name: "The worker's self-test" }).locator("li"),
+    ).toHaveText([
+      "A Pyodide file answered",
+      "A request outside Pyodide's folder was refused",
+      "A Pyodide file answered again",
+    ]);
+    // Nothing has run: code runs when Run is pressed, and not before.
+    await expect(page.locator("[data-outcome]")).toHaveCount(0);
+    await runButton(page).click();
+    // The program in the box ran in the interpreter, through the harness the validator uses.
+    await expect(stdout(page)).toHaveText(STARTER_OUTPUT);
 
     // Everything it loaded came from the versioned folder and was found there.
     expect(loaded.length).toBeGreaterThanOrEqual(5);
@@ -89,10 +111,12 @@ test.describe("/dev/runner", () => {
     });
 
     await page.goto("/en/dev/runner");
-    const status = page.getByRole("status");
-    await expect(status).toHaveAttribute("data-state", "unsafe", { timeout: 30_000 });
-    await expect(status).toContainText("will not run any code");
-    await expect(page.locator("pre")).toHaveCount(0);
+    await expect(status(page)).toHaveAttribute("data-state", "unsafe", { timeout: 30_000 });
+    await expect(status(page)).toContainText("will not run any code");
+    // Final: Run cannot be pressed, there is no Retry, and nothing was run.
+    await expect(runButton(page)).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await expect(page.locator("[data-outcome]")).toHaveCount(0);
     expect(core).toEqual([]);
   });
 
@@ -107,10 +131,12 @@ test.describe("/dev/runner", () => {
       if (/pyodide\.(asm\.)?(mjs|wasm)$/.test(request.url())) core.push(request.url());
     });
     await page.goto("/en/dev/runner");
-    const status = page.getByRole("status");
-    await expect(status).toHaveAttribute("data-state", "failed", { timeout: 30_000 });
-    await expect(status).toContainText("Python could not be loaded");
-    await expect(page.locator("pre")).toHaveCount(0);
+    await expect(status(page)).toHaveAttribute("data-state", "failed", { timeout: 30_000 });
+    await expect(status(page)).toHaveText(
+      "Python could not be loaded. Check your connection and press Retry.",
+    );
+    await expect(runButton(page)).toBeDisabled();
+    await expect(page.locator("[data-outcome]")).toHaveCount(0);
     expect(core).toEqual([]);
   });
 
@@ -127,13 +153,14 @@ test.describe("/dev/runner", () => {
       if (pathname.startsWith("/runner/") || pathname.startsWith("/pyodide/")) asked.push(pathname);
     });
     await page.goto("/en/dev/runner");
-    const status = page.getByRole("status");
-    await expect(status).toHaveAttribute("data-state", "unsupported");
-    await expect(status).toContainText("This browser cannot run Python here");
-    // Final: it is still so after a while, with no worker and no output.
+    await expect(status(page)).toHaveAttribute("data-state", "unsupported");
+    await expect(status(page)).toContainText("This browser cannot run Python here");
+    // Final: it is still so after a while, with no worker, no Retry, no way to run and no output.
     await page.waitForTimeout(2_000);
-    await expect(status).toHaveAttribute("data-state", "unsupported");
-    await expect(page.locator("pre")).toHaveCount(0);
+    await expect(status(page)).toHaveAttribute("data-state", "unsupported");
+    await expect(runButton(page)).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await expect(page.locator("[data-outcome]")).toHaveCount(0);
     expect(asked).toEqual([]);
   });
 
@@ -164,11 +191,17 @@ test.describe("/dev/runner", () => {
         });
       }
       await page.goto("/en/dev/runner");
-      await expect(page.locator("pre")).toHaveText("Python 3 says 45", { timeout: 90_000 });
+      await whenReady(page);
+      await runButton(page).click();
+      await expect(stdout(page)).toHaveText(STARTER_OUTPUT);
       // The Run used the first worker up, so one more is started for the next Run; it
-      // fails too, and the page says so and waits.
-      const status = page.getByRole("status");
-      await expect(status).toHaveAttribute("data-state", "failed", { timeout: 30_000 });
+      // fails too, and the page says so, in words that fit after a Run that worked, and
+      // offers Retry.
+      await expect(status(page)).toHaveAttribute("data-state", "failed", { timeout: 30_000 });
+      await expect(status(page)).toContainText("press Retry");
+      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+      // What the Run printed is still there.
+      await expect(stdout(page)).toHaveText(STARTER_OUTPUT);
       await page.waitForTimeout(3_000);
       const after = scripts;
       // One that worked, the spare, and the one after the Run: no more, however long.
@@ -187,9 +220,446 @@ test.describe("/dev/runner", () => {
       await page.goto(`/${locale}/dev/runner`);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
-      await expect(page.getByRole("status")).not.toHaveText(/Python is ready|Starting Python/);
+      await expect(page.getByRole("status")).not.toHaveText(/Python is ready|Loading Python/);
     });
   }
+});
+
+/** Every different text an element showed (the status line by default), in order, kept in the page. */
+async function recordStatus(page: Page, selector = '[role="status"]') {
+  await page.addInitScript((selector) => {
+    const seen: string[] = [];
+    const kept = window as unknown as { seenTexts?: Record<string, string[]> };
+    kept.seenTexts = { ...kept.seenTexts, [selector]: seen };
+    const look = () => {
+      const text = document.querySelector(selector)?.textContent ?? "";
+      if (text !== "" && seen.at(-1) !== text) seen.push(text);
+    };
+    new MutationObserver(look).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  }, selector);
+  return () =>
+    page.evaluate(
+      (selector) =>
+        (window as unknown as { seenTexts: Record<string, string[]> }).seenTexts[selector] ?? [],
+      selector,
+    );
+}
+
+/** Holds back Pyodide's two large files, the standard library longer: a slow first visit. */
+async function slowDownload(page: Page) {
+  for (const [name, wait] of [
+    ["pyodide.asm.wasm", 1_500],
+    ["python_stdlib.zip", 4_000],
+  ] as const) {
+    await page.route(`**${PYODIDE_BASE}${name}`, async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      await route.fulfill({ response });
+    });
+  }
+}
+
+/** Serves the worker's script with its text changed: what a program that got hold of the worker could do. */
+async function tamper(page: Page, change: (text: string) => string) {
+  await page.route(`**${WORKER_URL}`, async (route) => {
+    const response = await route.fetch();
+    const text = await response.text();
+    const body = change(text);
+    expect(body, "the worker's text has the line this test changes").not.toBe(text);
+    await route.fulfill({ response, body });
+  });
+}
+
+test.describe("running code on /dev/runner", () => {
+  test.beforeEach(() => test.setTimeout(120_000));
+
+  test("an exception shows its type, message and line; what was printed before it stays", async ({
+    page,
+  }) => {
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await run(page, 'print("before")\nx = 1\nraise ValueError("boom")');
+    await expect(stdout(page)).toHaveText("before\n");
+    const error = page.locator("[data-python-error]");
+    await expect(error).toHaveAttribute("data-python-error", "ValueError");
+    await expect(error).toHaveText("ValueError: boom (line 3)");
+    // Python's own words are marked as English, whatever the page's language.
+    await expect(error.locator('[lang="en"]')).toHaveText("ValueError: boom");
+  });
+
+  test("Run pressed while Python is still loading waits for it, then runs", async ({ page }) => {
+    await page.goto("/en/dev/runner");
+    await expect(status(page)).toHaveAttribute("data-state", "loading");
+    await runButton(page).click();
+    await expect(stdout(page)).toHaveText(STARTER_OUTPUT, { timeout: 90_000 });
+  });
+
+  test("the progress line shows the download rising before 'ready', and never as a size", async ({
+    page,
+  }) => {
+    // The download is slowed here, so the line must show the bytes of the first large file
+    // before the second arrives.
+    await slowDownload(page);
+    const seen = await recordStatus(page);
+    const progress = await recordStatus(page, "[data-progress]");
+    await page.goto("/en/dev/runner");
+    // The percentage and the size are shown beside the status line while Python loads.
+    await expect(page.locator("[data-progress]")).toBeVisible();
+    await whenReady(page);
+    await expect(page.locator("[data-progress]")).toHaveCount(0);
+    const lines = await seen();
+    const ready = lines.findIndex((line) => line.startsWith("Python is ready"));
+    expect(lines.slice(0, ready)).toEqual(["Loading Python…"]);
+    const shown = await progress();
+    expect(shown.length).toBeGreaterThan(0);
+    const percents = shown.map((line) => {
+      // The one number in the line is a percentage; the size is words, and is the transfer's.
+      expect(line).toMatch(/^\d{1,2}% \(about 6 MB, the first time on this device\)$/);
+      return Number(/(\d+)%/.exec(line)?.[1]);
+    });
+    const rising = [...new Set(percents)];
+    expect(rising.length, percents.join(", ")).toBeGreaterThanOrEqual(2);
+    expect(rising).toEqual([...rising].sort((a, b) => a - b));
+    expect(Math.max(...rising)).toBeLessThan(100);
+    expect(Math.max(...rising)).toBeGreaterThan(50);
+    // The spare is loading through the same held-back routes: let go of them.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("the status line is announced once while Python loads: the changing percentage is not in it", async ({
+    page,
+  }) => {
+    await slowDownload(page);
+    const seen = await recordStatus(page);
+    const progress = await recordStatus(page, "[data-progress]");
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    const lines = await seen();
+    const ready = lines.findIndex((line) => line.startsWith("Python is ready"));
+    expect(ready, lines.join(" | ")).toBeGreaterThan(0);
+    // "Loading" at most once before "ready"...
+    const loading = lines.slice(0, ready).filter((line) => line.startsWith("Loading"));
+    expect(loading.length, lines.join(" | ")).toBeLessThanOrEqual(1);
+    // ...and no two texts of the live region that differ only by a number.
+    const shape = (line: string) => line.replace(/\d+/g, "#");
+    for (const [i, line] of lines.entries()) {
+      for (const other of lines.slice(i + 1)) {
+        if (other !== line) expect(shape(other), `${line} | ${other}`).not.toBe(shape(line));
+      }
+    }
+    // The percentage did change meanwhile: beside the live region, not in it.
+    expect((await progress()).length).toBeGreaterThanOrEqual(2);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  for (const key of ["Enter", "Space"] as const) {
+    test(`Run started with ${key} keeps the focus through the run, and ${key} again during it does nothing`, async ({
+      page,
+    }) => {
+      await page.goto("/en/dev/runner");
+      await whenReady(page);
+      await page
+        .getByLabel("Python code")
+        .fill(
+          'import time\nend = time.time() + 3\nwhile time.time() < end:\n    pass\nprint("done")',
+        );
+      await runButton(page).focus();
+      await page.keyboard.press(key);
+      await expect(status(page)).toHaveAttribute("data-state", "running");
+      await expect(runButton(page)).toBeFocused();
+      await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+      await page.keyboard.press(key);
+      await expect(stdout(page)).toHaveText("done\n", { timeout: 30_000 });
+      await expect(runButton(page)).toBeFocused();
+      await expect(runButton(page)).toBeEnabled();
+      // The second press started nothing: one outcome, and nothing is running a moment later.
+      await page.waitForTimeout(1_500);
+      await expect(page.locator("[data-outcome]")).toHaveCount(1);
+      await expect(status(page)).toHaveAttribute("data-state", "ready");
+      await expect(stdout(page)).toHaveText("done\n");
+      // Focus stays on Run after the run, so the next Run is one key away.
+      await page.keyboard.press(key);
+      await expect(status(page)).toHaveAttribute("data-state", "running");
+    });
+  }
+
+  test("after Retry, focus is on Run, and the line says Python is loading until a worker is ready", async ({
+    page,
+  }) => {
+    // The first worker starts; every later one cannot be fetched, until the connection is back.
+    let scripts = 0;
+    await page.route(`**${WORKER_URL}`, async (route) => {
+      scripts += 1;
+      if (scripts === 1) await route.continue();
+      else await route.abort();
+    });
+    const seen = await recordStatus(page);
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await runButton(page).click();
+    await expect(stdout(page)).toHaveText(STARTER_OUTPUT);
+    await expect(status(page)).toHaveAttribute("data-state", "failed", { timeout: 30_000 });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const failedAt = (await seen()).length;
+    await page.getByRole("button", { name: "Retry" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await expect(runButton(page)).toBeFocused();
+    await whenReady(page);
+    await expect(runButton(page)).toBeFocused();
+    // Nothing was ready after Retry until the new worker was: "Loading", then "ready".
+    const after = (await seen()).slice(failedAt);
+    expect(after).toEqual(["Loading Python…", `Python is ready (Pyodide ${PYODIDE_VERSION}).`]);
+  });
+
+  test("a download that never completes: the message at 60 seconds, then Retry starts again and works", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    // Pyodide's largest file never answers: the self-test passes and then nothing comes.
+    let stalled = 0;
+    await page.route(`**${PYODIDE_BASE}pyodide.asm.wasm`, () => void (stalled += 1));
+    let scripts = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith(WORKER_URL)) scripts += 1;
+    });
+    await page.goto("/en/dev/runner");
+    const steps = page.getByRole("list", { name: "The worker's self-test" }).locator("li");
+    await expect(steps).toHaveCount(3, { timeout: 30_000 });
+    await expect.poll(() => stalled, { timeout: 30_000 }).toBe(1);
+
+    // Not before the limit: one second short of it the page is still loading.
+    await page.clock.fastForward(59_000);
+    await expect(status(page)).toHaveAttribute("data-state", "loading");
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await page.clock.fastForward(1_000);
+    await expect(status(page)).toHaveAttribute("data-state", "failed");
+    await expect(status(page)).toHaveText(
+      "Python did not load within 60 seconds and was stopped. Check your connection and press Retry.",
+    );
+    await expect(runButton(page)).toBeDisabled();
+    expect(scripts).toBe(1);
+
+    // The connection is back. Retry starts a new worker, which does the whole self-test again.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.getByRole("button", { name: "Retry" }).click();
+    await whenReady(page);
+    expect(scripts).toBeGreaterThanOrEqual(2);
+    await expect(steps).toHaveText([
+      "A Pyodide file answered",
+      "A request outside Pyodide's folder was refused",
+      "A Pyodide file answered again",
+    ]);
+    await runButton(page).click();
+    await expect(stdout(page)).toHaveText(STARTER_OUTPUT);
+  });
+
+  test("`while True: pass` is stopped at 10 seconds, and the next Run works at once", async ({
+    page,
+  }) => {
+    const seen = await recordStatus(page);
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    // The spare is ready too: the next Run does not wait for Python to start.
+    await page.waitForTimeout(4_000);
+    const began = Date.now();
+    await run(page, "while True:\n    pass");
+    // Not "ready" while a program is in the worker.
+    await expect(status(page)).toHaveAttribute("data-state", "running");
+    await expect(status(page)).toHaveText("Running…");
+    const ended = page.locator('[data-outcome="timeout"]');
+    await expect(ended).toHaveText(
+      "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.",
+      { timeout: 20_000 },
+    );
+    const took = Date.now() - began;
+    expect(took).toBeGreaterThanOrEqual(9_500);
+    expect(took).toBeLessThan(15_000);
+
+    const again = Date.now();
+    await run(page, "print(6 * 7)");
+    await expect(stdout(page)).toHaveText("42\n");
+    // A replacement was ready: well inside the plan's 5 seconds.
+    expect(Date.now() - again).toBeLessThan(5_000);
+    // After the first "ready" the line never went back to "Loading Python".
+    const lines = await seen();
+    const ready = lines.findIndex((line) => line.startsWith("Python is ready"));
+    expect(lines.slice(ready).filter((line) => line.startsWith("Loading Python"))).toEqual([]);
+  });
+
+  test("a long print is cut at 500 lines and says so; printing forever is stopped; the page stays usable", async ({
+    page,
+  }) => {
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await run(page, "for i in range(200000):\n    print(i)");
+    await expect(page.locator("[data-cut]")).toHaveText(
+      "… the rest was cut: only the first 500 lines or 64,000 characters are shown.",
+      { timeout: 30_000 },
+    );
+    const lines = ((await stdout(page).textContent()) ?? "").split("\n");
+    expect(lines).toHaveLength(500);
+    expect(lines.slice(0, 3)).toEqual(["0", "1", "2"]);
+    expect(lines.at(-1)).toBe("499");
+
+    // Without an end: until output is streamed (plan item R3) no line of it can be shown.
+    // What must hold now: it is stopped, the page says so, and the page still works.
+    await run(page, 'while True:\n    print("x" * 100)');
+    const ended = page.locator("[data-outcome]");
+    await expect(ended).toHaveAttribute("data-outcome", /^(timeout|flood|failed)$/, {
+      timeout: 40_000,
+    });
+    expect(await page.evaluate(() => 1 + 1)).toBe(2);
+    await run(page, 'print("still here")');
+    await expect(stdout(page)).toHaveText("still here\n", { timeout: 30_000 });
+  });
+
+  test("`import js` is refused before any of the program runs", async ({ page }) => {
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    for (const code of [
+      'print("ran")\nimport js\nprint(js.location.href)',
+      'print("ran")\nfrom pyodide_js import loadPackage',
+      'print("ran")\nimport pyodide',
+    ]) {
+      await run(page, code);
+      const error = page.locator("[data-python-error]");
+      await expect(error, code).toHaveAttribute("data-python-error", "HostImport");
+      await expect(error, code).toContainText("HostImport: imports ");
+      await expect(stdout(page), code).toHaveText("");
+    }
+  });
+
+  test("nothing one Run did to the interpreter is seen by the next", async ({ page }) => {
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await run(
+      page,
+      [
+        "import builtins, sys, types",
+        "builtins.len = lambda value: 42",
+        'sys.modules["leak"] = types.ModuleType("leak")',
+        "leaked = True",
+        'print(len([]), "leak" in sys.modules)',
+      ].join("\n"),
+    );
+    await expect(stdout(page)).toHaveText("42 True\n");
+    for (let again = 0; again < 2; again++) {
+      await run(
+        page,
+        'import sys\nprint(len([1, 2, 3]), "leak" in sys.modules, "leaked" in globals())',
+      );
+      await expect(stdout(page)).toHaveText("3 False False\n", { timeout: 30_000 });
+    }
+  });
+
+  test("a worker that repeats 'loaded' cannot push the 10-second limit back", async ({ page }) => {
+    // The job never ends, and every half second the worker says "loaded" again.
+    await tamper(page, (text) =>
+      text.replace(
+        "const result = JSON.parse(run(JSON.stringify(job)));",
+        'await new Promise(() => setInterval(() => post({ type: "loaded", id }), 500)); const result = {};',
+      ),
+    );
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    const began = Date.now();
+    await runButton(page).click();
+    await expect(page.locator('[data-outcome="timeout"]')).toBeVisible({ timeout: 20_000 });
+    const took = Date.now() - began;
+    expect(took).toBeGreaterThanOrEqual(9_500);
+    expect(took).toBeLessThan(15_000);
+  });
+
+  test("what a ready worker says about itself is not believed, before a Run or during one", async ({
+    page,
+  }) => {
+    // Once it is ready, five times a second: unsafe, unsupported, ready, a step, progress.
+    await tamper(
+      page,
+      (text) =>
+        `${text}\nsetInterval(() => { if (run) for (const forged of [{ type: "unsafe" }, { type: "unsupported" }, { type: "ready", version: "6.6.6" }, { type: "step", step: "control" }, { type: "progress", loaded: 1 }]) post(forged); }, 200);\n`,
+    );
+    const seen = await recordStatus(page);
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await page.waitForTimeout(1_500);
+    await expect(status(page)).toHaveText(`Python is ready (Pyodide ${PYODIDE_VERSION}).`);
+    await runButton(page).click();
+    await expect(stdout(page)).toHaveText(STARTER_OUTPUT);
+    await run(page, "print(1)");
+    await expect(stdout(page)).toHaveText("1\n", { timeout: 30_000 });
+    const lines = await seen();
+    expect(lines.filter((line) => /6\.6\.6|safety check|cannot run Python/.test(line))).toEqual([]);
+  });
+
+  test("nothing a program printed or raised, and none of its code, reaches what an error report is made from", async ({
+    page,
+  }) => {
+    // An error report carries the page's console lines, the requests it made and its
+    // uncaught errors. This looks at those three in the page itself. It does not read
+    // what Sentry would send: error reporting is off on the test server (switched on for
+    // every page it makes e2e/fonts.spec.ts hang, and only the two instrumentation files
+    // may call Sentry.init), so a journey at Sentry's endpoint is still owed.
+    const marks = { printed: "OUTMARK7f3a91", stderr: "ERRMARKb6e1d5", raised: "EXCMARKc52be0" };
+    const code = "CODEMARK19ad44";
+    const trail: string[] = [];
+    page.on("console", (line) => trail.push(`console ${line.type()}: ${line.text()}`));
+    page.on("pageerror", (error) => trail.push(`error: ${error.message} ${error.stack ?? ""}`));
+    page.on("request", (request) =>
+      trail.push(`request: ${request.method()} ${request.url()} ${request.postData() ?? ""}`),
+    );
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await run(
+      page,
+      [
+        "import sys",
+        `${code} = "${marks.printed}"`,
+        `print(${code})`,
+        `print("${marks.stderr}", file=sys.stderr)`,
+        `raise ValueError("${marks.raised}")`,
+      ].join("\n"),
+    );
+    // The page shows all three...
+    await expect(stdout(page)).toHaveText(`${marks.printed}\n`);
+    await expect(page.locator('[data-console="stderr"]')).toHaveText(`${marks.stderr}\n`);
+    await expect(page.locator("[data-python-error]")).toContainText(marks.raised);
+    // ...a second Run and a little time, for anything that is written late...
+    await run(page, `print("${marks.printed}")\nwhile True:\n    pass`);
+    await expect(page.locator('[data-outcome="timeout"]')).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1_000);
+    // ...and none of it is in the trail. The trail is a real one: it saw the page's requests.
+    expect(trail.some((line) => line.startsWith("request: ") && line.includes(WORKER_URL))).toBe(
+      true,
+    );
+    const everything = trail.join("\n");
+    for (const mark of [...Object.values(marks), code]) expect(everything).not.toContain(mark);
+    expect(trail.filter((line) => line.startsWith("error: "))).toEqual([]);
+  });
+
+  test("what a worker says after its result is not read", async ({ page }) => {
+    await tamper(page, (text) =>
+      text.replace(
+        'post({ type: "result", id, result });',
+        'post({ type: "result", id, result }); post({ type: "result", id, result: { stdout: "FORGED", stderr: "", error: null } }); post({ type: "failed", message: "FORGED" }); post({ type: "unsafe" });',
+      ),
+    );
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    for (const expected of ["first\n", "second\n"]) {
+      await run(page, `print("${expected.trim()}")`);
+      await expect(stdout(page)).toHaveText(expected, { timeout: 30_000 });
+      await page.waitForTimeout(500);
+      await expect(stdout(page)).toHaveText(expected);
+      await expect(status(page)).toHaveAttribute("data-state", "ready");
+    }
+    await expect(page.getByText("FORGED")).toHaveCount(0);
+  });
 });
 
 test.describe("what the server sends", () => {
