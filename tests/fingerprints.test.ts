@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { buildContent } from "../scripts/content/build";
 import { practiceFingerprint, quizItemFingerprint, screenFingerprint } from "@/content/fingerprint";
 import type { PracticeTaskSource, QuizItemSource, ScreenSource } from "@/content/types";
+import { deliverableKey } from "@/content/deliverable-key";
 import { createContentStore } from "@/server/content";
 import { contentFingerprints } from "@/server/fingerprints";
 
@@ -57,6 +58,14 @@ describe("contentFingerprints", () => {
     expect(store.getQuiz("ru", "w99-none")).toBeNull();
   });
 
+  it("gives a course's checklist keys from its English deliverables, in order (plan item D2)", () => {
+    const english = store.getCourse("en", course)?.deliverables ?? [];
+    expect(english.length).toBeGreaterThan(0);
+    expect(fingerprints.projectItems(course)).toEqual(
+      english.map((item) => ({ key: deliverableKey(item), kind: item.kind })),
+    );
+  });
+
   it("answers undefined for what the content does not have", () => {
     for (const n of [0, 5, -1, 1.5, Number.NaN]) {
       expect(fingerprints.lesson(course, n), String(n)).toBeUndefined();
@@ -68,6 +77,7 @@ describe("contentFingerprints", () => {
       expect(fingerprints.lesson(id, 1)).toBeUndefined();
       expect(fingerprints.practiceTask(id, 1)).toBeUndefined();
       expect(fingerprints.quizItems(id)).toBeUndefined();
+      expect(fingerprints.projectItems(id)).toBeUndefined();
     }
   });
 });

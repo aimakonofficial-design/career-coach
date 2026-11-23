@@ -119,12 +119,24 @@ describe("what code outside src/server may import", () => {
       "practice-code.ts",
       "quiz-attempts.ts",
       "review-items.ts",
+      "projects.ts",
     ]) {
       const repository = source(`server/repositories/${name}`);
       const signatures = repository.match(/^    async \w+\([^)]*\)/gm) ?? [];
       expect(signatures.length, name).toBeGreaterThanOrEqual(2);
       expect(signatures.filter((signature) => /hash|fingerprint/i.test(signature))).toEqual([]);
     }
+  });
+
+  it("a checklist key is made only from the content, by the content reader for repositories", () => {
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
+      (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated") && !/\.test\./.test(name),
+    );
+    const source = (name: string) => readFileSync(path.join(root, "src", name), "utf8");
+    // Pages get keys later through the access layer (J1), which joins this list then.
+    expect(files.filter((name) => /from "[^"]*\/deliverable-key"/.test(source(name)))).toEqual([
+      "server/fingerprints.ts",
+    ]);
   });
 
   it("the record of grants is written by the operator repository only, and only ever added to", () => {
