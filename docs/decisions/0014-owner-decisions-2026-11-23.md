@@ -1,8 +1,10 @@
 # 0014: Owner decisions of 2026-11-23
 
-Date: 2026-11-23. Status: accepted. The owner sent three messages on this day: a model for
-each agent, the fix to lesson 9 with five decisions, and stable ids for checklist items.
-Part A is those messages, word for word. Part B is what follows from them, written by the
+Date: 2026-11-23. Status: accepted. The owner sent two messages on this day: a model for
+each agent, and one in two parts, the fix to lesson 9 with five decisions and a sixth on
+stable ids for checklist items. Part A is those messages, word for word, with one line
+replaced: the second message began with the path of the zip on the owner's machine, which
+holds an account name and is not committed. Part B is what follows from them, written by the
 implementer: it is not more of the owner's words, and it is reviewed with the pull request
 that carries this file.
 
@@ -26,7 +28,7 @@ that carries this file.
 
 ### A.2 Lesson 9
 
-> '/Users/mervert/Downloads/lesson9-fix.zip'
+> [the path of `lesson9-fix.zip` in the owner's Downloads folder]
 >
 > Decisions:
 >
@@ -87,15 +89,16 @@ course-code job, which a change under `content/` starts.
 **Item 4.** VA1 is unblocked once that pull request merges. Content item C4 of the Phase 2
 plan is closed by it.
 
-**Item 5.** Lesson 8 is left as it is.
+**Item 5.** Lesson 8 is left as it is unless VA1's reviewers ask for it.
 
 **A.3** replaces the key rule of plan section 5.1 and what D2's second part built (#83): a
 checklist item's key was its kind plus the first 12 hex characters of the SHA-256 of its
-English title, so a typo fix to a title hid every learner's tick and link for that item.
+English title, so a typo fix to a title would hide every learner's tick and link for that item.
 New plan item DK1: the `id` field in the course schema, the validator's errors, the ids
 assigned once by script for the 62 courses in their current order, `docs/content-spec.md`,
 and the key taken from the id. "Malformed" is read as: not matching a short lowercase
-pattern that the schema states (the script's `d01`, `d02`, … fit it). "Never changed once
+pattern that the schema states (the script's `d01`, `d02`, … fit it); the plan's DK1 row
+gives the pattern the security agent asked for. "Never changed once
 published" cannot be checked by the validator from one tree alone; it is stated in
 `docs/content-spec.md`, and a check against `main` in CI is proposed as part of DK1 for the
 reviewers to judge. No learner has a stored checklist yet (no page writes one before J1),
