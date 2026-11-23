@@ -28,6 +28,8 @@ vi.mock("./fingerprints", () => ({
       courseId === "w01-a" ? [content.lesson, null][n - 1] : undefined,
     practiceTask: (courseId: string, k: number) =>
       courseId === "w01-a" && k === 1 ? "task-fingerprint" : undefined,
+    quizItems: (courseId: string) =>
+      courseId === "w01-a" ? ["quiz-fingerprint-0", "quiz-fingerprint-1"] : undefined,
   }),
 }));
 
@@ -55,6 +57,9 @@ describe("the progress repositories a handler gets from the guard, against a rea
         getScreens: () => null,
         getScreen: () => null,
         getTests: () => null,
+        getQuizQuestions: () => null,
+        gradeQuiz: () => null,
+        doneCourseIds: () => [],
       }),
       report: (error) => void reported.push(error),
     })(
@@ -178,5 +183,55 @@ describe("the progress repositories a handler gets from the guard, against a rea
       }
     }
     expect(await rows()).toEqual([]);
+  });
+
+  it("the quiz repositories reach handlers bound to the session's user; a lock timeout from them is answered `failed`, once, and reported without the answers (plan item QZ1, condition 9)", async () => {
+    const submit = action(({ repos, input }) =>
+      repos.quizAttempts.createIfUnderLimit(
+        "w01-a",
+        { answers: [input.code, 1], score: 1, passed: false },
+        new Date(),
+      ),
+    );
+    const queue = action(({ repos }) => repos.reviewItems.enqueue("w01-a", new Date()));
+    expect(await submit({ code: "a's answer" })).toEqual({ ok: true, data: { stored: true } });
+    // Nothing is queued without a pass of one's own.
+    expect(await queue({ code: "" })).toEqual({ ok: false, error: "invalid" });
+    session = b;
+    expect(await queue({ code: "" })).toEqual({ ok: false, error: "invalid" });
+    expect(await db.quizAttempt.count({ where: { userId: b } })).toBe(0);
+    session = a;
+
+    // Another transaction holds the learner's row past the five-second lock timeout.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let locked = () => {};
+    const granted = new Promise<void>((resolve) => (locked = resolve));
+    const holding = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${a} FOR NO KEY UPDATE`;
+        locked();
+        await released;
+      },
+      { timeout: 20_000 },
+    );
+    await granted;
+    try {
+      expect(await submit({ code: MARKER })).toEqual({ ok: false, error: "failed" });
+    } finally {
+      release();
+      await holding;
+    }
+    expect(reported).toHaveLength(1);
+    const error = reported[0] as Error & { code?: string };
+    expect(error.name).toMatch(/Prisma|DriverAdapter|DatabaseError/);
+    for (const part of [error.message, error.stack, JSON.stringify(error), String(error.cause)]) {
+      expect(part).not.toContain(MARKER);
+      expect(part).not.toContain("quiz-fingerprint");
+      expect(part).not.toContain("lock timeout");
+      expect(part).not.toContain(a);
+    }
+    expect(await db.quizAttempt.count({ where: { userId: a } })).toBe(1);
+    await db.quizAttempt.deleteMany({ where: { userId: a } });
   });
 });
