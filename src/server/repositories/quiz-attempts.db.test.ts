@@ -115,6 +115,23 @@ describe("quizAttemptsRepo against a real database", () => {
     expect(await count(a)).toBe(20);
   });
 
+  it("the lock timeout ends with the transaction: the pooled connection is back to none", async () => {
+    // One connection, so the read below runs on the connection the submit used.
+    const single = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max: 1 }) });
+    try {
+      expect(
+        await quizAttemptsRepo(single, a, fingerprints).createIfUnderLimit(courses[0]!, fail, at),
+      ).toEqual({
+        stored: true,
+      });
+      const [{ setting }] = await single.$queryRaw<[{ setting: string }]>`
+        SELECT current_setting('lock_timeout') AS "setting"`;
+      expect(setting).toBe("0");
+    } finally {
+      await single.$disconnect();
+    }
+  });
+
   it("a submit waits while the learner's row is held, and goes on when it is released", async () => {
     const release = await hold(a);
     let settled = false;

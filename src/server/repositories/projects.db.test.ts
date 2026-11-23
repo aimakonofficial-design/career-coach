@@ -1,11 +1,14 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { scratchDatabaseUrl } from "../../../tests/helpers/test-database";
+import { projectsRepo } from "./projects";
 
-// The `projects` table arrives with the D2 migration; its repository is the second part of
-// plan item D2 and extends this file. Here: the table's CHECK constraints at and beyond each
-// limit, its unique key, and the cascade. Run with `pnpm test:db`.
+// The table's CHECK constraints at and beyond each limit, its unique key and the cascade;
+// and what the fake client in projects.test.ts cannot prove of the repository: the merge is
+// one statement under parallel saves, one learner never sees another's checklist, keys the
+// content no longer has are dropped, and the largest valid checklist fits the table's
+// limit. Run with `pnpm test:db`.
 describe("the projects table", () => {
   const db = new PrismaClient({
     adapter: new PrismaPg({ connectionString: scratchDatabaseUrl(process.env.DATABASE_URL) }),
@@ -48,5 +51,111 @@ describe("the projects table", () => {
     await db.user.delete({ where: { id: gone.id } });
     expect(await db.project.count({ where: { userId: gone.id } })).toBe(0);
     expect(await db.project.count({ where: { userId: a } })).toBe(2);
+  });
+
+  describe("projectsRepo", () => {
+    const course = "w01-course";
+    const keys = Array.from({ length: 40 }, (_, i) => `build-${String(i).padStart(12, "0")}`);
+    let content: Record<string, { key: string; kind: "build" | "learn" }[]>;
+    const source = { projectItems: (id: string) => content[id] };
+    const repo = (userId: string) => projectsRepo(db, userId, source);
+    const link = "https://github.com/learner/project";
+    let b = "";
+
+    beforeAll(async () => {
+      b = (await db.user.create({ data: { email: `${tag}-b@example.test` } })).id;
+    });
+    beforeEach(async () => {
+      content = {
+        [course]: [
+          { key: "learn-aaaaaaaaaaaa", kind: "learn" },
+          ...keys.slice(0, 3).map((key) => ({ key, kind: "build" as const })),
+        ],
+      };
+      await db.project.deleteMany({ where: { userId: { in: [a, b] } } });
+    });
+
+    it("saves and merges this learner's items, and reads them back in the content's order", async () => {
+      expect((await repo(a).get(course))?.map((item) => item.done)).toEqual([
+        false,
+        false,
+        false,
+        false,
+      ]);
+      await repo(a).save(course, [{ key: "learn-aaaaaaaaaaaa", done: true }]);
+      const saved = await repo(a).save(course, [{ key: keys[1]!, done: true, href: link }]);
+      expect(saved).toEqual([
+        { key: "learn-aaaaaaaaaaaa", done: true, href: null },
+        { key: keys[0], done: false, href: null },
+        { key: keys[1], done: true, href: link },
+        { key: keys[2], done: false, href: null },
+      ]);
+      expect(await repo(a).get(course)).toEqual(saved);
+      // Unticking a linked item replaces it: the link goes with the tick.
+      await repo(a).save(course, [{ key: keys[1]!, done: false }]);
+      expect((await repo(a).get(course))?.[2]).toEqual({ key: keys[1], done: false, href: null });
+      // The other learner has their own checklist.
+      expect((await repo(b).get(course))?.some((item) => item.done)).toBe(false);
+      await repo(b).save(course, [{ key: keys[2]!, done: true }]);
+      expect((await repo(a).get(course))?.[3]?.done).toBe(false);
+      expect(await db.project.count({ where: { userId: a } })).toBe(1);
+    });
+
+    it("a key the content no longer has is not read, and is dropped from the row at the next save", async () => {
+      await repo(a).save(course, [
+        { key: keys[0]!, done: true, href: link },
+        { key: keys[1]!, done: true },
+      ]);
+      // The first build item's title changes: it gets a new key.
+      content[course] = [
+        { key: "learn-aaaaaaaaaaaa", kind: "learn" },
+        { key: "build-ffffffffffff", kind: "build" },
+        { key: keys[1]!, kind: "build" },
+      ];
+      const read = await repo(a).get(course);
+      expect(read?.map((item) => item.key)).toEqual([
+        "learn-aaaaaaaaaaaa",
+        "build-ffffffffffff",
+        keys[1],
+      ]);
+      expect(JSON.stringify(read)).not.toContain(keys[0]);
+      expect(
+        Object.keys((await db.project.findFirstOrThrow({ where: { userId: a } })).items as object),
+      ).toContain(keys[0]);
+      await repo(a).save(course, [{ key: "learn-aaaaaaaaaaaa", done: true }]);
+      const stored = (await db.project.findFirstOrThrow({ where: { userId: a } })).items as object;
+      expect(Object.keys(stored).sort()).toEqual([keys[1], "learn-aaaaaaaaaaaa"].sort());
+    });
+
+    it("forty parallel saves of forty different items keep every one", async () => {
+      content[course] = keys.map((key) => ({ key, kind: "build" as const }));
+      await Promise.all(keys.map((key) => repo(a).save(course, [{ key, done: true }])));
+      const read = await repo(a).get(course);
+      expect(read?.filter((item) => item.done)).toHaveLength(40);
+      expect(await db.project.count({ where: { userId: a } })).toBe(1);
+    });
+
+    it("the largest valid checklist, saved through the repository, fits the table's limit", async () => {
+      content[course] = keys.map((key) => ({ key, kind: "build" as const }));
+      // 2,000 characters after parsing, each one that needs no escaping in JSON.
+      const longest = `https://example.test/${"a".repeat(1979)}`;
+      expect(longest).toHaveLength(2000);
+      await repo(a).save(
+        course,
+        keys.map((key) => ({ key, done: true, href: longest })),
+      );
+      const [{ size }] = await db.$queryRaw<[{ size: number }]>`
+        SELECT char_length("items"::text) AS "size" FROM "projects" WHERE "user_id" = ${a}`;
+      expect(size).toBeLessThan(100_000);
+      expect(size).toBeGreaterThan(80_000);
+      // Characters that JSON would escape never reach the row: the parser encodes them, and
+      // a backslash is refused.
+      const parsed = (
+        await repo(a).save(course, [
+          { key: keys[0]!, done: true, href: 'https://example.test/"<>' },
+        ])
+      )[0]?.href;
+      expect(parsed).toBe("https://example.test/%22%3C%3E");
+    });
   });
 });
