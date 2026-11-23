@@ -34,6 +34,15 @@ async function run(page: Page, code: string) {
   await runButton(page).click();
 }
 
+// A route handler can still be fetching for a worker the page started late (the spare,
+// or the one after a Run) when the test ends; its fetch then fails with "Response has
+// been disposed" or "Test ended" and fails the test after every assertion passed. Every
+// test here lets go of its routes at the end, ignoring what such a handler throws: this
+// changes nothing that is asserted.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test.describe("/dev/runner", () => {
   test("the worker starts under its policy, passes its self-test, imports Pyodide and runs Python", async ({
     page,

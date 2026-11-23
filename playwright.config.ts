@@ -31,6 +31,9 @@ export default defineConfig({
   // attempts) is allowed while the intermittent dev-server failure is traced (issue #11);
   // the first failure keeps its screenshot and trace, and the list reporter names the test.
   retries: isCI ? 0 : 1,
+  // One worker in CI, pinned: a larger runner would otherwise run more at once, and the
+  // runner's journeys time out under that load (seen locally with three engines at once).
+  workers: isCI ? 1 : undefined,
   // The JSON report is read by scripts/ci/no-skipped-runner-tests.ts after the run.
   reporter: isCI
     ? [["github"], ["html", { open: "never" }], ["json", { outputFile: E2E_RESULTS }]]

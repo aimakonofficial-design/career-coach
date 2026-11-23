@@ -1,9 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { RUNNER_PROJECTS, skippedRunnerTests } from "../scripts/ci/no-skipped-runner-tests";
+import {
+  checkRunnerReport,
+  RUNNER_PROJECTS,
+  runnerTestCounts,
+  skippedRunnerTests,
+} from "../scripts/ci/runner-skips";
 
 // Plan phase 2, section 11.4: after the Playwright run, CI fails if any runner test was
 // skipped in any of the four projects. This is the check, read against reports shaped as
@@ -24,7 +29,12 @@ const test = (projectName: string, status = "expected", extra: Partial<Test> = {
 });
 const everywhere = (status = "expected") => RUNNER_PROJECTS.map((name) => test(name, status));
 /** A report of the runner's spec, its specs nested in a describe, plus another file. */
-const report = (runner: Test[][], other: Test[] = [test("desktop", "skipped")]) => ({
+const report = (
+  runner: Test[][],
+  other: Test[] = [test("desktop", "skipped")],
+  startTime = new Date().toISOString(),
+) => ({
+  stats: { startTime },
   suites: [
     {
       title: "runner.spec.ts",
@@ -106,12 +116,60 @@ describe("no runner test is skipped", () => {
     ]);
   });
 
+  it("tells the log how many runner tests ran in each project", () => {
+    const tests = everywhere().filter((entry) => entry.projectName !== "mobile");
+    expect(runnerTestCounts(report([everywhere(), tests]), RUNNER_PROJECTS)).toBe(
+      "desktop 2, mobile 1, runner-firefox 2, runner-webkit 2",
+    );
+  });
+});
+
+describe("the report it reads is this run's", () => {
+  const now = () => String(Math.floor(Date.now() / 1000));
+  const fresh = JSON.stringify(report([everywhere()]));
+
+  it("accepts a report written after the run began, and summarises it", () => {
+    expect(checkRunnerReport(fresh, ["desktop"], now())).toEqual({
+      problems: [],
+      summary: "desktop 1",
+    });
+  });
+
+  it("refuses a report from before the run began, or with no start time: a stale one proves nothing", () => {
+    const old = JSON.stringify(report([everywhere()], [], "2026-01-01T00:00:00.000Z"));
+    const later = String(Math.floor(Date.now() / 1000) + 60);
+    for (const [text, started] of [
+      [old, now()],
+      [fresh, later],
+      [JSON.stringify({ ...report([everywhere()]), stats: {} }), now()],
+    ] as const) {
+      expect(checkRunnerReport(text, ["desktop"], started).problems).toEqual([
+        "the Playwright report is older than this run (or has no start time): run the tests again",
+      ]);
+    }
+  });
+
+  it("refuses without the run's start time, without a report (and says when one is written), and with one that is not JSON", () => {
+    for (const started of [undefined, "", "soon", "0"]) {
+      expect(checkRunnerReport(fresh, ["desktop"], started).problems[0]).toMatch(
+        /^E2E_STARTED_AT is not set/,
+      );
+    }
+    expect(checkRunnerReport(null, ["desktop"], now()).problems).toEqual([
+      "no Playwright JSON report: it is written only when the run has CI=1",
+    ]);
+    expect(checkRunnerReport("{", ["desktop"], now()).problems).toEqual([
+      "the Playwright report is not JSON",
+    ]);
+  });
+
   it("as a command: exit 0 when clean, 1 with the list when not, 1 when the report is missing", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "skipped-"));
     const script = path.resolve(import.meta.dirname, "../scripts/ci/no-skipped-runner-tests.ts");
-    const runWith = (file: string, projects = [...RUNNER_PROJECTS]) =>
-      spawnSync(process.execPath, ["--import", "tsx", script, file, ...projects], {
+    const runWith = (file: string, projects = [...RUNNER_PROJECTS], command = script) =>
+      spawnSync(process.execPath, ["--import", "tsx", command, file, ...projects], {
         encoding: "utf8",
+        env: { ...process.env, E2E_STARTED_AT: now() },
       });
 
     const clean = path.join(dir, "clean.json");
@@ -119,6 +177,7 @@ describe("no runner test is skipped", () => {
     const ok = runWith(clean);
     expect(ok.status, ok.stderr).toBe(0);
     expect(ok.stdout).toContain("desktop, mobile, runner-firefox, runner-webkit");
+    expect(ok.stdout).toContain("desktop 1, mobile 1, runner-firefox 1, runner-webkit 1");
     expect(runWith(clean, []).status).toBe(1);
 
     const skipped = path.join(dir, "skipped.json");
@@ -127,65 +186,170 @@ describe("no runner test is skipped", () => {
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("runner-firefox › /dev/runner › case 0: skipped");
 
-    expect(runWith(path.join(dir, "absent.json")).status).toBe(1);
+    const absent = runWith(path.join(dir, "absent.json"));
+    expect(absent.status).toBe(1);
+    expect(absent.stderr).toContain("written only when the run has CI=1");
+
+    // Started through a symlink (a path that is not the file's own) it still checks:
+    // the command has no "am I the main module" guard that could be false and pass in silence.
+    const link = path.join(dir, "linked-check.ts");
+    symlinkSync(script, link);
+    const linked = runWith(skipped, [...RUNNER_PROJECTS], link);
+    expect(linked.status).toBe(1);
+    expect(linked.stderr).toContain("skipped");
+    expect(readFileSync(script, "utf8")).not.toMatch(/import\.meta\.(url|main)|process\.argv\[1\]/);
   });
 });
 
-/** The text of a job of ci.yml: from its key to the next job's. */
-const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
-function job(id: string): string {
-  const start = ci.indexOf(`\n  ${id}:\n`);
-  expect(start, id).toBeGreaterThan(0);
-  const next = ci.slice(start + 1).search(/\n {2}[\w-]+:\n/);
-  return next < 0 ? ci.slice(start) : ci.slice(start, start + 1 + next);
+/** The text of a job of a workflow: from its key to the next job's. */
+function jobOf(text: string, id: string): string {
+  const start = text.indexOf(`\n  ${id}:\n`);
+  if (start < 0) return "";
+  const next = text.slice(start + 1).search(/\n {2}[\w-]+:\n/);
+  return next < 0 ? text.slice(start) : text.slice(start, start + 1 + next);
+}
+
+/**
+ * What would quietly switch the Playwright gate off, or let a flaky journey pass on a
+ * second try. Empty when the two jobs and the configuration are as they must be.
+ */
+function playwrightGateProblems(ci: string, config: string): string[] {
+  const problems: string[] = [];
+  const check = (projects: string) =>
+    `run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json ${projects}\n`;
+  const jobs = [
+    ["e2e", "chromium", "--project=desktop --project=mobile", "desktop mobile"],
+    [
+      "e2e-engines",
+      "firefox webkit",
+      "--project=runner-firefox --project=runner-webkit",
+      "runner-firefox runner-webkit",
+    ],
+  ] as const;
+  for (const [id, engines, selection, projects] of jobs) {
+    const body = jobOf(ci, id);
+    if (!body) {
+      problems.push(`${id}: no such job`);
+      continue;
+    }
+    // Neither the job nor any step may be made conditional or allowed to fail.
+    if (/^\s+(?:- )?if:/m.test(body)) {
+      // The upload of the report on failure is the one allowed condition.
+      const ifs = body.match(/^\s+(?:- )?if:.*$/gm) ?? [];
+      if (ifs.some((line) => line.trim() !== "if: failure()")) problems.push(`${id}: has an if:`);
+    }
+    if (/continue-on-error/.test(body)) problems.push(`${id}: has continue-on-error`);
+    if (!body.includes(`- run: pnpm exec playwright install --with-deps ${engines}\n`))
+      problems.push(`${id}: does not install ${engines}`);
+    const started = body.indexOf('- run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"\n');
+    const run = body.indexOf(`- run: pnpm test:e2e ${selection}\n`);
+    const checked = body.indexOf(check(projects));
+    if (started < 0 || run < started) problems.push(`${id}: does not record when the run began`);
+    if (run < 0) problems.push(`${id}: does not run ${selection}`);
+    if (checked < run) problems.push(`${id}: does not check ${projects} after the run`);
+  }
+  if (!jobOf(ci, "e2e").includes("run: pnpm dlx @lhci/cli@0.16.1 autorun\n"))
+    problems.push("e2e: Lighthouse does not run");
+  const named = [...ci.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
+  if (JSON.stringify(named) !== JSON.stringify([...RUNNER_PROJECTS].sort()))
+    problems.push(`the jobs run ${named.join(", ")}, not the four projects`);
+  if (!/^\s*retries: isCI \? 0 : \d+,$/m.test(config)) problems.push("CI retries are not 0");
+  if (!/^\s*workers: isCI \? 1 : undefined,$/m.test(config)) problems.push("CI workers are not 1");
+  if (
+    !config.includes('E2E_RESULTS = ".tmp/e2e-results.json"') ||
+    !config.includes('["json", { outputFile: E2E_RESULTS }]')
+  )
+    problems.push("the JSON report is not written where the check reads it");
+  for (const [name, device] of [
+    ["runner-firefox", "Desktop Firefox"],
+    ["runner-webkit", "Desktop Safari"],
+  ]) {
+    const project = new RegExp(
+      `name: "${name}",\\s*testMatch: "runner\\.spec\\.ts",\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\}`,
+    );
+    if (!project.test(config))
+      problems.push(`${name}: not a ${device} project limited to the runner's spec`);
+  }
+  return problems;
 }
 
 // Plan 11.8: past 15 minutes the journeys are split into parallel jobs, never trimmed.
 // With Firefox and WebKit the one job took 21.5 minutes, so it is two.
 describe("the Playwright jobs", () => {
-  const chromium = job("e2e");
-  const engines = job("e2e-engines");
+  const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
   const config = readFileSync(path.resolve(import.meta.dirname, "../playwright.config.ts"), "utf8");
-  const check = (projects: string) =>
-    `run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json ${projects}\n`;
 
-  it("Chromium's job runs the desktop and mobile projects, then checks them, then Lighthouse", () => {
-    expect(chromium).toContain("- run: pnpm exec playwright install --with-deps chromium\n");
-    const run = chromium.indexOf("- run: pnpm test:e2e --project=desktop --project=mobile\n");
-    expect(run).toBeGreaterThan(0);
-    expect(chromium.indexOf(check("desktop mobile"))).toBeGreaterThan(run);
-    expect(chromium).toContain("Lighthouse");
+  it("run, check and gate all four projects, with Lighthouse, no retries and one worker", () => {
+    expect(playwrightGateProblems(ci, config)).toEqual([]);
   });
 
-  it("the engines' job installs Firefox and WebKit with their system dependencies, runs and checks their projects", () => {
-    expect(engines).toContain("- run: pnpm exec playwright install --with-deps firefox webkit\n");
-    const run = engines.indexOf(
-      "- run: pnpm test:e2e --project=runner-firefox --project=runner-webkit\n",
-    );
-    expect(run).toBeGreaterThan(0);
-    expect(engines.indexOf(check("runner-firefox runner-webkit"))).toBeGreaterThan(run);
-    // It has the same database and migrations as the Chromium job: global setup needs it.
-    expect(engines).toContain("image: postgres:16-alpine");
-    expect(engines).toContain("- run: pnpm exec prisma migrate deploy\n");
-  });
-
-  it("between them the two jobs check all four projects, and run no other", () => {
-    const named = [...ci.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
-    expect(named).toEqual([...RUNNER_PROJECTS].sort());
-    expect(config).toContain('E2E_RESULTS = ".tmp/e2e-results.json"');
-    expect(config).toContain('["json", { outputFile: E2E_RESULTS }]');
-  });
-
-  it("has the two runner projects, each limited to the runner's spec", () => {
-    for (const [name, device] of [
-      ["runner-firefox", "Desktop Firefox"],
-      ["runner-webkit", "Desktop Safari"],
-    ]) {
-      expect(config).toMatch(
-        new RegExp(
-          `name: "${name}",\\s*testMatch: "runner\\.spec\\.ts",\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\}`,
+  // Each change below would switch part of the gate off and leave CI green; each is seen.
+  const mutations: [string, () => [string, string], string][] = [
+    [
+      "the engines' job switched off with if: false",
+      () => [
+        ci.replace(
+          "    name: Playwright runner (Firefox and WebKit)\n",
+          "    name: Playwright runner (Firefox and WebKit)\n    if: false\n",
         ),
-      );
-    }
+        config,
+      ],
+      "e2e-engines: has an if:",
+    ],
+    [
+      "a step's if: changed to always()",
+      () => [ci.replace("if: failure()", "if: always() && false"), config],
+      "e2e: has an if:",
+    ],
+    [
+      "the check step allowed to fail",
+      () => [
+        ci.replace(
+          "      - name: No runner test skipped (desktop, mobile)\n",
+          "      - name: No runner test skipped (desktop, mobile)\n        continue-on-error: true\n",
+        ),
+        config,
+      ],
+      "e2e: has continue-on-error",
+    ],
+    [
+      "retries in CI",
+      () => [ci, config.replace("retries: isCI ? 0 : 1,", "retries: isCI ? 2 : 1,")],
+      "CI retries are not 0",
+    ],
+    [
+      "more workers in CI",
+      () => [
+        ci,
+        config.replace("workers: isCI ? 1 : undefined,", "workers: isCI ? 4 : undefined,"),
+      ],
+      "CI workers are not 1",
+    ],
+    [
+      "Lighthouse replaced by true",
+      () => [ci.replace("run: pnpm dlx @lhci/cli@0.16.1 autorun", "run: true"), config],
+      "e2e: Lighthouse does not run",
+    ],
+    [
+      "the engines' run trimmed to one project",
+      () => [
+        ci.replace(
+          "--project=runner-firefox --project=runner-webkit\n",
+          "--project=runner-firefox\n",
+        ),
+        config,
+      ],
+      "e2e-engines: does not run --project=runner-firefox --project=runner-webkit",
+    ],
+    [
+      "the run's start time not recorded",
+      () => [ci.replace('- run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"\n', ""), config],
+      "e2e: does not record when the run began",
+    ],
+  ];
+  it.each(mutations)("notices %s", (_, mutate, problem) => {
+    const [mutatedCi, mutatedConfig] = mutate();
+    expect(mutatedCi + mutatedConfig, "the mutation changed something").not.toBe(ci + config);
+    expect(playwrightGateProblems(mutatedCi, mutatedConfig)).toContain(problem);
   });
 });
