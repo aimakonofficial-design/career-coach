@@ -121,5 +121,17 @@
       "failed": "Ishga tushirish kutilmaganda to‘xtadi, ko‘rsatadigan narsa yo‘q. Qayta urinish uchun «Ishga tushirish»ni bosing.",
       "unavailable": "Python bu yerda mavjud emas, shuning uchun hech narsa ishga tushirilmadi."
     }
+  },
+  "refusal": {
+    "forbidden_origin": "So‘rov bu saytdan kelmagani uchun rad etildi. Sahifani qayta yuklab, yana urinib ko‘ring.",
+    "signed_out": "Siz hisobdan chiqqansiz. Qayta kiring va amalni takrorlang.",
+    "invalid": "Sayt bu so‘rovni o‘qiy olmadi. Sahifani qayta yuklab, yana urinib ko‘ring.",
+    "rate_limited": "Qisqa vaqt ichida juda ko‘p so‘rov yuborildi. Bir daqiqa kutib, yana urinib ko‘ring.",
+    "not_found": "Bu dars mavjud emas. Kursga qaytib, darsni o‘sha yerdan oching.",
+    "failed": "Bizning tomonda xatolik yuz berdi va ma’lumot saqlanmadi. Birozdan so‘ng yana urinib ko‘ring.",
+    "no_fetch_metadata": "Bu brauzer mashqlar uchun juda eski. Uni yangilang yoki saytni Chrome, Edge, Firefox yoki Safari’ning yangi versiyasida oching.",
+    "too_large": "Kod saqlash uchun juda uzun: ko‘pi bilan 50 000 belgi. Uni qisqartirib, yana urinib ko‘ring.",
+    "bad_characters": "Kodda saqlab bo‘lmaydigan belgi bor (nol belgi yoki buzilgan belgi). Uni o‘chirib, yana urinib ko‘ring.",
+    "conflict": "Boshqa qurilmadan yangiroq kod saqlangan."
   }
 }

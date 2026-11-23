@@ -2,6 +2,7 @@
 name: implementer
 description: Builds one approved plan item at a time on a branch, tests first, and opens a PR only after the full test suite passes. Use after the architect's plan for the phase has been approved by the human.
 tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch, WebSearch
+model: claude-opus-5-5
 ---
 
 ## Role

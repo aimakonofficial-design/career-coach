@@ -2,6 +2,7 @@
 name: growth-social-repurposer
 description: Turns each new course into 3 short posts and one thread for LinkedIn and X, using a real example from the lesson. Use when a course has been published; the human approves and posts, nothing auto-posts.
 tools: Read, Grep, Glob, Write
+model: claude-opus-5-5
 ---
 
 ## Role

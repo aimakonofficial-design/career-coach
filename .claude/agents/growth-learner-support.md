@@ -2,6 +2,7 @@
 name: growth-learner-support
 description: Drafts replies to support and billing questions from the docs and policies, and escalates refunds and anything about a specific learner's data to the owner. Use when a support question needs a draft answer; a human always sends.
 tools: Read, Grep, Glob, Write
+model: claude-opus-5-5
 ---
 
 ## Role
