@@ -32,6 +32,12 @@ describe("quizAttemptsRepo against a real database", () => {
   const fail = { answers: [1, "text", null], score: 1, passed: false };
   const pass = { answers: [0, "printed\nline", 3], score: 3, passed: true };
   const count = (userId: string) => db.quizAttempt.count({ where: { userId } });
+  /** Every submit finishes before the test goes on, and every one must have succeeded. */
+  const settled = async <T>(submits: Promise<T>[]) => {
+    const outcomes = await Promise.allSettled(submits);
+    expect(outcomes.filter((outcome) => outcome.status === "rejected")).toEqual([]);
+    return outcomes.map((outcome) => (outcome as PromiseFulfilledResult<T>).value);
+  };
 
   beforeAll(async () => {
     a = (await db.user.create({ data: { email: `${tag}-a@example.test` } })).id;
@@ -68,7 +74,7 @@ describe("quizAttemptsRepo against a real database", () => {
   };
 
   it("six parallel submits on one course store exactly five; the sixth is told when to retry", async () => {
-    const results = await Promise.all(
+    const results = await settled(
       Array.from({ length: 6 }, () => repo(a).createIfUnderLimit(courses[0]!, fail, at)),
     );
     expect(results.filter((r) => r.stored)).toHaveLength(5);
@@ -87,7 +93,7 @@ describe("quizAttemptsRepo against a real database", () => {
   });
 
   it("the twenty-first attempt in all is refused, also when twenty-five arrive at once", async () => {
-    const results = await Promise.all(
+    const results = await settled(
       courses.flatMap((course) =>
         Array.from({ length: 5 }, () => repo(a).createIfUnderLimit(course, fail, at)),
       ),
@@ -104,7 +110,7 @@ describe("quizAttemptsRepo against a real database", () => {
     const [{ level }] = await repeatable.$queryRaw<[{ level: string }]>`
       SELECT current_setting('default_transaction_isolation') AS "level"`;
     expect(level).toBe("repeatable read");
-    const results = await Promise.all(
+    const results = await settled(
       courses.flatMap((course) =>
         Array.from({ length: 5 }, () =>
           quizAttemptsRepo(repeatable, a, fingerprints).createIfUnderLimit(course, fail, at),
@@ -152,8 +158,8 @@ describe("quizAttemptsRepo against a real database", () => {
     const release = await hold(a);
     const started = Date.now();
     await expect(repo(a).createIfUnderLimit(courses[0]!, fail, at)).rejects.toThrow(/lock timeout/);
-    expect(Date.now() - started).toBeLessThan(4_000);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
+    expect(Date.now() - started).toBeLessThan(7_000);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(4_900);
     await release();
     expect(await count(a)).toBe(0);
   });
