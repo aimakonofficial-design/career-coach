@@ -48,3 +48,84 @@ describe("workflows that install dependencies", () => {
     expect(/^ {4}env:\n(?: {6}.*\n)*? {6}DATABASE_URL:/m.test(jobs(text)[0]!.body)).toBe(false);
   });
 });
+
+/** The text of every `run:` of a job: its inline value, or the block indented under it. */
+function runBlocks(body: string): string[] {
+  const lines = body.split("\n");
+  const blocks: string[] = [];
+  lines.forEach((line, index) => {
+    const match = /^(\s*)(?:- )?run:\s*(.*)$/.exec(line);
+    if (!match) return;
+    const indent = match[1]!.length + (line.trimStart().startsWith("- ") ? 2 : 0);
+    let text = `${match[2]}\n`;
+    for (const next of lines.slice(index + 1)) {
+      if (next.trim() !== "" && next.length - next.trimStart().length <= indent) break;
+      text += `${next}\n`;
+    }
+    blocks.push(text);
+  });
+  return blocks;
+}
+
+describe("the secrets scan (issue #61)", () => {
+  const ci = workflows.find(({ name }) => name === "ci.yml")!.text;
+  const security = jobs(ci).find((job) => job.id === "security")!.body;
+  const script = readFileSync(
+    path.resolve(import.meta.dirname, "../scripts/ci/secrets-scan.sh"),
+    "utf8",
+  );
+
+  it("still fetches full depth, so all of main's history is there to scan", () => {
+    expect(security).toMatch(/uses: actions\/checkout@v4\n\s+with: \{ fetch-depth: 0[,}]/);
+  });
+
+  it("takes the range from the event's commit hashes through env", () => {
+    expect(security).toContain("BASE_SHA: ${{ github.event.pull_request.base.sha }}");
+    expect(security).toContain("HEAD_SHA: ${{ github.event.pull_request.head.sha }}");
+    expect(security).toContain("PUSH_SHA: ${{ github.sha }}");
+    expect(security).toContain("EVENT_NAME: ${{ github.event_name }}");
+    expect(runBlocks(security).some((run) => run.includes("scripts/ci/secrets-scan.sh"))).toBe(
+      true,
+    );
+  });
+
+  it("puts no ${{ … }} expression inside any run line of any workflow", () => {
+    const offending = workflows.flatMap(({ name, text }) =>
+      jobs(text).flatMap((job) =>
+        runBlocks(job.body)
+          .filter((run) => run.includes("${{"))
+          .map(() => `${name} › ${job.id}`),
+      ),
+    );
+    expect(runBlocks(security).length).toBeGreaterThanOrEqual(3);
+    expect(offending).toEqual([]);
+  });
+
+  it("the check above notices an expression in a run block", () => {
+    const body =
+      "    steps:\n      - run: |\n          echo ${{ github.head_ref }}\n      - run: ok\n";
+    expect(runBlocks(body).map((run) => run.trim())).toEqual([
+      "|\n          echo ${{ github.head_ref }}",
+      "ok",
+    ]);
+  });
+
+  it("checks the gitleaks download against a pinned checksum", () => {
+    expect(security).toMatch(/GITLEAKS_SHA256: [0-9a-f]{64}\n/);
+    expect(security).toContain("sha256sum -c -");
+  });
+
+  it("walks main's history and the pull request's range commit by commit, then the files", () => {
+    expect(script).toContain('--log-opts="--full-history $main"');
+    expect(script).toContain('--log-opts="--full-history $base..$head"');
+    expect(script).toMatch(/run_gitleaks "the checked-out files" --no-git/);
+    // Never every ref: that is what turned every pull request red (issue #61).
+    expect(script).not.toMatch(/--all"|--log-opts="[^"]*--all/);
+  });
+
+  it("fails closed on an unresolved hash or an empty range", () => {
+    expect(script).toContain("git rev-parse --verify --quiet");
+    expect(script).toMatch(/\[ "\$main_count" -gt 0 \] \|\| fail/);
+    expect(script).toMatch(/\[ "\$pr_count" -gt 0 \] \|\| fail/);
+  });
+});

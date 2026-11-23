@@ -468,6 +468,30 @@ psql '<production-url>' -v ON_ERROR_STOP=1 -c "\copy access_grants FROM 'grants-
 
 If a secret was committed: rotate it first, then remove it from history. gitleaks runs in CI.
 
+### Secrets scan
+
+The CI job "Secrets and dependency audit" runs `scripts/ci/secrets-scan.sh` with gitleaks
+(issue #61; decision 0013 item 2). It scans:
+
+- **On a pull request:** the full history of `main`, and the pull request's own commits
+  (from the event's base commit to its head commit), the whole range again on every push.
+  Commits that exist only on other branches are not scanned, so a marker on someone else's
+  branch does not turn your pull request red.
+- **On a push to `main`:** the full history of `main`.
+- **Always, second:** the checked-out files, without history (a merge commit's own change
+  does not show in a commit-by-commit walk).
+
+History is read one commit at a time, so a secret that a later commit deletes is still
+found. The step fails, rather than passing, if a commit hash cannot be resolved or a range
+holds no commit. The log prints how many commits of `main` and of the pull request were
+scanned.
+
+**A red scan means the value is treated as leaked.** Rotate it (table above), whatever the
+branch: deleting the branch, closing the pull request or rewriting history does not undo
+it, because the commit was pushed to GitHub. Then remove it from the branch. If the value
+is a made-up test marker, replace it with one that cannot look like a key (for example
+`not-a-real-token-marker-abc`, as in #60; decision 0013).
+
 ## Incidents
 
 Sentry shows the error and the release. If learners are affected: roll back first, diagnose

@@ -157,12 +157,28 @@ jobs:
     name: Secrets and dependency audit
     runs-on: ubuntu-latest
     steps:
+      # Full depth: the scan reads all of main's history. Other branches are fetched too but
+      # not scanned (issue #61; docs/runbook.md, "Secrets scan").
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: gitleaks
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install gitleaks (checksum pinned)
+        env:
+          # From gitleaks_8.21.2_checksums.txt of the same release.
+          GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
         run: |
-          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
-          ./gitleaks detect --source . --redact --verbose
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      # Commit hashes come from the event through env, never a branch name in this line.
+      - name: gitleaks (main's history, the pull request's own commits, the checked-out files)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_SHA: ${{ github.sha }}
+          GITLEAKS: ${{ runner.temp }}/gitleaks
+        run: scripts/ci/secrets-scan.sh
       - uses: pnpm/action-setup@v4
       # No pnpm cache here: this job never installs, so there is no store to save.
       - uses: actions/setup-node@v4
