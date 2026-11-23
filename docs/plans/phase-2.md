@@ -182,7 +182,7 @@ Files and who builds them: `scripts/pyodide/copy-assets.ts` and `core-files.json
 - **Loading.** The worker starts and Pyodide downloads after the page is interactive, at idle; with `Save-Data` on, at the first focus in the editor.
 - **One interpreter per Run, or one per tab: decided in R1b, from measurements.** Candidate A: a fresh interpreter for every Run, with one spare started in the background. Candidate B: one interpreter per tab, replaced after a timeout or crash. A is chosen unless, in the Pixel 7 project with 4× CPU throttling, a Run on a ready spare takes more than 1 second to its verdict, or two interpreters cannot be held. Either way `e2e/runner.spec.ts` has a state-leak case (a Run that patches `builtins.len` and adds a module to `sys.modules`; a second Run reports whether it sees them).
 - **Limits.** Loading (Pyodide and the packages the code imports): 60 seconds. Running: the 10 seconds start when the worker reports that packages are loaded; at 10 seconds the page calls `worker.terminate()`, shows "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.", and starts a new worker. Not used: `setInterruptBuffer`.
-- **Lesson 9.** A correct solution that keeps `time.sleep` takes 5 to 9 seconds. The limit is Prompt 2's and stays; content item C4 changes the lesson.
+- **Lesson 9.** A correct solution that keeps `time.sleep` took 5 to 9 seconds. The limit is Prompt 2's and stays; content item C4 (#88) changed the lesson's tests to switch off `time.sleep` and `sleep` in the learner's namespace, so a solution that calls `time.sleep(...)` or `from time import sleep` now finishes as fast as one that does not wait (about 1 second per job in the validator, most of it starting the interpreter). Waiting through another name (`import time as t`, or `import time` inside the function) is not switched off and still takes about 6 seconds.
 - **Output (R3).** A job may set `stream`. The Python side flushes when 50 ms have passed since the last flush (checked at each write; a timer cannot fire while Python blocks the worker) or 4 KB have gathered. The Python-side buffer is capped at 64 KB per stream. The console shows at most 500 lines or 64 KB. The **page** also counts: more than 2,000 messages or 1 MB in one run and it terminates the worker.
 - **Running the tests: a new part mode, `"checks"`** (R2). The tests are parsed with `ast`; each top-level statement is a step, run in order in the learner's namespace. A step that is an `assert`, a `try` statement or a bare call is a **check** and is numbered; every other statement is **setup**. Execution stops at the first step that raises.
 
@@ -816,12 +816,12 @@ Definition of done for every item, besides its own check: unit tests written fir
 
 **Content team, in parallel:**
 
-| Id  | What                                                                      | Needed by                   |
-| --- | ------------------------------------------------------------------------- | --------------------------- |
-| C1  | A `hook` for Course 1's screens 2 to 11, English and Russian              | L4 shows it when present    |
-| C2  | `content/landing/exercise.en.json` and `.ru.json`                         | Publishing the landing page |
-| C3  | `test_messages` in `screens.ru.json` for all thirteen messages            | Nothing waits               |
-| C4  | Lesson 9: neutralise `time.sleep` in the tests, or change the instruction | Nothing waits               |
+| Id  | What                                                                                                                            | Needed by                   |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| C1  | A `hook` for Course 1's screens 2 to 11, English and Russian                                                                    | L4 shows it when present    |
+| C2  | `content/landing/exercise.en.json` and `.ru.json`                                                                               | Publishing the landing page |
+| C3  | `test_messages` in `screens.ru.json` for all thirteen messages                                                                  | Nothing waits               |
+| C4  | Lesson 9: neutralise `time.sleep` in the tests, or change the instruction. **Merged with #88** (the owner's fix, decision 0014) | Nothing waits               |
 
 **Designer, in parallel.** Prototypes in `docs/business/design/`, reviewed like code.
 
