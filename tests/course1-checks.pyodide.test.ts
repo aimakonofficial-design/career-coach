@@ -104,7 +104,7 @@ describe("the number of checks in each lesson", () => {
         totals[lesson] = (await judge(solution, tests)).checks?.total;
       }),
     );
-    expect(totals).toEqual({ 2: 5, 3: 5, 4: 4, 5: 5, 6: 5, 7: 6, 8: 3, 9: 4, 10: 4 });
+    expect(totals).toEqual({ 2: 5, 3: 5, 4: 4, 5: 5, 6: 5, 7: 6, 8: 3, 9: 7, 10: 4 });
   });
 });
 
@@ -193,11 +193,11 @@ describe("the first failure of every untouched starter (snapshot)", () => {
       },
     },
     9: {
-      total: 4,
+      total: 7,
       passed: 0,
       failed: {
         check: 1,
-        line: 1,
+        line: 9,
         source: "assert with_retries(lambda: 7) == 7",
         ...assertion,
         operator: "==",
@@ -649,8 +649,8 @@ const wrong: Wrong[] = [
     passed: 1,
     failed: {
       check: 2,
-      line: 7,
-      source: "assert with_retries(flaky) == 'ok' and len(calls) == 3",
+      line: 16,
+      source: "assert with_retries(flaky) == 'ok'",
       type: "TimeoutError",
       message: "slow",
       learnerLine: 2,
@@ -667,18 +667,18 @@ const wrong: Wrong[] = [
       "        except TimeoutError:",
       "            pass",
     ),
-    passed: 2,
+    passed: 3,
     failed: {
-      check: 3,
-      line: 11,
-      source: def(
-        "try:",
-        "    with_retries(always, attempts=4); raise AssertionError('should re-raise after the last attempt')",
-        "except TimeoutError:",
-        "    assert len(n) == 4, 'exactly attempts calls'",
-      ),
+      check: 4,
+      line: 28,
+      source:
+        "assert outcome(always, attempts=4) == 'TimeoutError', 'the last TimeoutError must be re-raised'",
       ...assertion,
-      message: "should re-raise after the last attempt",
+      message: "the last TimeoutError must be re-raised",
+      operator: "==",
+      left: "'no error'",
+      right: "'TimeoutError'",
+      rightIsLiteral: true,
     },
   },
   {
@@ -693,18 +693,18 @@ const wrong: Wrong[] = [
       "            if i == attempts - 1:",
       "                raise",
     ),
-    passed: 3,
+    passed: 6,
     failed: {
-      check: 4,
-      line: 18,
-      source: def(
-        "try:",
-        "    with_retries(bad); raise AssertionError('ValueError must propagate')",
-        "except ValueError:",
-        "    assert len(m) == 1, 'other exceptions are not retried'",
-      ),
+      check: 7,
+      line: 35,
+      source: "assert len(m) == 1, 'other exceptions are not retried'",
       ...assertion,
       message: "other exceptions are not retried",
+      // ValueError is re-raised after the fifth call, so check 6 passes; the count shows why.
+      operator: "==",
+      left: "5",
+      right: "1",
+      rightIsLiteral: true,
     },
   },
   {
