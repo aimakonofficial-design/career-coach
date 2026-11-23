@@ -4,6 +4,7 @@ import path from "node:path";
 import type {
   CompiledCourse,
   CompiledPractice,
+  CompiledQuiz,
   CompiledScreen,
   CompiledScreens,
   CompiledTrack,
@@ -38,6 +39,8 @@ export type ContentStore = {
   ): { screen: CompiledScreen; total: number; sourceLocale: ContentLocale } | null;
   /** Server only: it holds the graders' notes and the tasks' fingerprints. */
   getPractice(locale: ContentLocale, id: string): CompiledPractice | null;
+  /** Server only: it holds the answers and the questions' fingerprints. */
+  getQuiz(locale: ContentLocale, id: string): CompiledQuiz | null;
   /**
    * A track by id. An `internal` track is for the team only: it is returned
    * only when the caller asks for it by passing `{ internal: true }`.
@@ -120,6 +123,8 @@ export function createContentStore(dir: string): ContentStore {
     getScreens,
     getPractice: (locale, id) =>
       known(locale, id) ? read<CompiledPractice>(`${locale}/courses/${id}/practice.json`) : null,
+    getQuiz: (locale, id) =>
+      known(locale, id) ? read<CompiledQuiz>(`${locale}/courses/${id}/quiz.json`) : null,
     listCourses: (locale) =>
       manifest().courses.flatMap((id) => {
         const course = getCourse(locale, id);

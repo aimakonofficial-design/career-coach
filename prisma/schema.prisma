@@ -56,6 +56,9 @@ model User {
   accessGrants   AccessGrant[]
   lessonProgress LessonProgress[]
   practiceCode   PracticeCode[]
+  quizAttempts   QuizAttempt[]
+  reviewItems    ReviewItem[]
+  projects       Project[]
 
   @@map("users")
 }
@@ -191,6 +194,74 @@ model PracticeCode {
 
   @@unique([userId, courseId, taskIndex])
   @@map("practice_code")
+}
+
+// One attempt at a course's quiz, graded on the server (plan for Phase 2, section 7.3).
+// `answers` is what the learner sent, one entry per item: an option's position, the text
+// of an output answer, or null for an item left unanswered. Rows are only ever added: a
+// passed quiz stays passed whatever changes in the content later (decision 0012). Inserted
+// only by src/server/repositories/quiz-attempts.ts, under a lock per learner, so the
+// attempt limits hold under parallel submits. Self-reported in the sense of section 4.5:
+// never proof of knowledge. The CHECK constraints are in the migration.
+model QuizAttempt {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  courseId  String   @map("course_id")
+  answers   Json
+  score     Int
+  passed    Boolean
+  takenAt   DateTime @map("taken_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, courseId, takenAt(sort: Desc)])
+  @@index([userId, takenAt])
+  @@map("quiz_attempts")
+}
+
+// One quiz question in a learner's spaced-review queue. `question_ref` is
+// `<courseId>#<0 to 9>`, the question's position in the course's quiz, so it carries the
+// question's fingerprint (`item_hash`; plan section 5.1): a question that changed since is
+// removed when it is met. The fingerprint is written and compared only inside
+// src/server/repositories/review-items.ts and never leaves the server. The CHECK
+// constraints are in the migration.
+model ReviewItem {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  questionRef    String    @map("question_ref")
+  itemHash       String    @map("item_hash")
+  dueAt          DateTime  @map("due_at")
+  intervalDays   Int       @default(0) @map("interval_days")
+  ease           Float     @default(2.5)
+  repetitions    Int       @default(0)
+  lastReviewedAt DateTime? @map("last_reviewed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionRef])
+  @@index([userId, dueAt])
+  @@map("review_items")
+}
+
+// A learner's checklist for a course's project (plan section 7.4): `items` maps an item's
+// key, made from the content, to `{ done, href? }`. Self-reported: never proof that
+// anything was done or exists. The CHECK constraints are in the migration.
+model Project {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  courseId  String   @map("course_id")
+  items     Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@map("projects")
 }
 
 // ---- Auth.js standard tables ----

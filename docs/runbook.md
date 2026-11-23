@@ -358,6 +358,29 @@ operator needs to know:
 - **Rolling the migration back** (`20261122124116_progress_tables/down.sql`) drops both
   tables: every learner's progress and saved code. Take a backup first.
 
+## Quizzes, review and projects (`quiz_attempts`, `review_items`, `projects`)
+
+Since plan item D2 of Phase 2 the database holds every quiz attempt, each learner's
+spaced-review queue and (once its repository lands) their project checklists.
+
+- **Self-reported, like lesson progress.** A passed quiz marks a course done, but it is
+  not proof of knowledge and never the basis of a certificate, a payment or a plan gate.
+- **Attempts are only ever added.** A pass stays a pass whatever changes in the content
+  (decision 0012). Never delete or edit an attempt to "reset" a learner: deleting one
+  changes their course done, and the attempt limits count these rows (five an hour per
+  course, twenty an hour in all, assumption N4). A learner who is rate-limited waits.
+- **`item_hash` is a fingerprint of a quiz question** (its options or code, answers and
+  correct index), so it stays on the server: leave it out of every export, report, log
+  line and support reply. The application writes it only from the compiled content and
+  never returns it. A content deploy that changes a question does not touch the database:
+  the review page removes that question from a learner's queue when they meet it.
+- **Never edit a review row's schedule by hand** to make questions due; `question_ref`
+  (`<courseId>#<0 to 9>`) and the schedule's ranges are enforced by the database.
+- **Deleting a user** deletes their rows in all three tables.
+- **Rolling the migration back** (`20261123170112_quiz_review_tables/down.sql`) drops all
+  three tables: every attempt (so every "done by quiz"), every review queue and every
+  checklist. Take a backup first.
+
 ## Database tests
 
 `pnpm test:db` runs the tests that need a real Postgres (files named `*.db.test.ts`): what
