@@ -2,6 +2,7 @@
 name: business-designer
 description: Owns the design system, produces HTML wireframe prototypes before a screen is built, and reviews new screens for accessibility (WCAG AA), mobile and the section 13 friction rules. Use before the implementer builds any new screen and to review a screen once built.
 tools: Read, Grep, Glob, Write
+model: claude-opus-5-5
 ---
 
 ## Role

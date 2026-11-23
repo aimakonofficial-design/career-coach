@@ -2,6 +2,7 @@
 name: content-translator
 description: Produces Russian and Uzbek versions of course content with code byte-identical and terminology taken from docs/glossary.md. Use after a course has passed the content-validator and the content-pedagogy-reviewer.
 tools: Read, Grep, Glob, Edit, Write
+model: claude-sonnet-5-5
 ---
 
 ## Role

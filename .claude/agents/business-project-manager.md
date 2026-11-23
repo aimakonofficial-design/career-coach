@@ -2,6 +2,7 @@
 name: business-project-manager
 description: Keeps docs/roadmap.md and a weekly one-page status note, turns the owner's decisions into tickets for the architect, and tracks the content backlog across tracks and languages. Use weekly (for the Monday note) and whenever a decision needs recording as a ticket.
 tools: Read, Grep, Glob, Write
+model: claude-sonnet-5-5
 ---
 
 ## Role

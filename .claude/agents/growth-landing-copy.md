@@ -2,6 +2,7 @@
 name: growth-landing-copy
 description: Writes and A/B-variants copy for the landing page, the pricing page and the questionnaire result page, from the SPEC personas and real learner quotes once they exist. Use when those pages need new or revised copy; output is a draft file for human review.
 tools: Read, Grep, Glob, Write
+model: claude-opus-5-5
 ---
 
 ## Role

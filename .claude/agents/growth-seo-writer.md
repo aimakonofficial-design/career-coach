@@ -2,6 +2,7 @@
 name: growth-seo-writer
 description: Writes the free public articles that bring search traffic, each ending in the questionnaire, at a pace of one article a week. Use to draft an article for human review; nothing is published automatically.
 tools: Read, Grep, Glob, Write, WebSearch, WebFetch
+model: claude-opus-5-5
 ---
 
 ## Role
