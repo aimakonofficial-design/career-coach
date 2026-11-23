@@ -2,6 +2,7 @@
 
 import { captureMessage } from "@sentry/nextjs";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { PY_HARNESS } from "@/content/py-harness";
@@ -31,7 +32,12 @@ export function RunnerCheck() {
   const [code, setCode] = useState(STARTER);
   const [waiting, setWaiting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
+  // After Retry nothing is ready until a worker says so, whatever was ready before.
+  const [retried, setRetried] = useState(false);
   const runner = useRef<Runner | null>(null);
+  const busy = useRef(false);
+  const runButton = useRef<HTMLButtonElement>(null);
+  const codeBox = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const made = createRunner({
@@ -40,6 +46,7 @@ export function RunnerCheck() {
       onState: (next) => {
         setState(next);
         if (next.phase === "ready") setVersion(next.version);
+        if (next.phase === "ready") setRetried(false);
         if (next.phase === "loading" && (next.steps.length > 0 || !next.again))
           setSteps(next.steps);
       },
@@ -51,7 +58,8 @@ export function RunnerCheck() {
   }, []);
 
   async function run() {
-    if (!runner.current || waiting) return;
+    if (!runner.current || busy.current) return;
+    busy.current = true;
     setWaiting(true);
     setOutcome(undefined);
     // It waits for a worker if none is ready. What comes back is shown as text only, and
@@ -59,11 +67,19 @@ export function RunnerCheck() {
     const end = await runner.current.run([{ name: "program", code, mode: "run" }]);
     setOutcome(outcomeOf(end));
     setWaiting(false);
+    busy.current = false;
+  }
+
+  // Retry leaves the page when pressed: focus goes to Run, or to the code if Run cannot be used.
+  function retry() {
+    setRetried(true);
+    flushSync(() => runner.current?.retry());
+    (runButton.current?.disabled ? codeBox.current : runButton.current)?.focus();
   }
 
   // What the status line says. The next worker starting after a Run is not news: the line
   // stays "ready" (Run works, and waits for it) unless a Run is waiting for that worker.
-  const warming = state.phase === "loading" && state.again;
+  const warming = state.phase === "loading" && state.again && !retried;
   const shown = warming ? (waiting ? "preparing" : "ready") : state.phase;
   const timedOut = state.phase === "failed" && state.reason === "timeout";
   const percent =
@@ -74,11 +90,15 @@ export function RunnerCheck() {
 
   return (
     <>
-      <p role="status" data-state={shown}>
-        {t(timedOut ? "failedTimeout" : shown, { version, percent })}
-      </p>
+      {/* Announced once per state: the percentage beside it changes and is not announced. */}
+      <div className="flex flex-wrap gap-x-1">
+        <p role="status" data-state={shown}>
+          {t(timedOut ? "failedTimeout" : shown, { version })}
+        </p>
+        {shown === "loading" && <p data-progress>{t("progress", { percent })}</p>}
+      </div>
       {state.phase === "failed" && (
-        <Button className="h-11 self-start px-4" onClick={() => runner.current?.retry()}>
+        <Button className="h-11 self-start px-4" onClick={retry}>
           {t("retry")}
         </Button>
       )}
@@ -94,6 +114,7 @@ export function RunnerCheck() {
       <label className="flex flex-col gap-2 font-medium">
         {t("code")}
         <textarea
+          ref={codeBox}
           className="border-input min-h-40 w-full rounded-lg border bg-transparent p-3 font-mono text-base font-normal"
           value={code}
           onChange={(event) => setCode(event.target.value)}
@@ -103,7 +124,14 @@ export function RunnerCheck() {
           spellCheck={false}
         />
       </label>
-      <Button className="h-11 self-start px-6" onClick={run} disabled={waiting || stopped}>
+      {/* While a run is in flight Run keeps focus (aria-disabled, clicks ignored); in a final state it is disabled. */}
+      <Button
+        ref={runButton}
+        className="h-11 self-start px-6 aria-disabled:opacity-50"
+        onClick={run}
+        disabled={waiting || stopped}
+        focusableWhenDisabled={!stopped}
+      >
         {t("run")}
       </Button>
       {outcome && outcome.kind !== "result" && (
@@ -114,6 +142,9 @@ export function RunnerCheck() {
           <h2 className="font-medium">{t("output")}</h2>
           <pre
             data-console="stdout"
+            tabIndex={0}
+            role="region"
+            aria-label={t("output")}
             className="bg-muted max-h-96 overflow-y-auto rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap"
           >
             {outcome.stdout.text}
@@ -124,6 +155,9 @@ export function RunnerCheck() {
               <h2 className="font-medium">{t("errors")}</h2>
               <pre
                 data-console="stderr"
+                tabIndex={0}
+                role="region"
+                aria-label={t("errors")}
                 className="bg-muted max-h-96 overflow-y-auto rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap"
               >
                 {outcome.stderr.text}

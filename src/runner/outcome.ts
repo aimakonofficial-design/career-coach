@@ -4,19 +4,8 @@
  * and characters that could reorder or hide text are replaced. Every string here is still
  * to be rendered as a text node, never as HTML.
  */
-import type { ChecksReport, SnippetResult } from "@/content/py-harness";
-
-/** How a run ended, as the client reports it. */
-export type RunEnd =
-  | { kind: "result"; result: SnippetResult }
-  /** Ran longer than the limit and was stopped. */
-  | { kind: "timeout" }
-  /** Sent more messages or more text than a run may. */
-  | { kind: "flood" }
-  /** The worker broke, or could not load what the code imports. */
-  | { kind: "failed" }
-  /** There is no runner: unsupported, unsafe, or not loaded. Nothing ran. */
-  | { kind: "unavailable" };
+import type { ChecksReport } from "@/content/py-harness";
+import type { RunEnd } from "./client";
 
 export const CONSOLE_LINES = 500;
 export const CONSOLE_CHARS = 64_000;

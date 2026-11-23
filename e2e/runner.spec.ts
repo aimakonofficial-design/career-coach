@@ -225,13 +225,14 @@ test.describe("/dev/runner", () => {
   }
 });
 
-/** Every different text the status line showed, in order, kept in the page. */
-async function recordStatus(page: Page) {
-  await page.addInitScript(() => {
+/** Every different text an element showed (the status line by default), in order, kept in the page. */
+async function recordStatus(page: Page, selector = '[role="status"]') {
+  await page.addInitScript((selector) => {
     const seen: string[] = [];
-    Object.assign(window, { statusSeen: seen });
+    const kept = window as unknown as { seenTexts?: Record<string, string[]> };
+    kept.seenTexts = { ...kept.seenTexts, [selector]: seen };
     const look = () => {
-      const text = document.querySelector('[role="status"]')?.textContent ?? "";
+      const text = document.querySelector(selector)?.textContent ?? "";
       if (text !== "" && seen.at(-1) !== text) seen.push(text);
     };
     new MutationObserver(look).observe(document, {
@@ -239,8 +240,27 @@ async function recordStatus(page: Page) {
       childList: true,
       characterData: true,
     });
-  });
-  return () => page.evaluate(() => (window as unknown as { statusSeen: string[] }).statusSeen);
+  }, selector);
+  return () =>
+    page.evaluate(
+      (selector) =>
+        (window as unknown as { seenTexts: Record<string, string[]> }).seenTexts[selector] ?? [],
+      selector,
+    );
+}
+
+/** Holds back Pyodide's two large files, the standard library longer: a slow first visit. */
+async function slowDownload(page: Page) {
+  for (const [name, wait] of [
+    ["pyodide.asm.wasm", 1_500],
+    ["python_stdlib.zip", 4_000],
+  ] as const) {
+    await page.route(`**${PYODIDE_BASE}${name}`, async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      await route.fulfill({ response });
+    });
+  }
 }
 
 /** Serves the worker's script with its text changed: what a program that got hold of the worker could do. */
@@ -281,31 +301,24 @@ test.describe("running code on /dev/runner", () => {
   test("the progress line shows the download rising before 'ready', and never as a size", async ({
     page,
   }) => {
-    // The download is slowed here: each of Pyodide's two large files is held back, the
-    // standard library longer, so the line must show the bytes of the first before the
-    // second arrives.
-    for (const [name, wait] of [
-      ["pyodide.asm.wasm", 1_500],
-      ["python_stdlib.zip", 4_000],
-    ] as const) {
-      await page.route(`**${PYODIDE_BASE}${name}`, async (route) => {
-        const response = await route.fetch();
-        await new Promise((resolve) => setTimeout(resolve, wait));
-        await route.fulfill({ response });
-      });
-    }
+    // The download is slowed here, so the line must show the bytes of the first large file
+    // before the second arrives.
+    await slowDownload(page);
     const seen = await recordStatus(page);
+    const progress = await recordStatus(page, "[data-progress]");
     await page.goto("/en/dev/runner");
+    // The percentage and the size are shown beside the status line while Python loads.
+    await expect(page.locator("[data-progress]")).toBeVisible();
     await whenReady(page);
+    await expect(page.locator("[data-progress]")).toHaveCount(0);
     const lines = await seen();
     const ready = lines.findIndex((line) => line.startsWith("Python is ready"));
-    const before = lines.slice(0, ready);
-    expect(before.length).toBeGreaterThan(0);
-    const percents = before.map((line) => {
+    expect(lines.slice(0, ready)).toEqual(["Loading Python…"]);
+    const shown = await progress();
+    expect(shown.length).toBeGreaterThan(0);
+    const percents = shown.map((line) => {
       // The one number in the line is a percentage; the size is words, and is the transfer's.
-      expect(line).toMatch(
-        /^Loading Python… \d{1,2}% \(about 6 MB, the first time on this device\)$/,
-      );
+      expect(line).toMatch(/^\d{1,2}% \(about 6 MB, the first time on this device\)$/);
       return Number(/(\d+)%/.exec(line)?.[1]);
     });
     const rising = [...new Set(percents)];
@@ -315,6 +328,92 @@ test.describe("running code on /dev/runner", () => {
     expect(Math.max(...rising)).toBeGreaterThan(50);
     // The spare is loading through the same held-back routes: let go of them.
     await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("the status line is announced once while Python loads: the changing percentage is not in it", async ({
+    page,
+  }) => {
+    await slowDownload(page);
+    const seen = await recordStatus(page);
+    const progress = await recordStatus(page, "[data-progress]");
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    const lines = await seen();
+    const ready = lines.findIndex((line) => line.startsWith("Python is ready"));
+    expect(ready, lines.join(" | ")).toBeGreaterThan(0);
+    // "Loading" at most once before "ready"...
+    const loading = lines.slice(0, ready).filter((line) => line.startsWith("Loading"));
+    expect(loading.length, lines.join(" | ")).toBeLessThanOrEqual(1);
+    // ...and no two texts of the live region that differ only by a number.
+    const shape = (line: string) => line.replace(/\d+/g, "#");
+    for (const [i, line] of lines.entries()) {
+      for (const other of lines.slice(i + 1)) {
+        if (other !== line) expect(shape(other), `${line} | ${other}`).not.toBe(shape(line));
+      }
+    }
+    // The percentage did change meanwhile: beside the live region, not in it.
+    expect((await progress()).length).toBeGreaterThanOrEqual(2);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  for (const key of ["Enter", "Space"] as const) {
+    test(`Run started with ${key} keeps the focus through the run, and ${key} again during it does nothing`, async ({
+      page,
+    }) => {
+      await page.goto("/en/dev/runner");
+      await whenReady(page);
+      await page
+        .getByLabel("Python code")
+        .fill(
+          'import time\nend = time.time() + 3\nwhile time.time() < end:\n    pass\nprint("done")',
+        );
+      await runButton(page).focus();
+      await page.keyboard.press(key);
+      await expect(status(page)).toHaveAttribute("data-state", "running");
+      await expect(runButton(page)).toBeFocused();
+      await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+      await page.keyboard.press(key);
+      await expect(stdout(page)).toHaveText("done\n", { timeout: 30_000 });
+      await expect(runButton(page)).toBeFocused();
+      await expect(runButton(page)).toBeEnabled();
+      // The second press started nothing: one outcome, and nothing is running a moment later.
+      await page.waitForTimeout(1_500);
+      await expect(page.locator("[data-outcome]")).toHaveCount(1);
+      await expect(status(page)).toHaveAttribute("data-state", "ready");
+      await expect(stdout(page)).toHaveText("done\n");
+      // Focus stays on Run after the run, so the next Run is one key away.
+      await page.keyboard.press(key);
+      await expect(status(page)).toHaveAttribute("data-state", "running");
+    });
+  }
+
+  test("after Retry, focus is on Run, and the line says Python is loading until a worker is ready", async ({
+    page,
+  }) => {
+    // The first worker starts; every later one cannot be fetched, until the connection is back.
+    let scripts = 0;
+    await page.route(`**${WORKER_URL}`, async (route) => {
+      scripts += 1;
+      if (scripts === 1) await route.continue();
+      else await route.abort();
+    });
+    const seen = await recordStatus(page);
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await runButton(page).click();
+    await expect(stdout(page)).toHaveText(STARTER_OUTPUT);
+    await expect(status(page)).toHaveAttribute("data-state", "failed", { timeout: 30_000 });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const failedAt = (await seen()).length;
+    await page.getByRole("button", { name: "Retry" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await expect(runButton(page)).toBeFocused();
+    await whenReady(page);
+    await expect(runButton(page)).toBeFocused();
+    // Nothing was ready after Retry until the new worker was: "Loading", then "ready".
+    const after = (await seen()).slice(failedAt);
+    expect(after).toEqual(["Loading Python…", `Python is ready (Pyodide ${PYODIDE_VERSION}).`]);
   });
 
   test("a download that never completes: the message at 60 seconds, then Retry starts again and works", async ({

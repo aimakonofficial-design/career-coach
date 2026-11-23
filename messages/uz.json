@@ -94,7 +94,8 @@
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",
     "intro": "Ishlab chiqish va testlar uchun sahifa. U Python vorkerini ishga tushiradi, vorker o‘z cheklovlarini tekshiradi va «Ishga tushirish» bosilganda quyidagi kodni shu vorkerda bajaradi.",
-    "loading": "Python yuklanmoqda… {percent}% (taxminan 6 MB, bu qurilmada birinchi marta)",
+    "loading": "Python yuklanmoqda…",
+    "progress": "{percent}% (taxminan 6 MB, bu qurilmada birinchi marta)",
     "preparing": "Python shu ishga tushirish uchun tayyorlanmoqda…",
     "ready": "Python tayyor (Pyodide {version}).",
     "running": "Bajarilmoqda…",

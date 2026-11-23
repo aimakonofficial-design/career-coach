@@ -94,7 +94,8 @@
   "devRunner": {
     "title": "Runner check",
     "intro": "A page for development and tests. It starts the Python worker, lets it test its own restrictions, and runs the code below in it when you press Run.",
-    "loading": "Loading Python… {percent}% (about 6 MB, the first time on this device)",
+    "loading": "Loading Python…",
+    "progress": "{percent}% (about 6 MB, the first time on this device)",
     "preparing": "Getting Python ready for this run…",
     "ready": "Python is ready (Pyodide {version}).",
     "running": "Running…",
