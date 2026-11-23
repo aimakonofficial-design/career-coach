@@ -431,7 +431,14 @@ test.describe("running code on /dev/runner", () => {
   test("a download that never completes: the message at 60 seconds, then Retry starts again and works", async ({
     page,
   }) => {
-    await page.clock.install();
+    // The page's clock is installed and paused before the page loads, so the 60 seconds
+    // the client starts with the worker are counted on it alone: however long the real wait
+    // for the self-test and the stalled request takes, the jumps below are exactly 59 and
+    // 60 seconds. (Installed but running, that real wait counted too, and the 59-second
+    // jump sometimes crossed the limit.)
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 1_000);
     // Pyodide's largest file never answers: the self-test passes and then nothing comes.
     let stalled = 0;
     await page.route(`**${PYODIDE_BASE}pyodide.asm.wasm`, () => void (stalled += 1));
@@ -456,8 +463,10 @@ test.describe("running code on /dev/runner", () => {
     await expect(runButton(page)).toBeDisabled();
     expect(scripts).toBe(1);
 
-    // The connection is back. Retry starts a new worker, which does the whole self-test again.
+    // The connection is back, and the clock runs again. Retry starts a new worker, which
+    // does the whole self-test again.
     await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.clock.resume();
     await page.getByRole("button", { name: "Retry" }).click();
     await whenReady(page);
     expect(scripts).toBeGreaterThanOrEqual(2);

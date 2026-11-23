@@ -161,6 +161,12 @@ describe("the report it reads is this run's", () => {
     expect(checkRunnerReport("{", ["desktop"], now()).problems).toEqual([
       "the Playwright report is not JSON",
     ]);
+    // JSON, but not a report: a readable refusal, not a TypeError.
+    for (const text of ["null", "7", '"report"', "[]"]) {
+      expect(checkRunnerReport(text, ["desktop"], now()).problems, text).toEqual([
+        "the Playwright report is not a JSON object",
+      ]);
+    }
   });
 
   it("as a command: exit 0 when clean, 1 with the list when not, 1 when the report is missing", () => {
@@ -232,6 +238,8 @@ function playwrightGateProblems(ci: string, config: string): string[] {
       problems.push(`${id}: no such job`);
       continue;
     }
+    // Waiting on another job would let that job's failure or skip skip this one.
+    if (/^ {4}needs:/m.test(body)) problems.push(`${id}: has needs:`);
     // Neither the job nor any step may be made conditional or allowed to fail.
     if (/^\s+(?:- )?if:/m.test(body)) {
       // The upload of the report on failure is the one allowed condition.
@@ -248,6 +256,12 @@ function playwrightGateProblems(ci: string, config: string): string[] {
     if (run < 0) problems.push(`${id}: does not run ${selection}`);
     if (checked < run) problems.push(`${id}: does not check ${projects} after the run`);
   }
+  // Every pull request runs the gate: a filter on the trigger would skip it for some.
+  const trigger = ci.slice(ci.search(/^on:/m), ci.search(/^concurrency:/m));
+  const pullRequest = /^ {2}pull_request:.*\n((?: {4}.*\n)*)/m.exec(trigger);
+  if (!pullRequest) problems.push("the workflow does not run on pull_request");
+  else if (/^ {4}(paths|paths-ignore|branches|branches-ignore):/m.test(pullRequest[1] ?? ""))
+    problems.push("the pull_request trigger is filtered");
   if (!jobOf(ci, "e2e").includes("run: pnpm dlx @lhci/cli@0.16.1 autorun\n"))
     problems.push("e2e: Lighthouse does not run");
   const named = [...ci.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
@@ -346,6 +360,27 @@ describe("the Playwright jobs", () => {
       () => [ci.replace('- run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"\n', ""), config],
       "e2e: does not record when the run began",
     ],
+    [
+      "the engines' job waiting on another",
+      () => [
+        ci.replace(
+          "    name: Playwright runner (Firefox and WebKit)\n",
+          "    name: Playwright runner (Firefox and WebKit)\n    needs: [static]\n",
+        ),
+        config,
+      ],
+      "e2e-engines: has needs:",
+    ],
+    ...(["paths: [src/**]", "paths-ignore: [docs/**]", "branches: [main]"] as const).map(
+      (filter): [string, () => [string, string], string] => [
+        `the pull_request trigger filtered by ${filter}`,
+        () => [
+          ci.replace("on:\n  pull_request:\n", `on:\n  pull_request:\n    ${filter}\n`),
+          config,
+        ],
+        "the pull_request trigger is filtered",
+      ],
+    ),
   ];
   it.each(mutations)("notices %s", (_, mutate, problem) => {
     const [mutatedCi, mutatedConfig] = mutate();

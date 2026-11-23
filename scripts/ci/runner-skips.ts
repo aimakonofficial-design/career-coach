@@ -92,12 +92,16 @@ export function checkRunnerReport(
       summary: "",
     };
   }
-  let report: Report;
+  let parsed: unknown;
   try {
-    report = JSON.parse(text) as Report;
+    parsed = JSON.parse(text);
   } catch {
     return { problems: ["the Playwright report is not JSON"], summary: "" };
   }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { problems: ["the Playwright report is not a JSON object"], summary: "" };
+  }
+  const report = parsed as Report;
   const begun = Date.parse(String(report.stats?.startTime ?? ""));
   if (!(begun >= started * 1000)) {
     return {
