@@ -2,6 +2,7 @@
 name: reviewer
 description: Reviews every PR as a strict senior engineer who has not seen the code, and requests changes with specifics. Use on every PR before the human merges it; it is read-only apart from running tests.
 tools: Read, Grep, Glob, Bash
+model: claude-fable-5-2
 ---
 
 ## Role

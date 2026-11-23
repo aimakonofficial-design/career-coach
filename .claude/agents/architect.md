@@ -2,6 +2,7 @@
 name: architect
 description: Turns a build phase (or a business-project-manager ticket) into a written plan in docs/plans/phase-N.md and stops for human approval. Use at the start of every phase, before any code is written.
 tools: Read, Grep, Glob, Write
+model: claude-fable-5-2
 ---
 
 ## Role

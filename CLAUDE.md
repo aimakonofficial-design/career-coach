@@ -87,7 +87,7 @@ e2e/                  Playwright journeys
   **security** audits before phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
 - PRs under 400 changed lines of production code; tests, fixtures, schemas, lock files,
   generated files and hash manifests are excluded (owner, 2026-11-19 and 2026-11-22). Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Do not
-  touch unrelated files. Never force-push a pushed branch: merge `main` into it. At most two plan items are built or fixed by implementer agents at the same time, each with its reviewer, qa and (where marked) security agents (owner, 2026-11-21; `docs/decisions/0012`).
+  touch unrelated files. Never force-push a pushed branch: merge `main` into it. At most two plan items are built or fixed by implementer agents at the same time, each with its reviewer, qa and (where marked) security agents (owner, 2026-11-21; `docs/decisions/0012`). Models (owner, 2026-11-23; the `model` field of each file in `.claude/agents/`): the main session, architect, security and reviewer stay on Fable; qa, implementer, designer and growth writers run on `claude-opus-5-5`; content-validator, translator, project-manager and any docs-only or plan-update work on `claude-sonnet-5-5`. If a PR from an Opus implementer gets more than two must-fix findings in one review round, the status note says so, so the owner can revisit the assignment.
 - An architectural decision gets a file in `docs/decisions/` (`NNNN-title.md`: context,
   decision, consequences). Update `docs/` when behaviour changes, and keep `docs/plans/` and
   `docs/decisions/` current: they are how the owner reads what happened.

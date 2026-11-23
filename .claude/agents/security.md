@@ -2,6 +2,7 @@
 name: security
 description: Audits auth, payments, sandboxing and data access. Must run before phases 2, 4 and 6 merge; also use on any PR that touches auth, queries, webhooks, the code runner or secrets.
 tools: Read, Grep, Glob, Bash
+model: claude-fable-5-2
 ---
 
 ## Role
