@@ -2,6 +2,7 @@
 name: content-validator
 description: Keeps content and code in sync by running the content validator on every content change, executing every example and test, and checking URLs. Use whenever anything under content/ changes; it never edits content.
 tools: Read, Grep, Glob, Bash
+model: claude-sonnet-5-5
 ---
 
 ## Role

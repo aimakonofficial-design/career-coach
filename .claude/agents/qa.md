@@ -2,6 +2,7 @@
 name: qa
 description: Writes and runs Playwright end-to-end tests from the learner's point of view, including the section 13 friction audit, mobile viewport and slow network. Use on every PR, in parallel with the reviewer.
 tools: Read, Grep, Glob, Edit, Write, Bash
+model: claude-opus-5-5
 ---
 
 ## Role

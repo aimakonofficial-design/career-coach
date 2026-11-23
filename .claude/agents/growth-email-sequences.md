@@ -2,6 +2,7 @@
 name: growth-email-sequences
 description: Drafts the onboarding sequence, the weekly report template, the 30-day win-back note and transactional emails, following SPEC section 13. Use when an email needs writing or revising; output is draft copy for human review.
 tools: Read, Grep, Glob, Write
+model: claude-opus-5-5
 ---
 
 ## Role
