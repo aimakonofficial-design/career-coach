@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -116,8 +117,10 @@ describe("the secrets scan (issue #61)", () => {
   });
 
   it("walks main's history and the pull request's range commit by commit, then the files", () => {
-    expect(script).toContain('--log-opts="--full-history $main"');
-    expect(script).toContain('--log-opts="--full-history $base..$head"');
+    expect(script).toContain('--log-opts="--full-history $MERGES $main"');
+    expect(script).toContain('--log-opts="--full-history $MERGES $base..$head"');
+    // A merge commit's own change is read too (git log -p shows none for a merge).
+    expect(script).toContain('MERGES="--diff-merges=first-parent"');
     expect(script).toMatch(/run_gitleaks "the checked-out files" --no-git/);
     // Never every ref: that is what turned every pull request red (issue #61).
     expect(script).not.toMatch(/--all"|--log-opts="[^"]*--all/);
@@ -127,5 +130,26 @@ describe("the secrets scan (issue #61)", () => {
     expect(script).toContain("git rev-parse --verify --quiet");
     expect(script).toMatch(/\[ "\$main_count" -gt 0 \] \|\| fail/);
     expect(script).toMatch(/\[ "\$pr_count" -gt 0 \] \|\| fail/);
+    expect(script).toContain('[ "$(git rev-parse --is-shallow-repository)" = false ] ||');
+  });
+
+  // Security review of #76 (F1): an allowlist would make the job green without anyone
+  // seeing why. Adding one must be a visible change to this test, reviewed like any other.
+  it("has no gitleaks allowlist, ignore file or inline allow outside tests and docs", () => {
+    const root = path.resolve(import.meta.dirname, "..");
+    const files = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
+    expect(files.status, files.stderr).toBe(0);
+    const outside = files.stdout
+      .split("\0")
+      .filter((file) => file !== "" && !/^(tests|docs)\//.test(file));
+    expect(outside.length).toBeGreaterThan(50);
+    expect(outside.filter((file) => /(^|\/)\.gitleaks(\.toml|ignore)$/.test(file))).toEqual([]);
+    const allow = spawnSync(
+      "git",
+      ["grep", "-l", "-I", "-F", ["gitleaks", "allow"].join(":"), "--", ".", ":!tests", ":!docs"],
+      { cwd: root, encoding: "utf8" },
+    );
+    // git grep answers 1 when nothing matches, 0 with the files that do.
+    expect(allow.status, allow.stdout + allow.stderr).toBe(1);
   });
 });
