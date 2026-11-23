@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import en from "../messages/en.json";
 import ru from "../messages/ru.json";
 import uz from "../messages/uz.json";
+import type { GuardError } from "@/server/guard";
+import type { codeProblem } from "@/server/lesson-input";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -31,6 +33,50 @@ describe.each([
     for (const [key, value] of Object.entries(other)) {
       expect(value.trim(), key).not.toBe("");
       expect(placeholders(value), key).toEqual(placeholders(base[key] ?? ""));
+    }
+  });
+});
+
+// Plan item A1: every code an action or a route can answer has a message the learner can
+// act on, in each language. The record's type makes this list fail to compile when the
+// guard gains a code, and the two helper types name the codes the code route adds.
+describe("every refusal an action or a route can answer has a message", () => {
+  type RouteCode = NonNullable<ReturnType<typeof codeProblem>> | "conflict";
+  const codes: Record<GuardError | RouteCode, true> = {
+    forbidden_origin: true,
+    signed_out: true,
+    invalid: true,
+    rate_limited: true,
+    not_found: true,
+    failed: true,
+    no_fetch_metadata: true,
+    too_large: true,
+    bad_characters: true,
+    conflict: true,
+  };
+
+  it.each([
+    ["en", en],
+    ["ru", ru],
+    ["uz", uz],
+  ])(
+    "in %s: exactly one message per code, a full sentence, with no placeholder to fill",
+    (_name, messages) => {
+      const refusal: Record<string, string> = messages.refusal;
+      expect(Object.keys(refusal).sort()).toEqual(Object.keys(codes).sort());
+      for (const [code, text] of Object.entries(refusal)) {
+        expect(text.length, code).toBeGreaterThan(20);
+        expect(text, code).toMatch(/\.$/);
+        expect(text, code).not.toMatch(/[{}]/);
+        // What to do, not the code's own name.
+        expect(text, code).not.toContain(code);
+      }
+    },
+  );
+
+  it("the languages do not repeat one another", () => {
+    for (const code of Object.keys(codes) as (keyof typeof codes)[]) {
+      expect(new Set([en.refusal[code], ru.refusal[code], uz.refusal[code]]).size, code).toBe(3);
     }
   });
 });

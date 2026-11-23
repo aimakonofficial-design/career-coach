@@ -255,6 +255,89 @@ export function guardImportProblems(name: string, source: string): string[] {
   return problems;
 }
 
+const names = (statement: ts.Statement): string[] | null => {
+  const exported =
+    ts.canHaveModifiers(statement) &&
+    ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+  if (ts.isExportAssignment(statement)) return null;
+  if (ts.isExportDeclaration(statement)) {
+    const clause = statement.exportClause;
+    return clause && ts.isNamedExports(clause) ? clause.elements.map((e) => e.name.text) : null;
+  }
+  if (!exported) return [];
+  if (ts.isFunctionDeclaration(statement)) return statement.name ? [statement.name.text] : null;
+  if (!ts.isVariableStatement(statement)) return [];
+  const found: string[] = [];
+  for (const declaration of statement.declarationList.declarations) {
+    if (!ts.isIdentifier(declaration.name)) return null;
+    found.push(declaration.name.text);
+  }
+  return found;
+};
+
+const HTTP_METHOD = /^(GET|HEAD|OPTIONS|POST|PUT|PATCH|DELETE)$/;
+
+/**
+ * What is wrong with a route handler file (a route.ts under src/app; its path from src/),
+ * in words; empty when nothing is. A route is an endpoint anyone can call, as an action
+ * is: one that changes something must do it inside `guard` (Origin, session, validation,
+ * limit, access; database errors reported scrubbed), one that only reads goes through
+ * `authorize`, and neither may reach the database, a repository, the content or the
+ * access layer by itself. Handlers are declared in the file, one by one, so that this can
+ * see them. The few routes that are deliberately open are listed by the caller.
+ */
+export function routeFileProblems(name: string, source: string): string[] {
+  const file = parse(name, source);
+  const problems: string[] = [];
+  const imported = new Set<string>();
+  for (const { text, node } of specifierNodes(file)) {
+    if (text === null) problems.push("imports a computed path");
+    else if (DATABASE_CLIENT.test(text)) problems.push(`imports the database client (${text})`);
+    else if (HANDED_BY_GUARD.test(text)) {
+      problems.push(`imports ${text}: a handler gets access and repos from the guard`);
+    } else if (GUARD_MODULE.test(text) && ts.isImportDeclaration(node)) {
+      const bindings = node.importClause?.namedBindings;
+      if (text !== "@/server/guard") problems.push(`imports a guard from ${text}`);
+      if (node.importClause?.isTypeOnly || !bindings || !ts.isNamedImports(bindings)) continue;
+      for (const element of bindings.elements) {
+        if (!element.isTypeOnly && !element.propertyName) imported.add(element.name.text);
+      }
+    }
+  }
+  /** Whether the imported name is called somewhere, and never used any other way. */
+  const calls = (wanted: string) => {
+    let called = 0;
+    let other = 0;
+    walk(file, (node) => {
+      if (!ts.isIdentifier(node) || node.text !== wanted) return;
+      if (ts.isImportSpecifier(node.parent)) return;
+      if (ts.isCallExpression(node.parent) && node.parent.expression === node) called += 1;
+      else other += 1;
+    });
+    return imported.has(wanted) && called > 0 && other === 0;
+  };
+  const methods: string[] = [];
+  for (const statement of file.statements) {
+    const exported = names(statement);
+    if (exported === null) {
+      problems.push("exports in a way that hides which handlers there are");
+      continue;
+    }
+    methods.push(...exported.filter((exportedName) => HTTP_METHOD.test(exportedName)));
+    if (exported.some((n) => HTTP_METHOD.test(n)) && !ts.isFunctionDeclaration(statement)) {
+      problems.push("a handler must be declared as `export async function`");
+    }
+  }
+  if (methods.length === 0) problems.push("exports no handler");
+  if (methods.some((method) => WRITING_METHODS.test(method)) && !calls("guard")) {
+    problems.push("changes something without guard() from @/server/guard");
+  }
+  if (methods.some((method) => !WRITING_METHODS.test(method)) && !calls("authorize")) {
+    problems.push("answers a read without authorize() from @/server/guard");
+  }
+  return problems;
+}
+
 /** What is wrong with the folder src/server/actions/ as a whole, given every file in it. */
 export function actionFolderProblems(files: { name: string; source: string }[]): string[] {
   const problems: string[] = [];

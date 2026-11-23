@@ -551,12 +551,123 @@ describe("what the page-facing reads return carries no fingerprint (plan item A1
         conceptHtml: "<p>b</p>",
         hook: null,
         example: { code: "x = 1", explainHtml: ["<p>e</p>"], output: "1" },
-        exercise,
+        exercise: { instructionsHtml: ["<p>Do it.</p>"], starter: "x = ...", runtime: "pyodide" },
       },
       total: 2,
       sourceLocale: "en",
     });
     expect(all.screens.map((screen) => screen.n)).toEqual([1, 2]);
     expect(a.getScreen("en", "w01-a", 3)).toBeNull();
+  });
+
+  it("a lesson a page gets has no hidden tests: not the text, not their messages, not the keys (plan item A1, second part)", async () => {
+    const a = await buildCourseAccess({
+      role: async () => "admin",
+      trackIds: async () => [],
+      store: fullStore(),
+    });
+    for (const answer of [a.getScreen("en", "w01-a", 2), a.getScreens("ru", "w01-a")]) {
+      for (const object of objects(answer)) {
+        expect(Object.keys(object)).not.toContain("tests");
+        expect(Object.keys(object)).not.toContain("testMessages");
+      }
+      expect(JSON.stringify(answer)).not.toMatch(/assert x == 1|x is 1/);
+    }
+  });
+
+  it("what a caller gets is a copy: changing it does not change the content the store keeps", async () => {
+    const store = fullStore();
+    const a = await buildCourseAccess({
+      role: async () => "admin",
+      trackIds: async () => [],
+      store,
+    });
+    const kept = JSON.stringify(compiled);
+    const one = a.getScreen("en", "w01-a", 2)!.screen;
+    one.title = "changed";
+    one.example!.code = "changed";
+    one.example!.explainHtml.push("<p>changed</p>" as never);
+    one.exercise!.starter = "changed";
+    one.exercise!.instructionsHtml.length = 0;
+    const tests = a.getTests("en", "w01-a", 2)!;
+    tests.testMessages["1"] = "changed";
+    tests.testMessages.added = "changed";
+    for (const screen of a.getScreens("en", "w01-a")!.screens) screen.exercise = null;
+    expect(JSON.stringify(compiled)).toBe(kept);
+    expect(a.getScreen("en", "w01-a", 2)!.screen.exercise!.starter).toBe("x = ...");
+    expect(a.getTests("en", "w01-a", 2)).toEqual({
+      tests: "assert x == 1",
+      testMessages: { "1": "x is 1" },
+    });
+  });
+});
+
+describe("getTests: the only way hidden tests leave the access layer (plan item A1, second part)", () => {
+  const exercise = (runtime: string, tests: string | null) => ({
+    instructionsHtml: [],
+    starter: "",
+    tests,
+    testMessages: { "1": "a message" },
+    runtime,
+  });
+  // 1: no exercise. 2: runs in the browser. 3: torch, with tests. 4: tests not written yet.
+  const exercises = [
+    null,
+    exercise("pyodide", "assert browser"),
+    exercise("torch", "assert torch_secret"),
+    exercise("pyodide", null),
+  ];
+  const testsStore = () =>
+    ({
+      getCourse: (_locale: string, id: string) => ({ id }),
+      getScreens: () => null,
+      getScreen: vi.fn((_locale: string, _id: string, n: string | number) => {
+        const found = exercises[Number(n) - 1];
+        return found === undefined
+          ? null
+          : { screen: { n: Number(n), exercise: found }, total: 4, sourceLocale: "en" };
+      }),
+      getTrack: (id: string) => (id === "frontier" ? { phases: [{ courses: ["w01-a"] }] } : null),
+    }) as unknown as Store & { getScreen: ReturnType<typeof vi.fn> };
+
+  it("gives the tests and their messages, exactly those two keys, for an exercise that runs in the browser", async () => {
+    const a = await buildCourseAccess({
+      role: async () => "learner",
+      trackIds: async () => ["frontier"],
+      store: testsStore(),
+    });
+    expect(a.getTests("en", "w01-a", 2)).toEqual({
+      tests: "assert browser",
+      testMessages: { "1": "a message" },
+    });
+    expect(a.getTests("uz", "w01-a", "2")).not.toBeNull();
+  });
+
+  it("gives nothing for a lesson without an exercise, without tests, or one that is not there; and never a torch exercise's tests", async () => {
+    const a = await buildCourseAccess({
+      role: async () => "admin",
+      trackIds: async () => [],
+      store: testsStore(),
+    });
+    for (const n of [1, 3, 4, 5, 0, "x"])
+      expect(a.getTests("en", "w01-a", n), String(n)).toBeNull();
+  });
+
+  it("gives nothing for a course the user may not open, and does not ask the store", async () => {
+    const store = testsStore();
+    const a = await buildCourseAccess({
+      role: async () => "learner",
+      trackIds: async () => ["frontier"],
+      store,
+    });
+    expect(a.getTests("en", "w02-b", 2)).toBeNull();
+    expect(store.getScreen).not.toHaveBeenCalled();
+    const none = await buildCourseAccess({
+      role: async () => null,
+      trackIds: async () => [],
+      store,
+    });
+    expect(none.getTests("en", "w01-a", 2)).toBeNull();
+    expect(store.getScreen).not.toHaveBeenCalled();
   });
 });

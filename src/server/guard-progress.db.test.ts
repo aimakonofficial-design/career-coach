@@ -54,6 +54,7 @@ describe("the progress repositories a handler gets from the guard, against a rea
         getCourse: () => null,
         getScreens: () => null,
         getScreen: () => null,
+        getTests: () => null,
       }),
       report: (error) => void reported.push(error),
     })(
