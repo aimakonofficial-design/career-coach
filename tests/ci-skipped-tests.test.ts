@@ -93,17 +93,33 @@ describe("no runner test is skipped", () => {
     expect(skippedRunnerTests({})).toEqual(["runner.spec.ts: no tests in the report"]);
   });
 
+  it("checks only the projects it is given, and refuses none or an unknown one", () => {
+    const tests = everywhere();
+    tests[3] = test("runner-webkit", "skipped");
+    expect(skippedRunnerTests(report([tests]), ["desktop", "mobile"])).toEqual([]);
+    expect(skippedRunnerTests(report([tests]), ["runner-firefox", "runner-webkit"])).toEqual([
+      "runner-webkit › /dev/runner › case 0: skipped",
+    ]);
+    expect(skippedRunnerTests(report([everywhere()]), [])).toEqual(["no projects named"]);
+    expect(skippedRunnerTests(report([everywhere()]), ["desktop", "runner-chrome"])).toEqual([
+      "unknown projects: runner-chrome",
+    ]);
+  });
+
   it("as a command: exit 0 when clean, 1 with the list when not, 1 when the report is missing", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "skipped-"));
     const script = path.resolve(import.meta.dirname, "../scripts/ci/no-skipped-runner-tests.ts");
-    const runWith = (file: string) =>
-      spawnSync(process.execPath, ["--import", "tsx", script, file], { encoding: "utf8" });
+    const runWith = (file: string, projects = [...RUNNER_PROJECTS]) =>
+      spawnSync(process.execPath, ["--import", "tsx", script, file, ...projects], {
+        encoding: "utf8",
+      });
 
     const clean = path.join(dir, "clean.json");
     writeFileSync(clean, JSON.stringify(report([everywhere()])));
     const ok = runWith(clean);
     expect(ok.status, ok.stderr).toBe(0);
-    expect(ok.stdout).toContain("4 projects");
+    expect(ok.stdout).toContain("desktop, mobile, runner-firefox, runner-webkit");
+    expect(runWith(clean, []).status).toBe(1);
 
     const skipped = path.join(dir, "skipped.json");
     writeFileSync(skipped, JSON.stringify(report([everywhere("skipped")])));
@@ -115,24 +131,47 @@ describe("no runner test is skipped", () => {
   });
 });
 
-describe("the Playwright job", () => {
-  const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
-  const e2e = ci.slice(ci.indexOf("\n  e2e:\n"), ci.indexOf("\n  security:\n"));
-  const config = readFileSync(path.resolve(import.meta.dirname, "../playwright.config.ts"), "utf8");
+/** The text of a job of ci.yml: from its key to the next job's. */
+const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
+function job(id: string): string {
+  const start = ci.indexOf(`\n  ${id}:\n`);
+  expect(start, id).toBeGreaterThan(0);
+  const next = ci.slice(start + 1).search(/\n {2}[\w-]+:\n/);
+  return next < 0 ? ci.slice(start) : ci.slice(start, start + 1 + next);
+}
 
-  it("installs the three engines with their system dependencies", () => {
-    expect(e2e).toContain(
-      "- run: pnpm exec playwright install --with-deps chromium firefox webkit\n",
-    );
+// Plan 11.8: past 15 minutes the journeys are split into parallel jobs, never trimmed.
+// With Firefox and WebKit the one job took 21.5 minutes, so it is two.
+describe("the Playwright jobs", () => {
+  const chromium = job("e2e");
+  const engines = job("e2e-engines");
+  const config = readFileSync(path.resolve(import.meta.dirname, "../playwright.config.ts"), "utf8");
+  const check = (projects: string) =>
+    `run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json ${projects}\n`;
+
+  it("Chromium's job runs the desktop and mobile projects, then checks them, then Lighthouse", () => {
+    expect(chromium).toContain("- run: pnpm exec playwright install --with-deps chromium\n");
+    const run = chromium.indexOf("- run: pnpm test:e2e --project=desktop --project=mobile\n");
+    expect(run).toBeGreaterThan(0);
+    expect(chromium.indexOf(check("desktop mobile"))).toBeGreaterThan(run);
+    expect(chromium).toContain("Lighthouse");
   });
 
-  it("checks the JSON report for skipped runner tests after the run", () => {
-    const run = e2e.indexOf("- run: pnpm test:e2e\n");
-    const check = e2e.indexOf(
-      "run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json\n",
+  it("the engines' job installs Firefox and WebKit with their system dependencies, runs and checks their projects", () => {
+    expect(engines).toContain("- run: pnpm exec playwright install --with-deps firefox webkit\n");
+    const run = engines.indexOf(
+      "- run: pnpm test:e2e --project=runner-firefox --project=runner-webkit\n",
     );
     expect(run).toBeGreaterThan(0);
-    expect(check).toBeGreaterThan(run);
+    expect(engines.indexOf(check("runner-firefox runner-webkit"))).toBeGreaterThan(run);
+    // It has the same database and migrations as the Chromium job: global setup needs it.
+    expect(engines).toContain("image: postgres:16-alpine");
+    expect(engines).toContain("- run: pnpm exec prisma migrate deploy\n");
+  });
+
+  it("between them the two jobs check all four projects, and run no other", () => {
+    const named = [...ci.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
+    expect(named).toEqual([...RUNNER_PROJECTS].sort());
     expect(config).toContain('E2E_RESULTS = ".tmp/e2e-results.json"');
     expect(config).toContain('["json", { outputFile: E2E_RESULTS }]');
   });

@@ -300,9 +300,10 @@ worker reports that Python could not be loaded, and runs no code either.
 
 **In which browsers this is tested.** `e2e/runner.spec.ts` runs in four Playwright projects:
 Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox (`runner-firefox`)
-and WebKit (`runner-webkit`); the last two run that spec only. CI installs the three
-engines and, after the run, `scripts/ci/no-skipped-runner-tests.ts` fails the job if any of
-its tests was skipped or did not run in any of the four. Locally, `pnpm exec playwright
+and WebKit (`runner-webkit`); the last two run that spec only. In CI they are two jobs that
+run side by side (one job took 21.5 minutes; plan phase 2, 11.8): Chromium's, with
+Lighthouse, and Firefox and WebKit's. After each run `scripts/ci/no-skipped-runner-tests.ts`
+fails the job if any runner test was skipped or did not run in that job's projects. Locally, `pnpm exec playwright
 install firefox webkit` once, then `pnpm test:e2e --project=runner-firefox`. These are
 Playwright's builds of the engines, not the browsers people install: real Firefox, Safari
 (including 16.4) and phones are checked by hand.
