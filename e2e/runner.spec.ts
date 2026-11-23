@@ -6,9 +6,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
 
 // Plan phase 2, items R1a and R1b (sections 4.2, 4.6 and 11.4): the worker and Pyodide's
-// files as a browser gets them, and the page's client in front of the worker (parts 1 and
-// 2 of R1b). The full check page with its runs, limits, progress line, retry and probes,
-// and the Firefox and WebKit projects, arrive with part 3.
+// files as a browser gets them, and the check page with the client in front of the worker.
+// Every test here runs in four projects: Chromium on a desktop and on a Pixel 7, Firefox
+// and WebKit (runner-firefox, runner-webkit), with none skipped: CI checks that after the
+// run (scripts/ci/no-skipped-runner-tests.ts). The slowed and stalled downloads hold the
+// worker's own requests back with page.route, which works in all three engines. The
+// probes arrive with the next part of R1b.
 const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(
   readFileSync(path.join(root, "scripts/pyodide/core-files.json"), "utf8"),

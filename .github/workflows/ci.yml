@@ -144,8 +144,11 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma migrate deploy
-      - run: pnpm exec playwright install --with-deps chromium
+      # The runner's spec also runs in Firefox and WebKit (plan phase 2, section 11.4).
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:e2e
+      - name: No runner test skipped in any of the four projects
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report, path: playwright-report, retention-days: 7 }

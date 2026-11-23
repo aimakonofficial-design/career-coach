@@ -7,6 +7,7 @@ const baseURL = `http://localhost:${port}`;
 const isCI = Boolean(process.env.CI);
 
 export const MAGIC_LINK_DIR = ".tmp/magic-links";
+export const E2E_RESULTS = ".tmp/e2e-results.json";
 
 // One id per run of the suite. It is set here, in the process that starts the run, and
 // the worker processes inherit it: every test user of this run is `e2e-<run id>-…`, so
@@ -30,7 +31,10 @@ export default defineConfig({
   // attempts) is allowed while the intermittent dev-server failure is traced (issue #11);
   // the first failure keeps its screenshot and trace, and the list reporter names the test.
   retries: isCI ? 0 : 1,
-  reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
+  // The JSON report is read by scripts/ci/no-skipped-runner-tests.ts after the run.
+  reporter: isCI
+    ? [["github"], ["html", { open: "never" }], ["json", { outputFile: E2E_RESULTS }]]
+    : "list",
   // The dev server compiles routes on first hit, so allow for cold starts.
   expect: { timeout: 15_000 },
   use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
@@ -38,6 +42,9 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // The runner in the other two engines (plan phase 2, section 11.4): its spec only.
+    { name: "runner-firefox", testMatch: "runner.spec.ts", use: { ...devices["Desktop Firefox"] } },
+    { name: "runner-webkit", testMatch: "runner.spec.ts", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
     // CI tests the production build; locally the dev server is faster to start.
