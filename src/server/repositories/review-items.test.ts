@@ -153,6 +153,8 @@ describe("reviewItemsRepo", () => {
     const refused = [
       { dueAt: at },
       { dueAt: new Date(at.getTime() - 1) },
+      { dueAt: new Date(at.getTime() + 59_999) },
+      { dueAt: new Date(at.getTime() + 36500 * 86_400_000 + 1) },
       { intervalDays: -1 },
       { intervalDays: 36501 },
       { intervalDays: 1.5 },
@@ -176,11 +178,21 @@ describe("reviewItemsRepo", () => {
     await expect(
       repo.reschedule(`${course}#0`, { ...next, reviewedAt: new Date(NaN) }),
     ).rejects.toThrow(/date/);
+    for (const time of [Date.UTC(-10000, 0, 1), Date.UTC(1999, 11, 31), Date.UTC(3000, 0, 1)]) {
+      const far = new Date(time);
+      await expect(repo.reschedule(`${course}#0`, { ...next, reviewedAt: far })).rejects.toThrow(
+        /date/,
+      );
+      await expect(repo.enqueue(course, far)).rejects.toThrow(/date/);
+      await expect(repo.due(far, 5)).rejects.toThrow(/date/);
+    }
     expect(reviewItem.updateMany).not.toHaveBeenCalled();
     // The bounds themselves are allowed.
     for (const change of [
       { intervalDays: 36500, ease: 10, repetitions: 10000 },
       { intervalDays: 0, ease: 1.3, repetitions: 0 },
+      { dueAt: new Date(at.getTime() + 60_000) },
+      { dueAt: new Date(at.getTime() + 36500 * 86_400_000) },
     ]) {
       expect(await repo.reschedule(`${course}#0`, { ...next, ...change })).toBe(true);
     }
@@ -191,9 +203,14 @@ describe("reviewItemsRepo", () => {
       count: 1,
       many: [stored(0, "q0"), stored(1, "q1-before"), stored(2, "q2")],
     });
+    // Only a row whose question changed (its fingerprint is not the content's) or is gone.
     expect(await repo.remove(`${course}#1`)).toBe(true);
     expect(reviewItem.deleteMany.mock.calls[0]?.[0]).toEqual({
-      where: { userId: "u1", questionRef: `${course}#1` },
+      where: { userId: "u1", questionRef: `${course}#1`, NOT: { itemHash: "q1" } },
+    });
+    expect(await repo.remove(`w02-none#4`)).toBe(true);
+    expect(reviewItem.deleteMany.mock.calls[1]?.[0]).toEqual({
+      where: { userId: "u1", questionRef: `w02-none#4` },
     });
     expect(await fakeDb({ count: 0 }).repo.remove(`${course}#1`)).toBe(false);
 

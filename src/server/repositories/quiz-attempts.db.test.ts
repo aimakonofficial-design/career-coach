@@ -9,8 +9,15 @@ import { quizAttemptsRepo } from "./quiz-attempts";
 // learner's attempts never count against or show to another, and deleting a user removes
 // them. Run with `pnpm test:db` (a database whose name ends in _test or _ci).
 describe("quizAttemptsRepo against a real database", () => {
-  const db = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: scratchDatabaseUrl(process.env.DATABASE_URL) }),
+  const url = scratchDatabaseUrl(process.env.DATABASE_URL);
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  // A client whose transactions default to repeatable read: the repository must not
+  // depend on the connection's default isolation level.
+  const repeatable = new PrismaClient({
+    adapter: new PrismaPg({
+      connectionString: url,
+      options: "-c default_transaction_isolation=repeatable\\ read",
+    }),
   });
   const tag = `d2-quiz-${crypto.randomUUID()}`;
   const courses = ["w01-one", "w02-two", "w03-three", "w04-four", "w05-five"];
@@ -36,7 +43,29 @@ describe("quizAttemptsRepo against a real database", () => {
   afterAll(async () => {
     await db.user.deleteMany({ where: { email: { startsWith: tag } } });
     await db.$disconnect();
+    await repeatable.$disconnect();
   });
+
+  /** Holds the learner's row in another connection, as a parallel submit would, until released. */
+  const hold = async (userId: string) => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let locked = () => {};
+    const granted = new Promise<void>((resolve) => (locked = resolve));
+    const done = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+        locked();
+        await released;
+      },
+      { timeout: 20_000 },
+    );
+    await granted;
+    return async () => {
+      release();
+      await done;
+    };
+  };
 
   it("six parallel submits on one course store exactly five; the sixth is told when to retry", async () => {
     const results = await Promise.all(
@@ -69,6 +98,47 @@ describe("quizAttemptsRepo against a real database", () => {
     expect(refused).toHaveLength(5);
     for (const r of refused) expect(r).toEqual({ stored: false, retryAt: plus(60) });
     expect(await repo(b).createIfUnderLimit(courses[4]!, fail, at)).toEqual({ stored: true });
+  });
+
+  it("the limits hold on a client whose transactions default to repeatable read", async () => {
+    const [{ level }] = await repeatable.$queryRaw<[{ level: string }]>`
+      SELECT current_setting('default_transaction_isolation') AS "level"`;
+    expect(level).toBe("repeatable read");
+    const results = await Promise.all(
+      courses.flatMap((course) =>
+        Array.from({ length: 5 }, () =>
+          quizAttemptsRepo(repeatable, a, fingerprints).createIfUnderLimit(course, fail, at),
+        ),
+      ),
+    );
+    expect(results.filter((r) => r.stored)).toHaveLength(20);
+    expect(await count(a)).toBe(20);
+  });
+
+  it("a submit waits while the learner's row is held, and goes on when it is released", async () => {
+    const release = await hold(a);
+    let settled = false;
+    const submit = repo(a)
+      .createIfUnderLimit(courses[0]!, fail, at)
+      .finally(() => (settled = true));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(settled).toBe(false);
+    expect(await count(a)).toBe(0);
+    // Another learner is not held back.
+    expect(await repo(b).createIfUnderLimit(courses[0]!, fail, at)).toEqual({ stored: true });
+    await release();
+    expect(await submit).toEqual({ stored: true });
+    expect(await count(a)).toBe(1);
+  });
+
+  it("a row held longer than the lock timeout fails the submit within seconds and stores nothing", async () => {
+    const release = await hold(a);
+    const started = Date.now();
+    await expect(repo(a).createIfUnderLimit(courses[0]!, fail, at)).rejects.toThrow(/lock timeout/);
+    expect(Date.now() - started).toBeLessThan(4_000);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
+    await release();
+    expect(await count(a)).toBe(0);
   });
 
   it("twenty in sequence, spread over the hour: the twenty-first waits for the oldest to leave", async () => {

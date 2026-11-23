@@ -60,6 +60,8 @@ describe("reviewItemsRepo against a real database", () => {
     await expect(repo(a).enqueue(course, tomorrow)).rejects.toThrow(/not passed/);
     await passQuiz(b, course); // another learner's pass is not this learner's
     await expect(repo(a).enqueue(course, tomorrow)).rejects.toThrow(/not passed/);
+    await passQuiz(a, other); // nor is a pass on another course
+    await expect(repo(a).enqueue(course, tomorrow)).rejects.toThrow(/not passed/);
     expect(await db.reviewItem.count({ where: { userId: a } })).toBe(0);
 
     await passQuiz(a, course);
@@ -144,7 +146,11 @@ describe("reviewItemsRepo against a real database", () => {
     expect(await repo(a).reschedule(`${other}#0`, answered(tomorrow))).toBe(false);
     expect(JSON.stringify([all, changed])).not.toMatch(/"q[0-9]|"o[0-9]|[hH]ash/);
 
-    // V1 removes a changed question when the learner meets it; only this learner's.
+    // V1 removes a changed or gone question when the learner meets it; only this learner's.
+    // A current question is not removed, so its schedule cannot be reset by remove and enqueue.
+    expect(await repo(a).remove(`${course}#0`)).toBe(false);
+    expect(await repo(a).get(`${course}#0`)).toMatchObject({ changed: false });
+    expect(await repo(a).remove(`${other}#0`)).toBe(true);
     expect(await repo(a).remove(`${course}#1`)).toBe(true);
     expect(await repo(a).remove(`${course}#1`)).toBe(false);
     expect(await repo(a).get(`${course}#1`)).toBeNull();

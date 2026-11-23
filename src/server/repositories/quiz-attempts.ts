@@ -28,10 +28,15 @@ const isAnswer = (value: unknown) =>
   value === null ||
   (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 3) ||
   (typeof value === "string" && value.length <= MAX_ANSWER && !unstorable.test(value));
-const validDate = (value: Date, name: string) => {
-  if (Number.isNaN(value.getTime()))
-    throw new Error(`quizAttemptsRepo: ${name} is not a valid date`);
+/** A time a learner's row may hold: a real date between the years 2000 and 3000. */
+export const checkDate = (value: Date, who: string) => {
+  const time = value.getTime();
+  if (!(time >= Date.UTC(2000, 0, 1) && time < Date.UTC(3000, 0, 1)))
+    throw new Error(`${who}: not a valid date`);
 };
+/** Waits are bounded: a learner whose row stays locked gets a fault, never a hang. */
+const LOCK_TIMEOUT = "2s";
+const TRANSACTION = { isolationLevel: "ReadCommitted", maxWait: 2000, timeout: 5000 } as const;
 
 /**
  * A learner's quiz attempts, scoped to one user id: every statement names it, and there is
@@ -62,15 +67,18 @@ export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFinge
       const shaped =
         Array.isArray(answers) &&
         answers.length === items &&
-        answers.every(isAnswer) &&
+        [...answers].every(isAnswer) && // a hole in a sparse array is not an answer
         Number.isInteger(score) &&
         score >= 0 &&
         score <= items &&
         typeof passed === "boolean";
       if (!shaped) throw new ProgressRefusal("invalid", "quizAttemptsRepo: not a graded attempt");
-      validDate(at, "the time");
+      checkDate(at, "quizAttemptsRepo");
 
+      // Read committed, whatever the connection's default: after the lock is granted, the
+      // count must see the attempts committed while this one waited (plan section 5.2).
       return db.$transaction(async (tx: Tx) => {
+        await tx.$queryRaw`SELECT set_config('lock_timeout', ${LOCK_TIMEOUT}, true)`;
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
         if (!locked[0]) throw new Error("quizAttemptsRepo: no such user");
@@ -96,7 +104,7 @@ export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFinge
           data: { userId, courseId, answers, score, passed, takenAt: at },
         });
         return { stored: true as const };
-      });
+      }, TRANSACTION);
     },
 
     /** The courses whose quiz this learner has passed at least once ("course done"). */
@@ -123,7 +131,7 @@ export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFinge
 
     /** This learner's attempts taken at or after `since`, oldest first, without answers. */
     async since(since: Date) {
-      validDate(since, "since");
+      checkDate(since, "quizAttemptsRepo");
       return db.quizAttempt.findMany({
         where: { userId, takenAt: { gte: since } },
         select: { courseId: true, score: true, passed: true, takenAt: true },

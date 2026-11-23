@@ -1,6 +1,6 @@
 import type { PrismaClient, ReviewItem } from "@/generated/prisma/client";
 import { ProgressRefusal } from "./lesson-progress";
-import type { QuizFingerprints } from "./quiz-attempts";
+import { checkDate, type QuizFingerprints } from "./quiz-attempts";
 
 type Db = Pick<PrismaClient, "$queryRaw" | "reviewItem">;
 type Row = Pick<ReviewItem, keyof typeof fields>;
@@ -32,9 +32,9 @@ const fields = {
 } as const;
 const whole = (value: number, min: number, max: number) =>
   Number.isInteger(value) && value >= min && value <= max;
-const validDate = (value: Date) => {
-  if (Number.isNaN(value.getTime())) throw new Error("reviewItemsRepo: not a valid date");
-};
+const validDate = (value: Date) => checkDate(value, "reviewItemsRepo");
+const MINUTE = 60_000;
+const DAY = 86_400_000;
 
 /**
  * A learner's spaced-review queue, scoped to one user id: every statement names it, and
@@ -47,11 +47,13 @@ const validDate = (value: Date) => {
  */
 export function reviewItemsRepo(db: Db, userId: string, fingerprints: QuizFingerprints) {
   if (!userId) throw new Error("reviewItemsRepo requires a user id");
-  const changed = (row: Pick<Row, "questionRef" | "itemHash">) => {
-    // The CHECK constraint keeps every stored reference in this shape.
-    const { courseId, index } = parse(row.questionRef)!;
-    return fingerprints.quizItems(courseId)?.[index] !== row.itemHash;
+  /** The question's fingerprint now; undefined for a malformed reference or one that is gone. */
+  const current = (ref: string) => {
+    const at = parse(ref);
+    return at ? fingerprints.quizItems(at.courseId)?.[at.index] : undefined;
   };
+  const changed = (row: Pick<Row, "questionRef" | "itemHash">) =>
+    current(row.questionRef) !== row.itemHash;
   /** A row as a caller may have it: built field by field, with a boolean for a change. */
   const view = (row: Row) => ({
     ref: row.questionRef,
@@ -132,16 +134,17 @@ export function reviewItemsRepo(db: Db, userId: string, fingerprints: QuizFinger
     /**
      * Stores the next schedule of a question this learner holds, only while it is due at
      * `reviewedAt` and has not changed: one statement, so of two parallel answers to one
-     * question exactly one is counted. False when nothing was written.
+     * question exactly one is counted. `dueAt` is a minute to 36,500 days after
+     * `reviewedAt`. False when nothing was written.
      */
     async reschedule(ref: string, next: ReviewSchedule): Promise<boolean> {
-      const at = parse(ref);
-      const hash = at && fingerprints.quizItems(at.courseId)?.[at.index];
+      const hash = current(ref);
       const { dueAt, intervalDays, ease, repetitions, reviewedAt } = next;
       validDate(dueAt);
       validDate(reviewedAt);
       const valid =
-        dueAt > reviewedAt &&
+        dueAt.getTime() >= reviewedAt.getTime() + MINUTE &&
+        dueAt.getTime() <= reviewedAt.getTime() + 36500 * DAY &&
         whole(intervalDays, 0, 36500) &&
         Number.isFinite(ease) &&
         ease >= 1.3 &&
@@ -156,10 +159,21 @@ export function reviewItemsRepo(db: Db, userId: string, fingerprints: QuizFinger
       return count === 1;
     },
 
-    /** Removes one of this learner's questions from the queue. False when it was not there. */
+    /**
+     * Removes one of this learner's questions whose question changed or is gone (decision
+     * 0012), and nothing else: a current question's schedule cannot be reset by removing it
+     * and queueing it again. False when no such row was there.
+     */
     async remove(ref: string): Promise<boolean> {
       if (!parse(ref)) return false;
-      const { count } = await db.reviewItem.deleteMany({ where: { userId, questionRef: ref } });
+      const hash = current(ref);
+      const { count } = await db.reviewItem.deleteMany({
+        where: {
+          userId,
+          questionRef: ref,
+          ...(hash === undefined ? {} : { NOT: { itemHash: hash } }),
+        },
+      });
       return count > 0;
     },
 

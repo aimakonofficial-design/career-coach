@@ -99,7 +99,9 @@ describe("what code outside src/server may import", () => {
     // Whoever names the field or the column is on this list on purpose. A page, a component,
     // an action or a route never is: they get a boolean from a repository.
     expect(
-      production.filter((name) => /contentHash|content_hash|itemHash/i.test(source(name))).sort(),
+      production
+        .filter((name) => /contentHash|content_hash|itemHash|item_hash/i.test(source(name)))
+        .sort(),
     ).toEqual([
       "content/compile.ts",
       "content/compiled.ts",

@@ -28,7 +28,9 @@ function fakeDb(recent: { courseId: string; takenAt: Date }[] = [], locked = tru
     findMany: vi.fn(async (...[]: [Row]) => [] as Row[]),
     findFirst: vi.fn(async (...[]: [Row]) => null as Row | null),
   };
-  const $transaction = vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx));
+  const $transaction = vi.fn(async (fn: (client: typeof tx) => Promise<unknown>, ...[]: [object]) =>
+    fn(tx),
+  );
   const db = { $transaction, quizAttempt } as unknown as Db;
   return { db, repo: quizAttemptsRepo(db, "u1", fingerprints), tx, quizAttempt, $transaction };
 }
@@ -43,10 +45,19 @@ describe("quizAttemptsRepo", () => {
   });
 
   it("stores an attempt under both limits, in a transaction that first locks this learner", async () => {
-    const { repo, tx } = fakeDb([{ courseId: "c1", takenAt: minutesBefore(10) }]);
+    const { repo, tx, $transaction } = fakeDb([{ courseId: "c1", takenAt: minutesBefore(10) }]);
     expect(await repo.createIfUnderLimit("c1", attempt, at)).toEqual({ stored: true });
 
-    const [strings, ...values] = tx.$queryRaw.mock.calls[0]!;
+    // Read committed whatever the connection's default, and every wait bounded.
+    expect($transaction.mock.calls[0]?.[1]).toEqual({
+      isolationLevel: "ReadCommitted",
+      maxWait: 2000,
+      timeout: 5000,
+    });
+    const [timeout, ...limit] = tx.$queryRaw.mock.calls[0]!;
+    expect(timeout.join("?")).toMatch(/set_config\('lock_timeout', \?, true\)/);
+    expect(limit).toEqual(["2s"]);
+    const [strings, ...values] = tx.$queryRaw.mock.calls[1]!;
     expect(strings.join("?")).toMatch(/SELECT "id" FROM "users" WHERE "id" = \? FOR NO KEY UPDATE/);
     expect(values).toEqual(["u1"]);
     expect(tx.quizAttempt.findMany.mock.calls[0]?.[0]).toEqual({
@@ -59,8 +70,8 @@ describe("quizAttemptsRepo", () => {
       data: { userId: "u1", courseId: "c1", ...attempt, takenAt: at },
     });
     // The lock comes before the count, and the count before the insert.
-    const order = [tx.$queryRaw, tx.quizAttempt.findMany, tx.quizAttempt.create].map(
-      (fn) => fn.mock.invocationCallOrder[0]!,
+    const order = [tx.$queryRaw, tx.quizAttempt.findMany, tx.quizAttempt.create].map((fn) =>
+      fn.mock.invocationCallOrder.at(-1)!,
     );
     expect(order).toEqual([...order].sort((x, y) => x - y));
   });
@@ -120,6 +131,7 @@ describe("quizAttemptsRepo", () => {
       ["c1", { ...attempt, answers: [4, null, null] }, "invalid"],
       ["c1", { ...attempt, answers: [-1, null, null] }, "invalid"],
       ["c1", { ...attempt, answers: [1.5, null, null] }, "invalid"],
+      ["c1", { ...attempt, answers: [1, , null] }, "invalid"],
       ["c1", { ...attempt, answers: [true, null, null] }, "invalid"],
       ["c1", { ...attempt, answers: [{ a: marker }, null, null] }, "invalid"],
       ["c1", { ...attempt, answers: ["x".repeat(2001), null, null] }, "invalid"],
@@ -139,7 +151,14 @@ describe("quizAttemptsRepo", () => {
       expect((error as ProgressRefusal).outcome).toBe(outcome);
       expect(String(error)).not.toContain(marker);
     }
-    await expect(repo.createIfUnderLimit("c1", attempt, new Date(NaN))).rejects.toThrow(/date/);
+    for (const time of [
+      NaN,
+      Date.UTC(-10000, 0, 1),
+      Date.UTC(1999, 11, 31, 23, 59),
+      Date.UTC(3000, 0, 1),
+    ]) {
+      await expect(repo.createIfUnderLimit("c1", attempt, new Date(time))).rejects.toThrow(/date/);
+    }
     expect($transaction).not.toHaveBeenCalled();
     // At the limits: three answers of 2,000 characters, a pair of surrogates, every index.
     for (const answers of [
@@ -190,5 +209,7 @@ describe("quizAttemptsRepo", () => {
       orderBy: { takenAt: "asc" },
     });
     await expect(repo.since(new Date(NaN))).rejects.toThrow(/date/);
+    await expect(repo.since(new Date(Date.UTC(-10000, 0, 1)))).rejects.toThrow(/date/);
+    expect(await repo.since(new Date(Date.UTC(2000, 0, 1)))).toEqual([]);
   });
 });
