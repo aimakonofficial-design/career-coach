@@ -597,6 +597,8 @@ describe("validateContent and the command line", () => {
         ({ status, stdout } = error as { status: number; stdout: string });
       }
       expect(status).toBe(1);
+      // The real worker ran: rule X10 checked the fixture's two exercise tests.
+      expect(stdout).toContain("Top-level asserts (X10): 2 exercise tests checked.");
       expect(stdout).toContain("FAILED: fix the errors above.");
     }
   });

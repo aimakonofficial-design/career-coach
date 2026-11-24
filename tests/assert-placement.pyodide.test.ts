@@ -335,6 +335,16 @@ describe("hostile tests: each is an answer for its own text, and the texts after
     ]);
   });
 
+  it("a text slower than the per-text limit is an error for it, and a fresh worker scans the next", async () => {
+    // 6000 such lines take about 9 seconds to parse here; the small text, milliseconds.
+    const slow = "x = 0\n" + "if x:0\n".repeat(6000);
+    const answers = await parseTestsWithPython([slow, "if a: assert b"], { textMs: 1000 });
+    expect(answers).toEqual([
+      { error: { type: "Python stopped", message: "no answer within 1 seconds", line: null } },
+      { asserts: 0, nested: [{ line: 1, within: [["if", null, 1]] }] },
+    ]);
+  });
+
   it("a 2000-term expression is valid Python, and Python in the worker parses it", async () => {
     expect(await one("assert " + "1 + ".repeat(2000) + "1")).toEqual({ asserts: 1, nested: [] });
   });
