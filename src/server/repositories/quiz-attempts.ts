@@ -47,12 +47,9 @@ export const checkDate = (value: Date, who: string) => {
 /** Waits are bounded: a learner whose row stays locked gets a fault, never a hang. */
 // Long enough for a learner's own parallel submits to queue behind a slow first one (a cold
 // start in CI took about 2 s), short enough that a stuck row fails instead of hanging.
-export const LOCK_TIMEOUT = "5s";
-export const TRANSACTION = {
-  isolationLevel: "ReadCommitted",
-  maxWait: 5000,
-  timeout: 10_000,
-} as const;
+const LOCK_TIMEOUT = "5s";
+const TRANSACTION = { isolationLevel: "ReadCommitted", maxWait: 5000, timeout: 10_000 } as const;
+export { LOCK_TIMEOUT, TRANSACTION };
 
 /**
  * A learner's quiz attempts, scoped to one user id: every statement names it, and there is

@@ -10,15 +10,12 @@ import { nextReview } from "../sm2";
 // gets repositories bound to that user, and puts nothing from its input into an error.
 
 /**
- * Answers one spaced-review question (plan for Phase 2, sections 4.5 and 6; item V1). It
- * answers only for a question in this learner's own queue, due at the server's time, not
- * changed since it was queued, of a course still open to them; anything else is
- * `not_found`, with no question content. A row exists only after the learner passed that
- * course's quiz (assumption N8), whose answer showed every accepted answer, so the right
- * answer and the explanation are shown after each review answer. Graded here with the
- * quiz's own grader; rescheduled by SM-2 (src/server/sm2.ts) from the server's clock, in
- * one transaction that also holds the day's five (assumption N9). A self-report, like a
- * quiz pass: it proves nothing (plan section 4.5).
+ * Answers one spaced-review question (plan for Phase 2, section 6; item V1), only for a
+ * question in this learner's own queue, due at the server's time, unchanged, of a course
+ * still open to them; anything else is `not_found`, with no question content. A row exists
+ * only after a pass, which showed every accepted answer, so the right answer is shown.
+ * Graded by the quiz's grader; rescheduled by SM-2 from the server's clock in one
+ * transaction that also holds the day's five (N9). A self-report: it proves nothing.
  */
 export const answerReview = guard(
   {

@@ -5,13 +5,7 @@ import type { ContentLocale } from "@/content/types";
 import type { ContentStore } from "./content";
 import { content } from "./content";
 import { db } from "./db";
-import {
-  gradeQuiz,
-  quizQuestion,
-  type GradedItem,
-  type GradedQuiz,
-  type QuizQuestion,
-} from "./quiz";
+import { gradeQuiz, quizQuestion, type GradedQuiz, type QuizQuestion } from "./quiz";
 import { enrollmentsRepo } from "./repositories/enrollments";
 import { usersRepo } from "./repositories/users";
 
@@ -60,7 +54,7 @@ export type CourseAccess = {
     id: string,
     index: number,
     answer: unknown,
-  ): GradedItem | "invalid" | null;
+  ): GradedQuiz["items"][number] | "invalid" | null;
   /**
    * Of the courses whose quiz was passed (`passedCourseIds()`), those still in the content
    * and open to this user, once each: "course done" (plan section 7.5). A pass of a course
