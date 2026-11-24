@@ -6,6 +6,16 @@ const port = Number(process.env.PORT ?? 3000);
 const baseURL = `http://localhost:${port}`;
 const isCI = Boolean(process.env.CI);
 
+// Two servers (plan for Phase 2, section 11.5; item FX1): the main one with the real content,
+// and the fixture server, the same production build started again on the next port with
+// the content compiled from tests/fixtures/content/e2e. Specs for the fixture server are
+// named *.fixture.spec.ts; only the fixture projects run them, and only they run there.
+export const MAIN_URL = baseURL;
+export const FIXTURE_URL = `http://localhost:${port + 1}`;
+export const FIXTURE_SPECS = "**/*.fixture.spec.ts";
+/** The fixture server's fixed clock (TEST_NOW). */
+export const FIXTURE_NOW = "2026-11-24T09:00:00Z";
+
 export const MAGIC_LINK_DIR = ".tmp/magic-links";
 export const E2E_RESULTS = ".tmp/e2e-results.json";
 
@@ -43,30 +53,73 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
   // SPEC section 14: journeys must pass on desktop and on a phone in portrait.
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    { name: "desktop", testIgnore: FIXTURE_SPECS, use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", testIgnore: FIXTURE_SPECS, use: { ...devices["Pixel 7"] } },
     // The runner in the other two engines (plan phase 2, section 11.4): its spec only.
     {
       name: "runner-firefox",
       testMatch: "runner*.spec.ts",
       use: { ...devices["Desktop Firefox"] },
+      testIgnore: FIXTURE_SPECS,
     },
-    { name: "runner-webkit", testMatch: "runner*.spec.ts", use: { ...devices["Desktop Safari"] } },
+    {
+      name: "runner-webkit",
+      testMatch: "runner*.spec.ts",
+      use: { ...devices["Desktop Safari"] },
+      testIgnore: FIXTURE_SPECS,
+    },
+    // The fixture server's journeys, on desktop and on a phone, against its own address.
+    {
+      name: "fixture-desktop",
+      testMatch: FIXTURE_SPECS,
+      use: { ...devices["Desktop Chrome"], baseURL: FIXTURE_URL },
+    },
+    {
+      name: "fixture-mobile",
+      testMatch: FIXTURE_SPECS,
+      use: { ...devices["Pixel 7"], baseURL: FIXTURE_URL },
+    },
   ],
-  webServer: {
-    // CI tests the production build; locally the dev server is faster to start.
-    command: isCI ? "pnpm build && pnpm start" : "pnpm dev",
-    url: `${baseURL}/api/health`,
-    reuseExistingServer: !isCI,
-    timeout: 180_000,
-    env: {
-      APP_ENV: "test",
-      MAGIC_LINK_DIR,
-      AUTH_URL: baseURL,
-      AUTH_RESEND_KEY: "",
-      PORT: String(port),
-      // The main server runs with the course lock on (plan for Phase 2, section 11.5).
-      FEATURE_FLAGS: "course-locks",
+  // Started in this order, one after the other. Both run the production build, locally
+  // too: the fixture server is a second start of the build the first one makes, and a dev
+  // server could not share .next with it. The test-only variables are set (or emptied) on
+  // each, so that nothing in the shell or .env can give the main server the fixture's.
+  webServer: [
+    {
+      command: "pnpm content:build-fixture && pnpm build && pnpm start",
+      url: `${baseURL}/api/health`,
+      reuseExistingServer: !isCI,
+      timeout: 180_000,
+      env: {
+        APP_ENV: "test",
+        MAGIC_LINK_DIR,
+        AUTH_URL: baseURL,
+        APP_ORIGIN: baseURL,
+        AUTH_RESEND_KEY: "",
+        PORT: String(port),
+        // The main server runs with the course lock on (plan for Phase 2, section 11.5).
+        FEATURE_FLAGS: "course-locks",
+        CONTENT_DIR: "",
+        TEST_NOW: "",
+      },
     },
-  },
+    {
+      // No build: the same .next, started again with the fixture content (plan 11.5).
+      command: "pnpm start",
+      url: `${FIXTURE_URL}/api/health`,
+      reuseExistingServer: !isCI,
+      timeout: 60_000,
+      env: {
+        APP_ENV: "test",
+        MAGIC_LINK_DIR,
+        AUTH_URL: FIXTURE_URL,
+        APP_ORIGIN: FIXTURE_URL,
+        AUTH_RESEND_KEY: "",
+        PORT: String(port + 1),
+        FEATURE_FLAGS: "course-locks,landing-exercise",
+        CONTENT_DIR: ".content-fixture",
+        TEST_NOW: FIXTURE_NOW,
+      },
+    },
+  ],
 });
