@@ -25,6 +25,35 @@ One folder per course under `content/courses/<id>/` [SPEC 6]:
 
 Locales are en, ru and uz [OD]. No Uzbek content file exists yet.
 
+### 1.1 Deliverable ids (`course.json`) [owner decision of 2026-11-23, `docs/decisions/0014` item 6]
+
+Every item of `deliverables` has an `id`, its first field: `{"id": "d01", "kind": "learn", ...}`.
+A learner's project checklist is keyed by this id, so a corrected title, a new note or a new
+order keeps every learner's ticks and links.
+
+- **Form.** Lowercase letters and digits, words joined by single hyphens, starting with a letter
+  (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`), 2 to 24 characters, with at least one digit (`d01`,
+  `setup-2`; never a bare word). The schema states this once (`$defs/deliverableId` in
+  `content/schemas/course.schema.json`).
+- **Unique within the course**, and at most 40 deliverables per course.
+- **Shared by all locales.** Every locale's list holds the same ids in the same order as English,
+  and has as many items. A locale without a list (for example `uz` today) is allowed.
+- **Never changed once published** (merged to `main`), and **never reused**. The 62 courses got
+  `d01`, `d02`, ... in their order of 2026-11-23, once, by `scripts/content/assign-deliverable-ids.ts`;
+  that script refuses to renumber and is not run again.
+- **Adding an item:** give it the next id not used and not retired in that course (after `d04`,
+  `d05`), in every locale's list at the same place. Its place in the list is free.
+- **Removing an item:** delete it from every locale's list and add its id to the course's
+  `retired_deliverable_ids` (`"retired_deliverable_ids": ["d03"]`, top level of `course.json`). A
+  retired id follows the same form, is never also a live id, never leaves that list, and is never
+  given to a new item. A learner's tick on it is no longer shown and is dropped at their next save.
+
+The validator reports a missing, malformed or repeated id, a 41st deliverable, a locale whose ids
+differ from English, and a retired id still in use, each as an error naming the course, the
+locale and the item (schema rules and rule C4). On every pull request, CI also compares each
+`course.json` with `main` (`pnpm content:kept-ids <base>`): an id on `main` that is neither in
+the course nor retired, or a retired id taken off the list, is an error.
+
 ## 2. The long lesson (`lesson.<locale>.html`) [LS]
 
 **Reader.** An adult, smart and motivated, not yet fluent in ML. The lesson is the textbook;
