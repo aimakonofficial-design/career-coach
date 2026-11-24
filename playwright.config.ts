@@ -65,6 +65,8 @@ export default defineConfig({
       AUTH_URL: baseURL,
       AUTH_RESEND_KEY: "",
       PORT: String(port),
+      // The main server runs with the course lock on (plan for Phase 2, section 11.5).
+      FEATURE_FLAGS: "course-locks",
     },
   },
 });
