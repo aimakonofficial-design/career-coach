@@ -48,6 +48,18 @@ export type CourseAccess = {
     answers: readonly unknown[],
   ): GradedQuiz | "invalid" | null;
   /**
+   * Grades one answer to one question of a quiz (its position, 0 to 9), as `gradeQuiz`
+   * grades it: the verdict, the accepted answer and the explanation. Null when there is
+   * no such question; "invalid" when the answer does not fit it. For `answerReview` only,
+   * which asks it only for a review row this learner holds and may answer now.
+   */
+  gradeReviewItem(
+    locale: ContentLocale,
+    id: string,
+    index: number,
+    answer: unknown,
+  ): GradedQuiz["items"][number] | "invalid" | null;
+  /**
    * Of the courses whose quiz was passed (`passedCourseIds()`), those still in the content
    * and open to this user, once each: "course done" (plan section 7.5). A pass of a course
    * the content no longer has, or one in a track the user left, counts for nothing.
@@ -167,6 +179,13 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
     gradeQuiz(locale, id, answers) {
       const quiz = may(id) ? store.getQuiz(locale, id) : null;
       return quiz && (gradeQuiz(quiz.items, answers) ?? "invalid");
+    },
+    gradeReviewItem(locale, id, index, answer) {
+      const item = may(id) ? store.getQuiz(locale, id)?.items[index] : undefined;
+      if (!item) return null;
+      const graded = gradeQuiz([item], [answer])?.items[0];
+      if (!graded) return "invalid";
+      return { right: graded.right, accepted: graded.accepted, explanation: graded.explanation };
     },
     doneCourseIds,
     async lockOf(courseId) {

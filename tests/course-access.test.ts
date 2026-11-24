@@ -804,6 +804,45 @@ describe("the quiz in the access layer (plan item QZ1)", () => {
     expect(JSON.stringify(graded)).not.toMatch(/fingerprint|itemHash/);
   });
 
+  it("gradeReviewItem grades one question as the quiz does, in the learner's locale: its verdict, accepted answer and explanation, and nothing else (plan item V1)", async () => {
+    const store = quizStore();
+    const a = await learner(store);
+    expect(a.gradeReviewItem("ru", "w01-a", 2, 2)).toEqual({
+      right: true,
+      accepted: 2,
+      explanation: "secret-explanation-2",
+    });
+    expect(store.getQuiz).toHaveBeenLastCalledWith("ru", "w01-a");
+    expect(a.gradeReviewItem("en", "w01-a", 2, 1)).toEqual({
+      right: false,
+      accepted: 2,
+      explanation: "secret-explanation-2",
+    });
+    expect(a.gradeReviewItem("en", "w01-a", 4, null)).toMatchObject({ right: false });
+    // The quiz's normaliser: spaces, line endings and curly quotes as the quiz treats them.
+    expect(a.gradeReviewItem("en", "w01-a", 7, "  secret-answer-7 \r\n")).toEqual({
+      right: true,
+      accepted: "secret-answer-7",
+      explanation: "secret-explanation-7",
+    });
+    // An answer of the wrong kind, or an index past the options: invalid.
+    expect(a.gradeReviewItem("en", "w01-a", 7, 1)).toBe("invalid");
+    expect(a.gradeReviewItem("en", "w01-a", 0, "o0")).toBe("invalid");
+    expect(a.gradeReviewItem("en", "w01-a", 0, 4)).toBe("invalid");
+    // No such question, no quiz, or a course the user may not open: null, the store not asked.
+    expect(a.gradeReviewItem("en", "w01-a", 10, 0)).toBeNull();
+    expect(a.gradeReviewItem("en", "w01-a", -1, 0)).toBeNull();
+    expect(a.gradeReviewItem("en", "w03-c", 0, 0)).toBeNull();
+    store.getQuiz.mockClear();
+    expect(a.gradeReviewItem("en", "w02-b", 0, 0)).toBeNull();
+    expect(store.getQuiz).not.toHaveBeenCalled();
+    for (const index of [0, 6]) {
+      const graded = a.gradeReviewItem("en", "w01-a", index, null);
+      expect(Object.keys(graded as object).sort()).toEqual(["accepted", "explanation", "right"]);
+      expect(JSON.stringify(graded)).not.toMatch(/fingerprint|itemHash/);
+    }
+  });
+
   it("doneCourseIds: the passed courses that are in the content and open to the user, once each", async () => {
     const a = await learner();
     // w09-gone is in the track but no longer in the content; w02-b is not the user's.
