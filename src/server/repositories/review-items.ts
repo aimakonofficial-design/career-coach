@@ -178,6 +178,8 @@ export function reviewItemsRepo(db: Db, userId: string, fingerprints: QuizFinger
       const hash = current(ref);
       if (!hash) return { outcome: "not_due" };
       const dayStart = utcDayStart(reviewedAt);
+      // Read committed (TRANSACTION): after waiting for the learner's lock, the count must
+      // see the answer its predecessor committed; repeatable read would miss it.
       return db.$transaction(async (tx: Tx): Promise<Reviewed> => {
         await tx.$queryRaw`SELECT set_config('lock_timeout', ${LOCK_TIMEOUT}, true)`;
         const user = await tx.$queryRaw<{ id: string }[]>`
