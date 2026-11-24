@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "MML ch. 5 and 7",
     "note": "Gradients, Jacobians, chain rule; gradient descent, convexity.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Adam paper",
     "note": "Understand moments, bias correction, why weight decay is decoupled in AdamW.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Optimizers from scratch",
     "note": "Implement SGD+momentum, Adam, AdamW; match `torch.optim` on a small net. Add warmup + cosine schedule.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "MML, гл. 5 и 7",
     "note": "Градиенты, якобианы, цепное правило; градиентный спуск, выпуклость.",
@@ -63,6 +67,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Статья Adam",
     "note": "Моменты, коррекция смещения, почему weight decay отделён в AdamW.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Оптимизаторы с нуля",
     "note": "Реализуй SGD+momentum, Adam, AdamW; сверь с `torch.optim` на маленькой сети. Добавь warmup + cosine.",

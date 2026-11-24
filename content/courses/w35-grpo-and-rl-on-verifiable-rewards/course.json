@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "DeepSeekMath (GRPO) and DeepSeek-R1",
     "note": "Group-relative advantages, no critic, RL from verifiable rewards.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Open-R1 and verl",
     "note": "The open reproductions and a production RL framework.",
@@ -43,6 +45,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "GRPO on GSM8K",
     "note": "Train a 1.5–3B model with GRPO and an exact-match reward; log reward, response length, and eval accuracy; watch for reward hacking.",
@@ -56,6 +59,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "DeepSeekMath (GRPO) и DeepSeek-R1",
     "note": "Групповые относительные преимущества, без критика, RL от проверяемых наград.",
@@ -71,6 +75,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Open-R1 и verl",
     "note": "Открытые воспроизведения и промышленный RL-фреймворк.",
@@ -86,6 +91,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "GRPO на GSM8K",
     "note": "Обучи модель 1.5–3B с GRPO и наградой за точное совпадение; логируй награду, длину ответа и точность; следи за reward hacking.",

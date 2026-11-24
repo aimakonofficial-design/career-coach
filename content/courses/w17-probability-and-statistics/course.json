@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "MML ch. 6",
     "note": "Random variables, Bayes, Gaussian, expectation and variance.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Entropy, cross-entropy, KL divergence",
     "note": "Derive why next-token prediction minimizes cross-entropy; what KL penalty in RLHF measures.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Confidence intervals for evals",
     "note": "Bootstrap CIs for your Project 1 eval scores. Decide if your improvement was significant.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "MML, гл. 6",
     "note": "Случайные величины, Байес, гауссово распределение, ожидание и дисперсия.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Энтропия, кросс-энтропия, KL-дивергенция",
     "note": "Выведи, почему предсказание следующего токена минимизирует кросс-энтропию; что измеряет KL-штраф в RLHF.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Доверительные интервалы для evals",
     "note": "Бутстрэп-интервалы для оценок Проекта 1. Реши, значимо ли твоё улучшение.",

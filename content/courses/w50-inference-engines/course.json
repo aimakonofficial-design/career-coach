@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "PagedAttention / vLLM",
     "note": "KV-cache paging, continuous batching.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Speculative decoding",
     "note": "Draft models, acceptance rates, exactness guarantee.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Serve your model",
     "note": "Deploy your Project 3 model with vLLM and SGLang; load-test with a realistic prompt mix; measure TTFT, throughput, and cost per million tokens.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "PagedAttention / vLLM",
     "note": "Страничный KV-кэш, continuous batching.",
@@ -67,6 +71,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Speculative decoding",
     "note": "Draft-модели, доля принятия, гарантия точности.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Разверни свою модель",
     "note": "Разверни модель Проекта 3 через vLLM и SGLang; нагрузочно протестируй реалистичной смесью промптов; измерь TTFT, throughput и стоимость за миллион токенов.",

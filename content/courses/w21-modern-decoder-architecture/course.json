@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "LLaMA paper",
     "note": "RMSNorm, SwiGLU, RoPE: read each primary source.",
@@ -36,6 +37,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "GQA and KV cache",
     "note": "Why inference memory is dominated by the KV cache and how grouped queries cut it.",
@@ -47,6 +49,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Llama-style model from scratch",
     "note": "Implement RMSNorm, RoPE, SwiGLU, GQA in your nanoGPT. Load real Llama/Qwen weights and match logits.",
@@ -60,6 +63,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Статья LLaMA",
     "note": "RMSNorm, SwiGLU, RoPE: прочитай каждый первоисточник.",
@@ -83,6 +87,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "GQA и KV-кэш",
     "note": "Почему память инференса определяется KV-кэшем и как группировка запросов его сокращает.",
@@ -94,6 +99,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Модель в стиле Llama с нуля",
     "note": "Реализуй RMSNorm, RoPE, SwiGLU, GQA в своём nanoGPT. Загрузи реальные веса Llama/Qwen и совпади по логитам.",

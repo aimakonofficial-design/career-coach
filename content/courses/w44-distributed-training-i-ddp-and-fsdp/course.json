@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Ultrascale Playbook, part 1",
     "note": "The best single resource on parallelism for LLM training.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "DDP and FSDP in PyTorch",
     "note": "All-reduce, sharded parameters, mixed precision policies.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Scale your Project 2 model to 4–8 GPUs",
     "note": "DDP then FSDP. Measure tokens/sec and MFU at each; find where scaling efficiency drops.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Ultrascale Playbook, часть 1",
     "note": "Лучший единый источник по параллелизму для обучения LLM.",
@@ -63,6 +67,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "DDP и FSDP в PyTorch",
     "note": "All-reduce, шардированные параметры, политики смешанной точности.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Масштабируй модель Проекта 2 на 4–8 GPU",
     "note": "DDP, затем FSDP. Измерь токены/сек и MFU для каждого; найди, где падает эффективность масштабирования.",

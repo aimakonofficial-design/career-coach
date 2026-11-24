@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Megatron-LM and ZeRO",
     "note": "Tensor parallel matmul splitting; optimizer-state sharding.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Ultrascale Playbook, parallelism sections",
     "note": "TP, PP, sequence/context parallel, and how they combine (3D/4D).",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "torchtitan run",
     "note": "Train a 1B config with FSDP + TP on 8 GPUs with torchtitan; vary TP degree and chart throughput.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Megatron-LM и ZeRO",
     "note": "Разрезание matmul в tensor parallel; шардирование состояния оптимизатора.",
@@ -67,6 +71,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Ultrascale Playbook, разделы о параллелизме",
     "note": "TP, PP, sequence/context parallel и их сочетание (3D/4D).",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Запуск torchtitan",
     "note": "Обучи конфиг 1B с FSDP + TP на 8 GPU в torchtitan; меняй степень TP и строй график throughput.",

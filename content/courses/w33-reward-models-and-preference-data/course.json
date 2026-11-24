@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Reward model training with TRL",
     "note": "Bradley–Terry loss, margin, accuracy on held-out pairs.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "RewardBench",
     "note": "How reward models are evaluated and where they fail.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Train and probe a reward model",
     "note": "Train on UltraFeedback; measure length bias; test on RewardBench; find 20 cases where it is confidently wrong.",
@@ -47,6 +50,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Обучение reward-модели в TRL",
     "note": "Loss Bradley–Terry, margin, точность на отложенных парах.",
@@ -62,6 +66,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "RewardBench",
     "note": "Как оценивают reward-модели и где они ошибаются.",
@@ -73,6 +78,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Обучи и исследуй reward-модель",
     "note": "Обучи на UltraFeedback; измерь length bias; протестируй на RewardBench; найди 20 случаев, где она уверенно ошибается.",

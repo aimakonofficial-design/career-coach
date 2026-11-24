@@ -13,18 +13,21 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "If offers: decide",
     "note": "Compare role, team, mentor, compute access, comp. Choose the team where you will learn fastest.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "If not yet: gap analysis",
     "note": "Which round failed most? Build the specific artifact that fixes it, then re-enter in 3–6 months. Lab interviews often take two cycles.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Pay it forward",
     "note": "Write the guide you wish you had. It is also the best networking artifact you will make.",
@@ -33,18 +36,21 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Если есть офферы: решай",
     "note": "Сравни роль, команду, наставника, доступ к вычислениям, компенсацию. Выбирай команду, где будешь учиться быстрее всего.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Если пока нет: анализ пробелов",
     "note": "Какой раунд проваливался чаще? Сделай конкретный артефакт, который это исправляет, и вернись через 3–6 месяцев. Собеседования в лабораториях часто занимают два цикла.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Передай дальше",
     "note": "Напиши гид, которого тебе не хватало. Это ещё и лучший артефакт для нетворкинга.",
