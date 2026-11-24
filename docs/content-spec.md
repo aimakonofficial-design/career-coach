@@ -338,7 +338,7 @@ From the platform spec [SPEC 6, SPEC 15]:
 - Content cannot be published unless `pnpm content:validate` passes. It runs every structure
   rule and then executes every quiz snippet, lesson example, exercise solution and test.
   `--no-exec` runs the structure rules plus X10, which parses exercise tests with Python and
-  runs no course code (about two seconds), `--course <id>` checks one course. In CI the
+  runs no course code (a few seconds), `--course <id>` checks one course. In CI the
   structure rules and the build run on every pull request; the execution runs when the
   content, the runner or the validator change, and every night on `main` (decision 0010).
 - "Every URL responds" is checked by `pnpm content:check-urls`, which the "Content links"

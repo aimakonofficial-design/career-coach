@@ -165,4 +165,6 @@ were reused). Structure rules alone: under 1 second.
 
 ## Parsing is not running (owner, 2026-11-24; decision 0015)
 
-Parsing and compiling course code with Python's own parser (validator rule X10) is not running it: it happens in a worker thread of the validator, with and without `--no-exec`, on content that has not been reviewed yet, and executes no statement of that content.
+Parsing and compiling course code with Python's own parser (validator rule X10) is not running
+it: it happens in a worker thread of the validator, with and without `--no-exec`, on content
+that has not been reviewed yet, and executes no statement of that content.

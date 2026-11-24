@@ -61,8 +61,8 @@ This part is not the owner's words.
 **A.1, item 1.** "Retired ids per course for deliberate removals" is read as plan item DK1's
 `retired_deliverable_ids`: a deliverable id that was published and is removed on purpose is
 listed in its course, is never reused, and is then not an error for the kept-ids check. DK1's
-first part, the ids for the 62 courses, is merged (#89); the check and the retired list are
-in review (#90).
+first part, the ids for the 62 courses, is on main (#89); the deliverable-id check and
+`retired_deliverable_ids` are on main (#90).
 
 **A.1, item 2.** Assumptions N3 (after a failed quiz only which answers were wrong are shown)
 and N4 (five quiz attempts an hour per course and 20 an hour per learner) of the Phase 2 plan
@@ -71,8 +71,9 @@ built to them. The plan marks them as decided.
 
 **A.1, item 3.** Done on 2026-11-23 in the development checkout only: the two `.DS_Store`
 files under `content/` were git-ignored and never in the repository, so no commit carries the
-deletion. Follow-up: `tests/content-sanitize.test.ts` should skip such files, so that a stray
-`.DS_Store` does not fail it on the owner's machine.
+deletion. The implementer suggests, as a follow-up and not as a decision, that
+`tests/content-sanitize.test.ts` skip such files, so that a stray `.DS_Store` does not fail it
+on the owner's machine.
 
 **A.2, items 1 to 3** are this pull request. Item 1: the sentence is added to the "Where code
 runs" bullet of `CLAUDE.md` and to decision 0006 (as a section marked with the date and this
@@ -86,13 +87,14 @@ rules plus X10 (about two seconds, where it said "a second or less"), and the li
 an `assert` must not be nested in is completed with `except*`, `async def`, `async for`,
 `async with`, `elif` and the `else` of a loop.
 
-**A.2, item 4.** DK1 (#90, or a follow-up pull request): the kept-ids check refuses a removed
-or renamed course unless the course's id is in a list of retired course ids; an id in that
-list is never reused. Without the entry the check fails, as it does now. A published course
-id is never renamed: its title is changed instead.
+**A.2, item 4.** The retired course ids are on main (#95): a list in
+`content/retired-courses.json`, with rule C5 and the kept-ids check. The check refuses a removed
+or renamed course unless the course's id is in that list; an id in the list is never reused, and
+without the entry the check fails, as it did before. A published course id is never renamed: its
+title is changed instead.
 
 **A.2, item 5.** Nothing is done until the owner's content fix arrives. Rule X10 (plan item
-VA1, #91) does not flag a hand-raised `AssertionError`, so lesson 8 is left as it is.
+VA1) is on main (#91) and does not flag a hand-raised `AssertionError`, so lesson 8 is left as it is.
 
 **Numbering.** The decisions the Phase 2 plan promised for its last item (the runner, and
 progress with fingerprints) were to be 0015 and 0016. This file takes 0015, so they are
