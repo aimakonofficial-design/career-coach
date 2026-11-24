@@ -11,8 +11,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { discover, loadSchemas } from "../scripts/content/discover";
+import { parseTestsWithPython } from "../scripts/content/python-parse";
 import { buildReport, formatReport } from "../scripts/content/report";
 import { run, validateContent } from "../scripts/content/validate";
 import type { Finding } from "@/content/findings";
@@ -21,6 +22,8 @@ const repo = path.resolve(import.meta.dirname, "..");
 const schemas = loadSchemas(path.join(repo, "content"));
 const course = "w01-fixture-course";
 const temps: string[] = [];
+// The validator starts Python once per process for rule X10; start it before the timed tests.
+beforeAll(() => parseTestsWithPython([]), 30_000);
 
 /** A private copy of the fixture tree that a test can break. */
 function tree(change?: (dir: string) => void): string {
@@ -346,6 +349,7 @@ describe("report", () => {
         }),
       ],
       { status: "skipped" },
+      null,
     );
     expect(report).toMatchObject({ ok: false, counts: { error: 4, warning: 2, info: 1 } });
     expect(formatReport(report)).toBe(
@@ -366,6 +370,7 @@ describe("report", () => {
         "Lessons pending (no screens yet): 1 course",
         "  w03-c",
         "",
+        "Top-level asserts (X10): not checked; Python could not parse the tests (see the X10 error).",
         "Code execution: skipped (--no-exec). No code was verified.",
         "3 courses checked · 4 errors · 2 warnings · 1 info",
         "FAILED: fix the errors above.",
@@ -382,6 +387,7 @@ describe("report", () => {
           finding({ file: "courses/w02-b/a\u001b[31m\nb", message: "line one\nline two\u0000" }),
         ],
         { status: "skipped" },
+        1,
       ),
     );
     expect(text.split("\n").slice(0, 3)).toEqual([
@@ -393,19 +399,23 @@ describe("report", () => {
 
   it("orders locations by number, and identical findings stay together", () => {
     const at = (value: string) => finding({ at: value });
-    const report = buildReport(1, [at("/10/code"), at("/2/code"), at("/2/code"), at("/9")], {
-      status: "skipped",
-    });
+    const report = buildReport(
+      1,
+      [at("/10/code"), at("/2/code"), at("/2/code"), at("/9")],
+      { status: "skipped" },
+      0,
+    );
     expect(report.findings.map((f) => f.at)).toEqual(["/2/code", "/2/code", "/9", "/10/code"]);
   });
 
   it("says OK when there are no errors", () => {
     expect(
       formatReport(
-        buildReport(1, [], { status: "ran", executed: 214, notExecuted: 34, failed: 0 }),
+        buildReport(1, [], { status: "ran", executed: 214, notExecuted: 34, failed: 0 }, 1),
       ),
     ).toBe(
       [
+        "Top-level asserts (X10): 1 exercise test parsed by Python.",
         "Code execution: 214 executed · 34 not executed (needs runner, or marked not runnable) · 0 failed",
         "1 course checked · 0 errors · 0 warnings · 0 info",
         "OK: no errors.",
@@ -434,6 +444,7 @@ describe("validateContent and the command line", () => {
       courses: 1,
       counts: { error: 0, warning: 6, info: 4 },
       execution: { status: "skipped" },
+      testsParsed: 2,
     });
     expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(10);
   });
@@ -462,6 +473,29 @@ describe("validateContent and the command line", () => {
     expect(json.findings.filter((f) => f.rule === "S6")).toMatchObject([
       { level: "info", file: `courses/${course}/screens.en.json`, at: "/1/exercise/starter" },
     ]);
+  });
+
+  it("X10 runs under --no-exec: a nested assert fails the run; invalid tests are their own error", async () => {
+    const root = tree((dir) => {
+      const file = path.join(dir, "screens.en.json");
+      const screens = JSON.parse(readFileSync(file, "utf8")) as {
+        exercise: { tests: string } | null;
+      }[];
+      screens[1]!.exercise!.tests = "for n in (2, 0):\n    assert triple(n) == n * 3";
+      screens[2]!.exercise!.tests = "assert result == (";
+      writeFileSync(file, JSON.stringify(screens));
+    });
+    const result = await run(["--root", root, "--no-exec"]);
+    expect(result.exitCode).toBe(1);
+    const at = `ERROR   · X10 · courses/${course}/screens.en.json`;
+    expect(result.output).toContain(
+      `${at} · /1/exercise/tests · lesson 2, tests line 2: an assert inside "for" at line 1. Only a top-level assert is a check`,
+    );
+    expect(result.output).toContain(
+      `${at} · /2/exercise/tests · lesson 3: the tests are not valid Python (SyntaxError: '(' was never closed, tests line 1)`,
+    );
+    expect(result.output).toContain("Top-level asserts (X10): 2 exercise tests parsed by Python.");
+    expect(result.output).toContain("Code execution: skipped (--no-exec). No code was verified.");
   });
 
   it("exit 1 when content has an error", async () => {
@@ -545,7 +579,8 @@ describe("validateContent and the command line", () => {
     expect((await run(["-h"])).output).toContain("Usage: pnpm content:validate");
   });
 
-  it("works as a real process, also through a symlinked path", () => {
+  // Two processes, each starting Python for rule X10 (about a second each, more on a busy runner).
+  it("works as a real process, also through a symlinked path", { timeout: 30_000 }, () => {
     const root = tree((dir) => rmSync(path.join(dir, "course.json")));
     const link = path.join(root, "repo-link");
     symlinkSync(repo, link);

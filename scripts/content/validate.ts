@@ -7,13 +7,15 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { assertPlacementRules } from "../../src/content/assert-placement";
 import { findDuplicateKeys } from "../../src/content/json";
 import { parseHostList, type HostList } from "../../src/content/host-list";
 import { structureRules } from "../../src/content/rules";
 import { discover, loadSchemas } from "./discover";
 import { executionRules, loadNotExecuted } from "./execute";
 import { PyodidePool } from "./pyodide-pool";
-import { buildReport, formatReport, type Report } from "./report";
+import { parseTestsWithPython } from "./python-parse";
+import { buildReport, formatReport, type Execution, type Report } from "./report";
 
 export type ValidateOptions = { root: string; course?: string; exec: boolean };
 
@@ -22,7 +24,12 @@ export async function validateContent(options: ValidateOptions): Promise<Report>
     course: options.course,
   });
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
-  if (!options.exec) return buildReport(tree.courses.length, all, { status: "skipped" });
+  // X10 parses the tests with Python and runs none of them, so --no-exec keeps it.
+  const placement = await assertPlacementRules(tree, parseTestsWithPython);
+  all.push(...placement.findings);
+  const report = (execution: Execution) =>
+    buildReport(tree.courses.length, all, execution, placement.parsed);
+  if (!options.exec) return report({ status: "skipped" });
 
   const notExecuted = loadNotExecuted(options.root);
   const pool = new PyodidePool();
@@ -31,7 +38,7 @@ export async function validateContent(options: ValidateOptions): Promise<Report>
       complete: options.course === undefined,
     });
     all.push(...executed.findings);
-    return buildReport(tree.courses.length, all, { status: "ran", ...executed.summary });
+    return report({ status: "ran", ...executed.summary });
   } finally {
     await pool.close();
   }
@@ -39,7 +46,7 @@ export async function validateContent(options: ValidateOptions): Promise<Report>
 
 const usage = `Usage: pnpm content:validate [options]
   --course <id>   check one course folder only
-  --no-exec       skip running code (structure rules only)
+  --no-exec       skip running code (structure rules, and X10, which only parses tests)
   --json          print the report as JSON
   --root <dir>    content folder to check (default: content)
   --help          show this text

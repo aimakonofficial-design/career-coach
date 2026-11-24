@@ -468,6 +468,19 @@ describe("the command with execution on", () => {
     );
   });
 
+  it("X10 runs with execution too: a nested assert fails the run though the tests pass", async () => {
+    const root = treeWithScreens((screens) => {
+      screens[1]!.exercise!.tests = "try:\n    assert triple(2) == 6\nexcept TypeError:\n    pass";
+    });
+    const result = await run(["--root", root]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain(
+      `ERROR   · X10 · ${screensFile} · /1/exercise/tests · lesson 2, tests line 2: an assert inside "try" at line 1.`,
+    );
+    expect(result.output).toContain("Top-level asserts (X10): 2 exercise tests parsed by Python.");
+    expect(result.output).toContain("Code execution: 8 executed");
+  });
+
   it("exits 1 when a snippet prints something else, and --json carries the counts", async () => {
     const result = await run(["--root", tree({ 6: { code: "print(5)", answer: "6" } }), "--json"]);
     expect(result.exitCode).toBe(1);

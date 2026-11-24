@@ -1,0 +1,210 @@
+/**
+ * Rule X10 (owner decision 2026-11-22, docs/decisions/0013 item 5; phase 2 item VA1):
+ * every `assert` in an exercise's tests is a top-level statement. The harness
+ * (py-harness.ts, mode "checks") counts and reports only the top-level statements of
+ * the tests, so an assert inside a block is never a check a learner sees.
+ *
+ * The tests are read by Python's own parser, the call the harness makes, so the rule
+ * and the harness cannot disagree about what is top-level. Parsing runs nothing from
+ * the tests. It runs with and without --no-exec. A hand-raised `AssertionError` is not
+ * this rule's concern (docs/decisions/0014 item 5).
+ */
+import type { Finding } from "./findings";
+import type { ContentTree } from "./tree";
+
+/** One block around an assert: [clause, the statement it belongs to or null, line]. */
+export type TestsLevel = [clause: string, owner: string | null, line: number];
+export type TestsScan =
+  /** `asserts`: top-level asserts. `within`: innermost block first. */
+  | { asserts: number; nested: { line: number; within: TestsLevel[] }[] }
+  | { error: { type: string; message: string; line: number | null } };
+/** Parses each text with Python; answers one scan per text, unchecked. */
+export type ParseTests = (texts: readonly string[]) => Promise<unknown>;
+
+/**
+ * Defines `__scan_tests(texts_json) -> scans_json`. Each text is parsed and compiled
+ * as the harness's `prepare` does (compile with PyCF_ONLY_AST, then compile the tree);
+ * no statement of it is executed.
+ */
+export const PY_ASSERT_SCAN = `
+def __make_scan_tests():
+    import ast, json, warnings
+
+    defs = {"FunctionDef": "def", "AsyncFunctionDef": "async def", "ClassDef": "class"}
+    clauses = {"orelse": "else", "finalbody": "finally"}
+
+    def is_elif(text, node):
+        return (ast.get_source_segment(text, node) or "").startswith("elif")
+
+    def blocks(text, node):
+        # The blocks of statements that node holds, each with the level it adds to the
+        # place of an assert inside: (clause, owner, line), or None for no level.
+        kind, line = type(node).__name__, node.lineno
+        if kind in defs:
+            return [((defs[kind] + " " + node.name, None, line), node.body)]
+        if kind == "If":
+            word = "elif" if is_elif(text, node) else "if"
+            orelse = node.orelse
+            chained = len(orelse) == 1 and isinstance(orelse[0], ast.If) and is_elif(text, orelse[0])
+            return [((word, None, line), node.body), (None if chained else ("else", word, line), orelse)]
+        if kind in ("Try", "TryStar"):
+            star = "*" if kind == "TryStar" else ""
+            return ([(("try", None, line), node.body)]
+                    + [(("except" + star, None, h.lineno), h.body) for h in node.handlers]
+                    + [(("else", "try", line), node.orelse), (("finally", "try", line), node.finalbody)])
+        if kind == "Match":
+            return [(("case", None, case.pattern.lineno), case.body) for case in node.cases]
+        # for, async for, while, with, async with, and any statement a later Python adds.
+        word = {"AsyncFor": "async for", "AsyncWith": "async with"}.get(kind, kind.lower())
+        return [((word, None, line) if field == "body" else (clauses.get(field, field), word, line), value)
+                for field, value in ast.iter_fields(node)
+                if isinstance(value, list) and value and isinstance(value[0], ast.stmt)]
+
+    def find(text, body, path, nested):
+        for node in body:
+            if isinstance(node, ast.Assert):
+                if path:
+                    nested.append({"line": node.lineno, "within": [list(level) for level in reversed(path)]})
+                continue
+            for level, inner in blocks(text, node):
+                find(text, inner, path + [level] if level else path, nested)
+
+    def scan(text):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                tree = compile(text, "<tests>", "exec", ast.PyCF_ONLY_AST, True)
+                compile(tree, "<tests>", "exec", 0, True)
+        except BaseException as exc:
+            syntax = isinstance(exc, SyntaxError)
+            message = exc.msg if syntax else exc
+            return {"error": {"type": type(exc).__name__, "message": str(message),
+                              "line": exc.lineno if syntax else None}}
+        nested = []
+        find(text, tree.body, [], nested)
+        top = sum(1 for node in tree.body if isinstance(node, ast.Assert))
+        every = sum(1 for node in ast.walk(tree) if isinstance(node, ast.Assert))
+        if top + len(nested) != every:
+            raise RuntimeError("the scan missed an assert")  # a fault here, not in the content
+        return {"asserts": top, "nested": nested}
+
+    return lambda texts_json: json.dumps([scan(text) for text in json.loads(texts_json)])
+
+__scan_tests = __make_scan_tests()
+del __make_scan_tests
+`;
+
+type Fields = Record<string, unknown>;
+const isObject = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isLine = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && Number(value) >= 1;
+const isLevel = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.length === 3 &&
+  typeof value[0] === "string" &&
+  (value[1] === null || typeof value[1] === "string") &&
+  isLine(value[2]);
+
+function isScan(value: unknown): value is TestsScan {
+  if (!isObject(value)) return false;
+  if (isObject(value.error)) {
+    const { type, message, line } = value.error;
+    return (
+      typeof type === "string" && typeof message === "string" && (line === null || isLine(line))
+    );
+  }
+  const { asserts, nested } = value;
+  return (
+    Number.isSafeInteger(asserts) &&
+    Number(asserts) >= 0 &&
+    Array.isArray(nested) &&
+    nested.every(
+      (entry) =>
+        isObject(entry) &&
+        isLine(entry.line) &&
+        Array.isArray(entry.within) &&
+        entry.within.length > 0 &&
+        entry.within.every(isLevel),
+    )
+  );
+}
+
+/** Checks what the parser answered: exactly `count` scans of the known shape. */
+export function readScans(value: unknown, count: number): TestsScan[] {
+  if (!Array.isArray(value) || value.length !== count || !value.every(isScan)) {
+    throw new Error("the parser's answer is not the shape of a scan");
+  }
+  return value;
+}
+
+const level = ([clause, owner, line]: TestsLevel) =>
+  owner === null ? `"${clause}" at line ${line}` : `"${clause}" of the "${owner}" at line ${line}`;
+
+const nestedMessage = (line: number, within: TestsLevel[]) =>
+  `tests line ${line}: an assert inside ${within.map(level).join(", inside ")}. ` +
+  "Only a top-level assert is a check: the harness neither counts nor reports this one. " +
+  "Make every assert a top-level statement. To check that code raises, define a helper " +
+  "that calls it and returns what happened, and assert on its result at the top level " +
+  '(the "outcome" helper, docs/content-spec.md section 5)';
+
+type Place = { course: string; file: string; index: number; tests: string };
+
+/**
+ * X10 for every exercise's tests in every locale (runtime "torch" included: they are
+ * parsed, never run). `parsed` is how many tests were checked, or null when the
+ * parser failed, which is itself an error: the rule never passes without running.
+ */
+export async function assertPlacementRules(
+  tree: ContentTree,
+  parse: ParseTests,
+): Promise<{ findings: Finding[]; parsed: number | null }> {
+  const places: Place[] = tree.courses.flatMap((entry) =>
+    Object.entries(entry.screens).flatMap(([locale, screens]) =>
+      (screens ?? []).flatMap((screen, index) => {
+        const tests = screen.exercise?.tests;
+        const file = `courses/${entry.id}/screens.${locale}.json`;
+        return tests === undefined ? [] : [{ course: entry.id, file, index, tests }];
+      }),
+    ),
+  );
+  if (places.length === 0) return { findings: [], parsed: 0 };
+  // Translations normally carry the same tests (rule S2): each text is parsed once.
+  const texts = [...new Set(places.map((place) => place.tests))];
+  let scans: Map<string, TestsScan>;
+  try {
+    const answer = readScans(await parse(texts), texts.length);
+    scans = new Map(texts.map((text, i) => [text, answer[i]!]));
+  } catch (error) {
+    const reason = String(error instanceof Error ? error.message : error).split("\n")[0];
+    const message = `the tests could not be parsed with Python, so rule X10 (top-level asserts) did not run: ${reason}`;
+    return {
+      findings: [{ level: "error", rule: "X10", course: null, file: null, message }],
+      parsed: null,
+    };
+  }
+
+  const findings: Finding[] = [];
+  for (const { course, file, index, tests } of places) {
+    const scan = scans.get(tests)!;
+    const add = (message: string) =>
+      findings.push({
+        level: "error",
+        rule: "X10",
+        course,
+        file,
+        at: `/${index}/exercise/tests`,
+        message: `lesson ${index + 1}${message}`,
+      });
+    if ("error" in scan) {
+      const { type, message, line } = scan.error;
+      const where = line === null ? "" : `, tests line ${line}`;
+      add(
+        `: the tests are not valid Python (${type}: ${message}${where}), so no check can be counted. Fix the tests`,
+      );
+    } else {
+      for (const { line, within } of scan.nested) add(`, ${nestedMessage(line, within)}`);
+    }
+  }
+  return { findings, parsed: places.length };
+}
