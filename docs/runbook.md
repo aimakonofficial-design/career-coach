@@ -298,6 +298,20 @@ policy's (a `securitypolicyviolation` event, within two seconds), the worker rep
 "unsafe" and runs no code. If a control fails, nothing is known about the policy: the
 worker reports that Python could not be loaded, and runs no code either.
 
+**In which browsers this is tested.** `e2e/runner.spec.ts` runs in four Playwright projects:
+Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox (`runner-firefox`)
+and WebKit (`runner-webkit`); the last two run that spec only. In CI they are two jobs that
+run side by side (one job took 21.5 minutes; plan phase 2, 11.8): Chromium's, with
+Lighthouse, and Firefox and WebKit's. After each run `scripts/ci/no-skipped-runner-tests.ts`
+fails the job if any runner test was skipped or did not run in that job's projects, and
+prints how many ran in each. It reads the JSON report, which is written only with `CI=1`,
+and refuses one written before `E2E_STARTED_AT` (seconds since 1970, set by the job just
+before the run), so a stale report cannot pass. CI runs with one worker and no retries.
+Locally, `pnpm exec playwright
+install firefox webkit` once, then `pnpm test:e2e --project=runner-firefox`. These are
+Playwright's builds of the engines, not the browsers people install: real Firefox, Safari
+(including 16.4) and phones are checked by hand.
+
 The page's side is `src/runner/client.ts`. Every Run gets a worker that has run nothing
 before, with one spare started in the background; a worker is stopped after its Run. A
 spare that cannot load is not started again until a Run has used a worker up, so a dead
