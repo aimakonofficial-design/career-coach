@@ -51,12 +51,12 @@ describe("quizAttemptsRepo", () => {
     // Read committed whatever the connection's default, and every wait bounded.
     expect($transaction.mock.calls[0]?.[1]).toEqual({
       isolationLevel: "ReadCommitted",
-      maxWait: 2000,
-      timeout: 5000,
+      maxWait: 5000,
+      timeout: 10_000,
     });
     const [timeout, ...limit] = tx.$queryRaw.mock.calls[0]!;
     expect(timeout.join("?")).toMatch(/set_config\('lock_timeout', \?, true\)/);
-    expect(limit).toEqual(["2s"]);
+    expect(limit).toEqual(["5s"]);
     const [strings, ...values] = tx.$queryRaw.mock.calls[1]!;
     expect(strings.join("?")).toMatch(/SELECT "id" FROM "users" WHERE "id" = \? FOR NO KEY UPDATE/);
     expect(values).toEqual(["u1"]);

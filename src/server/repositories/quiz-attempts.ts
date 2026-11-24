@@ -35,8 +35,10 @@ export const checkDate = (value: Date, who: string) => {
     throw new Error(`${who}: not a valid date`);
 };
 /** Waits are bounded: a learner whose row stays locked gets a fault, never a hang. */
-const LOCK_TIMEOUT = "2s";
-const TRANSACTION = { isolationLevel: "ReadCommitted", maxWait: 2000, timeout: 5000 } as const;
+// Long enough for a learner's own parallel submits to queue behind a slow first one (a cold
+// start in CI took about 2 s), short enough that a stuck row fails instead of hanging.
+const LOCK_TIMEOUT = "5s";
+const TRANSACTION = { isolationLevel: "ReadCommitted", maxWait: 5000, timeout: 10_000 } as const;
 
 /**
  * A learner's quiz attempts, scoped to one user id: every statement names it, and there is

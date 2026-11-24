@@ -1,0 +1,132 @@
+import type { DeliverableKind } from "@/content/types";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { ProgressRefusal } from "./lesson-progress";
+
+type Db = Pick<PrismaClient, "$queryRaw" | "project">;
+
+/**
+ * Where a course's checklist comes from: the compiled content (`contentFingerprints()` in
+ * src/server/fingerprints.ts), one entry per English deliverable, in order, keyed by
+ * `deliverableKey`. Undefined when the content has no such course.
+ */
+export type ProjectItemSource = {
+  projectItems(courseId: string): readonly { key: string; kind: DeliverableKind }[] | undefined;
+};
+/** One item a learner changes: ticked or not, and for a build or ship item, its link. */
+export type ProjectChange = { key: string; done: boolean; href?: string };
+export type ProjectItem = { key: string; done: boolean; href: string | null };
+
+const MAX_ITEMS = 40;
+const MAX_LINK = 2000;
+const LINKABLE: ReadonlySet<DeliverableKind> = new Set(["build", "ship"]);
+const FIELDS: ReadonlySet<string> = new Set(["key", "done", "href"]);
+
+/**
+ * The link as the URL parser writes it, or null: https only, no user name or password, at
+ * most 2,000 characters before and after parsing. A backslash, which JSON would write as two
+ * characters, is refused, so forty links of 2,000 characters fit the table's limit.
+ */
+export function parseLink(text: unknown): string | null {
+  if (typeof text !== "string" || text.length > MAX_LINK) return null;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return null;
+  return url.href.length <= MAX_LINK && !url.href.includes("\\") ? url.href : null;
+}
+
+const refuse = () => new ProgressRefusal("invalid", "projectsRepo: not a valid checklist change");
+
+/**
+ * A learner's project checklists, scoped to one user id: every statement names it, and
+ * there is deliberately nothing here that reads or writes another user's rows. An item is
+ * named by a key made from the content, and only the content's keys are ever written or
+ * returned: a stored key the content no longer has (its title or kind changed) is not read,
+ * and is dropped at the next save (plan section 5.1). Self-reported: a tick or a link is
+ * never proof that anything was done or exists (section 4.5). Whether the learner may open
+ * the course is the caller's question (`courseAccess`).
+ */
+export function projectsRepo(db: Db, userId: string, source: ProjectItemSource) {
+  if (!userId) throw new Error("projectsRepo requires a user id");
+
+  /** Every item of the course, in the content's order, as stored or not yet done. */
+  const list = (items: readonly { key: string }[], stored: unknown): ProjectItem[] => {
+    const map =
+      stored !== null && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+    return items.map(({ key }) => {
+      const value: unknown = Object.hasOwn(map, key) ? (map as Record<string, unknown>)[key] : null;
+      const item = (value !== null && typeof value === "object" ? value : {}) as Record<
+        string,
+        unknown
+      >;
+      return {
+        key,
+        done: item.done === true,
+        href: typeof item.href === "string" ? item.href : null,
+      };
+    });
+  };
+
+  return {
+    /** This learner's checklist for a course: every item, or null for a course not in the content. */
+    async get(courseId: string): Promise<ProjectItem[] | null> {
+      const items = source.projectItems(courseId);
+      if (!items) return null;
+      const row = await db.project.findUnique({
+        where: { userId_courseId: { userId, courseId } },
+        select: { items: true },
+      });
+      return list(items, row?.items);
+    },
+
+    /**
+     * Changes up to forty items and answers the whole checklist. Each change replaces that
+     * item; the others are kept. A link is allowed only on a build or ship item that is
+     * ticked (assumption N19: the link ticks it). One statement merges into the stored
+     * object, so parallel saves of different items all keep their change.
+     */
+    async save(courseId: string, changes: readonly ProjectChange[]): Promise<ProjectItem[]> {
+      const items = source.projectItems(courseId);
+      if (!items) throw new ProgressRefusal("not_found", "projectsRepo: no such course");
+      const kinds = new Map(items.map((item) => [item.key, item.kind]));
+      if (!Array.isArray(changes) || changes.length < 1 || changes.length > MAX_ITEMS)
+        throw refuse();
+      // Keys are written only after the Map has them, into an object with no prototype.
+      const value: Record<string, { done: boolean; href?: string }> = Object.create(null);
+      for (const change of changes as unknown[]) {
+        if (change === null || typeof change !== "object") throw refuse();
+        const { key, done, href } = change as Record<string, unknown>;
+        const kind = typeof key === "string" ? kinds.get(key) : undefined;
+        const shaped = Object.keys(change).every((field) => FIELDS.has(field));
+        if (!kind || !shaped || Object.hasOwn(value, key as string) || typeof done !== "boolean")
+          throw refuse();
+        if (href === undefined) {
+          value[key as string] = { done };
+          continue;
+        }
+        const parsed = parseLink(href);
+        if (!parsed || !LINKABLE.has(kind) || !done) throw refuse();
+        value[key as string] = { done, href: parsed };
+      }
+      // Raw SQL because the merge must be one statement; every value is a bound parameter.
+      const rows = await db.$queryRaw<{ items: unknown }[]>`
+        INSERT INTO "projects" AS p
+          ("id", "user_id", "course_id", "items", "created_at", "updated_at")
+        VALUES (${crypto.randomUUID()}, ${userId}, ${courseId}, ${JSON.stringify(value)}::jsonb,
+          timezone('UTC', now()), timezone('UTC', now()))
+        ON CONFLICT ("user_id", "course_id") DO UPDATE SET
+          "items" = (SELECT COALESCE(jsonb_object_agg(e."key", e."value"), '{}'::jsonb)
+            FROM jsonb_each(p."items" || EXCLUDED."items") AS e
+            WHERE e."key" = ANY(${[...kinds.keys()]}::text[])),
+          "updated_at" = EXCLUDED."updated_at"
+        WHERE p."user_id" = ${userId}
+        RETURNING "items"`;
+      const row = rows[0];
+      if (!row) throw new Error("projectsRepo: the checklist was not returned");
+      return list(items, row.items);
+    },
+  };
+}
