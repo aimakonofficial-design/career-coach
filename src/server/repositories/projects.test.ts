@@ -7,15 +7,16 @@ type Row = Record<string, unknown>;
 type Kind = "learn" | "read" | "build" | "ship" | "watch";
 
 // c1's checklist: one item of each kind, in this order. c2 has none; c3 has 41.
+// Keys are the deliverables' ids (plan item DK1).
 const c1: { key: string; kind: Kind }[] = [
-  { key: "learn-aaaaaaaaaaaa", kind: "learn" },
-  { key: "build-bbbbbbbbbbbb", kind: "build" },
-  { key: "ship-cccccccccccc", kind: "ship" },
-  { key: "read-dddddddddddd", kind: "read" },
-  { key: "watch-eeeeeeeeeeee", kind: "watch" },
+  { key: "d01", kind: "learn" },
+  { key: "d02", kind: "build" },
+  { key: "ship-2", kind: "ship" },
+  { key: "d04", kind: "read" },
+  { key: "d05", kind: "watch" },
 ];
 const many = Array.from({ length: 41 }, (_, i) => ({
-  key: `build-${String(i).padStart(12, "0")}`,
+  key: `d${String(i + 1).padStart(2, "0")}`,
   kind: "build" as Kind,
 }));
 const source = {
@@ -82,7 +83,8 @@ describe("projectsRepo", () => {
     const stored = {
       [build]: { done: true, href: link },
       [learn]: { done: true },
-      "build-000000000000": { done: true, href: "https://old.example.test/" },
+      // An old title-hash key (before DK1) is not read.
+      "build-0123456789ab": { done: true, href: "https://old.example.test/" },
       [read]: { done: "yes" },
     };
     const { repo, project } = fakeDb({ one: { items: stored } });
@@ -104,6 +106,18 @@ describe("projectsRepo", () => {
     expect(missing.project.findUnique).not.toHaveBeenCalled();
   });
 
+  it("reads a link only for an item that is build or ship now, and only one that parses to itself", async () => {
+    const stored = {
+      [learn]: { done: true, href: link },
+      [build]: { done: true, href: "https://Example.test/x y" },
+      [ship]: { done: true, href: link },
+      [watch]: { done: true, href: "javascript:alert(1)" },
+    };
+    const read = await fakeDb({ one: { items: stored } }).repo.get("c1");
+    expect(read?.map((item) => item.href)).toEqual([null, null, link, null, null]);
+    expect(read?.map((item) => item.done)).toEqual([true, true, true, false, true]);
+  });
+
   it("saves in one statement that merges into this learner's row and keeps only the content's keys", async () => {
     const { repo, $queryRaw } = fakeDb({
       raw: [{ items: { [ship]: { done: true, href: link } } }],
@@ -120,7 +134,7 @@ describe("projectsRepo", () => {
     expect(text).toMatch(/jsonb_each\(p\."items" \|\| EXCLUDED\."items"\)/);
     expect(text).toMatch(/WHERE e\."key" = ANY\(\?::text\[\]\)/);
     expect(text).toMatch(/WHERE p\."user_id" = \?/);
-    for (const part of ["u1", "c1", "github", "learn-"]) expect(text).not.toContain(part);
+    for (const part of ["u1", "c1", "github", "d01", "ship-2"]) expect(text).not.toContain(part);
     expect(values.slice(1, 3)).toEqual(["u1", "c1"]);
     expect(JSON.parse(values[3] as string)).toEqual({
       [ship]: { done: true, href: link },
@@ -152,11 +166,16 @@ describe("projectsRepo", () => {
       ["c1", [null], "invalid"],
       ["c1", ["learn"], "invalid"],
       ["c1", [{ key: "learn-ffffffffffff", done: true }], "invalid"],
+      // Shaped like an id, but not one of this course's: refused.
+      ["c1", [{ key: "d06", done: true }], "invalid"],
+      ["c1", [{ key: "d99", done: true }], "invalid"],
+      ["c1", [{ key: "D01", done: true }], "invalid"],
+      ["c1", [{ key: " d01", done: true }], "invalid"],
       ["c1", [{ key: "__proto__", done: true }], "invalid"],
       ["c1", [{ key: "constructor", done: true }], "invalid"],
       ["c1", [{ key: "prototype", done: true }], "invalid"],
       ["c1", [{ key: "toString", done: true }], "invalid"],
-      ["c1", [{ key: ["learn-aaaaaaaaaaaa"], done: true }], "invalid"],
+      ["c1", [{ key: ["d01"], done: true }], "invalid"],
       [
         "c1",
         [

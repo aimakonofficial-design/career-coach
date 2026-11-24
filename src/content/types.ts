@@ -14,6 +14,8 @@ export type Localized<T> = { en: T } & Partial<Record<Exclude<ContentLocale, "en
 export type DeliverableKind = "learn" | "build" | "read" | "ship" | "watch";
 
 export type Deliverable = {
+  /** Stable: the key of its checklist item, the same in every locale, never reused. */
+  id: string;
   kind: DeliverableKind;
   title: string;
   note: string;
@@ -32,6 +34,8 @@ export type CourseSource = {
   deliverables: Localized<Deliverable[]>;
   project: Localized<CourseProject>;
   prerequisites: string[];
+  /** Ids of deliverables removed after publication: never used again in this course. */
+  retired_deliverable_ids?: string[];
   /** Information for authors only; phases are defined by the track files. */
   home_track?: string;
   home_track_phase?: string;

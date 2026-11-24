@@ -1,5 +1,5 @@
 import "server-only";
-import { deliverableKey } from "@/content/deliverable-key";
+import { checklistOf } from "@/content/deliverable-id";
 import { content, type ContentStore } from "./content";
 import type { LessonFingerprints } from "./repositories/lesson-progress";
 import type { PracticeFingerprints } from "./repositories/practice-code";
@@ -25,11 +25,8 @@ export function contentFingerprints(
     lesson: (courseId, n) => store.getScreen("en", courseId, n)?.screen.contentHash,
     practiceTask: (courseId, k) => store.getPractice("en", courseId)?.tasks[k - 1]?.contentHash,
     quizItems: (courseId) => store.getQuiz("en", courseId)?.itemHashes,
-    // Not a fingerprint: the checklist's keys, made from the English deliverables.
-    projectItems: (courseId) =>
-      store.getCourse("en", courseId)?.deliverables.map((item) => ({
-        key: deliverableKey(item),
-        kind: item.kind,
-      })),
+    // Not a fingerprint: the checklist's keys, the English deliverables' ids, checked again
+    // here (plan item DK1); a course whose ids fail the rules has no checklist.
+    projectItems: (courseId) => checklistOf(store.getCourse("en", courseId)?.deliverables),
   };
 }
