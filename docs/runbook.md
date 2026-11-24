@@ -273,12 +273,17 @@ for that:
   brackets) and an optional port: the server does not start with anything else. The script
   is answered at that exact address only (and with a final slash); any other spelling of
   it, such as a percent-encoded dot, is not found.
+- **`/runner/<version>/probe.mjs`**: the probe script (plan phase 2, 4.6), under the same
+  rules and with the worker's policy, but on development and test stages only: on staging
+  and production it is a 404, decided on each request. A worker imports it only when its
+  first message is `probe`; it tries a fixed list of requests that the policy must refuse.
 - **Every response** carries `X-Content-Type-Options: nosniff`, a `Referrer-Policy` of
-  `strict-origin-when-cross-origin` and `X-Frame-Options: DENY`. Every response but the worker's script also forbids
-  framing, with a `Content-Security-Policy` of `frame-ancestors 'none'`. A header set in
-  `next.config.ts` replaces the same header set by a route handler: a site-wide policy
-  added there must keep leaving the worker script's exact address out, as the rule there
-  does now. Everything else under `/runner/` is a page like any other.
+  `strict-origin-when-cross-origin` and `X-Frame-Options: DENY`. Every response but the
+  runner's two scripts also forbids framing, with a `Content-Security-Policy` of
+  `frame-ancestors 'none'`. A header set in `next.config.ts` replaces the same header set by
+  a route handler: a site-wide policy added there must keep leaving the two scripts' exact
+  addresses out, as the rule there does now. Everything else under `/runner/` is a page
+  like any other.
 
 **When Pyodide's version changes** the copy and a unit test fail until the list is reviewed:
 compare the new files with the published package (`npm pack pyodide@<version>`, then
@@ -286,7 +291,7 @@ compare the new files with the published package (`npm pack pyodide@<version>`, 
 `src/runner/protocol.ts` to the same version.
 
 **In front of the server** (a CDN or proxy, when there is one): it must not add a redirect
-under `/pyodide/` or `/runner/`, and must pass the worker script's policy header through
+under `/pyodide/` or `/runner/`, and must pass the runner scripts' policy header through
 unchanged. The application itself has no redirect there, except one that Next's server
 cannot be told to drop: an address with a doubled slash is answered 308 to the same address
 with single slashes (it stays in the same folder; `e2e/runner.spec.ts` pins that).

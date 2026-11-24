@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
+import { PROBE_URL, PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
 
 // Plan phase 2, items R1a and R1b (sections 4.2, 4.6 and 11.4): the worker and Pyodide's
 // files as a browser gets them, and the check page with the client in front of the worker.
@@ -11,7 +11,7 @@ import { PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protoco
 // and WebKit (runner-firefox, runner-webkit), with none skipped: CI checks that after the
 // run (scripts/ci/no-skipped-runner-tests.ts). The slowed and stalled downloads hold the
 // worker's own requests back with page.route, which works in all three engines. The
-// probes arrive with the next part of R1b.
+// probes' journeys arrive with the next part of R1b.
 const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(
   readFileSync(path.join(root, "scripts/pyodide/core-files.json"), "utf8"),
@@ -838,6 +838,45 @@ test.describe("what the server sends", () => {
     }
   });
 
+  test("the probe script: its exact address, with the worker's policy and headers; nothing else answers", async ({
+    request,
+    baseURL,
+  }) => {
+    for (const same of [PROBE_URL, `${PROBE_URL}/`]) {
+      const response = await request.get(same, {
+        maxRedirects: 0,
+        headers: { Origin: "http://other.example.test", "X-Forwarded-Host": "other.example.test" },
+      });
+      expect(response.status(), same).toBe(200);
+      const headers = response.headers();
+      // One policy, exactly the worker's: the page policy's rule leaves this address out.
+      expect(headers["content-security-policy"], same).toBe(policy(originOf(baseURL)));
+      expect(headers["content-type"]).toBe("text/javascript");
+      expect(headers["cache-control"]).toBe("no-cache");
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+      expect(headers["set-cookie"]).toBeUndefined();
+      expect(Object.keys(headers).filter((name) => name.startsWith("access-control"))).toEqual([]);
+      expect(await response.text()).toContain("export async function probe() {");
+    }
+    for (const spelled of [
+      `/runner/${PYODIDE_VERSION.replaceAll(".", "%2E")}/probe.mjs`,
+      `/runner/${PYODIDE_VERSION}/probe%2Emjs`,
+      `/runner/${PYODIDE_VERSION}/probe.mjs%2F`,
+      `/RUNNER/${PYODIDE_VERSION}/probe.mjs`,
+      `/runner/${PYODIDE_VERSION}/PROBE.MJS`,
+      `/runner/${PYODIDE_VERSION}/probe.mjs/x`,
+      "/runner/314.0.7/probe.mjs",
+      "/runner/latest/probe.mjs",
+    ]) {
+      const response = await request.get(spelled, { maxRedirects: 0 });
+      expect(response.status(), spelled).toBe(404);
+      expect(await response.text(), spelled).not.toContain("probe()");
+    }
+    for (const method of ["post", "put", "delete", "patch"] as const) {
+      expect((await request[method](PROBE_URL, { maxRedirects: 0 })).status(), method).toBe(405);
+    }
+  });
+
   test("every page: nosniff, a referrer policy, and no framing", async ({ request }) => {
     for (const address of [
       "/en/sign-in",
@@ -936,6 +975,12 @@ test.describe("one build, promoted", () => {
         headers: { "X-Forwarded-Host": "evil.example.test", Forwarded: "host=evil.example.test" },
       });
       expect(forged.headers.get("content-security-policy")).toBe(policy(promoted));
+
+      // The probe script is for development and test only: the same build, started as
+      // production, does not answer it (decided on the request, not when it was built).
+      const probe = await fetch(`${at}${PROBE_URL}`, { redirect: "manual" });
+      expect(probe.status).toBe(404);
+      expect(await probe.text()).not.toContain("probe()");
 
       for (const locale of ["en", "ru", "uz"]) {
         const page = await fetch(`${at}/${locale}/dev/runner`, { redirect: "manual" });
