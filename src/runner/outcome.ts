@@ -69,11 +69,16 @@ function shownChecks(checks: ChecksReport): ChecksReport {
 /** What to show for a run. A result is shown as the worker gave it: it is not proof (4.5). */
 export function outcomeOf(end: RunEnd): Outcome {
   if (end.kind !== "result") return { kind: end.kind };
-  const { stdout, stderr, error, checks } = end.result;
+  const { stdout, stderr, error, checks, dropped } = end.result;
+  // A stream the worker cut (R3) is shown as cut, whatever of it fits the console.
+  const shownStream = (text: string, lost = 0): ShownText => {
+    const kept = consoleText(text);
+    return { text: kept.text, cut: kept.cut || lost > 0 };
+  };
   return {
     kind: "result",
-    stdout: consoleText(stdout),
-    stderr: consoleText(stderr),
+    stdout: shownStream(stdout, dropped?.stdout),
+    stderr: shownStream(stderr, dropped?.stderr),
     error: error && {
       type: shown(error.type, 200),
       message: shown(error.message),

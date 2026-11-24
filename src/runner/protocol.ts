@@ -3,7 +3,12 @@
  * The worker is plain JavaScript text and cannot import this file: it is the page's side
  * of the agreement, and src/runner/worker-source.ts is the other.
  */
-import { parseSnippetResult, type SnippetPart, type SnippetResult } from "@/content/py-harness";
+import {
+  parseSnippetResult,
+  STREAM_CAP,
+  type SnippetPart,
+  type SnippetResult,
+} from "@/content/py-harness";
 
 /** The installed Pyodide. scripts/pyodide/core-files.json must name the same one (a test). */
 export const PYODIDE_VERSION = "314.0.8";
@@ -89,8 +94,15 @@ export type FromWorker =
   | { type: "failed"; message: string }
   /** The packages a job imports are loaded: the time limit for running starts now. */
   | { type: "loaded"; id: number }
+  /** What the program wrote, as it wrote it (R3). `cut`: the worker keeps no more of this stream. */
+  | { type: "output"; id: number; stream: OutputStream; text: string; cut: boolean }
   /** `result` is null when what the worker sent was not a result, or was over the limits. */
   | { type: "result"; id: number; result: SnippetResult | null };
+
+export const OUTPUT_STREAMS = ["stdout", "stderr"] as const;
+export type OutputStream = (typeof OUTPUT_STREAMS)[number];
+/** The harness keeps STREAM_CAP characters of a stream; JavaScript counts an astral one as two. */
+export const MAX_OUTPUT_TEXT = 2 * STREAM_CAP;
 
 /** One message, and all the messages of one run, may hold this much (plan 4.2, "Output"). */
 export const MAX_MESSAGE_SIZE = 1_000_000;
@@ -161,7 +173,7 @@ function bounded(result: unknown): boolean {
  */
 export function parseWorkerMessage(data: unknown): FromWorker | null {
   if (!isObject(data) || sizeOf(data) > MAX_MESSAGE_SIZE) return null;
-  const { type, id, version, message, result, step, loaded } = data;
+  const { type, id, version, message, result, step, loaded, stream, text, cut } = data;
   if (type === "unsafe" || type === "unsupported") return { type };
   if (type === "step") {
     const known = SELF_TEST_STEPS.find((name) => name === step);
@@ -178,6 +190,13 @@ export function parseWorkerMessage(data: unknown): FromWorker | null {
   }
   if (!isId(id)) return null;
   if (type === "loaded") return { type, id };
+  if (type === "output") {
+    // Exactly its five fields; an oversized text drops the whole message, never a part of it.
+    const known = OUTPUT_STREAMS.find((name) => name === stream);
+    if (!known || Object.keys(data).length !== 5 || typeof cut !== "boolean") return null;
+    if (typeof text !== "string" || text.length > MAX_OUTPUT_TEXT) return null;
+    return { type, id, stream: known, text, cut };
+  }
   if (type !== "result") return null;
   return { type, id, result: bounded(result) ? parseSnippetResult(capped(result)) : null };
 }
