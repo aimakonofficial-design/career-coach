@@ -104,7 +104,7 @@ describe("the number of checks in each lesson", () => {
         totals[lesson] = (await judge(solution, tests)).checks?.total;
       }),
     );
-    expect(totals).toEqual({ 2: 5, 3: 5, 4: 4, 5: 5, 6: 5, 7: 6, 8: 3, 9: 4, 10: 4 });
+    expect(totals).toEqual({ 2: 5, 3: 5, 4: 4, 5: 5, 6: 5, 7: 6, 8: 3, 9: 7, 10: 4 });
   });
 });
 
@@ -193,11 +193,11 @@ describe("the first failure of every untouched starter (snapshot)", () => {
       },
     },
     9: {
-      total: 4,
+      total: 7,
       passed: 0,
       failed: {
         check: 1,
-        line: 1,
+        line: 9,
         source: "assert with_retries(lambda: 7) == 7",
         ...assertion,
         operator: "==",
@@ -649,8 +649,8 @@ const wrong: Wrong[] = [
     passed: 1,
     failed: {
       check: 2,
-      line: 7,
-      source: "assert with_retries(flaky) == 'ok' and len(calls) == 3",
+      line: 16,
+      source: "assert with_retries(flaky) == 'ok'",
       type: "TimeoutError",
       message: "slow",
       learnerLine: 2,
@@ -667,18 +667,18 @@ const wrong: Wrong[] = [
       "        except TimeoutError:",
       "            pass",
     ),
-    passed: 2,
+    passed: 3,
     failed: {
-      check: 3,
-      line: 11,
-      source: def(
-        "try:",
-        "    with_retries(always, attempts=4); raise AssertionError('should re-raise after the last attempt')",
-        "except TimeoutError:",
-        "    assert len(n) == 4, 'exactly attempts calls'",
-      ),
+      check: 4,
+      line: 28,
+      source:
+        "assert outcome(always, attempts=4) == 'TimeoutError', 'the last TimeoutError must be re-raised'",
       ...assertion,
-      message: "should re-raise after the last attempt",
+      message: "the last TimeoutError must be re-raised",
+      operator: "==",
+      left: "'no error'",
+      right: "'TimeoutError'",
+      rightIsLiteral: true,
     },
   },
   {
@@ -693,18 +693,70 @@ const wrong: Wrong[] = [
       "            if i == attempts - 1:",
       "                raise",
     ),
-    passed: 3,
+    passed: 6,
     failed: {
-      check: 4,
-      line: 18,
-      source: def(
-        "try:",
-        "    with_retries(bad); raise AssertionError('ValueError must propagate')",
-        "except ValueError:",
-        "    assert len(m) == 1, 'other exceptions are not retried'",
-      ),
+      check: 7,
+      line: 35,
+      source: "assert len(m) == 1, 'other exceptions are not retried'",
       ...assertion,
       message: "other exceptions are not retried",
+      // ValueError is re-raised after the fifth call, so check 6 passes; the count shows why.
+      operator: "==",
+      left: "5",
+      right: "1",
+      rightIsLiteral: true,
+    },
+  },
+  {
+    lesson: 9,
+    what: "one try too many",
+    code: def(
+      "def with_retries(fn, attempts=5, base=0.5):",
+      "    for i in range(attempts + 1):",
+      "        try:",
+      "            return fn()",
+      "        except TimeoutError:",
+      "            if i == attempts:",
+      "                raise",
+    ),
+    passed: 4,
+    failed: {
+      check: 5,
+      line: 29,
+      source: "assert len(n) == 4, 'exactly attempts calls'",
+      ...assertion,
+      message: "exactly attempts calls",
+      operator: "==",
+      left: "5",
+      right: "4",
+      rightIsLiteral: true,
+    },
+  },
+  {
+    lesson: 9,
+    what: "swallows a ValueError instead of letting it propagate",
+    code: def(
+      "def with_retries(fn, attempts=5, base=0.5):",
+      "    for i in range(attempts):",
+      "        try:",
+      "            return fn()",
+      "        except TimeoutError:",
+      "            if i == attempts - 1:",
+      "                raise",
+      "        except ValueError:",
+      "            return None",
+    ),
+    passed: 5,
+    failed: {
+      check: 6,
+      line: 34,
+      source: "assert outcome(bad) == 'ValueError', 'ValueError must propagate'",
+      ...assertion,
+      message: "ValueError must propagate",
+      operator: "==",
+      left: "'no error'",
+      right: "'ValueError'",
+      rightIsLiteral: true,
     },
   },
   {
@@ -765,5 +817,71 @@ describe("wrong answers and the check that catches them", () => {
     const raises = await judge(`${exercise(2).solution}\nprint(next(countdown(0)))`, tests);
     expect(raises.error).toMatchObject({ part: "code", type: "StopIteration", line: 6 });
     expect(raises.checks).toBeNull();
+  });
+});
+
+/**
+ * Lesson 9 tells the learner that the checks switch off `time.sleep`, so a correct
+ * solution may keep its waiting. These solutions wait between tries (5 seconds in all
+ * if the waits were real). Before them, the job replaces the real `time.sleep` with one
+ * that raises: if the tests' switch let any wait through, a check stops with that error
+ * instead of passing. This does not depend on the speed of the machine. Each job runs
+ * in an interpreter of its own (the pool), because the replacement changes the `time`
+ * module itself.
+ */
+describe("lesson 9: the checks switch off the learner's waiting", () => {
+  const tripwire = def(
+    "import time as _real_time",
+    "def _really_slept(seconds):",
+    "    raise RuntimeError('time.sleep really ran')",
+    "_real_time.sleep = _really_slept",
+    "del _real_time, _really_slept",
+  );
+  const waiting = (imports: string, wait: string) =>
+    def(
+      tripwire,
+      imports,
+      "",
+      "def with_retries(fn, attempts=5, base=0.5):",
+      "    for i in range(attempts):",
+      "        try:",
+      "            return fn()",
+      "        except TimeoutError:",
+      "            if i == attempts - 1:",
+      "                raise",
+      `            ${wait}(base * 2 ** i)`,
+    );
+  const solutions = [
+    { style: "import time; time.sleep(...)", code: waiting("import time", "time.sleep") },
+    {
+      style: "from time import sleep; sleep(...)",
+      code: waiting("from time import sleep", "sleep"),
+    },
+  ];
+
+  it("the tripwire works: without the tests' switch, the first wait is caught", async () => {
+    const calledDirectly = def(
+      "def always():",
+      "    raise TimeoutError()",
+      "with_retries(always, attempts=2)",
+    );
+    for (const { code } of solutions) {
+      const outcome = await pool.run(parts(code, calledDirectly, "run"));
+      expect(outcome).toMatchObject({
+        kind: "result",
+        result: {
+          error: { part: "tests", type: "RuntimeError", message: "time.sleep really ran" },
+        },
+      });
+    }
+  });
+
+  it.each(solutions)("$style passes all 7 checks without waiting", async ({ code }) => {
+    const { tests } = exercise(9);
+    const outcome = await pool.run(parts(code, tests, "checks"));
+    expect(outcome).toMatchObject({
+      kind: "result",
+      result: { error: null, checks: { total: 7, passed: 7, failed: null } },
+    });
   });
 });
