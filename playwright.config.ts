@@ -38,8 +38,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   // Never retry in CI: a test that fails there must fail the run. Locally one retry (two
-  // attempts) is allowed while the intermittent dev-server failure is traced (issue #11);
-  // the first failure keeps its screenshot and trace, and the list reporter names the test.
+  // attempts) is allowed; the first failure keeps its screenshot and trace, and the list
+  // reporter names the test.
   retries: isCI ? 0 : 1,
   // One worker in CI, pinned: a larger runner would otherwise run more at once, and the
   // runner's journeys time out under that load (seen locally with three engines at once).
@@ -48,7 +48,6 @@ export default defineConfig({
   reporter: isCI
     ? [["github"], ["html", { open: "never" }], ["json", { outputFile: E2E_RESULTS }]]
     : "list",
-  // The dev server compiles routes on first hit, so allow for cold starts.
   expect: { timeout: 15_000 },
   use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
   // SPEC section 14: journeys must pass on desktop and on a phone in portrait.
@@ -107,7 +106,10 @@ export default defineConfig({
       // No build: the same .next, started again with the fixture content (plan 11.5).
       command: "pnpm start",
       url: `${FIXTURE_URL}/api/health`,
-      reuseExistingServer: !isCI,
+      // Never reused, locally either: a process already on this port (a foreign one, or a
+      // fixture server of an older build) fails the run at once ("is already used") instead
+      // of serving the journeys something else (follow-up 5 of #104).
+      reuseExistingServer: false,
       timeout: 60_000,
       env: {
         APP_ENV: "test",

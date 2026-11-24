@@ -67,19 +67,28 @@ test("a locked lesson address redirects to the course page, and neither its HTML
   page,
 }, testInfo) => {
   const email = await learner(page, `leak-${testInfo.project.name}`);
-  // What a lesson shows or keeps, in both languages: titles, text, code, tests, checks.
+  // What a lesson shows or keeps, in both languages: titles, text, the example and what
+  // explains it, instructions, code, tests and checks.
   const secrets = (locale: string) =>
     fixtureScreens(second, locale).flatMap((screen) => [
       screen.title,
-      screen.concept.replace(/<[^>]+>/g, ""),
+      screen.concept,
       ...(screen.hook ? [screen.hook] : []),
-      ...(screen.example ? [screen.example.code] : []),
+      ...(screen.example ? [screen.example.code, ...screen.example.explain] : []),
       ...(screen.exercise
-        ? [screen.exercise.starter, screen.exercise.solution, screen.exercise.tests]
+        ? [
+            ...screen.exercise.instructions,
+            screen.exercise.starter,
+            screen.exercise.solution,
+            screen.exercise.tests,
+            screen.exercise.checks,
+          ]
         : []),
     ]);
+  // Split at line ends and at HTML tags, so a sentence with <code> in it is searched for in
+  // the pieces a page would hold.
   const words = [...secrets("en"), ...secrets("ru")]
-    .flatMap((text) => text.split("\n"))
+    .flatMap((text) => text.split(/\n|<[^>]+>/))
     .map((line) => line.trim())
     .filter((line) => line.length >= 8);
   expect(words.length).toBeGreaterThan(20);
@@ -124,5 +133,12 @@ test("a locked lesson address redirects to the course page, and neither its HTML
     expect(open.html.status(), locale).toBe(200);
     expect(leaked(open.htmlText), locale).toContain(title);
     expect(leaked(open.rscText), locale).toContain(title);
+  }
+  // And the pieces this check added (follow-up 2 of #104): an instruction cut at its <code>
+  // and a line explaining the example are found where a lesson shows them.
+  const open = await answers("en", 2);
+  for (const piece of ["that returns n times n.", "is the square."]) {
+    expect(words).toContain(piece);
+    expect(leaked(open.htmlText)).toContain(piece);
   }
 });
