@@ -221,8 +221,33 @@ only starts. Journeys for it are `e2e/*.fixture.spec.ts`, run by the projects
 - **Never set `CONTENT_DIR` or `TEST_NOW` on staging or production**; the server refuses to
   start with either (above). `.content-fixture/` is excluded from the build's file trace
   (`next.config.ts`), and `e2e/fixture-server.spec.ts` fails if a trace lists it.
+- **A `CONTENT_DIR` folder that was never compiled** stops a development or test start with
+  `Invalid environment: CONTENT_DIR: the folder <name> has no manifest.json; compile it
+first …` and exit code 1. Run `pnpm content:build-fixture` (it compiles `.content-fixture`).
 - **A dev server already on port 3000** is reused by a local run, and the fixture server then
   fails to start (`next start` finds no production build). Stop the dev server first.
+- **The fixture server is never reused**, locally either: anything already listening on the
+  next port (3001), a foreign process or a fixture server left from an older build, fails the
+  run at once with Playwright's "is already used". Stop that process (by its pid) and run again.
+- **The two servers share one database and, in the browser, one set of cookies** (cookies
+  are kept per host, not per port), so one sign-in works on both. Staging and production
+  must never share either: each keeps its own database and its own host.
+- **The fixture server's clock is fixed** (`TEST_NOW`), so its rate-limit windows never
+  close: a journey that counts attempts uses a new test user each time, never a shared one.
+- **In CI** the fixture journeys run in the two Chromium jobs, and after each run
+  `scripts/ci/no-skipped-fixture-tests.ts` fails the job if a journey of
+  `e2e/fixture-server.spec.ts` (projects `desktop`, `mobile`) or of a `*.fixture.spec.ts`
+  (`fixture-desktop`, `fixture-mobile`) was skipped, retried, did not run, or is not exactly
+  as listed in `scripts/ci/fixture-journeys.json`. A fixture journey added, renamed or
+  deleted needs that list changed in the same pull request.
+- **What this means for a deployment** (security review of FX1):
+  - A deployable build is made only with the staging or production environment, from a
+    clean checkout. Never deploy a `.next` made by `pnpm test:e2e` or with `APP_ENV=test`.
+  - A `.content-fixture/` folder on a host does nothing unless `CONTENT_DIR` names it on a
+    test or development stage, which staging and production refuse; it still should not be
+    there.
+  - Set `APP_ENV` in the host's environment, never in a `.env` file: a `.env` file that sets
+    `APP_ENV=test` with `CONTENT_DIR` is honoured when the host sets no `APP_ENV`.
 - To check the fixture content by hand:
   `pnpm content:validate --root tests/fixtures/content/e2e --schemas content/schemas`.
 
@@ -326,8 +351,11 @@ worker reports that Python could not be loaded, and runs no code either.
 (`runner.spec.ts`, `runner-probe.spec.ts`, `runner-probe-control.spec.ts`), run in four
 Playwright projects: Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox
 (`runner-firefox`) and WebKit (`runner-webkit`); the last two run those files only. In CI
-they are two jobs that run side by side (one job took 21.5 minutes; plan phase 2, 11.8):
-Chromium's, with Lighthouse, and Firefox and WebKit's. After each run
+they are three jobs that run side by side (plan phase 2, 11.8: a job that passes 15 minutes
+is split, never trimmed): "Playwright desktop (with the fixture server) and Lighthouse"
+(`desktop`, `fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
+`fixture-mobile`) and "Playwright runner (Firefox and WebKit)". Each makes its own build.
+After each run
 `scripts/ci/no-skipped-runner-tests.ts` fails the job if any runner test was skipped or did
 not run in that job's projects, or if the journeys that ran in a project are not exactly
 those listed in `scripts/ci/runner-journeys.json` ("file › describe › title"), and prints
@@ -457,8 +485,12 @@ available"). With the flag off nothing is locked and the passes are not read.
   with a test learner enrolled in a track: lesson 1 of the track's second course redirects to
   the course page; after that learner passes the first course's quiz it opens. Only then set
   it on production, and not before the course page shows the locked state with "Test out
-  available" (plan item K1): until then a learner who follows a lesson link of a locked course
-  is sent back to the course page with no word of why.
+  available" (plan item K1) and the quiz page exists (plan item QZ2): until K1 a learner who
+  follows a lesson link of a locked course is sent back to the course page with no word of
+  why, and until QZ2 a locked learner has no way in the browser to pass a quiz and open it.
+- **Retiring a course in the middle of a track** leaves the course after it locked by the one
+  before the retired course: a course a learner already had open can lock again until they
+  pass that earlier quiz.
 - **Turn it off** by removing the name and restarting: every course of an enrolled track
   opens again; nothing in the database changes.
 - **The end-to-end suite runs with the flag on** (`playwright.config.ts`), on both servers;
@@ -501,7 +533,9 @@ dropdb career_coach_scratch_test
 ## Deploy (not yet set up)
 
 1. Merge the PR to `main` after CI is green and the reviews are done. Vercel builds and
-   deploys to staging.
+   deploys to staging. The build is made from a clean checkout with the stage's own
+   environment, `APP_ENV` set by the host (never by a `.env` file); never deploy a `.next`
+   made by `pnpm test:e2e` or with `APP_ENV=test` (see "The fixture server").
 2. Migrations: `DATABASE_URL=<staging> pnpm db:deploy`. Migrations must be backward compatible
    with the build currently running (add first, remove in a later release).
 3. Check staging: sign in, run the journey you changed.
