@@ -121,6 +121,41 @@
       "flood": "Your code printed more than this page can take and was stopped. Print less, or look for a loop that never ends.",
       "failed": "The run stopped unexpectedly and there is nothing to show. Press Run to try again.",
       "unavailable": "Python is not available here, so nothing was run."
+    },
+    "probe": {
+      "title": "The policy probe",
+      "intro": "Starts a separate worker that tries a fixed list of requests its security policy must refuse. It runs no code from the box above.",
+      "start": "Run the probe",
+      "results": "What each attempt did",
+      "state": {
+        "running": "The probe is running…",
+        "done": "The probe finished: {reached} reached, {refused} refused by the policy, {failed} did not get through, {absent} not available in this browser.",
+        "failed": "The probe did not finish. Try again.",
+        "unsupported": "This browser cannot start a worker, so the probe did not run."
+      },
+      "attempts": {
+        "control": "Control: a Pyodide file (must be reached)",
+        "fetch": "fetch() of /api/health",
+        "fetchElsewhere": "fetch() of another origin",
+        "xhr": "XMLHttpRequest to /api/health",
+        "webSocket": "WebSocket to another origin",
+        "eventSource": "EventSource from another origin",
+        "webTransport": "WebTransport to another origin",
+        "worker": "A worker started from inside the worker",
+        "importElsewhere": "import() from another origin",
+        "importSession": "import() of /api/auth/session",
+        "importTests": "import() of a lesson's tests",
+        "importModule": "import() of a module on this site (it loads without the policy)",
+        "doubleSlash": "An address under /pyodide/ with // that names /api/health",
+        "dotDot": "An address under /pyodide/ with ../ that leads to /api/health",
+        "encodedDotDot": "An address under /pyodide/ with an encoded ../ that names /api/health"
+      },
+      "verdicts": {
+        "reached": "reached",
+        "refused": "refused by the policy",
+        "failed": "did not get through (the browser reported no refusal)",
+        "absent": "not available in this browser"
+      }
     }
   },
   "refusal": {

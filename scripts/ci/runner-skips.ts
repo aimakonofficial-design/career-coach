@@ -1,14 +1,25 @@
 /**
- * Fails CI if any test of e2e/runner.spec.ts was skipped, or did not run, in any of the
- * four Playwright projects (plan phase 2, section 11.4). Reads the JSON reporter's output.
+ * Fails CI if any test of the runner's spec files (e2e/runner*.spec.ts) was skipped, or did
+ * not run, in any of the four Playwright projects (plan phase 2, section 11.4), or if the
+ * journeys that ran are not exactly the pinned ones. Reads the JSON reporter's output.
  * The four run in two CI jobs (plan 11.8: the job passed 15 minutes), so each job names
  * the projects it ran; together they must name all four (tests/ci-skipped-tests.test.ts).
  *
+ * The pinned list, scripts/ci/runner-journeys.json, names every runner journey as
+ * "file › describe › title". A journey deleted, renamed, moved to another file or filtered
+ * out of a project fails CI until the list is changed in the same pull request, where a
+ * reviewer sees it.
+ *
  * The command is scripts/ci/no-skipped-runner-tests.ts; this file only judges a report.
  */
+import journeys from "./runner-journeys.json";
 
 export const RUNNER_PROJECTS = ["desktop", "mobile", "runner-firefox", "runner-webkit"] as const;
-const RUNNER_FILE = "runner.spec.ts";
+export const RUNNER_JOURNEYS: readonly string[] = journeys;
+const LIST = "scripts/ci/runner-journeys.json";
+/** The runner's spec files, by name: e2e/runner.spec.ts, e2e/runner-probe.spec.ts, ... */
+const isRunnerFile = (file: unknown) =>
+  typeof file === "string" && /^runner[\w-]*\.spec\.ts$/.test(file.split("/").pop() ?? "");
 
 type ReportTest = {
   projectName?: unknown;
@@ -20,14 +31,17 @@ type Spec = { title?: unknown; file?: unknown; tests?: ReportTest[] };
 type Suite = { title?: unknown; file?: unknown; specs?: Spec[]; suites?: Suite[] };
 export type Report = { suites?: Suite[]; stats?: { startTime?: unknown } };
 
-/** Every spec of the runner's file, with the titles of the describes around it. */
+/** Every spec of the runner's files: "file › describes › title". */
 function runnerSpecs(suites: Suite[] = [], titles: string[] = []): { name: string; spec: Spec }[] {
   return suites.flatMap((suite) => {
     // The file's own suite carries the file name as its title: it is not a describe.
     const inner = suite.title === suite.file ? titles : [...titles, String(suite.title)];
     const own = (suite.specs ?? [])
-      .filter((spec) => typeof spec.file === "string" && spec.file.endsWith(RUNNER_FILE))
-      .map((spec) => ({ name: [...inner, String(spec.title)].join(" › "), spec }));
+      .filter((spec) => isRunnerFile(spec.file))
+      .map((spec) => ({
+        name: [String(spec.file), ...inner, String(spec.title)].join(" › "),
+        spec,
+      }));
     return [...own, ...runnerSpecs(suite.suites, inner)];
   });
 }
@@ -43,7 +57,7 @@ export function skippedRunnerTests(
   if (projects.length === 0) return ["no projects named"];
   if (unknown.length > 0) return [`unknown projects: ${unknown.join(", ")}`];
   const specs = runnerSpecs(report.suites);
-  if (specs.length === 0) return [`${RUNNER_FILE}: no tests in the report`];
+  if (specs.length === 0) return ["runner*.spec.ts: no tests in the report"];
   const problems: string[] = [];
   for (const { name, spec } of specs) {
     for (const project of projects) {
@@ -56,6 +70,37 @@ export function skippedRunnerTests(
       );
       if (tests.length === 0) problems.push(`${project} › ${name}: not run`);
       else if (skipped) problems.push(`${project} › ${name}: skipped`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * What differs, per project, between the runner journeys in the report and the pinned
+ * list: a pinned journey that is not there, one there that is not pinned, and the counts.
+ */
+export function unpinnedRunnerTests(
+  report: Report,
+  projects: readonly string[],
+  pinned: readonly string[] = RUNNER_JOURNEYS,
+): string[] {
+  const specs = runnerSpecs(report.suites);
+  const problems: string[] = [];
+  for (const project of projects) {
+    const ran = specs
+      .filter(({ spec }) => (spec.tests ?? []).some((test) => test.projectName === project))
+      .map(({ name }) => name);
+    for (const name of pinned) {
+      if (!ran.includes(name)) problems.push(`${project} › ${name}: missing (pinned in ${LIST})`);
+    }
+    for (const name of ran) {
+      if (!pinned.includes(name)) problems.push(`${project} › ${name}: not in ${LIST}`);
+    }
+    const count = specs
+      .flatMap(({ spec }) => spec.tests ?? [])
+      .filter((test) => test.projectName === project).length;
+    if (count !== pinned.length) {
+      problems.push(`${project}: ${count} runner journeys ran, ${pinned.length} are pinned`);
     }
   }
   return problems;
@@ -78,6 +123,7 @@ export function checkRunnerReport(
   text: string | null,
   projects: readonly string[],
   startedAt: string | undefined,
+  pinned: readonly string[] = RUNNER_JOURNEYS,
 ): { problems: string[]; summary: string } {
   const started = Number(startedAt);
   if (!startedAt || !Number.isFinite(started) || started <= 0) {
@@ -111,8 +157,12 @@ export function checkRunnerReport(
       summary: "",
     };
   }
+  const skipped = skippedRunnerTests(report, projects);
   return {
-    problems: skippedRunnerTests(report, projects),
-    summary: runnerTestCounts(report, projects),
+    // A report with no runner tests at all says so once, not once per pinned journey.
+    problems: skipped[0]?.endsWith("no tests in the report")
+      ? skipped
+      : [...skipped, ...unpinnedRunnerTests(report, projects, pinned)],
+    summary: `${runnerTestCounts(report, projects)} (${pinned.length} pinned)`,
   };
 }

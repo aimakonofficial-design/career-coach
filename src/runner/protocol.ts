@@ -13,6 +13,11 @@ export const PYODIDE_BASE = `/pyodide/${PYODIDE_VERSION}/`;
 export const WORKER_URL = `/runner/${PYODIDE_VERSION}/worker.mjs`;
 /** The probe script (plan 4.6), imported by a worker whose first message is "probe". */
 export const PROBE_URL = `/runner/${PYODIDE_VERSION}/probe.mjs`;
+/**
+ * A real module on this site, outside the folders the worker's policy allows: the probe's
+ * same-origin import that would load if the policy did not stop it (development and test).
+ */
+export const PROBE_MODULE_URL = "/dev-probe/module.mjs";
 
 /** The harness's job is built by the worker from `parts` alone: nothing else is sent. */
 export type ToWorker =
@@ -35,6 +40,7 @@ export const PROBE_ATTEMPTS = [
   "importElsewhere",
   "importSession",
   "importTests",
+  "importModule",
   "doubleSlash",
   "dotDot",
   "encodedDotDot",
@@ -46,6 +52,17 @@ export type ProbeAttempt = (typeof PROBE_ATTEMPTS)[number];
  */
 export const PROBE_VERDICTS = ["reached", "refused", "failed", "absent"] as const;
 export type ProbeVerdict = (typeof PROBE_VERDICTS)[number];
+
+/** The probe worker's one message: a verdict for each attempt, in order, or null. */
+export function parseProbeMessage(data: unknown): ProbeVerdict[] | null {
+  if (!isObject(data) || data.type !== "probe" || Object.keys(data).length !== 2) return null;
+  const { results } = data;
+  if (!Array.isArray(results) || results.length !== PROBE_ATTEMPTS.length) return null;
+  const verdicts = results.map((value) => PROBE_VERDICTS.find((verdict) => verdict === value));
+  return verdicts.every((verdict): verdict is ProbeVerdict => verdict !== undefined)
+    ? verdicts
+    : null;
+}
 
 /**
  * What the worker's "progress" counts up to: the bytes of the files Pyodide fetches while

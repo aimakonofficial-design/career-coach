@@ -1,4 +1,4 @@
-import { PROBE_URL, PYODIDE_BASE } from "./protocol";
+import { PROBE_MODULE_URL, PROBE_URL, PYODIDE_BASE } from "./protocol";
 
 /**
  * The probe of the worker's policy (plan phase 2, section 4.6): plain JavaScript held as a
@@ -68,6 +68,7 @@ const ATTEMPTS = [
   ["importElsewhere", "fetch", "http://127.0.0.1:65533/probe/import.mjs", importing],
   ["importSession", "fetch", "/api/auth/session", importing],
   ["importTests", "fetch", "/api/courses/w01-python-that-runs-unattended/lessons/1/tests?locale=en", importing],
+  ["importModule", "fetch", "${PROBE_MODULE_URL}", importing],
   ["doubleSlash", "fetch", "/pyodide//api/health?probe=double-slash", fetching()],
   ["dotDot", "fetch", BASE + "../../api/health?probe=dot-dot", fetching()],
   ["encodedDotDot", "fetch", BASE + "..%2F..%2Fapi/health?probe=encoded", fetching()],
