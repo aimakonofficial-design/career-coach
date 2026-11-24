@@ -38,9 +38,9 @@ order keeps every learner's ticks and links.
 - **Unique within the course**, and at most 40 deliverables per course.
 - **Shared by all locales.** Every locale's list holds the same ids in the same order as English,
   and has as many items. A locale without a list (for example `uz` today) is allowed.
-- **Never changed once published** (merged to `main`), and **never reused**. The 62 courses got
-  `d01`, `d02`, ... in their order of 2026-11-23, once, by `scripts/content/assign-deliverable-ids.ts`;
-  it refuses to renumber, is not run again, and is to be removed.
+- **Never changed once published** (merged to `main`), and **never reused**. The existing 62 courses'
+  ids were assigned once, in order (`d01`, `d02`, ...), on 2026-11-24 (pull request #89); new
+  ids are chosen by hand, and nothing renumbers them.
 
 What an author may do with a published item:
 
