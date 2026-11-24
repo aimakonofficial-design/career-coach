@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "lm-eval internals",
     "note": "Log-likelihood vs generative tasks, few-shot formatting, why MMLU scores vary by prompt format.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Contamination and leaderboard problems",
     "note": "How evals get gamed; decontamination methods.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Your eval suite",
     "note": "A versioned eval package: 5 tasks, fixed prompts, seeds, CIs, a one-command runner producing a JSON report and a chart. Run it on 4 open models.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Внутренности lm-eval",
     "note": "Log-likelihood vs генеративные задачи, форматирование few-shot, почему MMLU зависит от формата промпта.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Контаминация и проблемы лидербордов",
     "note": "Как обходят evals; методы деконтаминации.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Свой набор evals",
     "note": "Версионированный пакет: 5 задач, фиксированные промпты, сиды, доверительные интервалы, запуск одной командой с JSON-отчётом и графиком. Прогони на 4 открытых моделях.",

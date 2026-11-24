@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "3Blue1Brown: Essence of Linear Algebra",
     "note": "All 16 videos. Geometric intuition first.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "MML book ch. 2–3",
     "note": "Vectors, matrices, norms, inner products, orthogonality.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Implement from numpy",
     "note": "Matmul, transpose, projection, Gram-Schmidt. Verify against numpy.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "3Blue1Brown: Essence of Linear Algebra",
     "note": "Все 16 видео. Сначала геометрическая интуиция.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "MML book, гл. 2–3",
     "note": "Векторы, матрицы, нормы, скалярные произведения, ортогональность.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Реализуй на numpy",
     "note": "Умножение матриц, транспонирование, проекция, Грам–Шмидт. Сверь с numpy.",

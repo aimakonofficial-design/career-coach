@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "A Recipe for Training Neural Networks",
     "note": "The debugging checklist every lab engineer uses implicitly.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Experiment tracking with W&B",
     "note": "Log loss, LR, grad norm, throughput. Compare runs.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Mixed precision, checkpointing, GPU basics",
     "note": "`torch.autocast`, saving/restoring optimizer state, `nvidia-smi`, moving to CUDA.",
@@ -50,6 +53,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "CIFAR-10 CNN with proper tooling",
     "note": "Overfit one batch, then full training, LR sweep, checkpoints, W&B dashboard. Target >90% test accuracy.",
@@ -63,6 +67,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "A Recipe for Training Neural Networks",
     "note": "Чеклист отладки, которым негласно пользуется каждый инженер в лаборатории.",
@@ -74,6 +79,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Трекинг экспериментов в W&B",
     "note": "Логируй loss, LR, норму градиента, throughput. Сравнивай запуски.",
@@ -85,6 +91,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Смешанная точность, чекпоинты, основы GPU",
     "note": "`torch.autocast`, сохранение/восстановление состояния оптимизатора, `nvidia-smi`, перенос на CUDA.",
@@ -100,6 +107,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "CNN на CIFAR-10 с нормальным инструментарием",
     "note": "Переобучение на одном батче, затем полное обучение, перебор LR, чекпоинты, дашборд в W&B. Цель >90% на тесте.",

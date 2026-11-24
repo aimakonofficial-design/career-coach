@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "NCCL user guide",
     "note": "Ring and tree all-reduce, all-gather, reduce-scatter; environment variables that matter.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Communication/compute overlap",
     "note": "Bucketing in DDP, prefetch in FSDP, profiling with the PyTorch profiler trace.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Measure your cluster",
     "note": "Write an all-reduce bandwidth benchmark; compare to NVLink/IB theoretical; find the overlap gap in your training trace.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "NCCL user guide",
     "note": "Ring и tree all-reduce, all-gather, reduce-scatter; важные переменные окружения.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Перекрытие коммуникации и вычислений",
     "note": "Bucketing в DDP, prefetch в FSDP, профилирование трассой PyTorch profiler.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Измерь свой кластер",
     "note": "Напиши бенчмарк пропускной способности all-reduce; сравни с теорией NVLink/IB; найди разрыв перекрытия в своей трассе обучения.",

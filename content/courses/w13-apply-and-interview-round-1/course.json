@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Position your CV",
     "note": "Lead with Project 1 numbers. Every bullet: what you built, scale, result.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Coding interview warm-up",
     "note": "30 minutes daily. Arrays, hash maps, two pointers, sliding window in Python.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Send 15 applications",
     "note": "AI startups, inference/platform companies, applied ML teams. Track in a sheet. Ask for referrals from anyone who saw your write-up.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Позиционирование резюме",
     "note": "Начни с чисел Проекта 1. Каждый пункт: что сделано, масштаб, результат.",
@@ -63,6 +67,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Разминка к coding-интервью",
     "note": "30 минут ежедневно. Массивы, хэш-таблицы, два указателя, скользящее окно на Python.",
@@ -74,6 +79,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Отправь 15 откликов",
     "note": "AI-стартапы, inference/платформенные компании, applied ML команды. Веди таблицу. Проси рекомендации у всех, кто видел твой отчёт.",

@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "ReAct and SWE-bench",
     "note": "Agentic loops and the benchmark that drives coding-agent research.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Tool-calling APIs and sandboxes",
     "note": "Function calling formats; executing code safely in containers.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Multi-turn RL environment",
     "note": "A gym-like environment where the model solves small coding tasks with a code-execution tool; reward = tests pass. Run a short GRPO experiment on it.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "ReAct и SWE-bench",
     "note": "Агентные циклы и бенчмарк, который движет исследования coding-агентов.",
@@ -67,6 +71,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Tool-calling API и песочницы",
     "note": "Форматы вызова функций; безопасное выполнение кода в контейнерах.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Многошаговая RL-среда",
     "note": "Gym-подобная среда, где модель решает маленькие задачи на код с инструментом выполнения; награда = тесты прошли. Короткий эксперимент GRPO на ней.",

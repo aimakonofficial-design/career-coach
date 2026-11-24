@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "torch.compile and graph breaks",
     "note": "Inductor, dynamic shapes, how to read what was compiled.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Nsight Systems",
     "note": "Timeline profiling; find CPU launch overhead, sync points, data loader stalls.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "2× your training step",
     "note": "Profile your Project 2 training step; apply compile, fused kernels, better dataloading, activation checkpointing choices. Document each change's effect on MFU.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "torch.compile и graph breaks",
     "note": "Inductor, динамические формы, как читать, что скомпилировалось.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Nsight Systems",
     "note": "Профилирование таймлайна; найди накладные расходы запуска с CPU, точки синхронизации, простои загрузчика.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Ускорь шаг обучения в 2×",
     "note": "Профилируй шаг обучения Проекта 2; применяй compile, fused-ядра, лучшую загрузку данных, выбор activation checkpointing. Документируй влияние каждого изменения на MFU.",

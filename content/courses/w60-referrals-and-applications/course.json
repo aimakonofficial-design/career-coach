@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "ship",
     "title": "Reach out",
     "note": "Message 15 people at target labs whose work you have engaged with (PRs, papers, issues). Specific technical openers, not job asks.",
@@ -36,6 +37,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "ship",
     "title": "Apply",
     "note": "Research Engineer (post-training/RL/data/evals) at Anthropic and OpenAI; MTS Post-Training and RL at xAI; MTS ML at Microsoft AI; MSL at Meta. Plus adjacent labs and inference companies.",
@@ -47,6 +49,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Visa and relocation",
     "note": "Understand H-1B/O-1 and UK Global Talent routes; labs sponsor, but timelines matter.",
@@ -60,6 +63,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "ship",
     "title": "Выйди на связь",
     "note": "Напиши 15 людям из целевых лабораторий, с чьей работой ты взаимодействовала (PR, статьи, issue). Конкретные технические зацепки, не просьбы о работе.",
@@ -83,6 +87,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "ship",
     "title": "Откликайся",
     "note": "Research Engineer (post-training/RL/data/evals) в Anthropic и OpenAI; MTS Post-Training and RL в xAI; MTS ML в Microsoft AI; MSL в Meta. Плюс смежные лаборатории и inference-компании.",
@@ -94,6 +99,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "Визы и релокация",
     "note": "Разберись в H-1B/O-1 и UK Global Talent; лаборатории спонсируют, но сроки важны.",

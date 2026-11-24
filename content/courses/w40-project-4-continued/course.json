@@ -13,18 +13,21 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Close the gap or explain it",
     "note": "Run the two or three experiments that would explain the discrepancy.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "ship",
     "title": "Publish",
     "note": "Blog post + repo. Share with the authors and your network.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Constitutional AI",
     "note": "Anthropic's approach to AI feedback; essential for an Anthropic interview.",
@@ -38,18 +41,21 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Закрой разрыв или объясни его",
     "note": "Проведи два-три эксперимента, которые объяснят расхождение.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "ship",
     "title": "Опубликуй",
     "note": "Пост в блоге + репозиторий. Поделись с авторами и своей сетью.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Constitutional AI",
     "note": "Подход Anthropic к обратной связи от ИИ; обязательно для собеседования в Anthropic.",
