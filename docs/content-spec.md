@@ -145,9 +145,18 @@ that raises. The learner is told "check 2 of 5 failed", so what counts as a chec
   on its own (`test_evens_empty()`, also `print(...)`). Checks are numbered from 1 in the
   order they are written.
 - **Everything else is setup** and has no number: `import`, an assignment, `def`, `class`,
-  `for`, `if`, `with`. An `assert` inside a `for`, an `if` or a function is not a check of its
-  own. If a setup statement raises, the learner is shown that statement and the error, with
-  no check number.
+  `for`, `if`, `with`. If a setup statement raises, the learner is shown that statement and
+  the error, with no check number.
+- **Every `assert` is a top-level statement** [owner decision 2026-11-22, `docs/decisions/0013`,
+  item 5]. An `assert` inside a `try`, `except`, `else`, `finally`, `for`, `while`, `if`,
+  `match`, `with`, a function or a class is a validator error.
+- **To check that code raises,** define a small helper in the tests that calls the code and
+  returns what happened (the exception's type name, or `'no error'`), then assert on its
+  result at the top level: `assert outcome(bad) == 'ValueError', 'ValueError must propagate'`.
+  Do not raise `AssertionError` by hand inside a `try`.
+- **To keep a check fast when the learner's code may wait,** replace the waiting in the tests'
+  setup (course 1, lesson 9 rebinds `time` and `sleep` in the learner's namespace); do not
+  rely on the 10-second limit.
 - **Splitting or joining asserts changes the count.** `assert a == 1 and b == 2` is one check;
   `assert a == 1` and `assert b == 2` on two lines (or on one line with `;`) are two. Editing
   the tests of a published lesson therefore changes "check n of m" for everyone.
