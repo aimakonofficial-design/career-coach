@@ -83,7 +83,7 @@ is added to the commands (on the row of `pnpm content:build`, to keep the file u
 lines) and the kept-ids check to the list of CI gates; some other lines of `CLAUDE.md` were
 re-wrapped or tightened to stay under 150 lines, and the pull request description lists each,
 as the owner asked. Item 3: `docs/content-spec.md` says that `--no-exec` runs the structure
-rules plus X10 (about two seconds, where it said "a second or less"), and the list of forms
+rules plus X10 (a few seconds, where it said "a second or less"), and the list of forms
 an `assert` must not be nested in is completed with `except*`, `async def`, `async for`,
 `async with`, `elif` and the `else` of a loop.
 

@@ -742,7 +742,7 @@ Line numbers are as at 5b808e0; P0 and E0 have since changed some of these files
 
 ## 12. Security: for the security agent
 
-**When it runs.** SPEC 14: "Run before phases 2, 4 and 6 merge". Items merge one at a time, so the reading used (still an assumption, question 3): the agent reads the plan before any code (done on 3ee39b5 and bd44d87; this revision goes to it again); it reviews every pull request marked "Sec"; it audits the whole phase before the stop condition. Order: S1 (in review), then R1a with R1b, then D1, A1, QZ1 with V1, T1.
+**When it runs.** SPEC 14: "Run before phases 2, 4 and 6 merge". Items merge one at a time, so the reading used (still an assumption, question 3): the agent reads the plan before any code (done on 3ee39b5 and bd44d87; this revision goes to it again); it reviews every pull request marked "Sec"; it audits the whole phase before the stop condition. Order: S1 (merged, #46), then R1a with R1b, then D1, A1, QZ1 with V1, T1.
 
 **What this revision changes for security:** quizzes open on every course (threat 3); the lock rule and its reserved plan reason (threat 11); a new operator-only table (threat 19); a workflow that restores a cached file into a job (threat 20); a dialog on the lesson page; the project's stored shape.
 
