@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getEnv, isLocalStage } from "@/server/env";
+import { ProbeCheck } from "./probe-check";
 import { RunnerCheck } from "./runner-check";
 
 // Not a screen for learners: the runner is tried here before any lesson uses it. Decided
@@ -18,6 +19,7 @@ export default async function DevRunnerPage({ params }: { params: Promise<{ loca
       <h1 className="text-xl font-semibold">{t("title")}</h1>
       <p className="text-muted-foreground">{t("intro")}</p>
       <RunnerCheck />
+      <ProbeCheck />
     </main>
   );
 }

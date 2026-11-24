@@ -46,8 +46,12 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
     // The runner in the other two engines (plan phase 2, section 11.4): its spec only.
-    { name: "runner-firefox", testMatch: "runner.spec.ts", use: { ...devices["Desktop Firefox"] } },
-    { name: "runner-webkit", testMatch: "runner.spec.ts", use: { ...devices["Desktop Safari"] } },
+    {
+      name: "runner-firefox",
+      testMatch: "runner*.spec.ts",
+      use: { ...devices["Desktop Firefox"] },
+    },
+    { name: "runner-webkit", testMatch: "runner*.spec.ts", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
     // CI tests the production build; locally the dev server is faster to start.
