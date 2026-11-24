@@ -390,10 +390,11 @@ spaced-review queue and their project checklists.
   the review page removes that question from a learner's queue when they meet it.
 - **Never edit a review row's schedule by hand** to make questions due; `question_ref`
   (`<courseId>#<0 to 9>`) and the schedule's ranges are enforced by the database.
-- **A project checklist is keyed by the deliverable's kind and English title** (a hash).
-  Changing a deliverable's English title or kind in the content hides every learner's tick
-  and link on it, and their next save removes them; restore a backup to bring them back.
-  Links are stored as learners pasted them (parsed, https only): never fetch or open them
+- **A project checklist is keyed by the deliverable's stable id** (`d01`, ...; plan item
+  DK1), so a changed title, kind or order keeps learners' ticks. A removed deliverable's id is
+  retired in its `course.json`; its ticks are no longer shown and go at the learner's next
+  save. Retiring a whole course (`content/retired-courses.json`) leaves its learners' rows in
+  place by design: never delete them by hand. Links are stored as learners pasted them (parsed, https only): never fetch or open them
   from an operator's account.
 - **Deleting a user** deletes their rows in all three tables.
 - **Rolling the migration back** (`20261123170112_quiz_review_tables/down.sql`) drops all

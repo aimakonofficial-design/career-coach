@@ -57,13 +57,18 @@ What an author may do with a published item:
   longer shown and is dropped at their next save.
 - **Remove or rename a whole course** (its folder): a published course id is never renamed;
   change its title instead. A deliberate removal is recorded in a list of retired course ids,
-  which are never reused (owner, 2026-11-24): delete the course folder, add its id to
-  `content/retired-courses.json` (`{"retired_course_ids": ["w07-old-course"]}`, schema
-  `content/schemas/retired-courses.schema.json`), and take it out of every track and every
-  prerequisite list. A retired course id never leaves that list, and no course folder may use it
-  again (rule C5); a track or prerequisite that still names it is an error that says it is
-  retired. Without that entry, CI refuses a removed or renamed course. A "rename" is therefore a
-  removal plus a new course: learners' progress does not follow it.
+  which are never reused (owner, 2026-11-24). To remove a course, in one pull request:
+  1. delete its folder `content/courses/<id>/`;
+  2. add its id to `content/retired-courses.json` (`{"retired_course_ids": ["w07-old-course"]}`,
+     schema `content/schemas/retired-courses.schema.json`);
+  3. take it out of every track (`phases` and `assumes`) and every other course's
+     `prerequisites`.
+
+  A retired course id never leaves that list, and no course folder may use it again (rule C5);
+  a track or prerequisite that still names it is an error that says it is retired. Without the
+  entry, CI refuses a removed or renamed course. A "rename" is therefore a removal plus a new
+  course: learners' progress does not follow it, and their rows for the old id stay in the
+  database.
 
 The validator reports a missing, malformed or repeated id, a 41st deliverable, a locale whose ids
 differ from English, and a retired id still in use, each as an error naming the course, the

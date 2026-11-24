@@ -371,9 +371,11 @@ describe("course rules", () => {
         errors((e, t) => {
           t.retiredCourseIds = ["w00-gone"];
           t.tracks[0]!.track.phases[0]!.courses.push("w00-gone");
+          t.tracks[0]!.track.assumes = ["w00-gone"];
           e.course!.prerequisites = ["w00-gone"];
         }),
       ).toEqual([
+        'error C2 tracks/fixture.json /assumes/0: assumes "w00-gone", but that course is retired',
         'error C2 tracks/fixture.json /phases/0/courses/1: lists "w00-gone", but that course is retired',
         `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-gone" is a retired course`,
       ]);

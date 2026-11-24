@@ -57,7 +57,7 @@ describe("keptIdProblems (plan item DK1, rule 12)", () => {
     ]);
   });
 
-  it("refuses a course whose course.json is gone: removing or renaming one is not supported yet", () => {
+  it("refuses a course whose course.json is gone unless its id is retired (never renamed)", () => {
     expect(keptIdProblems(base, {})).toEqual([
       "course w01-a is on main, but its course.json is gone; a published course id is never renamed (change its title instead), and a course is removed only by adding its id to content/retired-courses.json",
     ]);
@@ -137,6 +137,30 @@ describe("checkKeptIds against a git repository", () => {
     expect(checkKeptIds(repo, retiredBase, "main").problems).toEqual([
       "course w02-b is retired on main but no longer in retired-courses.json; a retired course id stays retired and is never used again",
     ]);
+    // A retired list that is not a list of strings is an error of this check itself.
+    for (const value of [
+      '{"retired_course_ids": "w02-b"}',
+      '{"retired_course_ids": [7]}',
+      "{}",
+      "[nope",
+    ]) {
+      writeFileSync(path.join(repo, "content/retired-courses.json"), value);
+      const message =
+        value === "[nope"
+          ? "content/retired-courses.json: could not be read as JSON"
+          : 'content/retired-courses.json: "retired_course_ids" must be a list of course ids';
+      expect(checkKeptIds(repo, retiredBase, "main").problems[0], value).toBe(message);
+    }
+    writeFileSync(
+      path.join(repo, "content/retired-courses.json"),
+      JSON.stringify({ retired_course_ids: ["w02-b"] }),
+    );
+    // A course.json that is there but unreadable is reported once, as unreadable.
+    writeFileSync(path.join(repo, "content/courses/w01-a/course.json"), "{ broken");
+    expect(checkKeptIds(repo, retiredBase, "main")).toEqual({
+      compared: 2,
+      problems: ["w01-a: course.json could not be read as JSON"],
+    });
     expect(() => checkKeptIds(repo, "0".repeat(40))).toThrow();
     expect(() => checkKeptIds(repo, "--output=/tmp/x")).toThrow(/not a commit/);
   });

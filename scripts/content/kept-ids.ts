@@ -4,8 +4,9 @@
  * docs/content-spec.md, section 1.1). One tree cannot show that, so on a pull request this
  * compares each course.json with the base commit's: every id there must still be a live id
  * or in `retired_deliverable_ids`, and every retired id must still be retired. A course on
- * the base whose course.json is gone (removed, or its folder renamed) is an error: how a
- * deliberate course removal is recorded is not decided yet, so the check fails closed.
+ * the base whose course.json is gone (removed, or its folder renamed) is an error unless its
+ * id is in content/retired-courses.json, and a course id retired on the base must stay on
+ * that list (owner, 2026-11-24: a published course id is never renamed or reused).
  *
  * Reads files and runs `git ls-tree` and `git show`; no course code, no network, no secrets.
  */
@@ -31,13 +32,27 @@ export function idsOf(text: string): CourseIds {
   return { live: [...live], retired: strings(course.retired_deliverable_ids) };
 }
 
-/** The ids in a retired-courses.json (owner, 2026-11-24). */
-export const retiredCoursesOf = (text: string): string[] =>
-  strings((JSON.parse(text) as { retired_course_ids?: unknown }).retired_course_ids);
+/**
+ * The ids in a retired-courses.json (owner, 2026-11-24). Throws unless the file is JSON whose
+ * `retired_course_ids` is an array of strings, so this check never depends on the validator.
+ */
+export function retiredCoursesOf(text: string): string[] {
+  let list: unknown;
+  try {
+    list = (JSON.parse(text) as { retired_course_ids?: unknown } | null)?.retired_course_ids;
+  } catch {
+    throw new Error("could not be read as JSON");
+  }
+  if (!Array.isArray(list) || strings(list).length !== list.length) {
+    throw new Error('"retired_course_ids" must be a list of course ids');
+  }
+  return list as string[];
+}
 
 export function keptIdProblems(
   base: Record<string, CourseIds>,
-  head: Record<string, CourseIds>,
+  /** null: the course.json is there but unreadable (reported by the caller). */
+  head: Record<string, CourseIds | null>,
   baseName = "main",
   retiredCourses: { base: string[]; head: string[] } = { base: [], head: [] },
 ): string[] {
@@ -52,6 +67,7 @@ export function keptIdProblems(
   }
   for (const [course, before] of Object.entries(base)) {
     const after = head[course];
+    if (after === null) continue;
     if (!after) {
       if (retiredNow.has(course)) continue; // removed on purpose
       problems.push(
@@ -110,13 +126,13 @@ export function checkKeptIds(
     if (match) before[match[1]!] = idsOf(show(file));
     if (file === RETIRED) retiredCourses.base = retiredCoursesOf(show(file));
   }
-  const after: Record<string, CourseIds> = {};
+  const after: Record<string, CourseIds | null> = {};
   const problems: string[] = [];
   if (existsSync(path.join(repo, RETIRED))) {
     try {
       retiredCourses.head = retiredCoursesOf(readFileSync(path.join(repo, RETIRED), "utf8"));
-    } catch {
-      problems.push(`${RETIRED} could not be read as JSON`);
+    } catch (error) {
+      problems.push(`${RETIRED}: ${(error as Error).message}`);
     }
   }
   const dir = path.join(repo, "content/courses");
@@ -126,12 +142,13 @@ export function checkKeptIds(
     try {
       after[id] = idsOf(readFileSync(file, "utf8"));
     } catch {
+      after[id] = null;
       problems.push(`${id}: course.json could not be read as JSON`);
     }
   }
   // A course new in the pull request has nothing published to keep.
   return {
-    compared: Object.keys(after).length,
+    compared: Object.values(after).filter(Boolean).length,
     problems: [...problems, ...keptIdProblems(before, after, baseName, retiredCourses)],
   };
 }

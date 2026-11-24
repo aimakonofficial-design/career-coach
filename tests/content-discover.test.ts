@@ -304,6 +304,10 @@ describe("discover", () => {
       "error F2 retired-courses.json /retired_course_ids/0: must be a course id: w, two digits, then lowercase words joined by hyphens (w01-like-this)",
     ]);
     expect(broken.tree.retiredCourseIds).toEqual([]);
+    writeFileSync(path.join(root, "retired-courses.json"), "{ nope");
+    expect(brief(discover(root, schemas).findings, "error")).toEqual([
+      expect.stringMatching(/^error F1 retired-courses\.json: is not valid JSON/),
+    ]);
   });
 
   it("F3: a tree with no course folders does not pass", () => {
