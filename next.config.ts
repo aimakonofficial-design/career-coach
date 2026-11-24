@@ -40,11 +40,12 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // Not the worker's script: a header set here replaces the one a route handler
-        // sets, and that response must carry the worker's own policy and no other. Only
-        // its exact address is left out (with the final slash Next also answers it on), so
-        // a "not found" under /runner/ is a page like any other.
-        source: `/((?!runner/${version}/worker\\.mjs/?$).*)`,
+        // Not the runner's two scripts, the worker and the probe: a header set here
+        // replaces the one a route handler sets, and those responses must carry the
+        // worker's own policy and no other. Only their exact addresses are left out (with
+        // the final slash Next also answers them on), so a "not found" under /runner/ is a
+        // page like any other.
+        source: `/((?!runner/${version}/(?:worker|probe)\\.mjs/?$).*)`,
         headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }],
       },
       {

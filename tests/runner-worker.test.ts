@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWorkerMessage, PYODIDE_BASE } from "../src/runner/protocol";
+import { parseWorkerMessage, PROBE_URL, PYODIDE_BASE } from "../src/runner/protocol";
 import { WORKER_SOURCE } from "../src/runner/worker-source";
 
 // The worker's text, run here with stand-ins for what a worker has: fetch, import() and
@@ -15,7 +15,13 @@ async function settle() {
 }
 
 function world(
-  options: { fetch?: Fetch; wasm?: boolean; load?: () => Promise<unknown>; reports?: string } = {},
+  options: {
+    fetch?: Fetch;
+    wasm?: boolean;
+    load?: () => Promise<unknown>;
+    reports?: string;
+    probe?: (...args: unknown[]) => Promise<unknown>;
+  } = {},
 ) {
   const posted: Posted[] = [];
   const requests: string[] = [];
@@ -66,13 +72,14 @@ function world(
       await response.arrayBuffer();
       return pyodide;
     });
+  const probe = options.probe ?? (() => Promise.resolve(["reached", "refused"]));
   const dynamicImport = (address: string) => {
     imports.push(address);
-    return Promise.resolve({ loadPyodide: load });
+    return Promise.resolve(address === PROBE_URL ? { probe } : { loadPyodide: load });
   };
-  // `import(` is syntax and cannot be handed in: the one call is renamed for this test.
-  const text = WORKER_SOURCE.replace("await import(", "await __import(");
-  expect(text).not.toBe(WORKER_SOURCE);
+  // `import(` is syntax and cannot be handed in: both calls are renamed for this test.
+  const text = WORKER_SOURCE.replaceAll("await import(", "await __import(");
+  expect(text.match(/__import\(/g)).toHaveLength(2);
   new Function("self", "__import", "WebAssembly", text)(
     self,
     dynamicImport,
@@ -230,7 +237,7 @@ describe("the worker's messages", () => {
 
   it("ignores what is not a message, a second init, and a run before it is ready", async () => {
     const w = world();
-    for (const junk of [null, undefined, 7, "run", [], {}, { type: "run" }, { type: "probe" }]) {
+    for (const junk of [null, undefined, 7, "run", "probe", [], {}, { type: "run" }]) {
       w.send(junk);
     }
     w.send({ type: "init", harness: 7 });
@@ -274,5 +281,100 @@ describe("the worker's messages", () => {
     await settle();
     expect(running.posted.at(-1)?.type).toBe("failed");
     expect(running.jobs).toEqual([]);
+  });
+});
+
+describe("the probe branch (plan 4.6: a probe never shares a worker with a program)", () => {
+  it("probe as the first message imports only the probe script's fixed address and posts what it returns", async () => {
+    const asked: unknown[][] = [];
+    const w = world({
+      probe: (...args) => {
+        asked.push(args);
+        return Promise.resolve(["reached", "refused", "absent"]);
+      },
+    });
+    w.send({ type: "probe", code: "print(1)", address: "/api/health", harness: "HARNESS" });
+    await settle();
+    expect(w.imports).toEqual([PROBE_URL]);
+    // Nothing from the message reaches the probe: it is called with nothing.
+    expect(asked).toEqual([[]]);
+    expect(w.posted).toEqual([{ type: "probe", results: ["reached", "refused", "absent"] }]);
+    // No self-test, no Pyodide: the probe's own control is the first entry of its list.
+    expect(w.requests).toEqual([]);
+  });
+
+  it("after a probe, init and run are refused: nothing is loaded and no code runs", async () => {
+    const w = world();
+    w.send({ type: "probe" });
+    await settle();
+    w.send(init);
+    w.send({ type: "run", id: 1, parts });
+    w.send({ type: "probe" });
+    await settle();
+    expect(w.imports).toEqual([PROBE_URL]);
+    expect(w.harness()).toBeNull();
+    expect(w.jobs).toEqual([]);
+    expect(w.requests).toEqual([]);
+    expect(w.posted).toHaveLength(1);
+  });
+
+  it("after init, probe is refused: the probe script is never imported beside a program", async () => {
+    const w = world();
+    w.send(init);
+    await settle();
+    const before = w.posted.length;
+    w.send({ type: "probe" });
+    await settle();
+    expect(w.imports).toEqual([`${PYODIDE_BASE}pyodide.mjs`]);
+    expect(w.posted).toHaveLength(before);
+    w.send({ type: "run", id: 3, parts });
+    await settle();
+    expect(w.imports).not.toContain(PROBE_URL);
+  });
+
+  it("a probe sent while one runs is refused too, and a failing probe script ends as failed", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const slow = world({ probe: () => new Promise((resolve) => (finish = resolve)) });
+    slow.send({ type: "probe" });
+    slow.send({ type: "probe" });
+    slow.send(init);
+    await settle();
+    expect(slow.imports).toEqual([PROBE_URL]);
+    finish(["reached"]);
+    await settle();
+    expect(slow.posted).toEqual([{ type: "probe", results: ["reached"] }]);
+
+    const broken = world({ probe: () => Promise.reject(new Error("no probe script here")) });
+    broken.send({ type: "probe" });
+    await settle();
+    expect(broken.posted).toEqual([{ type: "failed", message: "no probe script here" }]);
+  });
+
+  it("nothing is imported or posted for any other message", async () => {
+    const others: unknown[] = [
+      { type: "Probe" },
+      { type: "probe " },
+      { type: ["probe"] },
+      { type: { toString: () => "probe" } },
+      { kind: "probe" },
+      { type: "probes" },
+      { type: "step" },
+      { type: "ready" },
+      { type: "result", id: 1 },
+      { type: "init" },
+      { type: "init", harness: null },
+      { type: "run", id: 1, parts },
+      "probe",
+      ["probe"],
+      null,
+    ];
+    for (const message of others) {
+      const w = world();
+      w.send(message);
+      await settle();
+      expect(w.imports, JSON.stringify(message)).toEqual([]);
+      expect(w.posted, JSON.stringify(message)).toEqual([]);
+      expect(w.requests, JSON.stringify(message)).toEqual([]);
+    }
   });
 });
