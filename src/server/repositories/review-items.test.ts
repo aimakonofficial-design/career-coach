@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ProgressRefusal } from "./lesson-progress";
-import { reviewItemsRepo } from "./review-items";
+import { REVIEWS_PER_DAY, reviewItemsRepo, utcDayStart } from "./review-items";
 
 type Db = Parameters<typeof reviewItemsRepo>[0];
 type Row = Record<string, unknown>;
@@ -12,7 +12,8 @@ const fingerprints = {
 };
 const at = new Date("2026-11-23T12:00:00.000Z");
 const tomorrow = new Date("2026-11-24T00:00:00.000Z");
-const next = { dueAt: tomorrow, intervalDays: 1, ease: 2.5, repetitions: 1, reviewedAt: at };
+const next = { dueAt: tomorrow, intervalDays: 1, ease: 2.5, repetitions: 1 };
+const schedule = () => next;
 const stored = (index: number, itemHash: string) => ({
   questionRef: `${course}#${index}`,
   itemHash,
@@ -23,17 +24,33 @@ const stored = (index: number, itemHash: string) => ({
   lastReviewedAt: null,
 });
 
-function fakeDb(answers: { raw?: Row[]; many?: Row[]; one?: Row | null; count?: number } = {}) {
-  const $queryRaw = vi.fn(async (...[]: [TemplateStringsArray, ...unknown[]]) => answers.raw ?? []);
+function fakeDb(
+  answers: {
+    raw?: Row[];
+    many?: Row[];
+    one?: Row | null;
+    count?: number;
+    updated?: number;
+    user?: Row[];
+  } = {},
+) {
+  const $queryRaw = vi.fn(async (...[strings]: [TemplateStringsArray, ...unknown[]]) =>
+    strings.join("?").includes('"users"') ? (answers.user ?? [{ id: "u1" }]) : (answers.raw ?? []),
+  );
   const reviewItem = {
     findMany: vi.fn(async (...[]: [Row]) => answers.many ?? []),
     findUnique: vi.fn(async (...[]: [Row]) => answers.one ?? null),
-    updateMany: vi.fn(async (...[]: [Row]) => ({ count: answers.count ?? 0 })),
+    // Under the locks the row read is the row written: one, unless a test says otherwise.
+    updateMany: vi.fn(async (...[]: [Row]) => ({ count: answers.updated ?? 1 })),
     deleteMany: vi.fn(async (...[]: [Row]) => ({ count: answers.count ?? 0 })),
     count: vi.fn(async (...[]: [Row]) => answers.count ?? 0),
   };
-  const db = { $queryRaw, reviewItem } as unknown as Db;
-  return { db, repo: reviewItemsRepo(db, "u1", fingerprints), $queryRaw, reviewItem };
+  const tx = { $queryRaw, reviewItem };
+  const $transaction = vi.fn(async (...[fn]: [(client: typeof tx) => Promise<unknown>, Row?]) =>
+    fn(tx),
+  );
+  const db = { $queryRaw, $transaction, reviewItem } as unknown as Db;
+  return { db, repo: reviewItemsRepo(db, "u1", fingerprints), $queryRaw, $transaction, reviewItem };
 }
 
 describe("reviewItemsRepo", () => {
@@ -116,7 +133,7 @@ describe("reviewItemsRepo", () => {
   });
 
   it("asks the database nothing for a malformed reference", async () => {
-    const { repo, reviewItem } = fakeDb({ count: 1 });
+    const { repo, reviewItem, $transaction } = fakeDb({ count: 1 });
     const malformed = [
       `${course}#10`,
       `${course}#-1`,
@@ -130,26 +147,117 @@ describe("reviewItemsRepo", () => {
     for (const ref of malformed) {
       expect(await repo.get(ref), ref).toBeNull();
       expect(await repo.remove(ref), ref).toBe(false);
-      expect(await repo.reschedule(ref, next), ref).toBe(false);
+      expect(await repo.reschedule(ref, at, schedule), ref).toEqual({ outcome: "not_due" });
     }
     // Well formed, and the content has no such question: nothing to reschedule against.
-    expect(await repo.reschedule(`${course}#3`, next)).toBe(false);
-    expect(await repo.reschedule("w02-none#0", next)).toBe(false);
+    expect(await repo.reschedule(`${course}#3`, at, schedule)).toEqual({ outcome: "not_due" });
+    expect(await repo.reschedule("w02-none#0", at, schedule)).toEqual({ outcome: "not_due" });
     expect(Object.values(reviewItem).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+    expect($transaction).not.toHaveBeenCalled();
   });
 
-  it("reschedules only a due, unchanged question of this learner, in one statement", async () => {
-    const { repo, reviewItem } = fakeDb({ count: 1 });
-    expect(await repo.reschedule(`${course}#2`, next)).toBe(true);
+  it("reschedules in one transaction: the learner's row and the question's row locked, then read, counted and written, all for this learner", async () => {
+    const seen: unknown[] = [];
+    const { repo, reviewItem, $queryRaw, $transaction } = fakeDb({
+      one: stored(2, "q2"),
+      count: 4,
+    });
+    const result = await repo.reschedule(`${course}#2`, at, (state) => {
+      seen.push(state);
+      return next;
+    });
+    expect(result).toEqual({ outcome: "rescheduled", answeredToday: 5 });
+    // The schedule is computed from the row as read under the lock, and from nothing else.
+    expect(seen).toEqual([{ intervalDays: 0, ease: 2.5, repetitions: 0 }]);
+    expect($transaction.mock.calls[0]?.[1]).toEqual({
+      isolationLevel: "ReadCommitted",
+      maxWait: 5000,
+      timeout: 10_000,
+    });
+    const statements = $queryRaw.mock.calls.map(([strings, ...values]) => ({
+      text: strings.join("?").replace(/\s+/g, " ").trim(),
+      values,
+    }));
+    expect(statements).toEqual([
+      { text: "SELECT set_config('lock_timeout', ?, true)", values: ["5s"] },
+      {
+        text: 'SELECT "id" FROM "users" WHERE "id" = ? FOR NO KEY UPDATE',
+        values: ["u1"],
+      },
+      {
+        text: 'SELECT 1 FROM "review_items" WHERE "user_id" = ? AND "question_ref" = ? FOR UPDATE',
+        values: ["u1", `${course}#2`],
+      },
+    ]);
+    expect(reviewItem.findUnique.mock.calls[0]?.[0]).toMatchObject({
+      where: { userId_questionRef: { userId: "u1", questionRef: `${course}#2` } },
+    });
+    // Today's answers: this learner's, from 00:00 UTC of the answer's day.
+    expect(reviewItem.count.mock.calls[0]?.[0]).toEqual({
+      where: { userId: "u1", lastReviewedAt: { gte: new Date("2026-11-23T00:00:00.000Z") } },
+    });
     expect(reviewItem.updateMany.mock.calls[0]?.[0]).toEqual({
       where: { userId: "u1", questionRef: `${course}#2`, itemHash: "q2", dueAt: { lte: at } },
       data: { dueAt: tomorrow, intervalDays: 1, ease: 2.5, repetitions: 1, lastReviewedAt: at },
     });
-    expect(await fakeDb({ count: 0 }).repo.reschedule(`${course}#2`, next)).toBe(false);
   });
 
-  it("refuses a schedule out of bounds before asking the database", async () => {
-    const { repo, reviewItem } = fakeDb({ count: 1 });
+  it("does not reschedule a row that is not there, not due yet, or whose question changed; nor once five were answered that UTC day", async () => {
+    const write = (one: object | null, count = 0) => {
+      const fake = fakeDb({ one: one as Row | null, count });
+      return { fake, result: fake.repo.reschedule(`${course}#2`, at, schedule) };
+    };
+    for (const one of [
+      null,
+      { ...stored(2, "q2"), dueAt: new Date(at.getTime() + 1) },
+      stored(2, "q2-before"),
+    ]) {
+      const { fake, result } = write(one);
+      expect(await result, JSON.stringify(one)).toEqual({ outcome: "not_due" });
+      expect(fake.reviewItem.updateMany).not.toHaveBeenCalled();
+      expect(fake.reviewItem.count).not.toHaveBeenCalled();
+    }
+    // Due at exactly the answer's time is due.
+    expect(await write({ ...stored(2, "q2"), dueAt: at }, 0).result).toMatchObject({
+      outcome: "rescheduled",
+    });
+    // The sixth answer of the day: refused until 00:00 UTC of the next day, nothing written.
+    const { fake, result } = write(stored(2, "q2"), REVIEWS_PER_DAY);
+    expect(await result).toEqual({
+      outcome: "limit",
+      retryAt: new Date("2026-11-24T00:00:00.000Z"),
+    });
+    expect(fake.reviewItem.updateMany).not.toHaveBeenCalled();
+    expect(REVIEWS_PER_DAY).toBe(5);
+  });
+
+  it("the write itself finds no row to update (its where clause did not match): not_due, never rescheduled", async () => {
+    const { repo, reviewItem } = fakeDb({ one: stored(2, "q2"), count: 0, updated: 0 });
+    expect(await repo.reschedule(`${course}#2`, at, schedule)).toEqual({ outcome: "not_due" });
+    expect(reviewItem.updateMany).toHaveBeenCalledTimes(1);
+    // Two rows would mean the where clause no longer names one question of one learner.
+    const two = fakeDb({ one: stored(2, "q2"), count: 0, updated: 2 });
+    expect(await two.repo.reschedule(`${course}#2`, at, schedule)).toEqual({ outcome: "not_due" });
+  });
+
+  it("a day is a UTC calendar day", () => {
+    expect(utcDayStart(new Date("2026-11-23T00:00:00.000Z"))).toEqual(
+      new Date("2026-11-23T00:00:00.000Z"),
+    );
+    expect(utcDayStart(new Date("2026-11-23T23:59:59.999Z"))).toEqual(
+      new Date("2026-11-23T00:00:00.000Z"),
+    );
+    expect(utcDayStart(new Date("2026-11-24T00:00:00.000Z"))).toEqual(
+      new Date("2026-11-24T00:00:00.000Z"),
+    );
+    // A learner at UTC+5 answering at 03:00 local time is still on the previous UTC day.
+    expect(utcDayStart(new Date("2026-11-24T03:00:00.000+05:00"))).toEqual(
+      new Date("2026-11-23T00:00:00.000Z"),
+    );
+  });
+
+  it("refuses a schedule out of bounds, and writes nothing", async () => {
+    const { repo, reviewItem } = fakeDb({ one: stored(0, "q0"), count: 0 });
     const refused = [
       { dueAt: at },
       { dueAt: new Date(at.getTime() - 1) },
@@ -167,22 +275,18 @@ describe("reviewItemsRepo", () => {
     ];
     for (const change of refused) {
       const error = await repo
-        .reschedule(`${course}#0`, { ...next, ...change })
+        .reschedule(`${course}#0`, at, () => ({ ...next, ...change }))
         .catch((e: unknown) => e);
       expect(error, JSON.stringify(change)).toBeInstanceOf(ProgressRefusal);
       expect((error as ProgressRefusal).outcome).toBe("invalid");
     }
-    await expect(repo.reschedule(`${course}#0`, { ...next, dueAt: new Date(NaN) })).rejects.toThrow(
-      /date/,
-    );
     await expect(
-      repo.reschedule(`${course}#0`, { ...next, reviewedAt: new Date(NaN) }),
+      repo.reschedule(`${course}#0`, at, () => ({ ...next, dueAt: new Date(NaN) })),
     ).rejects.toThrow(/date/);
+    await expect(repo.reschedule(`${course}#0`, new Date(NaN), schedule)).rejects.toThrow(/date/);
     for (const time of [Date.UTC(-10000, 0, 1), Date.UTC(1999, 11, 31), Date.UTC(3000, 0, 1)]) {
       const far = new Date(time);
-      await expect(repo.reschedule(`${course}#0`, { ...next, reviewedAt: far })).rejects.toThrow(
-        /date/,
-      );
+      await expect(repo.reschedule(`${course}#0`, far, schedule)).rejects.toThrow(/date/);
       await expect(repo.enqueue(course, far)).rejects.toThrow(/date/);
       await expect(repo.due(far, 5)).rejects.toThrow(/date/);
     }
@@ -194,8 +298,54 @@ describe("reviewItemsRepo", () => {
       { dueAt: new Date(at.getTime() + 60_000) },
       { dueAt: new Date(at.getTime() + 36500 * 86_400_000) },
     ]) {
-      expect(await repo.reschedule(`${course}#0`, { ...next, ...change })).toBe(true);
+      expect(
+        await repo.reschedule(`${course}#0`, at, () => ({ ...next, ...change })),
+      ).toMatchObject({ outcome: "rescheduled" });
     }
+  });
+
+  it("a learner whose row is gone is a fault, not a refusal", async () => {
+    const { repo } = fakeDb({ one: stored(0, "q0"), user: [] });
+    await expect(repo.reschedule(`${course}#0`, at, schedule)).rejects.toThrow(/no such user/);
+  });
+
+  it("lists the courses this learner holds questions of, and removes a course's questions only when its quiz is gone", async () => {
+    const { repo, reviewItem } = fakeDb({
+      many: [stored(0, "q0"), stored(1, "q1"), { ...stored(0, "x"), questionRef: "w02-none#0" }],
+      count: 2,
+    });
+    expect(await repo.courseIds()).toEqual([course, "w02-none"]);
+    expect(reviewItem.findMany.mock.calls[0]?.[0]).toEqual({
+      where: { userId: "u1" },
+      select: { questionRef: true },
+    });
+    // The content still has this course's quiz: nothing is asked, nothing removed.
+    expect(await repo.removeGone(course)).toBe(0);
+    expect(await repo.removeGone("not a course")).toBe(0);
+    expect(reviewItem.deleteMany).not.toHaveBeenCalled();
+    expect(await repo.removeGone("w02-none")).toBe(2);
+    expect(reviewItem.deleteMany.mock.calls[0]?.[0]).toEqual({
+      where: { userId: "u1", questionRef: { startsWith: "w02-none#" } },
+    });
+  });
+
+  it("lists what is due only of the courses named, when named", async () => {
+    const { repo, reviewItem } = fakeDb({ many: [stored(0, "q0")] });
+    expect(await repo.due(at, 50, [])).toEqual([]);
+    expect(reviewItem.findMany).not.toHaveBeenCalled();
+    await repo.due(at, 50, [course, "w02-none"]);
+    expect(reviewItem.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: {
+        userId: "u1",
+        dueAt: { lte: at },
+        OR: [
+          { questionRef: { startsWith: `${course}#` } },
+          { questionRef: { startsWith: "w02-none#" } },
+        ],
+      },
+      take: 50,
+    });
+    await expect(repo.due(at, 50, ["w01-a%"])).rejects.toThrow(/course id/);
   });
 
   it("removes, counts what is due without changed questions, and counts today's reviews, for this learner", async () => {

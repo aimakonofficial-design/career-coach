@@ -2,7 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { scratchDatabaseUrl } from "../../../tests/helpers/test-database";
-import { reviewItemsRepo } from "./review-items";
+import { reviewItemsRepo, utcDayStart } from "./review-items";
 
 // What the fake client in review-items.test.ts cannot prove: the enqueue requires a pass and
 // is one statement under parallel calls, a double answer is counted once, decision 0012's
@@ -23,13 +23,15 @@ describe("reviewItemsRepo against a real database", () => {
   const at = new Date("2026-11-23T12:00:00.000Z");
   const tomorrow = new Date("2026-11-24T00:00:00.000Z");
   const later = new Date("2026-11-30T00:00:00.000Z");
-  const answered = (reviewedAt: Date) => ({
-    dueAt: later,
-    intervalDays: 6,
-    ease: 2.5,
-    repetitions: 2,
-    reviewedAt,
-  });
+  /** Every state the scheduler was handed: only rows that were then written. */
+  let planned: unknown[] = [];
+  const plan = (state: unknown) => {
+    planned.push(state);
+    return { dueAt: later, intervalDays: 6, ease: 2.5, repetitions: 2 };
+  };
+  /** Whether an answer at `reviewedAt` was stored. */
+  const answer = async (userId: string, ref: string, reviewedAt: Date) =>
+    (await repo(userId).reschedule(ref, reviewedAt, plan)).outcome === "rescheduled";
   const passQuiz = (userId: string, courseId: string) =>
     db.quizAttempt.create({
       data: { userId, courseId, answers: [0], score: 7, passed: true, takenAt: at },
@@ -44,6 +46,7 @@ describe("reviewItemsRepo against a real database", () => {
     b = (await db.user.create({ data: { email: `${tag}-b@example.test` } })).id;
   });
   beforeEach(async () => {
+    planned = [];
     content = { [course]: ["q0", "q1", "q2"], [other]: ["o0", "o1"] };
     await db.reviewItem.deleteMany({ where: { userId: { in: [a, b] } } });
     await db.quizAttempt.deleteMany({ where: { userId: { in: [a, b] } } });
@@ -92,8 +95,8 @@ describe("reviewItemsRepo against a real database", () => {
   it("a second pass keeps each schedule, except for a question that changed, which starts again", async () => {
     await passQuiz(a, course);
     await repo(a).enqueue(course, at);
-    expect(await repo(a).reschedule(`${course}#0`, answered(at))).toBe(true);
-    expect(await repo(a).reschedule(`${course}#1`, answered(at))).toBe(true);
+    expect(await answer(a, `${course}#0`, at)).toBe(true);
+    expect(await answer(a, `${course}#1`, at)).toBe(true);
     content[course] = ["q0", "q1-new", "q2"];
     expect(await repo(a).enqueue(course, tomorrow)).toEqual({ added: 1 });
     expect(await hashes(a)).toEqual(["q0", "q1-new", "q2"]);
@@ -142,8 +145,8 @@ describe("reviewItemsRepo against a real database", () => {
     const changed = (await repo(a).due(tomorrow, 10)).filter((item) => item.changed);
     expect(changed.map((item) => item.ref)).toEqual([`${other}#0`, `${other}#1`, `${course}#1`]);
     expect(await repo(a).dueCount(tomorrow)).toBe(2);
-    expect(await repo(a).reschedule(`${course}#1`, answered(tomorrow))).toBe(false);
-    expect(await repo(a).reschedule(`${other}#0`, answered(tomorrow))).toBe(false);
+    expect(await answer(a, `${course}#1`, tomorrow)).toBe(false);
+    expect(await answer(a, `${other}#0`, tomorrow)).toBe(false);
     expect(JSON.stringify([all, changed])).not.toMatch(/"q[0-9]|"o[0-9]|[hH]ash/);
 
     // V1 removes a changed or gone question when the learner meets it; only this learner's.
@@ -163,9 +166,9 @@ describe("reviewItemsRepo against a real database", () => {
     await repo(a).enqueue(course, tomorrow);
     await repo(b).enqueue(course, tomorrow);
     // Not due yet.
-    expect(await repo(a).reschedule(`${course}#0`, answered(at))).toBe(false);
+    expect(await answer(a, `${course}#0`, at)).toBe(false);
     const results = await Promise.all(
-      Array.from({ length: 4 }, () => repo(a).reschedule(`${course}#0`, answered(tomorrow))),
+      Array.from({ length: 4 }, () => answer(a, `${course}#0`, tomorrow)),
     );
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(await repo(a).get(`${course}#0`)).toMatchObject({
@@ -177,12 +180,114 @@ describe("reviewItemsRepo against a real database", () => {
     // The other learner's row is untouched, and a reference this learner does not hold is refused.
     expect(await repo(b).get(`${course}#0`)).toMatchObject({ repetitions: 0, dueAt: tomorrow });
     await db.reviewItem.deleteMany({ where: { userId: a, questionRef: `${course}#1` } });
-    expect(await repo(a).reschedule(`${course}#1`, answered(tomorrow))).toBe(false);
+    planned = [];
+    expect(await answer(a, `${course}#1`, tomorrow)).toBe(false);
     expect(await repo(b).get(`${course}#1`)).toMatchObject({ repetitions: 0 });
+    // The other learner's row is not even read into a schedule.
+    expect(planned).toEqual([]);
 
     expect(await repo(a).reviewedSince(tomorrow)).toBe(1);
     expect(await repo(a).reviewedSince(new Date(tomorrow.getTime() + 1))).toBe(0);
     expect(await repo(b).reviewedSince(at)).toBe(0);
+  });
+
+  it("the schedule is computed from the row as stored, and stored as computed", async () => {
+    await passQuiz(a, course);
+    await repo(a).enqueue(course, at);
+    await db.reviewItem.updateMany({
+      where: { userId: a, questionRef: `${course}#0` },
+      data: { intervalDays: 6, ease: 2.18, repetitions: 2 },
+    });
+    const seen: unknown[] = [];
+    const result = await repo(a).reschedule(`${course}#0`, tomorrow, (state) => {
+      seen.push(state);
+      return { dueAt: later, intervalDays: 13, ease: 2.18, repetitions: 3 };
+    });
+    expect(result).toEqual({ outcome: "rescheduled", answeredToday: 1 });
+    expect(seen).toEqual([{ intervalDays: 6, ease: 2.18, repetitions: 2 }]);
+    expect(await repo(a).get(`${course}#0`)).toMatchObject({
+      dueAt: later,
+      intervalDays: 13,
+      ease: 2.18,
+      repetitions: 3,
+      lastReviewedAt: tomorrow,
+    });
+  });
+
+  it("five answers a UTC day, also when seven arrive in parallel; the sixth is told 00:00 UTC of the next day; another learner is not held back", async () => {
+    const many = "w03-many";
+    content[many] = Array.from({ length: 10 }, (_, n) => `m${n}`);
+    await passQuiz(a, many);
+    await passQuiz(b, many);
+    await repo(a).enqueue(many, at);
+    await repo(b).enqueue(many, at);
+    const late = new Date("2026-11-23T23:59:59.999Z");
+    const results = await Promise.all(
+      Array.from({ length: 7 }, (_, n) => repo(a).reschedule(`${many}#${n}`, late, plan)),
+    );
+    const outcomes = results.map((result) => result.outcome).sort();
+    expect(outcomes, JSON.stringify(results)).toEqual([
+      "limit",
+      "limit",
+      "rescheduled",
+      "rescheduled",
+      "rescheduled",
+      "rescheduled",
+      "rescheduled",
+    ]);
+    expect(results.filter((result) => result.outcome === "limit")).toEqual([
+      { outcome: "limit", retryAt: tomorrow },
+      { outcome: "limit", retryAt: tomorrow },
+    ]);
+    expect(
+      results.flatMap((result) => (result.outcome === "rescheduled" ? [result.answeredToday] : [])),
+    ).toEqual(expect.arrayContaining([1, 2, 3, 4, 5]));
+    expect(await repo(a).reviewedSince(utcDayStart(late))).toBe(5);
+    // The two refused rows are still due and unchanged.
+    const refused = (await repo(a).due(late, 10)).map((row) => row.repetitions);
+    expect(refused).toEqual([0, 0, 0, 0, 0]); // the two refused, and #7 to #9
+    // The other learner answers as usual on the same day.
+    expect(await answer(b, `${many}#0`, late)).toBe(true);
+    // At 00:00 UTC the next day the count starts again.
+    expect(await answer(a, `${many}#7`, tomorrow)).toBe(true);
+    expect(await repo(a).reviewedSince(tomorrow)).toBe(1);
+  });
+
+  it("the due boundary: due at exactly the answer's time, and a second before; not a second after", async () => {
+    await passQuiz(a, course);
+    await repo(a).enqueue(course, tomorrow);
+    const second = 1000;
+    expect(await answer(a, `${course}#0`, new Date(tomorrow.getTime() - second))).toBe(false);
+    expect(await answer(a, `${course}#0`, new Date(tomorrow.getTime() - 1))).toBe(false);
+    // A row not due yet is not read into a schedule either.
+    expect(planned).toEqual([]);
+    expect(await repo(a).due(new Date(tomorrow.getTime() - second), 10)).toEqual([]);
+    expect(await answer(a, `${course}#0`, tomorrow)).toBe(true);
+    expect(await answer(a, `${course}#1`, new Date(tomorrow.getTime() + second))).toBe(true);
+    expect((await repo(a).due(tomorrow, 10)).map((row) => row.ref)).toEqual([`${course}#2`]);
+  });
+
+  it("courses held, a retired course's questions removed and a closed one's kept; due lists only the courses named", async () => {
+    await passQuiz(a, course);
+    await passQuiz(a, other);
+    await passQuiz(b, other);
+    await repo(a).enqueue(course, at);
+    await repo(a).enqueue(other, at);
+    await repo(b).enqueue(other, at);
+    expect(await repo(a).courseIds()).toEqual([course, other]);
+    expect((await repo(a).due(at, 10, [course])).map((row) => row.ref)).toEqual([
+      `${course}#0`,
+      `${course}#1`,
+      `${course}#2`,
+    ]);
+    expect(await repo(a).due(at, 10, [])).toEqual([]);
+    // Still in the content: kept.
+    expect(await repo(a).removeGone(other)).toBe(0);
+    // Retired: this learner's rows of it go, another learner's stay until they meet them.
+    delete content[other];
+    expect(await repo(a).removeGone(other)).toBe(2);
+    expect(await repo(a).courseIds()).toEqual([course]);
+    expect(await repo(b).courseIds()).toEqual([other]);
   });
 
   it("the migration's CHECK constraints, at and beyond each limit, and the cascade", async () => {
