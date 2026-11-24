@@ -18,8 +18,18 @@ export type QuizAnswer = number | string | null;
 /** An attempt as graded by the server (QZ1). Stored as given, once its shape is checked. */
 export type GradedAttempt = { answers: QuizAnswer[]; score: number; passed: boolean };
 
-/** Assumption N4 of the plan for Phase 2: rolling, counted from the attempt rows. */
-export const QUIZ_ATTEMPT_LIMITS = { perCourse: 5, perLearner: 20, windowMs: 3_600_000 } as const;
+/**
+ * Assumption N4 of the plan for Phase 2: rolling, counted from the attempt rows. Only rows
+ * taken at most `skewMs` after `at` count, so a row stored with a later time cannot block
+ * the learner until then; the skew covers parallel submits whose `at` was read before
+ * they waited for the lock (at most `maxWait` plus the lock timeout).
+ */
+export const QUIZ_ATTEMPT_LIMITS = {
+  perCourse: 5,
+  perLearner: 20,
+  windowMs: 3_600_000,
+  skewMs: 300_000,
+} as const;
 
 const MAX_ANSWER = 2000;
 // U+0000, and a surrogate without its pair: neither can be stored in jsonb.
@@ -48,7 +58,7 @@ const TRANSACTION = { isolationLevel: "ReadCommitted", maxWait: 5000, timeout: 1
  */
 export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFingerprints) {
   if (!userId) throw new Error("quizAttemptsRepo requires a user id");
-  const { perCourse, perLearner, windowMs } = QUIZ_ATTEMPT_LIMITS;
+  const { perCourse, perLearner, windowMs, skewMs } = QUIZ_ATTEMPT_LIMITS;
 
   return {
     /**
@@ -87,7 +97,13 @@ export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFinge
         // The newest twenty are enough: with more, the learner's limit refuses, and its
         // time is later than any the course's limit would give.
         const recent = await tx.quizAttempt.findMany({
-          where: { userId, takenAt: { gt: new Date(at.getTime() - windowMs) } },
+          where: {
+            userId,
+            takenAt: {
+              gt: new Date(at.getTime() - windowMs),
+              lte: new Date(at.getTime() + skewMs),
+            },
+          },
           select: { courseId: true, takenAt: true },
           orderBy: { takenAt: "desc" },
           take: perLearner,
