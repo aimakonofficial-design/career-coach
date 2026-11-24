@@ -1,0 +1,20 @@
+[
+  {
+    "title": "Cube",
+    "task": "Write cube(n) that returns n to the power of 3.",
+    "starter": "def cube(n):\n    ...",
+    "checks": "cube(2) is 8."
+  },
+  {
+    "title": "Squares",
+    "task": "Write squares(xs) that returns the list of squares.",
+    "starter": "def squares(xs):\n    ...",
+    "checks": "squares([1, 2]) is [1, 4]."
+  },
+  {
+    "title": "Is square",
+    "task": "Write is_square(n) that says whether n is a perfect square.",
+    "starter": "def is_square(n):\n    ...",
+    "checks": "is_square(9) is True and is_square(8) is False."
+  }
+]

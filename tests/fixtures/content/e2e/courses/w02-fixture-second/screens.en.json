@@ -1,0 +1,43 @@
+[
+  {
+    "title": "Squares, the idea",
+    "concept": "<p>A square is a number multiplied by itself.</p>",
+    "example": null,
+    "exercise": null
+  },
+  {
+    "title": "Squaring a number",
+    "concept": "<p>Multiply the value by itself and hand it back with <code>return</code>.</p>",
+    "hook": "Next: the sum of squares.",
+    "example": {
+      "code": "def square(n):\n    return n * n\n\nprint(square(3))",
+      "explain": ["<code>n * n</code> is the square.", "It prints 9."],
+      "output": "9",
+      "runnable": true
+    },
+    "exercise": {
+      "instructions": ["Write <code>squared(n)</code> that returns n times n."],
+      "starter": "def squared(n):\n    ...",
+      "solution": "def squared(n):\n    return n * n",
+      "tests": "assert squared(4) == 16, 'squared(4) should be 16'\nassert squared(0) == 0",
+      "checks": "squared(4) is 16 and squared(0) is 0."
+    }
+  },
+  {
+    "title": "Sum of squares",
+    "concept": "<p>Add up the squares of every item in a list.</p>",
+    "example": {
+      "code": "print(sum([1, 2]))",
+      "explain": ["<code>sum</code> adds up a list."],
+      "output": "3",
+      "runnable": true
+    },
+    "exercise": {
+      "instructions": ["Write <code>sum_of_squares(xs)</code>."],
+      "starter": "def sum_of_squares(xs):\n    ...",
+      "solution": "def sum_of_squares(xs):\n    return sum(x * x for x in xs)",
+      "tests": "assert sum_of_squares([1, 2, 3]) == 14\nassert sum_of_squares([]) == 0",
+      "checks": "sum_of_squares([1, 2, 3]) is 14 and an empty list gives 0."
+    }
+  }
+]

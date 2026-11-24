@@ -1,0 +1,20 @@
+[
+  {
+    "title": "Куб",
+    "task": "Напиши cube(n), которая возвращает n в третьей степени.",
+    "starter": "def cube(n):\n    ...",
+    "checks": "cube(2) is 8."
+  },
+  {
+    "title": "Квадраты",
+    "task": "Напиши squares(xs), которая возвращает список квадратов.",
+    "starter": "def squares(xs):\n    ...",
+    "checks": "squares([1, 2]) is [1, 4]."
+  },
+  {
+    "title": "Полный квадрат",
+    "task": "Напиши is_square(n), которая говорит, является ли n полным квадратом.",
+    "starter": "def is_square(n):\n    ...",
+    "checks": "is_square(9) is True and is_square(8) is False."
+  }
+]

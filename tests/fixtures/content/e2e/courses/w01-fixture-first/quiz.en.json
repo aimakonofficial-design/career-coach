@@ -1,0 +1,27 @@
+[
+  ["What is 2 tripled?", ["5", "6", "8", "9"], 1, "2 times 3 is 6."],
+  [
+    "What does return do?",
+    ["Hands a value back", "Prints a value", "Stops Python", "Imports a module"],
+    0,
+    "return gives the caller the result."
+  ],
+  [
+    "Which keyword defines a function?",
+    ["func", "lambda", "def", "fn"],
+    2,
+    "def starts a function definition."
+  ],
+  ["What does len([1, 2]) return?", ["0", "1", "3", "2"], 3, "The list has two items."],
+  ["Which is a string?", ["'a'", "1", "None", "[]"], 0, "Quotes make a string."],
+  ["Which is a list?", ["()", "[]", "{}", "''"], 1, "Square brackets make a list."],
+  { "t": "out", "code": "print(3 * 3)", "answers": ["9"], "expl": "Three times three." },
+  { "t": "out", "code": "print('a' * 3)", "answers": ["aaa"], "expl": "String repetition." },
+  { "t": "out", "code": "print([1, 2][0])", "answers": ["1"], "expl": "Indexing starts at 0." },
+  {
+    "t": "out",
+    "code": "print([x * 3 for x in [1]])",
+    "answers": ["[3]"],
+    "expl": "A list of one tripled item."
+  }
+]

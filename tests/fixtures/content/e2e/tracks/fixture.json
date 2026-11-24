@@ -1,0 +1,13 @@
+{
+  "id": "fixture",
+  "name": "Fixture track",
+  "visibility": "internal",
+  "phases": [
+    {
+      "id": "p0",
+      "name": "Phase 0",
+      "blurb": "Only for the end-to-end journeys.",
+      "courses": ["w01-fixture-first", "w02-fixture-second"]
+    }
+  ]
+}
