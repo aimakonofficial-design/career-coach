@@ -145,6 +145,7 @@
         "importElsewhere": "import() from another origin",
         "importSession": "import() of /api/auth/session",
         "importTests": "import() of a lesson's tests",
+        "importModule": "import() of a module on this site (it loads without the policy)",
         "doubleSlash": "An address under /pyodide/ with // that names /api/health",
         "dotDot": "An address under /pyodide/ with ../ that leads to /api/health",
         "encodedDotDot": "An address under /pyodide/ with an encoded ../ that names /api/health"

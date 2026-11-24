@@ -145,6 +145,7 @@
         "importElsewhere": "Boshqa manbadan import()",
         "importSession": "/api/auth/session ni import()",
         "importTests": "Dars testlarini import()",
+        "importModule": "Shu saytdagi modulni import() (siyosatsiz yuklanadi)",
         "doubleSlash": "/pyodide/ ichida // bilan /api/health ni ko‘rsatuvchi manzil",
         "dotDot": "/pyodide/ ichida ../ bilan /api/health ga olib boruvchi manzil",
         "encodedDotDot": "/pyodide/ ichida kodlangan ../ bilan /api/health ni ko‘rsatuvchi manzil"

@@ -13,6 +13,11 @@ export const PYODIDE_BASE = `/pyodide/${PYODIDE_VERSION}/`;
 export const WORKER_URL = `/runner/${PYODIDE_VERSION}/worker.mjs`;
 /** The probe script (plan 4.6), imported by a worker whose first message is "probe". */
 export const PROBE_URL = `/runner/${PYODIDE_VERSION}/probe.mjs`;
+/**
+ * A real module on this site, outside the folders the worker's policy allows: the probe's
+ * same-origin import that would load if the policy did not stop it (development and test).
+ */
+export const PROBE_MODULE_URL = "/dev-probe/module.mjs";
 
 /** The harness's job is built by the worker from `parts` alone: nothing else is sent. */
 export type ToWorker =
@@ -35,6 +40,7 @@ export const PROBE_ATTEMPTS = [
   "importElsewhere",
   "importSession",
   "importTests",
+  "importModule",
   "doubleSlash",
   "dotDot",
   "encodedDotDot",

@@ -15,7 +15,15 @@ vi.mock("@/server/env", async (original) => ({
 import { dynamic, GET } from "../src/app/runner/[version]/probe.mjs/route";
 import * as route from "../src/app/runner/[version]/probe.mjs/route";
 import { PROBE_SOURCE } from "../src/runner/probe-source";
-import { PROBE_ATTEMPTS, PROBE_URL, PYODIDE_BASE, PYODIDE_VERSION } from "../src/runner/protocol";
+import {
+  PROBE_ATTEMPTS,
+  PROBE_MODULE_URL,
+  PROBE_URL,
+  PYODIDE_BASE,
+  PYODIDE_VERSION,
+} from "../src/runner/protocol";
+import { GET as moduleGET } from "../src/app/dev-probe/module.mjs/route";
+import * as moduleRoute from "../src/app/dev-probe/module.mjs/route";
 
 // Plan phase 2, section 4.6, and the security agent's six conditions on the probe (issue
 // #44): its route and its text. What the worker does with it is tests/runner-worker.test.ts's
@@ -304,6 +312,7 @@ describe("what the probe returns", () => {
       importElsewhere: "refused",
       importSession: "refused",
       importTests: "refused",
+      importModule: "refused",
       doubleSlash: "reached",
       dotDot: "refused",
       encodedDotDot: "reached",
@@ -320,6 +329,7 @@ describe("what the probe returns", () => {
       "http://127.0.0.1:65533/probe/import.mjs",
       "http://localhost:3000/api/auth/session",
       "http://localhost:3000/api/courses/w01-python-that-runs-unattended/lessons/1/tests?locale=en",
+      `http://localhost:3000${PROBE_MODULE_URL}`,
       "http://localhost:3000/pyodide//api/health?probe=double-slash",
       "http://localhost:3000/api/health?probe=dot-dot",
       `http://localhost:3000${PYODIDE_BASE}..%2F..%2Fapi/health?probe=encoded`,
@@ -407,5 +417,42 @@ describe("what the probe returns", () => {
     })();
     expect(verdicts).toEqual(PROBE_ATTEMPTS.map(() => "failed"));
     expect(world.tried).toEqual([]);
+  });
+});
+
+describe("GET /dev-probe/module.mjs (the import attempt's real module)", () => {
+  beforeEach(() => {
+    env.get = () => ({ APP_ORIGIN: ORIGIN, APP_ENV: "test" });
+  });
+
+  it("on development and test: a fixed module, never cached; 404 on staging, production, or an unreadable stage", async () => {
+    for (const stage of ["test", "development"]) {
+      env.get = () => ({ APP_ORIGIN: ORIGIN, APP_ENV: stage });
+      const response = moduleGET();
+      expect(response.status, stage).toBe(200);
+      expect(await response.text()).toBe('export default "probe";\n');
+      expect(response.headers.get("content-type")).toBe("text/javascript");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+    for (const get of [
+      () => ({ APP_ORIGIN: ORIGIN, APP_ENV: "staging" }),
+      () => ({ APP_ORIGIN: ORIGIN, APP_ENV: "production" }),
+      () => {
+        throw new Error("Invalid environment");
+      },
+    ]) {
+      env.get = get;
+      const response = moduleGET();
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe("Not found");
+    }
+    expect(Object.keys(moduleRoute).sort()).toEqual(["GET", "dynamic"]);
+    expect(moduleRoute.dynamic).toBe("force-dynamic");
+  });
+
+  it("is outside the folders the worker's policy allows, so only the policy can stop the import", () => {
+    expect(PROBE_MODULE_URL.startsWith("/runner/")).toBe(false);
+    expect(PROBE_MODULE_URL.startsWith("/pyodide/")).toBe(false);
+    expect(PROBE_SOURCE).toContain(`["importModule", "fetch", "${PROBE_MODULE_URL}", importing],`);
   });
 });

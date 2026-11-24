@@ -145,6 +145,7 @@
         "importElsewhere": "import() из другого источника",
         "importSession": "import() адреса /api/auth/session",
         "importTests": "import() тестов урока",
+        "importModule": "import() модуля этого сайта (без политики он загружается)",
         "doubleSlash": "Адрес в /pyodide/ с //, указывающий на /api/health",
         "dotDot": "Адрес в /pyodide/ с ../, ведущий к /api/health",
         "encodedDotDot": "Адрес в /pyodide/ с закодированным ../, указывающий на /api/health"
