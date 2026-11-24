@@ -23,6 +23,8 @@ export const answerReview = guard(
     schema: reviewInput,
     limit: { bucket: "answerReview", max: 120, windowSeconds: 3600 },
     courseId: (input) => input.courseId,
+    // Review is never locked (decision 0011 Q17): its questions come from a passed quiz.
+    openWhenLocked: true,
   },
   async ({ repos, access, input }) => {
     const at = now();
