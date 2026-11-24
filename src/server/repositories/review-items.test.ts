@@ -231,6 +231,15 @@ describe("reviewItemsRepo", () => {
     expect(REVIEWS_PER_DAY).toBe(5);
   });
 
+  it("the write itself finds no row to update (its where clause did not match): not_due, never rescheduled", async () => {
+    const { repo, reviewItem } = fakeDb({ one: stored(2, "q2"), count: 0, updated: 0 });
+    expect(await repo.reschedule(`${course}#2`, at, schedule)).toEqual({ outcome: "not_due" });
+    expect(reviewItem.updateMany).toHaveBeenCalledTimes(1);
+    // Two rows would mean the where clause no longer names one question of one learner.
+    const two = fakeDb({ one: stored(2, "q2"), count: 0, updated: 2 });
+    expect(await two.repo.reschedule(`${course}#2`, at, schedule)).toEqual({ outcome: "not_due" });
+  });
+
   it("a day is a UTC calendar day", () => {
     expect(utcDayStart(new Date("2026-11-23T00:00:00.000Z"))).toEqual(
       new Date("2026-11-23T00:00:00.000Z"),

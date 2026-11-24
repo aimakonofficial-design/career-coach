@@ -32,6 +32,8 @@ const wired = vi.hoisted(() => ({
   today: 0,
   /** What is due after the answer, for `done`. */
   dueAfter: [] as Row[],
+  /** How many rows the transaction's update finds: one, unless a test says otherwise. */
+  updated: 1,
   transactionFails: null as Error | null,
   updates: [] as Record<string, unknown>[],
   deletes: [] as Record<string, unknown>[],
@@ -79,7 +81,7 @@ vi.mock("@/server/db", () => {
     count: async () => wired.today + wired.updates.length,
     updateMany: async (args: Args) => {
       wired.updates.push(args);
-      return { count: 1 };
+      return { count: wired.updated };
     },
     deleteMany: async (args: Args) => {
       wired.deletes.push(args);
@@ -174,6 +176,7 @@ beforeEach(() => {
     txRow: undefined,
     today: 0,
     dueAfter: [],
+    updated: 1,
     transactionFails: null,
     updates: [],
     deletes: [],
@@ -300,6 +303,14 @@ describe("answerReview (server action)", () => {
     wired.txRow = null;
     expect(await answer(2, 2)).toEqual({ ok: false, error: "not_found" });
     expect(wired.updates).toEqual([]);
+  });
+
+  it("the update finds no row (answered meanwhile, past the checks before it): not_found, with nothing graded in the answer", async () => {
+    wired.updated = 0;
+    const result = await answer(2, 2);
+    expect(result).toEqual({ ok: false, error: "not_found" });
+    expect(JSON.stringify(result)).not.toMatch(/correct|explanation|accepted|done/);
+    expect(wired.updates).toHaveLength(1); // the write was tried, and found nothing
   });
 
   it("assumption N9: the sixth answer of a UTC day is refused until 00:00 UTC the next day, with nothing graded in the answer and nothing written", async () => {

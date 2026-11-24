@@ -16,6 +16,8 @@ const wired = vi.hoisted(() => ({
   captured: [] as unknown[],
   /** Courses whose quiz the content has; a test retires one by removing it. */
   courses: ["w01-q", "w02-q", "w03-closed"],
+  /** Questions whose fingerprint a test has changed, as a content edit would. */
+  edited: [] as number[],
 }));
 
 vi.mock("next/headers", () => ({
@@ -63,7 +65,9 @@ vi.mock("./content", () => {
               locale,
               sourceLocale: "en",
               items,
-              itemHashes: items.map((_, n) => `fingerprint-value-${n}`),
+              itemHashes: items.map((_, n) =>
+                wired.edited.includes(n) ? `fingerprint-edited-${n}` : `fingerprint-value-${n}`,
+              ),
             }
           : null,
       // w03-closed is in the content but in no track of these learners.
@@ -135,6 +139,7 @@ describe("answerReview and the due selection against a real database", () => {
       await (table as typeof db.reviewItem).deleteMany({ where: { userId: { in: [a, b] } } });
     }
     wired.courses = ["w01-q", "w02-q", "w03-closed"];
+    wired.edited = [];
     Object.assign(wired, { headers: { origin: ORIGIN }, userId: a, now: PASSED, captured: [] });
   });
   afterAll(async () => {
@@ -287,12 +292,76 @@ describe("answerReview and the due selection against a real database", () => {
     expect(await row(a, "w01-q#1")).toBeNull();
   });
 
-  it("no answer of this file holds a fingerprint; an accepted answer only in an answer to a held, due question", () => {
-    expect(responses.length).toBeGreaterThanOrEqual(18);
+  // Known and accepted (issue #44, review of #98): the day's five are counted from the rows
+  // whose last review falls in that UTC day. A content deploy that removes or re-queues a
+  // row answered today lowers the count, so more than five are accepted that day. No
+  // learner can cause it; a per-day counter is the fix if it ever matters. These two tests
+  // pin today's behaviour, so a change to it is a decision, not an accident.
+  it("known limit, by design for now: a course retired after three answers lets five more be answered the same UTC day (eight in all)", async () => {
+    await pass("w01-q");
+    await pass("w02-q");
+    wired.now = new Date(PASSED.getTime() + DAY);
+    for (const n of [0, 1, 2]) expect((await answer(`w01-q#${n}`, correct(n))).ok).toBe(true);
+    expect((await due()).answeredToday).toBe(3);
+    wired.courses = ["w02-q", "w03-closed"]; // a deploy retires w01-q
+    expect(await due()).toMatchObject({ answeredToday: 0 }); // its rows, and their count, go
+    for (const n of [0, 1, 2, 3, 4]) {
+      expect((await answer(`w02-q#${n}`, correct(n))).ok, String(n)).toBe(true);
+    }
+    expect(await answer("w02-q#5", correct(5))).toEqual({
+      ok: false,
+      error: "rate_limited",
+      retryAt: "2026-11-25T00:00:00.000Z",
+    });
+  });
+
+  it("known limit, by design for now: questions answered today that change and are re-queued by a second pass the same day no longer count (seven in all)", async () => {
+    await pass("w01-q");
+    wired.now = new Date(PASSED.getTime() + DAY);
+    for (const n of [0, 1, 2]) expect((await answer(`w01-q#${n}`, correct(n))).ok).toBe(true);
+    // A deploy changes questions 0 and 1; a second pass the same day re-queues every changed
+    // question as new: enqueue's update sets last_reviewed_at to null.
+    wired.edited = [0, 1];
+    await pass("w01-q");
+    expect(await row(a, "w01-q#0")).toMatchObject({ lastReviewedAt: null, repetitions: 0 });
+    expect(await row(a, "w01-q#2")).toMatchObject({ lastReviewedAt: wired.now });
+    expect((await due()).answeredToday).toBe(1);
+    for (const n of [3, 4, 5, 6]) {
+      expect((await answer(`w01-q#${n}`, correct(n))).ok, String(n)).toBe(true);
+    }
+    expect(await answer("w01-q#7", correct(7))).toMatchObject({
+      ok: false,
+      error: "rate_limited",
+    });
+    // Removal when met cannot lower the count the same day: a question answered today is
+    // not due again before tomorrow, so it is not met. Here question 2 changes too, and is
+    // neither offered nor removed today.
+    wired.edited = [0, 1, 2];
+    await due();
+    expect(await row(a, "w01-q#2")).toMatchObject({ lastReviewedAt: wired.now });
+    expect(await answer("w01-q#2", correct(2))).toEqual({ ok: false, error: "not_found" });
+    expect(await row(a, "w01-q#2")).not.toBeNull();
+  });
+
+  it("no answer holds a fingerprint; an accepted answer only in an answer to a held, due question", async () => {
+    responses.length = 0; // this test makes its own, so it passes when run alone
+    await pass("w01-q");
+    expect((await answer("w01-q#0", 0)).ok).toBe(false); // not due yet
+    wired.now = new Date(PASSED.getTime() + DAY);
+    expect((await answer("w01-q#0", 0, b)).ok).toBe(false); // not held
+    for (const n of [0, 1, 2, 3, 4])
+      expect((await answer(`w01-q#${n}`, n === 0 ? 1 : correct(n))).ok).toBe(true);
+    expect((await answer("w01-q#0", 0)).ok).toBe(false); // answered already
+    expect((await answer("w01-q#5", 1)).ok).toBe(false); // the sixth
+    expect((await answer("w01-q#6", 1)).ok).toBe(false); // the wrong kind of answer
+    wired.edited = [7];
+    expect((await answer("w01-q#7", correct(7))).ok).toBe(false); // changed
+    expect(responses).toHaveLength(11);
+    expect(responses.filter((text) => text.startsWith('{"ok":true'))).toHaveLength(5);
     for (const text of responses) {
       expect(text).not.toMatch(/fingerprint|itemHash|contentHash/);
       if (text.startsWith('{"ok":true')) continue;
-      expect(text, text).not.toMatch(/correct|explanation|accepted/);
+      expect(text, text).not.toMatch(/correct|explanation|accepted|alpha|beta|gamma|delta/);
     }
   });
 });
