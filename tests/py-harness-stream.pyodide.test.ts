@@ -133,9 +133,11 @@ describe("what is sent, and in what order", () => {
         {
           name: "code",
           code: lines(
+            "import builtins, sys",
             "class Loud:",
             "    def __repr__(self):",
             "        print('R' * 100_000)",
+            "        builtins.held_by_repr = len(sys.stdout.getvalue())",
             "        return 'Loud()'",
           ),
           mode: "run",
@@ -147,6 +149,8 @@ describe("what is sent, and in what order", () => {
     expect(joined(pieces, "stdout")).toBe("in a check");
     expect(result.stdout).toBe("in a check\n");
     expect(result.checks?.failed).toMatchObject({ left: "Loud()", right: "1" });
+    // Not even for a moment: what it printed was not held while the failure was described.
+    expect(pyodide.runPython("import builtins\nbuiltins.__dict__.pop('held_by_repr')")).toBe(0);
   });
 });
 

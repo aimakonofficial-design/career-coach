@@ -577,7 +577,7 @@ test.describe("running code on /dev/runner", () => {
     // The job never ends, and every half second the worker says "loaded" again.
     await tamper(page, (text) =>
       text.replace(
-        "const result = JSON.parse(run(JSON.stringify(job)));",
+        /const result = JSON\.parse\(run\(JSON\.stringify\(job\)[^\n]*/,
         'await new Promise(() => setInterval(() => post({ type: "loaded", id }), 500)); const result = {};',
       ),
     );
