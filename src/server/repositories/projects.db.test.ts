@@ -55,8 +55,9 @@ describe("the projects table", () => {
 
   describe("projectsRepo", () => {
     const course = "w01-course";
-    const keys = Array.from({ length: 40 }, (_, i) => `build-${String(i).padStart(12, "0")}`);
-    let content: Record<string, { key: string; kind: "build" | "learn" }[]>;
+    // Ids of the longest allowed form, 24 characters (plan item DK1).
+    const keys = Array.from({ length: 40 }, (_, i) => `build-${String(i).padStart(18, "0")}`);
+    let content: Record<string, { key: string; kind: "build" | "learn" | "ship" }[]>;
     const source = { projectItems: (id: string) => content[id] };
     const repo = (userId: string) => projectsRepo(db, userId, source);
     const link = "https://github.com/learner/project";
@@ -68,7 +69,7 @@ describe("the projects table", () => {
     beforeEach(async () => {
       content = {
         [course]: [
-          { key: "learn-aaaaaaaaaaaa", kind: "learn" },
+          { key: "d01", kind: "learn" },
           ...keys.slice(0, 3).map((key) => ({ key, kind: "build" as const })),
         ],
       };
@@ -82,10 +83,10 @@ describe("the projects table", () => {
         false,
         false,
       ]);
-      await repo(a).save(course, [{ key: "learn-aaaaaaaaaaaa", done: true }]);
+      await repo(a).save(course, [{ key: "d01", done: true }]);
       const saved = await repo(a).save(course, [{ key: keys[1]!, done: true, href: link }]);
       expect(saved).toEqual([
-        { key: "learn-aaaaaaaaaaaa", done: true, href: null },
+        { key: "d01", done: true, href: null },
         { key: keys[0], done: false, href: null },
         { key: keys[1], done: true, href: link },
         { key: keys[2], done: false, href: null },
@@ -106,25 +107,52 @@ describe("the projects table", () => {
         { key: keys[0]!, done: true, href: link },
         { key: keys[1]!, done: true },
       ]);
-      // The first build item's title changes: it gets a new key.
+      // The first build item is removed and another added, with the next unused id.
       content[course] = [
-        { key: "learn-aaaaaaaaaaaa", kind: "learn" },
-        { key: "build-ffffffffffff", kind: "build" },
+        { key: "d01", kind: "learn" },
+        { key: "d05", kind: "build" },
         { key: keys[1]!, kind: "build" },
       ];
       const read = await repo(a).get(course);
-      expect(read?.map((item) => item.key)).toEqual([
-        "learn-aaaaaaaaaaaa",
-        "build-ffffffffffff",
-        keys[1],
-      ]);
+      expect(read?.map((item) => item.key)).toEqual(["d01", "d05", keys[1]]);
       expect(JSON.stringify(read)).not.toContain(keys[0]);
       expect(
         Object.keys((await db.project.findFirstOrThrow({ where: { userId: a } })).items as object),
       ).toContain(keys[0]);
-      await repo(a).save(course, [{ key: "learn-aaaaaaaaaaaa", done: true }]);
+      await repo(a).save(course, [{ key: "d01", done: true }]);
       const stored = (await db.project.findFirstOrThrow({ where: { userId: a } })).items as object;
-      expect(Object.keys(stored).sort()).toEqual([keys[1], "learn-aaaaaaaaaaaa"].sort());
+      expect(Object.keys(stored).sort()).toEqual([keys[1], "d01"].sort());
+    });
+
+    it("an item whose kind changes from build to learn keeps its tick and returns no link", async () => {
+      await repo(a).save(course, [{ key: keys[0]!, done: true, href: link }]);
+      content[course] = [
+        { key: "d01", kind: "learn" },
+        { key: keys[0]!, kind: "learn" },
+      ];
+      expect((await repo(a).get(course))?.[1]).toEqual({ key: keys[0], done: true, href: null });
+      content[course] = [{ key: keys[0]!, kind: "ship" }];
+      expect((await repo(a).get(course))?.[0]).toEqual({ key: keys[0], done: true, href: link });
+    });
+
+    it("a stored old title-hash key is not read, and is removed at the next save", async () => {
+      await db.project.create({
+        data: {
+          userId: a,
+          courseId: course,
+          items: { "build-0123456789ab": { done: true, href: link }, d01: { done: true } },
+        },
+      });
+      expect((await repo(a).get(course))?.map((item) => item.done)).toEqual([
+        true,
+        false,
+        false,
+        false,
+      ]);
+      expect(JSON.stringify(await repo(a).get(course))).not.toContain("build-0123456789ab");
+      await repo(a).save(course, [{ key: keys[0]!, done: true }]);
+      const stored = (await db.project.findFirstOrThrow({ where: { userId: a } })).items as object;
+      expect(Object.keys(stored).sort()).toEqual(["d01", keys[0]].sort());
     });
 
     it("forty parallel saves of forty different items keep every one", async () => {
@@ -146,6 +174,7 @@ describe("the projects table", () => {
       );
       const [{ size }] = await db.$queryRaw<[{ size: number }]>`
         SELECT char_length("items"::text) AS "size" FROM "projects" WHERE "user_id" = ${a}`;
+      expect(keys.every((key) => key.length === 24)).toBe(true);
       expect(size).toBeLessThan(100_000);
       expect(size).toBeGreaterThan(80_000);
       // Characters that JSON would escape never reach the row: the parser encodes them, and

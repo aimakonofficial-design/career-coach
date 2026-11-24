@@ -24,6 +24,9 @@ const patternMessages: Record<string, string> = {
   "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$":
     "must be a course id: w, two digits, then lowercase words joined by hyphens (w01-like-this)",
   "^https?://": "must be a web address starting with http:// or https://",
+  "^[a-z][a-z0-9]*(-[a-z0-9]+)*$":
+    "must be a deliverable id: lowercase letters and digits, words joined by single hyphens, starting with a letter (d01, setup-2)",
+  "[0-9]": "must contain a digit (d01, not a bare word)",
 };
 
 function describe(error: ErrorObject): string {

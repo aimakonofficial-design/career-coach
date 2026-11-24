@@ -133,10 +133,13 @@ describe("what code outside src/server may import", () => {
       (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated") && !/\.test\./.test(name),
     );
     const source = (name: string) => readFileSync(path.join(root, "src", name), "utf8");
-    // Pages get keys later through the access layer (J1), which joins this list then.
-    expect(files.filter((name) => /from "[^"]*\/deliverable-key"/.test(source(name)))).toEqual([
+    // The key is the deliverable's id (plan item DK1), checked on read by checklistOf. Pages
+    // get keys later through the access layer (J1), which joins this list then.
+    expect(files.filter((name) => /from "[^"]*\/deliverable-id"/.test(source(name)))).toEqual([
       "server/fingerprints.ts",
     ]);
+    // Nothing makes a key from a title any more.
+    expect(files.filter((name) => /deliverable-?key/i.test(source(name)))).toEqual([]);
   });
 
   it("the record of grants is written by the operator repository only, and only ever added to", () => {

@@ -6,8 +6,9 @@ type Db = Pick<PrismaClient, "$queryRaw" | "project">;
 
 /**
  * Where a course's checklist comes from: the compiled content (`contentFingerprints()` in
- * src/server/fingerprints.ts), one entry per English deliverable, in order, keyed by
- * `deliverableKey`. Undefined when the content has no such course.
+ * src/server/fingerprints.ts), one entry per English deliverable, in order, keyed by the
+ * deliverable's id (plan item DK1). Undefined when the content has no such course, or its
+ * ids break the rules.
  */
 export type ProjectItemSource = {
   projectItems(courseId: string): readonly { key: string; kind: DeliverableKind }[] | undefined;
@@ -43,29 +44,39 @@ const refuse = () => new ProgressRefusal("invalid", "projectsRepo: not a valid c
 /**
  * A learner's project checklists, scoped to one user id: every statement names it, and
  * there is deliberately nothing here that reads or writes another user's rows. An item is
- * named by a key made from the content, and only the content's keys are ever written or
- * returned: a stored key the content no longer has (its title or kind changed) is not read,
- * and is dropped at the next save (plan section 5.1). Self-reported: a tick or a link is
+ * named by its deliverable's id in the content, and only the content's ids are ever written
+ * or returned: a stored key the content no longer has (its deliverable was removed, or the
+ * key is an old title-hash key such as `build-0123456789ab`) is not read, and is dropped at
+ * the next save (plan section 5.1, item DK1). A caller's key is accepted only if it is one
+ * of the course's own ids, never because it looks like one. Self-reported: a tick or a link is
  * never proof that anything was done or exists (section 4.5). Whether the learner may open
  * the course is the caller's question (`courseAccess`).
  */
 export function projectsRepo(db: Db, userId: string, source: ProjectItemSource) {
   if (!userId) throw new Error("projectsRepo requires a user id");
 
-  /** Every item of the course, in the content's order, as stored or not yet done. */
-  const list = (items: readonly { key: string }[], stored: unknown): ProjectItem[] => {
+  /**
+   * Every item of the course, in the content's order, as stored or not yet done. A link is
+   * read only for an item whose kind is build or ship now (the key no longer holds the kind,
+   * so an item may have changed kind since), and only if it parses to itself.
+   */
+  const list = (
+    items: readonly { key: string; kind: DeliverableKind }[],
+    stored: unknown,
+  ): ProjectItem[] => {
     const map =
       stored !== null && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
-    return items.map(({ key }) => {
+    return items.map(({ key, kind }) => {
       const value: unknown = Object.hasOwn(map, key) ? (map as Record<string, unknown>)[key] : null;
       const item = (value !== null && typeof value === "object" ? value : {}) as Record<
         string,
         unknown
       >;
+      const href = parseLink(item.href);
       return {
         key,
         done: item.done === true,
-        href: typeof item.href === "string" ? item.href : null,
+        href: LINKABLE.has(kind) && href === item.href ? href : null,
       };
     });
   };

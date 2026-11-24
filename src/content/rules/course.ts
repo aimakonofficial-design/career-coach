@@ -16,6 +16,10 @@ const translations = locales.filter((locale) => locale !== "en");
  *    course is in at least one track.
  * C3 deliverables match English in number, kind and resource URLs (error);
  *    a project in English with none in a translation (warning).
+ * C4 deliverable ids (plan item DK1; their form and the limit of 40 are the schema's):
+ *    unique in the course, the same ids in the same order in every locale, and no retired
+ *    id in use (error). That a published id is never removed without being retired is
+ *    checked against main on pull requests (scripts/content/kept-ids.ts).
  */
 export function courseRules(tree: ContentTree): Finding[] {
   const findings: Finding[] = [];
@@ -100,6 +104,7 @@ export function courseRules(tree: ContentTree): Finding[] {
       }
     });
     findings.push(...deliverableParity(entry.id, course, file));
+    findings.push(...deliverableIds(entry.id, course, file));
   }
   return findings;
 }
@@ -138,5 +143,41 @@ function deliverableParity(id: string, course: CourseSource, file: string): Find
       add("warning", "English has a project checklist; this locale has none", `/project/${locale}`);
     }
   }
+  return findings;
+}
+
+function deliverableIds(id: string, course: CourseSource, file: string): Finding[] {
+  const findings: Finding[] = [];
+  const add = (message: string, at: string) =>
+    findings.push({ level: "error", rule: "C4", course: id, file, at, message });
+  const english = course.deliverables.en;
+  const first = new Map<string, number>();
+  english.forEach((deliverable, index) => {
+    const earlier = first.get(deliverable.id);
+    if (earlier === undefined) first.set(deliverable.id, index);
+    else {
+      const message = `"${deliverable.id}" is already the id of /deliverables/en/${earlier}; each deliverable needs its own id`;
+      add(message, `/deliverables/en/${index}/id`);
+    }
+  });
+  for (const locale of translations) {
+    const translated = course.deliverables[locale];
+    // A list of another length is reported by C3; its ids are not compared position by position.
+    if (!translated || translated.length !== english.length) continue;
+    translated.forEach((deliverable, index) => {
+      const wanted = english[index]!.id;
+      if (deliverable.id !== wanted) {
+        const message = `is "${deliverable.id}", English has "${wanted}" here; every locale lists the same ids in the same order`;
+        add(message, `/deliverables/${locale}/${index}/id`);
+      }
+    });
+  }
+  (course.retired_deliverable_ids ?? []).forEach((retired, index) => {
+    const live = first.get(retired);
+    if (live !== undefined) {
+      const message = `"${retired}" is retired, but /deliverables/en/${live} still uses it; a retired id is never used again`;
+      add(message, `/retired_deliverable_ids/${index}`);
+    }
+  });
   return findings;
 }
