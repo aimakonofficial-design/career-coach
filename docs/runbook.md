@@ -463,10 +463,12 @@ dropdb career_coach_scratch_test
 4. Production: `DATABASE_URL=<production> pnpm db:deploy`, then `vercel promote <staging-deployment-url>`.
 5. After every deployment and every promotion, on the deployed host (staging, then
    production): the runner's worker may fetch anything whose address begins with
-   `/pyodide/`, so the host must not rewrite such an address toward another route. Send each
-   of these as written (`curl --path-as-is -s -o /dev/null -w '%{http_code}\n' <host><address>`)
+   `/pyodide/`, so the host must not rewrite such an address toward another route. Send the
+   requests to the **public host name**, through whatever sits in front of the application
+   (CDN, proxy, the host's edge), never to the application directly. Send each of these as
+   written (`curl --path-as-is -s -o /dev/null -w '%{http_code}\n' https://<public host><address>`)
    and require **404** (the first may be a 308 to `/pyodide/api/health`, which must then be
-   404); none may answer `/api/health`'s `{"status":"ok"}`:
+   404). **A 200 on any of them is a stop, whatever the body**:
    `/pyodide//api/health`, `/pyodide/<version>/..%2F..%2Fapi/health`,
    `/pyodide/<version>/%2e%2e/%2e%2e/api/health`, `/pyodide/<version>/..%5C..%5Capi/health`.
    Also require 404 for `/runner/<version>/probe.mjs` and `/dev-probe/module.mjs` (development
