@@ -77,6 +77,19 @@ describe("keptIdProblems (plan item DK1, rule 12)", () => {
       'w01-a: retired deliverable id "d04" is on origin/main but no longer in retired_deliverable_ids; a retired id stays retired and is never used again',
     ]);
   });
+
+  it("names the given base in every message, never a fixed 'main'", () => {
+    const head = { "w01-a": { live: ["d01", "d03"], retired: [] } };
+    const twoCourses = { ...base, "w02-b": { live: [], retired: [] } };
+    expect(
+      keptIdProblems(twoCourses, head, "release at abc1234", { base: ["w05-old"], head: [] }),
+    ).toEqual([
+      "course w05-old is retired on release at abc1234 but no longer in retired-courses.json; a retired course id stays retired and is never used again",
+      'w01-a: deliverable id "d02" is on release at abc1234 but no longer in course.json; an id is never changed or removed: keep it, or move it to retired_deliverable_ids',
+      'w01-a: retired deliverable id "d04" is on release at abc1234 but no longer in retired_deliverable_ids; a retired id stays retired and is never used again',
+      "course w02-b is on release at abc1234, but its course.json is gone; a published course id is never renamed (change its title instead), and a course is removed only by adding its id to content/retired-courses.json",
+    ]);
+  });
 });
 
 describe("checkKeptIds against a git repository", () => {
