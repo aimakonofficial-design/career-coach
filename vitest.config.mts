@@ -12,7 +12,8 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
     // Tests that start real Pyodide interpreters run with `pnpm test:content`; tests that
-    // need a real database run with `pnpm test:db` (vitest.db.config.mts).
+    // need a real database run with `pnpm test:db` (vitest.db.config.mts). One exception: the
+    // validator's real-process test starts Python, which rule X10 uses to parse tests.
     exclude: ["**/node_modules/**", "tests/**/*.pyodide.test.ts", "**/*.db.test.ts"],
     coverage: {
       provider: "v8",
