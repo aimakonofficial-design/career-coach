@@ -21,6 +21,8 @@ describe("does a change need the job that runs course code?", () => {
     ["tests/content-execute.pyodide.test.ts"],
     ["tests/pyodide-pool.pyodide.test.ts"],
     ["tests/fixtures/content/courses/w01-fixture-course/quiz.en.json"],
+    // The fixture server's content (plan item FX1).
+    ["tests/fixtures/content/e2e/courses/w02-fixture-second/screens.ru.json"],
     ["vitest.pyodide.config.mts"],
     ["pnpm-lock.yaml"],
     ["package.json"],

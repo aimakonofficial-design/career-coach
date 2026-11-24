@@ -1,0 +1,58 @@
+{
+  "id": "w02-fixture-second",
+  "week": 2,
+  "hours": 10,
+  "title": {
+    "en": "Fixture second course",
+    "ru": "Второй тестовый курс"
+  },
+  "goal": {
+    "en": "Give the end-to-end journeys a second course with lessons.",
+    "ru": "Дать сквозным проверкам второй курс с уроками."
+  },
+  "deliverables": {
+    "en": [
+      {
+        "id": "d01",
+        "kind": "learn",
+        "title": "Read the squaring lesson",
+        "note": "Only for tests.",
+        "resources": [["Python docs", "https://docs.python.org/3/"]]
+      },
+      {
+        "id": "d02",
+        "kind": "build",
+        "title": "A squaring helper",
+        "note": "Public from the start.",
+        "resources": []
+      }
+    ],
+    "ru": [
+      {
+        "id": "d01",
+        "kind": "learn",
+        "title": "Прочитать урок о квадратах",
+        "note": "Только для тестов.",
+        "resources": [["Python docs", "https://docs.python.org/3/"]]
+      },
+      {
+        "id": "d02",
+        "kind": "build",
+        "title": "Помощник для квадратов",
+        "note": "Публичный с самого начала.",
+        "resources": []
+      }
+    ]
+  },
+  "project": {
+    "en": {
+      "deliverables": ["Repository link"]
+    },
+    "ru": {
+      "deliverables": ["Ссылка на репозиторий"]
+    }
+  },
+  "prerequisites": ["w01-fixture-first"],
+  "home_track": "fixture",
+  "home_track_phase": "p0"
+}

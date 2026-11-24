@@ -1,0 +1,17 @@
+[
+  ["What is 3 squared?", ["6", "9", "12", "3"], 1, "3 times 3 is 9."],
+  ["What is 0 squared?", ["0", "1", "2", "None"], 0, "0 times 0 is 0."],
+  ["Which operator multiplies?", ["+", "-", "*", "/"], 2, "The star multiplies."],
+  ["What does sum([1, 2]) return?", ["1", "2", "12", "3"], 3, "1 plus 2 is 3."],
+  ["What is (-2) squared?", ["4", "-4", "0", "2"], 0, "A negative times a negative is positive."],
+  ["Which is a function call?", ["def f", "f()", "f:", "return f"], 1, "Brackets call it."],
+  { "t": "out", "code": "print(2 * 2)", "answers": ["4"], "expl": "Two times two." },
+  { "t": "out", "code": "print(5 * 5)", "answers": ["25"], "expl": "Five times five." },
+  { "t": "out", "code": "print(sum([1, 4]))", "answers": ["5"], "expl": "One plus four." },
+  {
+    "t": "out",
+    "code": "print([x * x for x in [1, 2]])",
+    "answers": ["[1, 4]"],
+    "expl": "A list of squares."
+  }
+]

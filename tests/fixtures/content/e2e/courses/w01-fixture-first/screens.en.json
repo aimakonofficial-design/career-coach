@@ -1,0 +1,43 @@
+[
+  {
+    "title": "Tripling, the idea",
+    "concept": "<p>To triple a number is to multiply it by three.</p>",
+    "example": null,
+    "exercise": null
+  },
+  {
+    "title": "Tripling a number",
+    "concept": "<p>A function takes a value and returns a new one with <code>return</code>.</p>",
+    "hook": "Next: triple a whole list.",
+    "example": {
+      "code": "def double(n):\n    return n * 2\n\nprint(double(4))",
+      "explain": ["<code>def</code> names the function.", "It prints 8."],
+      "output": "8",
+      "runnable": true
+    },
+    "exercise": {
+      "instructions": ["Write <code>triple(n)</code> that returns n times 3."],
+      "starter": "def triple(n):\n    ...",
+      "solution": "def triple(n):\n    return n * 3",
+      "tests": "assert triple(2) == 6, 'triple(2) should be 6'\nassert triple(0) == 0",
+      "checks": "triple(2) is 6 and triple(0) is 0."
+    }
+  },
+  {
+    "title": "Tripling a list",
+    "concept": "<p>Apply the same function to every item of a list.</p>",
+    "example": {
+      "code": "print([x * 2 for x in [1, 2]])",
+      "explain": ["A list comprehension builds a new list."],
+      "output": "[2, 4]",
+      "runnable": true
+    },
+    "exercise": {
+      "instructions": ["Write <code>triple_all(xs)</code> that returns a new list."],
+      "starter": "def triple_all(xs):\n    ...",
+      "solution": "def triple_all(xs):\n    return [x * 3 for x in xs]",
+      "tests": "assert triple_all([1, 2]) == [3, 6]\nassert triple_all([]) == []",
+      "checks": "triple_all([1, 2]) is [3, 6] and an empty list gives an empty list."
+    }
+  }
+]

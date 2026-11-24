@@ -62,3 +62,6 @@ next-env.d.ts
 /public/pyodide/
 /.content.lock/
 /.content.tmp-*/
+# the fixture server's compiled content (pnpm content:build-fixture; plan item FX1)
+/.content-fixture/
+/.content-fixture.*/

@@ -1,5 +1,5 @@
 /**
- * pnpm content:build [--root <dir>] [--out <dir>]
+ * pnpm content:build [--root <dir>] [--out <dir>] [--schemas <dir>]
  * Checks the content with the structure rules (no code is run: the full
  * validator is the CI gate) and compiles it into `.content/`, which only the
  * server reads. Output is deterministic: the same content gives the same bytes.
@@ -65,10 +65,16 @@ function dropBrokenTranslations(tree: ContentTree, errors: Finding[]): string[] 
     .map(([file, rule]) => `  not used, has errors (${rule}): ${file}`);
 }
 
-export function buildContent(root: string, out: string, cwd = process.cwd()): BuildResult {
+/** `schemas` is the schemas folder; the tree's own unless set (the test fixtures have none). */
+export function buildContent(
+  root: string,
+  out: string,
+  cwd = process.cwd(),
+  schemas?: string,
+): BuildResult {
   const refused = refuseOutDir(out, root, cwd);
   if (refused) return failed(`content:build will not write to ${out}: ${refused}`);
-  const { tree, findings } = discover(root, loadSchemas(root));
+  const { tree, findings } = discover(root, loadSchemas(root, schemas));
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(root) })];
   const errors = all.filter((finding) => finding.level === "error");
   const blocking = errors.filter((f) => !(f.file && translationFile.test(f.file)));
@@ -139,10 +145,14 @@ if (entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.m
       options: {
         root: { type: "string", default: "content" },
         out: { type: "string", default: ".content" },
+        schemas: { type: "string" },
       },
     });
-    if (!values.root || !values.out) throw new Error("--root and --out need a value");
-    result = buildContent(path.resolve(values.root), path.resolve(values.out));
+    if (!values.root || !values.out || values.schemas === "") {
+      throw new Error("--root, --out and --schemas need a value");
+    }
+    const schemas = values.schemas === undefined ? undefined : path.resolve(values.schemas);
+    result = buildContent(path.resolve(values.root), path.resolve(values.out), undefined, schemas);
   } catch (error) {
     result = failed(`content:build could not run: ${(error as Error).message}`);
   }

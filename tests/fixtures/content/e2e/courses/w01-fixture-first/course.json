@@ -1,0 +1,44 @@
+{
+  "id": "w01-fixture-first",
+  "week": 1,
+  "hours": 10,
+  "title": {
+    "en": "Fixture first course",
+    "ru": "Первый тестовый курс"
+  },
+  "goal": {
+    "en": "Give the end-to-end journeys a first course with lessons.",
+    "ru": "Дать сквозным проверкам первый курс с уроками."
+  },
+  "deliverables": {
+    "en": [
+      {
+        "id": "d01",
+        "kind": "build",
+        "title": "A tripling helper",
+        "note": "Public from the start.",
+        "resources": [["Python docs", "https://docs.python.org/3/"]]
+      }
+    ],
+    "ru": [
+      {
+        "id": "d01",
+        "kind": "build",
+        "title": "Помощник для утроения",
+        "note": "Публичный с самого начала.",
+        "resources": [["Python docs", "https://docs.python.org/3/"]]
+      }
+    ]
+  },
+  "project": {
+    "en": {
+      "deliverables": ["Repository link"]
+    },
+    "ru": {
+      "deliverables": ["Ссылка на репозиторий"]
+    }
+  },
+  "prerequisites": [],
+  "home_track": "fixture",
+  "home_track_phase": "p0"
+}

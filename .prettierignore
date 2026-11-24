@@ -10,6 +10,8 @@ docs/SPEC.md
 .lighthouseci
 .content
 .content.*
+.content-fixture
+.content-fixture.*
 .tmp
 public/pyodide
 # Course content is byte-exact (code and answers must match across locales).

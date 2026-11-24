@@ -324,7 +324,12 @@ function playwrightGateProblems(ci: string, config: string): string[] {
   const check = (projects: string) =>
     `run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json ${projects}\n`;
   const jobs = [
-    ["e2e", "chromium", "--project=desktop --project=mobile", "desktop mobile"],
+    [
+      "e2e",
+      "chromium",
+      "--project=desktop --project=mobile --project=fixture-desktop --project=fixture-mobile",
+      "desktop mobile",
+    ],
     [
       "e2e-engines",
       "firefox webkit",
@@ -365,8 +370,11 @@ function playwrightGateProblems(ci: string, config: string): string[] {
   if (!jobOf(ci, "e2e").includes("run: pnpm dlx @lhci/cli@0.16.1 autorun\n"))
     problems.push("e2e: Lighthouse does not run");
   const named = [...ci.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
-  if (JSON.stringify(named) !== JSON.stringify([...RUNNER_PROJECTS].sort()))
-    problems.push(`the jobs run ${named.join(", ")}, not the four projects`);
+  // The runner's four projects, and the fixture server's two (plan item FX1), which run no
+  // runner spec and so are not the skip check's business.
+  const every = [...RUNNER_PROJECTS, "fixture-desktop", "fixture-mobile"].sort();
+  if (JSON.stringify(named) !== JSON.stringify(every))
+    problems.push(`the jobs run ${named.join(", ")}, not the six projects`);
   if (!/^\s*retries: isCI \? 0 : \d+,$/m.test(config)) problems.push("CI retries are not 0");
   if (!/^\s*workers: isCI \? 1 : undefined,$/m.test(config)) problems.push("CI workers are not 1");
   if (
@@ -393,7 +401,7 @@ describe("the Playwright jobs", () => {
   const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
   const config = readFileSync(path.resolve(import.meta.dirname, "../playwright.config.ts"), "utf8");
 
-  it("run, check and gate all four projects, with Lighthouse, no retries and one worker", () => {
+  it("run, check and gate all six projects (the runner's four in both jobs' checks), with Lighthouse, no retries and one worker", () => {
     expect(playwrightGateProblems(ci, config)).toEqual([]);
   });
 
@@ -454,6 +462,11 @@ describe("the Playwright jobs", () => {
         config,
       ],
       "e2e-engines: does not run --project=runner-firefox --project=runner-webkit",
+    ],
+    [
+      "the fixture server's projects dropped from the Chromium job",
+      () => [ci.replace(" --project=fixture-desktop --project=fixture-mobile\n", "\n"), config],
+      "the jobs run desktop, mobile, runner-firefox, runner-webkit, not the six projects",
     ],
     [
       "the run's start time not recorded",

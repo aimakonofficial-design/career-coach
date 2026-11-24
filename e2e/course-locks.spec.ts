@@ -6,8 +6,9 @@ import { grant, passQuiz, signIn, testEmail } from "./helpers";
 // quiz. The main server runs with `course-locks` on (playwright.config.ts). Only Course 1
 // has lessons, so a locked course here is one with none: its lesson addresses redirect to
 // its course page while it is locked, and give not-found once it is open. A locked course
-// with lessons, the tests route of one, and passing a quiz in the browser need the fixture
-// server (item FX1) and the quiz page (item QZ2). With the flag off nothing is locked:
+// with lessons and the tests route of one are on the fixture server
+// (e2e/course-locks.fixture.spec.ts); passing a quiz in the browser needs the quiz page
+// (item QZ2). With the flag off nothing is locked:
 // that is proved by the unit and database tests (tests/lesson-endpoints.test.ts,
 // src/server/course-locks.db.test.ts), since one server runs with one set of flags.
 const first = "w01-python-that-runs-unattended";

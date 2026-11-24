@@ -25,9 +25,10 @@ const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export type DiscoverResult = { tree: ContentTree; findings: Finding[] };
 
-export function loadSchemas(root: string): SchemaValidators {
+/** The schemas in `dir`: the tree's own `schemas` folder unless another is named (`--schemas`). */
+export function loadSchemas(root: string, dir = path.join(root, "schemas")): SchemaValidators {
   const read = (kind: ContentKind): object => {
-    const file = path.join(root, "schemas", `${kind}.schema.json`);
+    const file = path.join(dir, `${kind}.schema.json`);
     try {
       return JSON.parse(readFileSync(file, "utf8")) as object;
     } catch (error) {
@@ -38,9 +39,7 @@ export function loadSchemas(root: string): SchemaValidators {
   try {
     return createSchemaValidators(schemas as Record<ContentKind, object>);
   } catch (error) {
-    throw new Error(
-      `a schema in ${path.join(root, "schemas")} is invalid: ${(error as Error).message}`,
-    );
+    throw new Error(`a schema in ${dir} is invalid: ${(error as Error).message}`);
   }
 }
 

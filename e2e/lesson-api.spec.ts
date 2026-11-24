@@ -3,8 +3,8 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { grant, signIn, testEmail } from "./helpers";
 
-// Plan item A1, journey 6 of the Phase 2 plan (section 11.6), without its locked case
-// (locks arrive with item T1): the tests route and the code route, asked by a real
+// Plan item A1, journey 6 of the Phase 2 plan (section 11.6); its locked case is on the
+// fixture server, in e2e/course-locks.fixture.spec.ts: the tests route and the code route, asked by a real
 // browser, which is what sends the Origin and fetch-metadata headers the server decides
 // on. No screen calls them yet (the lesson workspace is item L1), so the page only lends
 // its session and its origin.

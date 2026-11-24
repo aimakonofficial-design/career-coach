@@ -46,6 +46,9 @@ jobs:
       # Every structure rule, then every quiz snippet, example, solution and test is run.
       - name: Validate all content (runs course code)
         run: pnpm content:validate
+      # The fixture server's content is reviewed content too (plan item FX1).
+      - name: Validate the fixture server's content (runs its course code)
+        run: pnpm content:validate --root tests/fixtures/content/e2e --schemas content/schemas
       - name: Verify downloaded Pyodide packages
         if: always()
         run: pnpm content:verify-wheels

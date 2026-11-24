@@ -1,0 +1,9 @@
+{
+  "hosts": {
+    "docs.python.org": {
+      "kind": "free-resource",
+      "note": ""
+    }
+  },
+  "http_exceptions": {}
+}

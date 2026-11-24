@@ -11,6 +11,7 @@ import type {
   ContentManifest,
 } from "@/content/compiled";
 import type { ContentLocale } from "@/content/types";
+import { getEnv } from "./env";
 
 /**
  * The only module that reads compiled content (`.content/`, written by
@@ -149,8 +150,21 @@ export function createContentStore(dir: string): ContentStore {
 
 let store: ContentStore | undefined;
 
-/** The store for this deployment's compiled content. */
+/**
+ * The store for this deployment's compiled content: `.content/`, or the folder CONTENT_DIR
+ * names, which env.ts allows only on development and test (the fixture server, plan item
+ * FX1) and only as the name of a `.content-<name>` folder in the project. Chosen once, from
+ * the environment, at the first read; never from a request.
+ */
 export function content(): ContentStore {
-  store ??= createContentStore(path.join(process.cwd(), ".content"));
+  if (!store) {
+    const other = getEnv().CONTENT_DIR;
+    // `.content` stays a literal: the build's file trace follows it, and that is how a
+    // deployed server gets its content. The other folder is joined from a value the trace
+    // cannot follow, and next.config.ts excludes `.content-*` from the trace as well.
+    store = createContentStore(
+      other ? path.join(process.cwd(), other) : path.join(process.cwd(), ".content"),
+    );
+  }
   return store;
 }

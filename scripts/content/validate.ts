@@ -1,5 +1,5 @@
 /**
- * pnpm content:validate [--course <id>] [--no-exec] [--json] [--root <dir>]
+ * pnpm content:validate [--course <id>] [--no-exec] [--json] [--root <dir>] [--schemas <dir>]
  * Exit codes: 0 no errors (warnings allowed) · 1 content has errors ·
  * 2 the validator could not run (bad arguments, unreadable tree).
  */
@@ -19,6 +19,8 @@ import { buildReport, formatReport, type Execution, type Report } from "./report
 
 export type ValidateOptions = {
   root: string;
+  /** The schemas folder; the tree's own `schemas` unless set (the test fixtures have none). */
+  schemas?: string;
   course?: string;
   exec: boolean;
   /** Rule X10's parser; Python's own unless a test replaces it. */
@@ -26,7 +28,7 @@ export type ValidateOptions = {
 };
 
 export async function validateContent(options: ValidateOptions): Promise<Report> {
-  const { tree, findings } = discover(options.root, loadSchemas(options.root), {
+  const { tree, findings } = discover(options.root, loadSchemas(options.root, options.schemas), {
     course: options.course,
   });
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
@@ -55,6 +57,7 @@ const usage = `Usage: pnpm content:validate [options]
   --no-exec       skip running code (structure rules, and X10, which only parses tests)
   --json          print the report as JSON
   --root <dir>    content folder to check (default: content)
+  --schemas <dir> schemas folder (default: the content folder's own schemas)
   --help          show this text
 Exit codes: 0 no errors · 1 content has errors · 2 the validator could not run`;
 
@@ -87,6 +90,7 @@ export async function run(argv: string[], parse?: ParseTests): Promise<RunResult
       options: {
         course: { type: "string" },
         root: { type: "string", default: "content" },
+        schemas: { type: "string" },
         "no-exec": { type: "boolean", default: false },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
@@ -95,12 +99,18 @@ export async function run(argv: string[], parse?: ParseTests): Promise<RunResult
     if (values.help) return { output: usage, exitCode: 0 };
     if (values.root === "") throw new Error("--root needs a folder");
     const root = path.resolve(values.root);
-    if (!existsSync(path.join(root, "schemas"))) {
-      throw new Error(`no content tree at ${root} (expected a "schemas" folder there)`);
+    if (values.schemas === "") throw new Error("--schemas needs a folder");
+    const schemas = values.schemas === undefined ? undefined : path.resolve(values.schemas);
+    if (!existsSync(schemas ?? path.join(root, "schemas"))) {
+      throw new Error(
+        schemas
+          ? `no schemas folder at ${schemas}`
+          : `no content tree at ${root} (expected a "schemas" folder there)`,
+      );
     }
     if (values.course === "") throw new Error("--course needs a course id");
     const exec = !values["no-exec"];
-    const report = await validateContent({ root, course: values.course, exec, parse });
+    const report = await validateContent({ root, schemas, course: values.course, exec, parse });
     return {
       output: values.json ? JSON.stringify(report, null, 2) : formatReport(report),
       exitCode: report.ok ? 0 : 1,
