@@ -100,7 +100,7 @@ describe("where the database tests run", () => {
 
   it("CI runs them in the job that has a migrated database, after the migration check", () => {
     const ci = read(".github/workflows/ci.yml");
-    const job = ci.slice(ci.indexOf("\n  migrations:"), ci.indexOf("\n  e2e:"));
+    const job = ci.slice(ci.indexOf("\n  migrations:"), ci.indexOf("\n  e2e-desktop:"));
     expect(job).toContain("postgres:16-alpine");
     const check = job.indexOf("run: scripts/check-migrations.sh");
     const tests = job.indexOf("run: pnpm test:db");
