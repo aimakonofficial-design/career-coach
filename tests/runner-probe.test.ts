@@ -61,7 +61,7 @@ describe("GET /runner/<version>/probe.mjs (condition 1, 2 and 3)", () => {
       env.get = get;
       const response = await call();
       expect(response.status).toBe(404);
-      expect(response.headers.get("content-security-policy")).toBeNull();
+      expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
       expect(await response.text()).toBe("Not found");
       // The same process, the stage changed: it answers again. Nothing was fixed at start.
       env.get = () => ({ APP_ORIGIN: ORIGIN, APP_ENV: "test" });
@@ -80,7 +80,9 @@ describe("GET /runner/<version>/probe.mjs (condition 1, 2 and 3)", () => {
     ]) {
       const response = await call(`${ORIGIN}${spelled}`);
       expect(response.status, spelled).toBe(404);
-      expect(response.headers.get("content-security-policy"), spelled).toBeNull();
+      expect(response.headers.get("content-security-policy"), spelled).toBe(
+        "frame-ancestors 'none'",
+      );
     }
     for (const version of ["314.0.7", "latest", "", "..", `${PYODIDE_VERSION}x`]) {
       expect((await call(undefined, version)).status, version).toBe(404);
@@ -103,7 +105,7 @@ describe("GET /runner/<version>/probe.mjs (condition 1, 2 and 3)", () => {
     env.get = () => ({ APP_ORIGIN: "https://a.test; script-src *", APP_ENV: "test" });
     const response = await call();
     expect(response.status).toBe(500);
-    expect(response.headers.get("content-security-policy")).toBeNull();
+    expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
     expect(await response.text()).not.toContain("probe");
   });
 
@@ -268,8 +270,7 @@ describe("the probe script's text (condition 4 and 5)", () => {
       // A path on this site, or 127.0.0.1: never a name that a resolver would be asked about.
       expect(address).toMatch(/^(BASE \+ "|"\/|"(https?|wss?):\/\/127\.0\.0\.1:\d+\/)/);
     }
-    // Each address of another origin has its own port: a report that names only the
-    // origin still says which entry it was.
+    // Each address of another origin has its own port.
     const ports = [...PROBE_SOURCE.matchAll(/127\.0\.0\.1:(\d+)/g)].map((match) => match[1]);
     expect(new Set(ports).size).toBe(ports.length);
   });
@@ -340,20 +341,28 @@ describe("what the probe returns", () => {
     expect(verdicts.filter((verdict) => verdict === "refused")).toEqual([]);
   });
 
-  it("a report that names only the origin counts for that origin's entry, and no other", async () => {
-    const origin = (address: string) => new URL(address).origin;
-    const verdicts = await finish(
-      probeWorld({ enforce: (address) => address.includes("127.0.0.1:65531"), report: origin }),
+  it("only a report of exactly the entry's address counts: not its origin, not its path without the query", async () => {
+    const at = (name: (typeof PROBE_ATTEMPTS)[number]) => PROBE_ATTEMPTS.indexOf(name);
+    // A report that names only the origin covers no entry.
+    const origin = await finish(
+      probeWorld({ enforce: enforced, report: (address) => new URL(address).origin }),
     );
-    expect(verdicts[PROBE_ATTEMPTS.indexOf("fetchElsewhere")]).toBe("refused");
-    expect(verdicts[PROBE_ATTEMPTS.indexOf("importElsewhere")]).toBe("reached");
-    // A report for a different address on this site does not count.
+    expect(origin[at("fetchElsewhere")]).toBe("failed");
+    expect(origin[at("importElsewhere")]).toBe("failed");
+    // One report of /api/health without a query does not cover fetch, xhr and dotDot.
+    const bare = await finish(
+      probeWorld({ enforce: enforced, report: () => "http://localhost:3000/api/health" }),
+    );
+    for (const name of ["fetch", "xhr", "dotDot"] as const)
+      expect(bare[at(name)], name).toBe("failed");
+    // Nor does a report for another address on this site, or one that is not an address.
     const other = await finish(
       probeWorld({ enforce: enforced, report: () => "http://localhost:3000/elsewhere" }),
     );
-    expect(other[PROBE_ATTEMPTS.indexOf("fetch")]).toBe("failed");
+    expect(other[at("fetch")]).toBe("failed");
     const junk = await finish(probeWorld({ enforce: enforced, report: () => "inline" }));
-    expect(junk[PROBE_ATTEMPTS.indexOf("xhr")]).toBe("failed");
+    expect(junk[at("xhr")]).toBe("failed");
+    // The exact address, query included, does (the first test: every one "refused").
   });
 
   it("what this browser lacks is 'absent', and an attempt that never ends is stopped", async () => {

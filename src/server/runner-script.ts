@@ -3,8 +3,14 @@ import { getEnv, isBareOrigin, isLocalStage } from "@/server/env";
 
 const answer = (status: number, body: string, headers: Record<string, string>) =>
   new Response(body, { status, headers: { "X-Content-Type-Options": "nosniff", ...headers } });
+// A refusal never carries the worker's policy, and is never to be framed: at the scripts'
+// exact addresses next.config.ts does not add the page policy, so it is set here.
 const refusal = (status: number, body: string) =>
-  answer(status, body, { "Cache-Control": "no-store", "Content-Type": "text/plain" });
+  answer(status, body, {
+    "Cache-Control": "no-store",
+    "Content-Type": "text/plain",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+  });
 
 /**
  * APP_ORIGIN, when it is exactly an http(s) origin; null otherwise. Never a fallback. The

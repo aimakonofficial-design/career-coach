@@ -76,7 +76,7 @@ describe("GET /runner/<version>/worker.mjs", () => {
       env.get = get;
       const response = await call(new Request(url));
       expect(response.status).toBe(500);
-      expect(response.headers.get("content-security-policy")).toBeNull();
+      expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       const body = await response.text();
@@ -103,7 +103,7 @@ describe("GET /runner/<version>/worker.mjs", () => {
       env.get = () => ({ APP_ORIGIN: bad });
       const response = await call(new Request(url));
       expect(response.status, bad).toBe(500);
-      expect(response.headers.get("content-security-policy"), bad).toBeNull();
+      expect(response.headers.get("content-security-policy"), bad).toBe("frame-ancestors 'none'");
     }
     for (const file of [
       "../src/app/runner/[version]/worker.mjs/route.ts",
@@ -129,7 +129,9 @@ describe("GET /runner/<version>/worker.mjs", () => {
     for (const version of wrong) {
       const response = await call(new Request(url), version);
       expect(response.status, version).toBe(404);
-      expect(response.headers.get("content-security-policy"), version).toBeNull();
+      expect(response.headers.get("content-security-policy"), version).toBe(
+        "frame-ancestors 'none'",
+      );
       expect(await response.text(), version).toBe("Not found");
     }
   });
@@ -146,7 +148,9 @@ describe("GET /runner/<version>/worker.mjs", () => {
     ]) {
       const response = await call(new Request(`${ORIGIN}${spelled}`));
       expect(response.status, spelled).toBe(404);
-      expect(response.headers.get("content-security-policy"), spelled).toBeNull();
+      expect(response.headers.get("content-security-policy"), spelled).toBe(
+        "frame-ancestors 'none'",
+      );
       expect(await response.text(), spelled).toBe("Not found");
     }
     for (const same of [`${WORKER_URL}/`, `${WORKER_URL}?x=1`, `${WORKER_URL}#x`]) {
