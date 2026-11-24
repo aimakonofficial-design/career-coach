@@ -414,10 +414,35 @@ spaced-review queue and their project checklists.
   save. Retiring a whole course (`content/retired-courses.json`) leaves its learners' rows in
   place by design: never delete them by hand. Links are stored as learners pasted them (parsed, https only): never fetch or open them
   from an operator's account.
+- **The course lock reads the passes** (flag `course-locks`, below): deleting a learner's
+  attempts can lock courses they had open.
 - **Deleting a user** deletes their rows in all three tables.
 - **Rolling the migration back** (`20261123170112_quiz_review_tables/down.sql`) drops all
   three tables: every attempt (so every "done by quiz"), every review queue and every
   checklist. Take a backup first.
+
+## The course lock (flag `course-locks`)
+
+Since plan item T1 of Phase 2. With the flag on, the lessons of a course (its lesson pages,
+the tests and code routes, and the lesson actions; later its project and practice) are closed
+until the course before it in the learner's track has a passed quiz, or the course itself
+has one. The first course of a track, every course for an admin, and every quiz are always
+open. A locked course's lesson page redirects to its course page; the routes and actions
+answer exactly as for a course the learner may not open (404, "This lesson is not
+available"). With the flag off nothing is locked and the passes are not read.
+
+- **Guidance, not a security boundary.** A pass is self-reported (plan section 4.5): a
+  learner who wants a course open can pass its quiz. Never treat an open course as proof.
+- **Turn it on: staging first.** Add `course-locks` to `FEATURE_FLAGS` on staging
+  (`FEATURE_FLAGS="course-locks"`, comma-separated with any other flag) and restart. Check
+  with a test learner enrolled in a track: lesson 1 of the track's second course redirects to
+  the course page; after that learner passes the first course's quiz it opens. Only then set
+  it on production, and not before the course page shows the locked state with "Test out
+  available" (plan item K1): until then a learner who follows a lesson link of a locked course
+  is sent back to the course page with no word of why.
+- **Turn it off** by removing the name and restarting: every course of an enrolled track
+  opens again; nothing in the database changes.
+- **The end-to-end suite runs with the flag on** (`playwright.config.ts`).
 
 ## Database tests
 

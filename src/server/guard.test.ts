@@ -13,6 +13,7 @@ const wired = vi.hoisted(() => ({
     getCourse: (_locale: string, id: string) => (id === "w01-a" ? { id } : null),
     getScreens: () => null,
     getScreen: () => null,
+    lockOf: async () => null,
   })),
 }));
 vi.mock("next/headers", () => ({
@@ -42,6 +43,7 @@ function world(over: Partial<GuardDeps> = {}) {
     getCourse: vi.fn((_locale: string, id: string) => (id === "w01-a" ? { id } : null)),
     getScreens: vi.fn(() => null),
     getScreen: vi.fn(() => null),
+    lockOf: vi.fn(async (...[]: [string]): Promise<unknown> => null),
   };
   const queryRaw = vi.fn(async (...[]: unknown[]) => [{ count: 1 }] as { count?: number }[]);
   const deps = {
@@ -193,10 +195,55 @@ describe("guard: refusals, in order", () => {
     expect(w.deps.courseAccess).toHaveBeenCalledWith("u1");
     expect(w.handler).not.toHaveBeenCalled();
     expect(w.deps.report).not.toHaveBeenCalled();
+    // A closed course is not asked about its lock.
+    expect(w.access.lockOf).not.toHaveBeenCalled();
+  });
+
+  it("a locked course is answered exactly as a closed one, after the access check, and the handler is not called (plan item T1)", async () => {
+    const w = world();
+    w.access.lockOf.mockResolvedValue({ kind: "previous-course", courseId: "w00-z" });
+    const locked = await w.run(input);
+    expect(locked).toEqual({ ok: false, error: "not_found" });
+    expect(locked).toEqual(await w.run({ courseId: "w02-b", n: 1 }));
+    expect(w.access.lockOf).toHaveBeenCalledWith("w01-a");
+    expect(w.access.lockOf).toHaveBeenCalledTimes(1);
+    expect(w.handler).not.toHaveBeenCalled();
+    expect(w.deps.report).not.toHaveBeenCalled();
+    // The plan reason too.
+    w.access.lockOf.mockResolvedValue({ kind: "plan" });
+    expect(await w.run(input)).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("an open course goes on to the handler; an action with no course asks no lock", async () => {
+    const w = world();
+    expect(await w.run(input)).toEqual({ ok: true, data: "done" });
+    expect(w.access.lockOf).toHaveBeenCalledWith("w01-a");
+    const noCourse = w.made({ ...w.options, courseId: undefined }, w.handler);
+    w.access.lockOf.mockClear();
+    w.access.lockOf.mockResolvedValue({ kind: "plan" });
+    expect(await noCourse(input)).toEqual({ ok: true, data: "done" });
+    expect(w.access.lockOf).not.toHaveBeenCalled();
+  });
+
+  it("openWhenLocked (the quiz and review, decision 0011 Q17): the lock is not asked, the course must still be open", async () => {
+    const w = world();
+    w.access.lockOf.mockResolvedValue({ kind: "previous-course", courseId: "w00-z" });
+    const quiz = w.made({ ...w.options, openWhenLocked: true }, w.handler);
+    expect(await quiz(input)).toEqual({ ok: true, data: "done" });
+    expect(w.access.lockOf).not.toHaveBeenCalled();
+    expect(await quiz({ courseId: "w02-b", n: 1 })).toEqual({ ok: false, error: "not_found" });
   });
 });
 
 describe("guard: failing closed", () => {
+  it("a lock that cannot be read refuses with failed and is reported; the handler is not called", async () => {
+    const w = world();
+    w.access.lockOf.mockRejectedValue(new Error("passes unreadable"));
+    expect(await w.run(input)).toEqual(failed);
+    expect(w.handler).not.toHaveBeenCalled();
+    expect(w.deps.report).toHaveBeenCalledTimes(1);
+  });
+
   it("a limiter that throws refuses with failed, and the handler is not called", async () => {
     const w = world();
     const error = new Error("database is down");

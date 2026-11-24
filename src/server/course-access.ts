@@ -5,8 +5,12 @@ import type { ContentLocale } from "@/content/types";
 import type { ContentStore } from "./content";
 import { content } from "./content";
 import { db } from "./db";
+import { contentFingerprints } from "./fingerprints";
+import { isEnabled } from "./flags";
+import { lockOf, type Lock } from "./progress";
 import { gradeQuiz, quizQuestion, type GradedQuiz, type QuizQuestion } from "./quiz";
 import { enrollmentsRepo } from "./repositories/enrollments";
+import { quizAttemptsRepo } from "./repositories/quiz-attempts";
 import { usersRepo } from "./repositories/users";
 
 /**
@@ -61,6 +65,13 @@ export type CourseAccess = {
    * the content no longer has, or one in a track the user left, counts for nothing.
    */
   doneCourseIds(passed: readonly string[]): string[];
+  /**
+   * Why the lessons, the project and the practice of a course are closed to this user, or
+   * null (plan section 7.5; the rule is `lockOf` in progress.ts). Never asked for the quiz
+   * or review (decision 0011 Q17). Null for a course the user may not open at all, which
+   * is `getCourse`'s null. With the `course-locks` flag off, null without reading anything.
+   */
+  lockOf(courseId: string): Promise<Lock | null>;
 };
 
 /**
@@ -90,6 +101,10 @@ type Deps = {
   /** Ids of the tracks the user is enrolled in. */
   trackIds(): Promise<string[]>;
   store: Pick<ContentStore, "getCourse" | "getScreens" | "getScreen" | "getTrack" | "getQuiz">;
+  /** Ids of the courses whose quiz the user has passed; read only when a lock is decided. */
+  passedCourseIds(): Promise<string[]>;
+  /** The `course-locks` flag. */
+  locksOn(): boolean;
 };
 
 /**
@@ -102,6 +117,8 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
   const { store } = deps;
   const role = await deps.role();
   let may: (courseId: string) => boolean = () => false;
+  /** Each enrolled track's courses, phases in order. */
+  const orders: string[][] = [];
   if (role === "admin") {
     may = () => true;
   } else if (role !== null) {
@@ -109,10 +126,18 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
     for (const trackId of await deps.trackIds()) {
       // An enrolment is the permission, so internal tracks count here.
       const track = store.getTrack(trackId, { internal: true });
-      for (const phase of track?.phases ?? []) for (const id of phase.courses) open.add(id);
+      const courses = (track?.phases ?? []).flatMap((phase) => phase.courses);
+      for (const id of courses) open.add(id);
+      orders.push(courses);
     }
     may = (courseId) => open.has(courseId);
   }
+  const exists = (id: string) => store.getCourse("en", id) !== null;
+  const doneCourseIds = (passed: readonly string[]) =>
+    [...new Set(passed)].filter((id) => may(id) && exists(id));
+  let done: Promise<ReadonlySet<string>> | undefined;
+  const doneSet = () =>
+    (done ??= deps.passedCourseIds().then((passed) => new Set(doneCourseIds(passed))));
   return {
     getCourse: (locale: ContentLocale, id) => (may(id) ? store.getCourse(locale, id) : null),
     getScreens(locale, id) {
@@ -162,8 +187,22 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
       if (!graded) return "invalid";
       return { right: graded.right, accepted: graded.accepted, explanation: graded.explanation };
     },
-    doneCourseIds: (passed) =>
-      [...new Set(passed)].filter((id) => may(id) && store.getCourse("en", id) !== null),
+    doneCourseIds,
+    async lockOf(courseId) {
+      if (!may(courseId) || !exists(courseId)) return null;
+      const admin = role === "admin";
+      const locksOn = deps.locksOn();
+      return lockOf(courseId, {
+        admin,
+        planLocked: false, // Phases 3 and 4: from the plan alone, never from progress.
+        locksOn,
+        // A course the content no longer has (a retired one) is skipped: it neither
+        // blocks the course after it nor opens it.
+        tracks: orders.map((courses) => courses.filter(exists)),
+        // Read only when it can matter, so that the flag off reads nothing.
+        done: admin || !locksOn ? new Set() : await doneSet(),
+      });
+    },
   };
 }
 
@@ -176,5 +215,7 @@ export const courseAccess = cache((userId: string): Promise<CourseAccess> => {
     role: async () => (await usersRepo(db, userId).getSelf())?.role ?? null,
     trackIds: () => enrollmentsRepo(db, userId).trackIds(),
     store: content(),
+    passedCourseIds: () => quizAttemptsRepo(db, userId, contentFingerprints()).passedCourseIds(),
+    locksOn: () => isEnabled("course-locks"),
   });
 });

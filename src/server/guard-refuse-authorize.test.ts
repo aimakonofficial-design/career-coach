@@ -23,6 +23,7 @@ vi.mock("./course-access", () => ({
     getCourse: (_locale: string, id: string) => (id === "w01-a" ? { id } : null),
     getScreens: () => null,
     getScreen: () => null,
+    lockOf: async () => null,
   }),
 }));
 // The compiled content's fingerprints, as the repositories get them from the guard.
@@ -58,6 +59,7 @@ function world(requestHeaders: Record<string, string> = { origin: ORIGIN }) {
     getCourse: vi.fn((_locale: string, id: string) => (id === "w01-a" ? { id } : null)),
     getScreens: vi.fn(() => null),
     getScreen: vi.fn(() => null),
+    lockOf: vi.fn(async (...[]: [string]): Promise<unknown> => null),
   };
   const queryRaw = vi.fn(async (...[]: unknown[]) => [{ count: 1 }] as { count?: number }[]);
   const deps = {
@@ -299,6 +301,20 @@ describe("authorize: the checks a GET route handler reuses", () => {
       expect(result.ok, JSON.stringify(headers)).toBe(true);
       expect(w.deps.appOrigin).not.toHaveBeenCalled();
     }
+  });
+
+  it("answers a locked course exactly as a closed one, after the access check (plan item T1)", async () => {
+    const w = world(SAME);
+    w.access.lockOf.mockResolvedValue({ kind: "previous-course", courseId: "w00-z" });
+    const locked = await w.authorize(w.options, input);
+    expect(locked).toEqual({ ok: false, error: "not_found" });
+    expect(locked).toEqual(await w.authorize(w.options, { courseId: "w02-b", n: 1 }));
+    expect(w.access.lockOf).toHaveBeenCalledTimes(1);
+    expect(w.access.lockOf).toHaveBeenCalledWith("w01-a");
+    // Before the fetch metadata is accepted nothing is asked, the lock included.
+    const foreign = world({ "sec-fetch-site": "cross-site" });
+    await foreign.authorize(foreign.options, input);
+    expect(foreign.access.lockOf).not.toHaveBeenCalled();
   });
 
   /** Nothing but the request's headers was looked at. */

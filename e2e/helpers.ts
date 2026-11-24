@@ -86,3 +86,25 @@ export async function grant(email: string, access: { track?: string; admin?: boo
     await client.end();
   }
 }
+
+/**
+ * Test setup, straight in the test database: stores a passed quiz for an e2e user, as
+ * `submitQuiz` would (plan item T1: a pass is what opens the next course). Only until the
+ * quiz page (item QZ2) lets a journey pass a quiz through the browser.
+ */
+export async function passQuiz(email: string, courseId: string) {
+  if (!/^e2e-[^@]+@example\.test$/.test(email)) throw new Error("passQuiz() is for e2e users only");
+  const client = new Client({ connectionString: testDatabaseUrl() });
+  await client.connect();
+  try {
+    const done = await client.query(
+      `INSERT INTO quiz_attempts (id, user_id, course_id, answers, score, passed, taken_at, updated_at)
+       SELECT 'e2e-' || md5(random()::text), id, $2, '[0,0,0,0,0,0,null,null,null,null]'::jsonb, 10, true, now(), now()
+       FROM users WHERE email = $1`,
+      [email, courseId],
+    );
+    expect(done.rowCount).toBe(1);
+  } finally {
+    await client.end();
+  }
+}

@@ -41,6 +41,9 @@ const wired = vi.hoisted(() => ({
   captured: [] as { error: unknown; hint: unknown }[],
   getQuiz: [] as string[],
   reads: 0,
+  /** FEATURE_FLAGS, and the courses whose quiz was passed (plan item T1). */
+  flags: [] as string[],
+  passed: ["w01-a"],
 }));
 
 vi.mock("next/headers", () => ({
@@ -51,6 +54,7 @@ vi.mock("@/server/env", () => ({
   getEnv: () => ({
     APP_ORIGIN: "https://app.example.test",
     TEST_NOW: new Date("2026-11-24T09:00:30.000Z"),
+    FEATURE_FLAGS: wired.flags,
   }),
 }));
 vi.mock("@sentry/nextjs", () => ({
@@ -94,7 +98,9 @@ vi.mock("@/server/db", () => {
       user: { findUnique: async () => ({ role: "learner" }) },
       enrollment: { findMany: async () => wired.tracks.map((trackId) => ({ trackId })) },
       rateLimit: { deleteMany: async () => ({ count: 0 }) },
-      quizAttempt: { findMany: async () => [{ courseId: COURSE }] },
+      quizAttempt: {
+        findMany: async () => wired.passed.map((courseId) => ({ courseId })),
+      },
       reviewItem: reviewItem(false),
       $queryRaw: raw,
       $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => {
@@ -133,7 +139,13 @@ vi.mock("@/server/content", () => {
         wired.getQuiz.push(`${locale} ${id}`);
         return has(id) ? { locale, sourceLocale: "en", items, itemHashes } : null;
       },
-      getTrack: (id: string) => (id === "frontier" ? { phases: [{ courses: ["w01-a"] }] } : null),
+      // In "chain", w01-a follows w02-b: locked while w02-b is not passed (plan item T1).
+      getTrack: (id: string) =>
+        id === "frontier"
+          ? { phases: [{ courses: ["w01-a"] }] }
+          : id === "chain"
+            ? { phases: [{ courses: ["w02-b"] }, { courses: ["w01-a"] }] }
+            : null,
     }),
   };
 });
@@ -184,6 +196,8 @@ beforeEach(() => {
     captured: [],
     getQuiz: [],
     reads: 0,
+    flags: [],
+    passed: ["w01-a"],
   });
 });
 
@@ -411,5 +425,16 @@ describe("answerReview (server action)", () => {
       /learner-typed-secret|fingerprint-value|accepted|lock timeout|w01-a/,
     );
     expect(hint).toEqual({ tags: { action: "answerReview" } });
+  });
+});
+
+describe("answerReview and the course lock (plan item T1, decision 0011 Q17)", () => {
+  it("review is never locked: a due question of a locked course is answered and rescheduled", async () => {
+    wired.flags = ["course-locks"];
+    wired.tracks = ["chain"];
+    wired.passed = [];
+    const result = await answer(2, 2);
+    expect(result).toMatchObject({ ok: true, data: { correct: true } });
+    expect(wired.updates).toHaveLength(1);
   });
 });
