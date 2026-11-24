@@ -29,7 +29,8 @@ const raw = z.object({
   // Auth.js reads AUTH_URL itself; it is here so the two can never name different sites.
   AUTH_URL: optional,
   FEATURE_FLAGS: optional,
-  // Test only: a fixed time for clock.ts, and another compiled-content folder.
+  // Test only: a fixed time for clock.ts, and another compiled-content folder (the fixture
+  // server's, read by content.ts).
   TEST_NOW: optional.pipe(
     z.iso.datetime({ offset: true, error: "must be an ISO instant with a time zone" }).optional(),
   ),
@@ -67,6 +68,14 @@ const schema = raw.transform((env, ctx) => {
 
   for (const name of ["TEST_NOW", "CONTENT_DIR"] as const) {
     if (env[name] && !local) issue(name, "is allowed only when APP_ENV is development or test");
+  }
+  // A folder name, never a path: it cannot lead outside the project or to the real .content,
+  // and the build's file trace excludes the folders of this form (next.config.ts).
+  if (env.CONTENT_DIR && !/^\.content(?:-[a-z0-9]+)+$/.test(env.CONTENT_DIR)) {
+    issue(
+      "CONTENT_DIR",
+      "must name a folder in the project's root: .content- followed by lower-case letters, digits and single hyphens (like .content-fixture)",
+    );
   }
 
   // Required with APP_ORIGIN: without it Auth.js builds sign-in links from the request's
