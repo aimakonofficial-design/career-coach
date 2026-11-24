@@ -16,6 +16,8 @@ const translations = locales.filter((locale) => locale !== "en");
  *    course is in at least one track.
  * C3 deliverables match English in number, kind and resource URLs (error);
  *    a project in English with none in a translation (warning).
+ * C5 a retired course id (retired-courses.json) is never a course folder again; tracks and
+ *    prerequisites that name one are told it is retired (C2, C1).
  * C4 deliverable ids (plan item DK1; their form and the limit of 40 are the schema's):
  *    unique in the course, the same ids in the same order in every locale, and no retired
  *    id in use (error). That a published id is never removed without being retired is
@@ -24,6 +26,22 @@ const translations = locales.filter((locale) => locale !== "en");
 export function courseRules(tree: ContentTree): Finding[] {
   const findings: Finding[] = [];
   const known = new Set(tree.courseIds);
+  const retired = new Set(tree.retiredCourseIds ?? []);
+  const missing = (id: string) =>
+    retired.has(id) ? "that course is retired" : "there is no such course folder";
+  (tree.retiredCourseIds ?? []).forEach((id, index) => {
+    if (known.has(id)) {
+      const message = `"${id}" is a retired course id and is never used again, but courses/${id} exists`;
+      findings.push({
+        level: "error",
+        rule: "C5",
+        course: null,
+        file: "retired-courses.json",
+        at: `/retired_course_ids/${index}`,
+        message,
+      });
+    }
+  });
   const order = tree.tracks.map(({ file, track }) => ({
     file,
     courses: trackCourseIds(track),
@@ -37,7 +55,7 @@ export function courseRules(tree: ContentTree): Finding[] {
     const phaseIds = new Set<string>();
     (track.assumes ?? []).forEach((id, index) => {
       const at = `/assumes/${index}`;
-      if (!known.has(id)) trackError(`assumes "${id}", but there is no such course folder`, at);
+      if (!known.has(id)) trackError(`assumes "${id}", but ${missing(id)}`, at);
       else if (trackCourseIds(track).includes(id)) {
         trackError(`"${id}" is both assumed and taught in this track; keep one`, at);
       }
@@ -52,7 +70,7 @@ export function courseRules(tree: ContentTree): Finding[] {
       phaseIds.add(phase.id);
       phase.courses.forEach((id, index) => {
         const at = `/phases/${p}/courses/${index}`;
-        if (!known.has(id)) trackError(`lists "${id}", but there is no such course folder`, at);
+        if (!known.has(id)) trackError(`lists "${id}", but ${missing(id)}`, at);
         const earlier = phaseOf.get(id);
         if (earlier === undefined) phaseOf.set(id, p);
         else if (earlier !== p) {
@@ -87,7 +105,8 @@ export function courseRules(tree: ContentTree): Finding[] {
     course.prerequisites.forEach((id, index) => {
       const at = `/prerequisites/${index}`;
       if (!known.has(id)) {
-        add("error", "C1", `prerequisite "${id}" does not exist`, at);
+        const why = retired.has(id) ? "is a retired course" : "does not exist";
+        add("error", "C1", `prerequisite "${id}" ${why}`, at);
         return;
       }
       for (const { file: trackFile, courses, assumes } of tracks) {

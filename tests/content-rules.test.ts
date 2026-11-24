@@ -359,6 +359,29 @@ describe("course rules", () => {
     });
   });
 
+  describe("C5: retired course ids (owner, 2026-11-24)", () => {
+    it("a retired id is never reused: no course folder may have it", () => {
+      expect(errors((_e, t) => void (t.retiredCourseIds = ["w07-gone"]))).toEqual([]);
+      expect(errors((_e, t) => void (t.retiredCourseIds = [id]))).toEqual([
+        `error C5 retired-courses.json /retired_course_ids/0: "${id}" is a retired course id and is never used again, but courses/${id} exists`,
+      ]);
+    });
+    it("nothing may refer to a retired course: tracks and prerequisites say it is retired", () => {
+      expect(
+        errors((e, t) => {
+          t.retiredCourseIds = ["w00-gone"];
+          t.tracks[0]!.track.phases[0]!.courses.push("w00-gone");
+          t.tracks[0]!.track.assumes = ["w00-gone"];
+          e.course!.prerequisites = ["w00-gone"];
+        }),
+      ).toEqual([
+        'error C2 tracks/fixture.json /assumes/0: assumes "w00-gone", but that course is retired',
+        'error C2 tracks/fixture.json /phases/0/courses/1: lists "w00-gone", but that course is retired',
+        `error C1 ${courseFile} /prerequisites/0: prerequisite "w00-gone" is a retired course`,
+      ]);
+    });
+  });
+
   it("skips a course whose course.json did not load", () => {
     expect(run((e) => void (e.course = null))).toEqual([]);
   });

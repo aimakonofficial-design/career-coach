@@ -70,6 +70,8 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         # The checkout is the test merge commit; its first parent is the base branch as merged,
         # which can be newer than base.sha (fixed when the pull request was opened or synced).
+        # This relies on actions/checkout's default for pull requests (the merge ref): if this
+        # job ever checks out another ref (`ref:`), HEAD^2 is gone and base.sha is used.
         run: |
           if git rev-parse -q --verify 'HEAD^2' >/dev/null; then BASE="$(git rev-parse 'HEAD^1')"; fi
           pnpm content:kept-ids "$BASE" "$BASE_REF at ${BASE:0:7}"

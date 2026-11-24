@@ -285,6 +285,31 @@ describe("discover", () => {
     expect(loaded.courses[0]).toMatchObject({ quiz: {}, practice: {}, lessonHtml: {} });
   });
 
+  it("reads the retired course ids from retired-courses.json; none when the file is absent", () => {
+    expect(discover(tree(), schemas).tree.retiredCourseIds).toEqual([]);
+    const root = tree();
+    writeFileSync(
+      path.join(root, "retired-courses.json"),
+      JSON.stringify({ retired_course_ids: ["w07-gone"] }),
+    );
+    const { tree: loaded, findings } = discover(root, schemas);
+    expect(loaded.retiredCourseIds).toEqual(["w07-gone"]);
+    expect(brief(findings, "error")).toEqual([]);
+    writeFileSync(
+      path.join(root, "retired-courses.json"),
+      JSON.stringify({ retired_course_ids: ["Gone"] }),
+    );
+    const broken = discover(root, schemas);
+    expect(brief(broken.findings, "error")).toEqual([
+      "error F2 retired-courses.json /retired_course_ids/0: must be a course id: w, two digits, then lowercase words joined by hyphens (w01-like-this)",
+    ]);
+    expect(broken.tree.retiredCourseIds).toEqual([]);
+    writeFileSync(path.join(root, "retired-courses.json"), "{ nope");
+    expect(brief(discover(root, schemas).findings, "error")).toEqual([
+      expect.stringMatching(/^error F1 retired-courses\.json: is not valid JSON/),
+    ]);
+  });
+
   it("F3: a tree with no course folders does not pass", () => {
     const root = tree();
     rmSync(path.join(root, "courses"), { recursive: true });
