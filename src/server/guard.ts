@@ -113,8 +113,16 @@ export type GuardOptions<S extends z.ZodType> = {
   schema: S;
   /** Flood limit per user. `bucket` is a name chosen by server code. */
   limit: { bucket: string; max: number; windowSeconds: number };
-  /** When given, the user must be able to open this course. */
+  /**
+   * When given, the user must be able to open this course, and it must not be locked
+   * (plan item T1): a locked course is answered as a closed one, `not_found`.
+   */
   courseId?: (input: z.output<S>) => string;
+  /**
+   * Only for the quiz and review, which are never locked (decision 0011 Q17); the course
+   * must still be one the user may open. tests/import-rules.test.ts lists who sets it.
+   */
+  openWhenLocked?: true;
 };
 
 /** What the guard needs from outside. Only tests pass their own (see `createGuard`). */
@@ -169,13 +177,18 @@ function reportable(error: unknown): unknown {
 }
 
 /**
- * Whether the user may work on this course: it must be one they can open. A course that
- * does not exist and one they may not open answer the same. Every course exists in
+ * Whether the user may work on this course: it must be one they can open and, unless the
+ * action is the quiz's or review's, not locked (plan item T1). A course that does not
+ * exist, one they may not open and a locked one answer the same. Every course exists in
  * English, the source language, so that is the locale asked for.
- * Seam for plan item T1: the lock check (`access.lockOf(courseId)`) is added here.
  */
-function courseIsOpen(access: CourseAccess, courseId: string): boolean {
-  return access.getCourse("en", courseId) !== null;
+async function courseIsOpen(
+  access: CourseAccess,
+  courseId: string,
+  openWhenLocked: boolean,
+): Promise<boolean> {
+  if (access.getCourse("en", courseId) === null) return false;
+  return openWhenLocked || (await access.lockOf(courseId)) === null;
 }
 
 /** Session, validation, rate limit, course access, in that order. May throw. */
@@ -198,8 +211,13 @@ async function check<S extends z.ZodType>(
   }
 
   const access = await deps.courseAccess(userId);
-  if (options.courseId && !courseIsOpen(access, options.courseId(parsed.data))) {
-    return { ok: false, error: "not_found" };
+  if (options.courseId) {
+    const open = await courseIsOpen(
+      access,
+      options.courseId(parsed.data),
+      options.openWhenLocked === true,
+    );
+    if (!open) return { ok: false, error: "not_found" };
   }
 
   const repos = reposFor(deps.db, userId);

@@ -29,6 +29,9 @@ import { databaseTarget, runAccess, usage } from "../scripts/admin/access";
 
 type Store = Parameters<typeof buildCourseAccess>[0]["store"];
 
+/** The lock's inputs for the tests that are not about locks: the flag off, nothing passed. */
+const noLocks = { passedCourseIds: async () => [], locksOn: () => false };
+
 /** Two tracks: an internal one with two courses and a public one that shares a course. */
 function store() {
   const tracks: Record<string, { visibility: string; phases: { courses: string[] }[] }> = {
@@ -49,7 +52,12 @@ function store() {
 }
 
 const access = (role: "learner" | "mentor" | "admin" | null, trackIds: string[], s = store()) =>
-  buildCourseAccess({ role: async () => role, trackIds: async () => trackIds, store: s });
+  buildCourseAccess({
+    ...noLocks,
+    role: async () => role,
+    trackIds: async () => trackIds,
+    store: s,
+  });
 
 describe("which courses a user may open", () => {
   it("an enrolled learner opens the courses of their track, and only those", async () => {
@@ -104,7 +112,12 @@ describe("which courses a user may open", () => {
 
   it("a session whose user no longer exists opens nothing, whatever enrolments are left", async () => {
     const trackIds = vi.fn(async () => ["frontier"]);
-    const a = await buildCourseAccess({ role: async () => null, trackIds, store: store() });
+    const a = await buildCourseAccess({
+      ...noLocks,
+      role: async () => null,
+      trackIds,
+      store: store(),
+    });
     expect(a.getCourse("en", "w01-a")).toBeNull();
     expect(trackIds).not.toHaveBeenCalled();
   });
@@ -508,6 +521,7 @@ describe("what the page-facing reads return carries no fingerprint (plan item A1
   it("no object that getScreen or getScreens returns has a contentHash key, at any depth, for a learner or an admin", async () => {
     for (const role of ["learner", "admin"] as const) {
       const a = await buildCourseAccess({
+        ...noLocks,
         role: async () => role,
         trackIds: async () => ["frontier"],
         store: fullStore(),
@@ -532,6 +546,7 @@ describe("what the page-facing reads return carries no fingerprint (plan item A1
 
   it("a lesson is built from a list of fields: exactly these keys, so a field added to the store later does not reach a page by itself", async () => {
     const a = await buildCourseAccess({
+      ...noLocks,
       role: async () => "admin",
       trackIds: async () => [],
       store: fullStore(),
@@ -562,6 +577,7 @@ describe("what the page-facing reads return carries no fingerprint (plan item A1
 
   it("a lesson a page gets has no hidden tests: not the text, not their messages, not the keys (plan item A1, second part)", async () => {
     const a = await buildCourseAccess({
+      ...noLocks,
       role: async () => "admin",
       trackIds: async () => [],
       store: fullStore(),
@@ -578,6 +594,7 @@ describe("what the page-facing reads return carries no fingerprint (plan item A1
   it("what a caller gets is a copy: changing it does not change the content the store keeps", async () => {
     const store = fullStore();
     const a = await buildCourseAccess({
+      ...noLocks,
       role: async () => "admin",
       trackIds: async () => [],
       store,
@@ -632,6 +649,7 @@ describe("getTests: the only way hidden tests leave the access layer (plan item 
 
   it("gives the tests and their messages, exactly those two keys, for an exercise that runs in the browser", async () => {
     const a = await buildCourseAccess({
+      ...noLocks,
       role: async () => "learner",
       trackIds: async () => ["frontier"],
       store: testsStore(),
@@ -645,6 +663,7 @@ describe("getTests: the only way hidden tests leave the access layer (plan item 
 
   it("gives nothing for a lesson without an exercise, without tests, or one that is not there; and never a torch exercise's tests", async () => {
     const a = await buildCourseAccess({
+      ...noLocks,
       role: async () => "admin",
       trackIds: async () => [],
       store: testsStore(),
@@ -656,6 +675,7 @@ describe("getTests: the only way hidden tests leave the access layer (plan item 
   it("gives nothing for a course the user may not open, and does not ask the store", async () => {
     const store = testsStore();
     const a = await buildCourseAccess({
+      ...noLocks,
       role: async () => "learner",
       trackIds: async () => ["frontier"],
       store,
@@ -663,6 +683,7 @@ describe("getTests: the only way hidden tests leave the access layer (plan item 
     expect(a.getTests("en", "w02-b", 2)).toBeNull();
     expect(store.getScreen).not.toHaveBeenCalled();
     const none = await buildCourseAccess({
+      ...noLocks,
       role: async () => null,
       trackIds: async () => [],
       store,
@@ -725,7 +746,12 @@ describe("the quiz in the access layer (plan item QZ1)", () => {
     } as unknown as Store & { getQuiz: typeof getQuiz; getCourse: typeof getCourse };
   };
   const learner = (store = quizStore()) =>
-    buildCourseAccess({ role: async () => "learner", trackIds: async () => ["frontier"], store });
+    buildCourseAccess({
+      ...noLocks,
+      role: async () => "learner",
+      trackIds: async () => ["frontier"],
+      store,
+    });
 
   it("getQuizQuestions gives each question without its answer: exactly these keys, for every locale", async () => {
     const a = await learner();
@@ -778,6 +804,45 @@ describe("the quiz in the access layer (plan item QZ1)", () => {
     expect(JSON.stringify(graded)).not.toMatch(/fingerprint|itemHash/);
   });
 
+  it("gradeReviewItem grades one question as the quiz does, in the learner's locale: its verdict, accepted answer and explanation, and nothing else (plan item V1)", async () => {
+    const store = quizStore();
+    const a = await learner(store);
+    expect(a.gradeReviewItem("ru", "w01-a", 2, 2)).toEqual({
+      right: true,
+      accepted: 2,
+      explanation: "secret-explanation-2",
+    });
+    expect(store.getQuiz).toHaveBeenLastCalledWith("ru", "w01-a");
+    expect(a.gradeReviewItem("en", "w01-a", 2, 1)).toEqual({
+      right: false,
+      accepted: 2,
+      explanation: "secret-explanation-2",
+    });
+    expect(a.gradeReviewItem("en", "w01-a", 4, null)).toMatchObject({ right: false });
+    // The quiz's normaliser: spaces, line endings and curly quotes as the quiz treats them.
+    expect(a.gradeReviewItem("en", "w01-a", 7, "  secret-answer-7 \r\n")).toEqual({
+      right: true,
+      accepted: "secret-answer-7",
+      explanation: "secret-explanation-7",
+    });
+    // An answer of the wrong kind, or an index past the options: invalid.
+    expect(a.gradeReviewItem("en", "w01-a", 7, 1)).toBe("invalid");
+    expect(a.gradeReviewItem("en", "w01-a", 0, "o0")).toBe("invalid");
+    expect(a.gradeReviewItem("en", "w01-a", 0, 4)).toBe("invalid");
+    // No such question, no quiz, or a course the user may not open: null, the store not asked.
+    expect(a.gradeReviewItem("en", "w01-a", 10, 0)).toBeNull();
+    expect(a.gradeReviewItem("en", "w01-a", -1, 0)).toBeNull();
+    expect(a.gradeReviewItem("en", "w03-c", 0, 0)).toBeNull();
+    store.getQuiz.mockClear();
+    expect(a.gradeReviewItem("en", "w02-b", 0, 0)).toBeNull();
+    expect(store.getQuiz).not.toHaveBeenCalled();
+    for (const index of [0, 6]) {
+      const graded = a.gradeReviewItem("en", "w01-a", index, null);
+      expect(Object.keys(graded as object).sort()).toEqual(["accepted", "explanation", "right"]);
+      expect(JSON.stringify(graded)).not.toMatch(/fingerprint|itemHash/);
+    }
+  });
+
   it("doneCourseIds: the passed courses that are in the content and open to the user, once each", async () => {
     const a = await learner();
     // w09-gone is in the track but no longer in the content; w02-b is not the user's.
@@ -787,10 +852,125 @@ describe("the quiz in the access layer (plan item QZ1)", () => {
     ]);
     expect(a.doneCourseIds([])).toEqual([]);
     const admin = await buildCourseAccess({
+      ...noLocks,
       role: async () => "admin",
       trackIds: async () => [],
       store: quizStore(),
     });
     expect(admin.doneCourseIds(["w02-b", "w09-gone"])).toEqual(["w02-b"]);
+  });
+});
+
+describe("lockOf in the access layer (plan item T1)", () => {
+  const passing = (ids: string[]) => vi.fn(async () => ids);
+  const locks = (
+    role: "learner" | "admin" | null,
+    trackIds: string[],
+    passedCourseIds = passing([]),
+    locksOn = true,
+    s = store(),
+  ) =>
+    buildCourseAccess({
+      role: async () => role,
+      trackIds: async () => trackIds,
+      store: s,
+      passedCourseIds,
+      locksOn: () => locksOn,
+    });
+  const previous = (courseId: string) => ({ kind: "previous-course", courseId });
+
+  it("with the flag on: the first course is open; the next is locked until the one before it, or itself, is passed", async () => {
+    expect(await (await locks("learner", ["frontier"])).lockOf("w01-a")).toBeNull();
+    expect(await (await locks("learner", ["frontier"])).lockOf("w02-b")).toEqual(previous("w01-a"));
+    const afterFirst = await locks("learner", ["frontier"], passing(["w01-a"]));
+    expect(await afterFirst.lockOf("w02-b")).toBeNull();
+    // Test-out: its own quiz opens a course, with nothing before it passed.
+    const testedOut = await locks("learner", ["frontier"], passing(["w02-b"]));
+    expect(await testedOut.lockOf("w02-b")).toBeNull();
+  });
+
+  it("with the flag off: never a lock, and the passes are not even read", async () => {
+    const passed = passing([]);
+    const a = await locks("learner", ["frontier", "starter"], passed, false);
+    for (const id of ["w01-a", "w02-b", "w03-c"]) expect(await a.lockOf(id)).toBeNull();
+    expect(passed).not.toHaveBeenCalled();
+  });
+
+  it("an admin is never locked, and nothing is read for one", async () => {
+    const passed = passing([]);
+    const a = await locks("admin", [], passed);
+    for (const id of ["w01-a", "w02-b", "w03-c"]) expect(await a.lockOf(id)).toBeNull();
+    expect(passed).not.toHaveBeenCalled();
+  });
+
+  it("a course in two enrolled tracks is open when either opens it; phases are read in order", async () => {
+    // frontier: w01-a, then (next phase) w02-b. starter: w02-b, w03-c.
+    const both = await locks("learner", ["frontier", "starter"]);
+    expect(await both.lockOf("w02-b")).toBeNull();
+    expect(await both.lockOf("w03-c")).toEqual(previous("w02-b"));
+    const frontierOnly = await locks("learner", ["frontier"]);
+    expect(await frontierOnly.lockOf("w02-b")).toEqual(previous("w01-a"));
+  });
+
+  it("a course the user may not open, or that does not exist, has no lock (it is getCourse's null), and nothing is read", async () => {
+    const passed = passing([]);
+    const a = await locks("learner", ["frontier"], passed);
+    expect(await a.lockOf("w03-c")).toBeNull();
+    expect(await a.lockOf("w99-none")).toBeNull();
+    expect(passed).not.toHaveBeenCalled();
+    expect(await (await locks(null, ["frontier"], passed)).lockOf("w02-b")).toBeNull();
+    expect(passed).not.toHaveBeenCalled();
+  });
+
+  it("only doneCourseIds counts: a course gone from the content (retired) neither blocks nor unlocks, and its rows are skipped", async () => {
+    const s = store();
+    s.getTrack.mockImplementation((id: string) =>
+      id === "frontier"
+        ? {
+            visibility: "internal",
+            phases: [{ courses: ["w01-a", "w09-gone"] }, { courses: ["w02-b"] }],
+          }
+        : null,
+    );
+    // w09-gone is listed but not in the content: w02-b follows w01-a.
+    const noneDone = await locks("learner", ["frontier"], passing([]), true, s);
+    expect(await noneDone.lockOf("w02-b")).toEqual(previous("w01-a"));
+    const goneDone = await locks("learner", ["frontier"], passing(["w09-gone"]), true, s);
+    expect(await goneDone.lockOf("w02-b")).toEqual(previous("w01-a"));
+    // A pass of a course in a track the learner is not enrolled in counts for nothing.
+    const foreign = await locks("learner", ["frontier"], passing(["w03-c"]), true, s);
+    expect(await foreign.lockOf("w02-b")).toEqual(previous("w01-a"));
+  });
+
+  it("the passes are read once per request, however many locks are asked; a failure to read them fails the question", async () => {
+    const passed = passing(["w01-a"]);
+    const a = await locks("learner", ["frontier", "starter"], passed);
+    await a.lockOf("w02-b");
+    await a.lockOf("w03-c");
+    await a.lockOf("w02-b");
+    expect(passed).toHaveBeenCalledTimes(1);
+    const broken = await locks(
+      "learner",
+      ["frontier"],
+      vi.fn(async () => Promise.reject(new Error("database down"))),
+    );
+    await expect(broken.lockOf("w02-b")).rejects.toThrow("database down");
+  });
+
+  it("the quiz is never locked: a locked course's quiz is read and graded as before", async () => {
+    const s = store();
+    const items = [{ kind: "output", code: "print(1)", answers: ["1"], explanation: "e" }];
+    Object.assign(s, { getQuiz: () => ({ locale: "en", sourceLocale: "en", items }) });
+    const a = await locks("learner", ["frontier"], passing([]), true, s);
+    expect(await a.lockOf("w02-b")).not.toBeNull();
+    expect(a.getQuizQuestions("en", "w02-b")?.questions).toEqual([
+      { kind: "output", code: "print(1)" },
+    ]);
+    expect(a.gradeQuiz("en", "w02-b", ["1"])).not.toBeNull();
+  });
+
+  it("a lock tells nothing about the course's content: only its kind and the previous course's id", async () => {
+    const lock = await (await locks("learner", ["frontier"])).lockOf("w02-b");
+    expect(Object.keys(lock ?? {}).sort()).toEqual(["courseId", "kind"]);
   });
 });

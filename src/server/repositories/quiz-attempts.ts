@@ -49,6 +49,7 @@ export const checkDate = (value: Date, who: string) => {
 // start in CI took about 2 s), short enough that a stuck row fails instead of hanging.
 const LOCK_TIMEOUT = "5s";
 const TRANSACTION = { isolationLevel: "ReadCommitted", maxWait: 5000, timeout: 10_000 } as const;
+export { LOCK_TIMEOUT, TRANSACTION };
 
 /**
  * A learner's quiz attempts, scoped to one user id: every statement names it, and there is

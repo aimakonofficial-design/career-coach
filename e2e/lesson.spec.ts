@@ -389,7 +389,7 @@ test("a lesson number that does not exist gives the localised not-found page", a
     lessonPath("en", 12),
     lessonPath("en", "abc"),
     lessonPath("en", "01"),
-    "/en/courses/w02-async-concurrency-profiling/lessons/1",
+    // A course with no lessons: in e2e/course-locks.spec.ts, once it is open (plan item T1).
     "/en/courses/w99-no-such-course/lessons/1",
   ]) {
     const response = await page.goto(path);

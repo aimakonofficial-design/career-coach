@@ -25,6 +25,9 @@ const wired = vi.hoisted(() => ({
   sql: [] as { text: string; values: unknown[] }[],
   captured: [] as { error: unknown; hint: unknown }[],
   getQuiz: [] as string[],
+  /** FEATURE_FLAGS, and how often the passes were read for a lock (plan item T1). */
+  flags: [] as string[],
+  passReads: 0,
 }));
 
 vi.mock("next/headers", () => ({
@@ -35,6 +38,7 @@ vi.mock("@/server/env", () => ({
   getEnv: () => ({
     APP_ORIGIN: "https://app.example.test",
     TEST_NOW: new Date("2026-11-23T09:00:30.000Z"),
+    FEATURE_FLAGS: wired.flags,
   }),
 }));
 vi.mock("@sentry/nextjs", () => ({
@@ -64,6 +68,12 @@ vi.mock("@/server/db", () => {
       user: { findUnique: async () => ({ role: "learner" }) },
       enrollment: { findMany: async () => wired.tracks.map((trackId) => ({ trackId })) },
       rateLimit: { deleteMany: async () => ({ count: 0 }) },
+      quizAttempt: {
+        findMany: async () => {
+          wired.passReads += 1;
+          return [];
+        },
+      },
       $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => {
         wired.transactions += 1;
         if (wired.transactionFails) throw wired.transactionFails;
@@ -113,8 +123,13 @@ vi.mock("@/server/content", () => {
           ? { locale, sourceLocale: "en", items, itemHashes }
           : null;
       },
+      // In "chain", w02-b follows w01-a: locked while w01-a is not passed (plan item T1).
       getTrack: (id: string) =>
-        id === "frontier" ? { phases: [{ courses: ["w01-a", "w03-c"] }] } : null,
+        id === "frontier"
+          ? { phases: [{ courses: ["w01-a", "w03-c"] }] }
+          : id === "chain"
+            ? { phases: [{ courses: ["w01-a", "w02-b"] }] }
+            : null,
     }),
   };
 });
@@ -164,6 +179,8 @@ beforeEach(() => {
     sql: [],
     captured: [],
     getQuiz: [],
+    flags: [],
+    passReads: 0,
   });
 });
 
@@ -381,5 +398,26 @@ describe("submitQuiz (server action)", () => {
     expect(wired.captured).toHaveLength(1);
     const sent = wired.captured[0]!.error as Error;
     expect(`${sent.message}\n${sent.stack}`).not.toMatch(/learner-typed-secret|fingerprint-value/);
+  });
+});
+
+describe("submitQuiz and the course lock (plan item T1, decision 0011 Q17)", () => {
+  it("the quiz of a locked course is taken and graded, and its pass stored and queued: test-out; the lock is not even asked", async () => {
+    wired.flags = ["course-locks"];
+    wired.tracks = ["chain"];
+    const result = await submit(right, {}, "w02-b");
+    expect(result).toMatchObject({ ok: true, data: { passed: true, score: 10 } });
+    expect(wired.created).toEqual([
+      { userId: "u1", courseId: "w02-b", answers: right, score: 10, passed: true, takenAt: NOW },
+    ]);
+    expect(enqueues()).toHaveLength(1);
+    expect(wired.passReads).toBe(0);
+  });
+
+  it("the quiz still needs a course the learner may open: the lock flag opens nothing", async () => {
+    wired.flags = ["course-locks"];
+    wired.tracks = ["frontier"];
+    expect(await submit(right, {}, "w02-b")).toEqual({ ok: false, error: "not_found" });
+    expect(attemptsTouched()).toBe(0);
   });
 });

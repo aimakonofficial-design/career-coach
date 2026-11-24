@@ -17,10 +17,10 @@ const text = z
   .refine((value) => !value.includes("\u0000") && value.isWellFormed());
 
 /** One per question, in order: an option's position, the text typed, or null (unanswered). */
-const answer = z.union([z.null(), z.number().int().min(0).max(3), text]);
+export const quizAnswer = z.union([z.null(), z.number().int().min(0).max(3), text]);
 
 export const quizInput = z.strictObject({
   courseId,
   locale: z.enum(locales),
-  answers: z.array(answer).min(1).max(10),
+  answers: z.array(quizAnswer).min(1).max(10),
 });

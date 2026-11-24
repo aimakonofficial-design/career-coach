@@ -33,6 +33,7 @@ vi.mock("./env", async () => {
       DATABASE_URL,
       APP_ORIGIN: "https://app.example.test",
       TEST_NOW: new Date("2026-11-22T09:00:30.000Z"),
+      FEATURE_FLAGS: [],
     }),
   };
 });

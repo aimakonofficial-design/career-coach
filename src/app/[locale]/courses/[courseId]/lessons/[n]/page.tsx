@@ -22,7 +22,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const access = await courseAccess(session.user.id);
   const found = access.getScreen(locale, courseId, n);
   const course = access.getCourse(locale, courseId);
-  return found && course ? { title: `${found.screen.title} · ${course.title}` } : {};
+  // A locked course's lesson redirects, and its title is not in that response either.
+  if (!found || !course || (await access.lockOf(courseId))) return {};
+  return { title: `${found.screen.title} · ${course.title}` };
 }
 
 export default async function LessonPage({ params }: Props) {
@@ -37,8 +39,12 @@ export default async function LessonPage({ params }: Props) {
   // one that does not exist.
   const access = await courseAccess(session.user.id);
   const course = access.getCourse(locale, courseId);
+  if (!course) notFound();
+  // A locked course (plan item T1, section 7.5): any lesson address, real or not, leads to
+  // the course page, which says what opens it. The quiz is never locked.
+  if (await access.lockOf(courseId)) return redirect({ href: `/courses/${courseId}`, locale });
   const found = access.getScreen(locale, courseId, n);
-  if (!course || !found) notFound();
+  if (!found) notFound();
   // The compiled screen also holds the exercise's hidden tests. Only single fields are
   // handed to components below, never `screen` or `screen.exercise` as a whole, so that
   // nothing else can end up in what the server sends.
