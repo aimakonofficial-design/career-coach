@@ -13,18 +13,21 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Close every unchecked Phase 3 item",
     "note": "Especially the Triton kernel and FSDP+TP run.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Systems whiteboard",
     "note": "Explain all-reduce, FSDP vs TP vs PP, roofline, FlashAttention, PagedAttention, in 15 minutes.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Portfolio site",
     "note": "One page: five projects, reproduction, PRs, paper notes, each with numbers and links.",
@@ -38,18 +41,21 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Закрой все неотмеченные пункты этапа 3",
     "note": "Особенно ядро Triton и запуск FSDP+TP.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Системы на доске",
     "note": "Объясни all-reduce, FSDP vs TP vs PP, roofline, FlashAttention, PagedAttention за 15 минут.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Сайт-портфолио",
     "note": "Одна страница: пять проектов, воспроизведение, PR, заметки по статьям, у каждого числа и ссылки.",

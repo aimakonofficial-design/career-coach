@@ -203,13 +203,13 @@
   },
   "exercise": {
    "instructions": [
-    "Реализуй <code>with_retries(fn, attempts=5, base=0.5)</code>, как описано. Реальный <code>time.sleep</code> можно пропустить (или оставить), чтобы проверки шли быстро.",
+    "Реализуй <code>with_retries(fn, attempts=5, base=0.5)</code>, как описано. Проверки отключают <code>time.sleep</code>, поэтому ожидание в коде можно оставить.",
     "<code>TimeoutError</code> повторяется; любое другое исключение пробрасывается немедленно без повтора; после <code>attempts</code> неудач последний <code>TimeoutError</code> пробрасывается."
    ],
    "starter": "def with_retries(fn, attempts=5, base=0.5):\n    # your code here\n    ...\n",
    "solution": "def with_retries(fn, attempts=5, base=0.5):\n    for i in range(attempts):\n        try:\n            return fn()\n        except TimeoutError:\n            if i == attempts - 1:\n                raise\n",
    "checks": "with_retries(lambda: 7) == 7; a fn that raises TimeoutError twice then returns 'ok' gives 'ok' and was called 3 times; a fn that always raises TimeoutError raises TimeoutError after exactly `attempts` calls; a fn raising ValueError is called exactly once and ValueError propagates.",
-   "tests": "assert with_retries(lambda: 7) == 7\ncalls = []\ndef flaky():\n    calls.append(1)\n    if len(calls) < 3: raise TimeoutError('slow')\n    return 'ok'\nassert with_retries(flaky) == 'ok' and len(calls) == 3\nn = []\ndef always():\n    n.append(1); raise TimeoutError('never')\ntry:\n    with_retries(always, attempts=4); raise AssertionError('should re-raise after the last attempt')\nexcept TimeoutError:\n    assert len(n) == 4, 'exactly attempts calls'\nm = []\ndef bad():\n    m.append(1); raise ValueError('bug')\ntry:\n    with_retries(bad); raise AssertionError('ValueError must propagate')\nexcept ValueError:\n    assert len(m) == 1, 'other exceptions are not retried'"
+   "tests": "import time as _time\nclass _NoSleep:\n    def __getattr__(self, name):\n        return getattr(_time, name)\n    def sleep(self, seconds):\n        pass\ntime = _NoSleep()\nsleep = time.sleep\nassert with_retries(lambda: 7) == 7\ncalls = []\ndef flaky():\n    calls.append(1)\n    if len(calls) < 3:\n        raise TimeoutError('slow')\n    return 'ok'\nassert with_retries(flaky) == 'ok'\nassert len(calls) == 3, 'fn fails twice, so it must be called exactly 3 times'\ndef outcome(fn, **kwargs):\n    try:\n        with_retries(fn, **kwargs)\n    except Exception as e:\n        return type(e).__name__\n    return 'no error'\nn = []\ndef always():\n    n.append(1)\n    raise TimeoutError('never')\nassert outcome(always, attempts=4) == 'TimeoutError', 'the last TimeoutError must be re-raised'\nassert len(n) == 4, 'exactly attempts calls'\nm = []\ndef bad():\n    m.append(1)\n    raise ValueError('bug')\nassert outcome(bad) == 'ValueError', 'ValueError must propagate'\nassert len(m) == 1, 'other exceptions are not retried'"
   }
  },
  {

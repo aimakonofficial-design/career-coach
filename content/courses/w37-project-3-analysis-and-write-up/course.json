@@ -13,18 +13,21 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Qualitative analysis",
     "note": "Side-by-side outputs across stages on 30 prompts; identify reward-hacking patterns.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "One ablation",
     "note": "Remove DPO stage, or vary GRPO group size; measure and explain.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Publish and share",
     "note": "Post to the HF community and relevant forums; ask three people in the field for critique.",
@@ -38,18 +41,21 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Качественный анализ",
     "note": "Ответы по этапам рядом на 30 промптах; выяви паттерны reward hacking.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Одна абляция",
     "note": "Убери этап DPO или измени размер группы GRPO; измерь и объясни.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Опубликуй и поделись",
     "note": "Пост в сообществе HF и профильных форумах; попроси трёх людей из области о критике.",

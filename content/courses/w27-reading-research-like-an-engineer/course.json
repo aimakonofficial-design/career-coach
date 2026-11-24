@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "GPT-2 and GPT-3 papers",
     "note": "Few-shot learning, in-context learning, what scale changed.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Two recent papers from lab research pages",
     "note": "Pick from Anthropic, OpenAI, or DeepMind pages this week; write a one-page critique of each: claim, evidence, what you would test.",
@@ -43,6 +45,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Paper notes repo",
     "note": "Public repo of your notes so far; a README index. This becomes interview material.",
@@ -51,6 +54,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Статьи GPT-2 и GPT-3",
     "note": "Few-shot обучение, in-context learning, что изменил масштаб.",
@@ -66,6 +70,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Две свежие статьи с сайтов лабораторий",
     "note": "Выбери с страниц Anthropic, OpenAI или DeepMind; напиши по странице критики на каждую: утверждение, доказательства, что бы ты проверила.",
@@ -81,6 +86,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Репозиторий заметок по статьям",
     "note": "Публичный репозиторий твоих заметок с индексом в README. Это материал для собеседований.",

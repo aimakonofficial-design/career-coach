@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Assemble the pipeline",
     "note": "Scripts for each stage from your repo template; one config file; checkpoints at each stage.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Run all stages on a 3–8B base",
     "note": "SFT (your mix) → DPO (UltraFeedback) → GRPO (GSM8K + MATH subset). Evaluate every stage on your suite.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Stage-by-stage report",
     "note": "Table of evals per stage, cost, failure cases, what you'd change. Publish models and report.",
@@ -43,6 +46,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Собери пайплайн",
     "note": "Скрипты для каждого этапа из своего шаблона; один конфиг; чекпоинты на каждом этапе.",
@@ -54,6 +58,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Прогони все этапы на базе 3–8B",
     "note": "SFT (своя смесь) → DPO (UltraFeedback) → GRPO (GSM8K + подмножество MATH). Оцени каждый этап своим набором.",
@@ -65,6 +70,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Отчёт по этапам",
     "note": "Таблица evals по этапам, стоимость, провалы, что бы изменила. Опубликуй модели и отчёт.",

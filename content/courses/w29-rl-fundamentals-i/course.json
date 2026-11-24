@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Sutton & Barto ch. 1–4",
     "note": "Bandits, MDPs, dynamic programming.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "watch",
     "title": "David Silver RL lectures 1–3",
     "note": "Intro, MDPs, planning by DP.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Gridworld solver",
     "note": "Value iteration and policy iteration on a gridworld you write.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Sutton & Barto, гл. 1–4",
     "note": "Бандиты, MDP, динамическое программирование.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "watch",
     "title": "Лекции David Silver 1–3",
     "note": "Введение, MDP, планирование через DP.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Решатель gridworld",
     "note": "Value iteration и policy iteration на своём gridworld.",

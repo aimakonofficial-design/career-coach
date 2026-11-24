@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "PPO",
     "note": "Clipped objective, why it is stable, GAE.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "InstructGPT",
     "note": "SFT → reward model → PPO with KL penalty. This is the canonical pipeline.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "PPO on a continuous-control task",
     "note": "Implement PPO from scratch (not stable-baselines) and match Spinning Up's benchmark.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "PPO",
     "note": "Clipped objective, почему стабилен, GAE.",
@@ -67,6 +71,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "InstructGPT",
     "note": "SFT → reward-модель → PPO с KL-штрафом. Канонический пайплайн.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "PPO на задаче непрерывного управления",
     "note": "Реализуй PPO с нуля (не stable-baselines) и выйди на бенчмарк Spinning Up.",

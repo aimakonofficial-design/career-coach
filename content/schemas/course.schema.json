@@ -105,6 +105,10 @@
         "additionalProperties": false,
         "required": ["kind", "title", "note", "resources"],
         "properties": {
+          "id": {
+            "description": "The deliverable's stable id (plan item DK1). Optional until the validator's id rules arrive.",
+            "type": "string"
+          },
           "kind": {
             "enum": ["learn", "build", "read", "ship", "watch"]
           },

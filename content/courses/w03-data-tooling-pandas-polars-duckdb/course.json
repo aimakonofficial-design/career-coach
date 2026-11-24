@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "pandas essentials",
     "note": "Indexing, groupby, merge, apply vs vectorization, memory usage of dtypes.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "polars and lazy frames",
     "note": "Expressions, lazy evaluation, streaming over Parquet. Compare speed to pandas on 50M rows.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "DuckDB over Parquet",
     "note": "Run SQL directly on files; this is how most data curation pipelines start.",
@@ -46,6 +49,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "Dataset profiler",
     "note": "A tool that takes any Parquet/CSV and reports schema, nulls, duplicates, length distribution, and a 20-row sample. You will reuse it all year.",
@@ -59,6 +63,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Основы pandas",
     "note": "Индексация, groupby, merge, apply против векторизации, память по dtype.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "polars и ленивые фреймы",
     "note": "Выражения, ленивые вычисления, потоковая обработка Parquet. Сравни скорость с pandas на 50 млн строк.",
@@ -81,6 +87,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "DuckDB поверх Parquet",
     "note": "SQL прямо по файлам; так начинается большинство пайплайнов курирования данных.",
@@ -92,6 +99,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "Профилировщик датасетов",
     "note": "Инструмент, который берёт любой Parquet/CSV и выдаёт схему, пропуски, дубликаты, распределение длин и 20 примеров. Будешь пользоваться весь год.",

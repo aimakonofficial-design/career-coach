@@ -13,18 +13,21 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Close every unchecked Phase 2 item",
     "note": "Especially PPO/GRPO from scratch.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Whiteboard the pipeline",
     "note": "Explain SFT → RM → PPO, DPO derivation, GRPO advantage, and KL's role in 10 minutes to a friend or a recording.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Update CV, profile, and portfolio index",
     "note": "Four projects, one reproduction, paper notes.",
@@ -33,18 +36,21 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Закрой все неотмеченные пункты этапа 2",
     "note": "Особенно PPO/GRPO с нуля.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Пайплайн на доске",
     "note": "Объясни SFT → RM → PPO, вывод DPO, преимущество GRPO и роль KL за 10 минут другу или на запись.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Обнови резюме, профиль и индекс портфолио",
     "note": "Четыре проекта, одно воспроизведение, заметки по статьям.",

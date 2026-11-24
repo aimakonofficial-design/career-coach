@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "transformers: models, tokenizers, generation",
     "note": "Load Qwen/Llama-class models, `generate()` params (temperature, top-p), chat templates.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "datasets library",
     "note": "Streaming, `map` with batching, saving to Parquet, pushing to the Hub.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "PEFT and LoRA",
     "note": "What LoRA changes, rank, alpha, which modules to target, merging adapters.",
@@ -54,6 +57,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "First LoRA fine-tune",
     "note": "Fine-tune a 1–3B model on a small instruction set with TRL's SFTTrainer. Compare outputs before/after.",
@@ -67,6 +71,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "transformers: модели, токенизаторы, генерация",
     "note": "Загрузка Qwen/Llama-моделей, параметры `generate()` (temperature, top-p), чат-шаблоны.",
@@ -82,6 +87,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Библиотека datasets",
     "note": "Стриминг, `map` батчами, сохранение в Parquet, публикация на Hub.",
@@ -93,6 +99,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "learn",
     "title": "PEFT и LoRA",
     "note": "Что меняет LoRA, ранг, alpha, какие модули целить, слияние адаптеров.",
@@ -108,6 +115,7 @@
     ]
    },
    {
+    "id": "d04",
     "kind": "build",
     "title": "Первый LoRA fine-tune",
     "note": "Дообучи модель 1–3B на небольшом наборе инструкций через SFTTrainer из TRL. Сравни ответы до и после.",
