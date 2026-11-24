@@ -183,6 +183,18 @@ describe("the worker's text", () => {
     expect(WORKER_SOURCE).toMatch(/^[\x09\x0a\x20-\x7e]*$/);
   });
 
+  // R3 (plan 4.2 "Output"): streaming took no new line. The job asks the harness to stream,
+  // and the harness's one way out is the function handed to it, which posts output under
+  // the job's id with exactly three of its arguments. Nothing else posts output.
+  it("streams output through one function handed to the harness, and posts it nowhere else", () => {
+    expect(WORKER_SOURCE).toContain("  const job = { parts: parts.map(part), stream: true };\n");
+    expect(WORKER_SOURCE).toContain(
+      '  const result = JSON.parse(run(JSON.stringify(job), (stream, text, cut) => post({ type: "output", id, stream: String(stream), text: String(text), cut: cut === true })));\n',
+    );
+    expect(WORKER_SOURCE.match(/"output"/g)).toHaveLength(1);
+    expect(WORKER_SOURCE.match(/\brun\(/g)).toHaveLength(1);
+  });
+
   // The security agent's three pins on the probe branch (plan 4.6). A change to any of
   // them goes back to the security agent.
   it("holds exactly two imports: Pyodide's loader, and the probe script from its fixed address", () => {

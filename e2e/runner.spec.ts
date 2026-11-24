@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  MAX_OUTPUT_TEXT,
   PROBE_MODULE_URL,
   PROBE_URL,
   PYODIDE_BASE,
@@ -32,6 +33,7 @@ const status = (page: Page) => page.getByRole("status");
 const stdout = (page: Page) => page.locator('[data-console="stdout"]');
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
 const STARTER_OUTPUT = "Python 3 says 45\n";
+const CUT = "… the rest was cut: only the first 500 lines or 64,000 characters are shown.";
 const whenReady = (page: Page) =>
   expect(status(page)).toHaveAttribute("data-state", "ready", { timeout: 90_000 });
 /** Types the program into the box and presses Run: the only way code runs on this page. */
@@ -518,31 +520,18 @@ test.describe("running code on /dev/runner", () => {
     expect(lines.slice(ready).filter((line) => line.startsWith("Loading Python"))).toEqual([]);
   });
 
-  test("a long print is cut at 500 lines and says so; printing forever is stopped; the page stays usable", async ({
+  test("a long print that ends is cut at 500 lines in its result, and says so", async ({
     page,
   }) => {
     await page.goto("/en/dev/runner");
     await whenReady(page);
     await run(page, "for i in range(200000):\n    print(i)");
-    await expect(page.locator("[data-cut]")).toHaveText(
-      "… the rest was cut: only the first 500 lines or 64,000 characters are shown.",
-      { timeout: 30_000 },
-    );
+    await expect(page.locator('[data-outcome="result"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-cut]")).toHaveText(CUT, { timeout: 30_000 });
     const lines = ((await stdout(page).textContent()) ?? "").split("\n");
     expect(lines).toHaveLength(500);
     expect(lines.slice(0, 3)).toEqual(["0", "1", "2"]);
     expect(lines.at(-1)).toBe("499");
-
-    // Without an end: until output is streamed (plan item R3) no line of it can be shown.
-    // What must hold now: it is stopped, the page says so, and the page still works.
-    await run(page, 'while True:\n    print("x" * 100)');
-    const ended = page.locator("[data-outcome]");
-    await expect(ended).toHaveAttribute("data-outcome", /^(timeout|flood|failed)$/, {
-      timeout: 40_000,
-    });
-    expect(await page.evaluate(() => 1 + 1)).toBe(2);
-    await run(page, 'print("still here")');
-    await expect(stdout(page)).toHaveText("still here\n", { timeout: 30_000 });
   });
 
   test("`import js` is refused before any of the program runs", async ({ page }) => {
@@ -686,6 +675,178 @@ test.describe("running code on /dev/runner", () => {
       await expect(status(page)).toHaveAttribute("data-state", "ready");
     }
     await expect(page.getByText("FORGED")).toHaveCount(0);
+  });
+});
+
+/** Counts the changes made inside an element, kept in the page: a live region that changes once is announced once. */
+async function countChanges(page: Page, selector: string) {
+  await page.addInitScript((selector) => {
+    const kept = window as unknown as { changes?: Record<string, number> };
+    kept.changes = { ...kept.changes, [selector]: 0 };
+    new MutationObserver((records) => {
+      const region = document.querySelector(selector);
+      for (const record of records) {
+        if (region && region.contains(record.target) && kept.changes)
+          kept.changes[selector] = (kept.changes[selector] ?? 0) + 1;
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  }, selector);
+  return () =>
+    page.evaluate(
+      (selector) => (window as unknown as { changes: Record<string, number> }).changes[selector],
+      selector,
+    );
+}
+
+/** The longest gap between two frames the page painted, in ms, over `ms`: how long the page could not respond. */
+const longestFrameGap = (page: Page, ms: number) =>
+  page.evaluate(
+    (ms) =>
+      new Promise<number>((resolve) => {
+        const start = performance.now();
+        let last = start;
+        let longest = 0;
+        const frame = (now: number) => {
+          longest = Math.max(longest, now - last);
+          last = now;
+          if (now - start < ms) requestAnimationFrame(frame);
+          else resolve(longest);
+        };
+        requestAnimationFrame(frame);
+      }),
+    ms,
+  );
+
+// Plan item R3 (plan 4.2 "Output"): what a program prints reaches the page while it runs,
+// with caps in the worker's harness and, whatever the worker sends, in the page.
+test.describe("streamed output on /dev/runner", () => {
+  test.beforeEach(() => test.setTimeout(120_000));
+
+  test("prints appear while the program runs, before it ends, as text", async ({ page }) => {
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await run(
+      page,
+      'import time\nprint("<b>first</b>")\nend = time.time() + 4\nwhile time.time() < end:\n    pass\nprint("second")',
+    );
+    // The first line is shown while the program still runs, and nothing has ended.
+    await expect(stdout(page)).toHaveText(/^<b>first<\/b>/, { timeout: 3_500 });
+    await expect(status(page)).toHaveAttribute("data-state", "running");
+    await expect(page.locator("[data-outcome]")).toHaveCount(0);
+    expect(await stdout(page).textContent()).not.toContain("second");
+    await expect(runButton(page)).toBeFocused();
+    // Then the result, which is the source of truth, says the same and more.
+    await expect(page.locator('[data-outcome="result"]')).toBeVisible({ timeout: 15_000 });
+    await expect(stdout(page)).toHaveText("<b>first</b>\nsecond\n");
+    // Text, never HTML.
+    await expect(stdout(page).locator("b")).toHaveCount(0);
+  });
+
+  test("printing forever: its first 500 lines and the cut notice, announced once; the page stays responsive; stopped at 10 seconds", async ({
+    page,
+  }) => {
+    const notice = await countChanges(page, "[data-cut-notice]");
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    // The spare is ready too: the next Run does not wait for Python to start.
+    await page.waitForTimeout(4_000);
+    const began = Date.now();
+    await run(page, 'while True:\n    print("x")');
+    // While it runs: the first 500 lines and the notice.
+    await expect(page.locator("[data-cut]")).toHaveText(CUT, { timeout: 5_000 });
+    await expect(status(page)).toHaveAttribute("data-state", "running");
+    expect((await stdout(page).textContent())?.split("\n")).toEqual(Array(500).fill("x"));
+    // The page keeps painting and answering while the loop runs.
+    expect(await longestFrameGap(page, 2_000)).toBeLessThan(500);
+    await page.getByLabel("Python code").press("End");
+    await page.getByLabel("Python code").pressSequentially("#");
+    await expect(page.getByLabel("Python code")).toHaveValue('while True:\n    print("x")#');
+    // Stopped at the limit; what it printed stays, with the timeout message.
+    const ended = page.locator('[data-outcome="timeout"]');
+    await expect(ended).toBeVisible({ timeout: 20_000 });
+    const took = Date.now() - began;
+    expect(took).toBeGreaterThanOrEqual(9_500);
+    expect(took).toBeLessThan(15_000);
+    expect((await stdout(page).textContent())?.split("\n")).toEqual(Array(500).fill("x"));
+    await expect(page.locator("[data-cut]")).toHaveText(CUT);
+    // The notice's region changed once: one insertion, so one announcement.
+    expect(await notice()).toBe(1);
+    // A new Run clears it all and works.
+    await run(page, 'print("still here")');
+    await expect(stdout(page)).toHaveText("still here\n", { timeout: 30_000 });
+    await expect(page.locator("[data-cut]")).toHaveCount(0);
+  });
+
+  test("what was printed before a timeout stays with the timeout message; the next Run starts empty", async ({
+    page,
+  }) => {
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await run(page, 'print("before the limit")\nwhile True:\n    pass');
+    // The line break after it waits for a next write that never comes: the words are shown.
+    await expect(stdout(page)).toHaveText("before the limit", { timeout: 5_000 });
+    await expect(page.locator('[data-outcome="timeout"]')).toHaveText(
+      "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.",
+      { timeout: 20_000 },
+    );
+    await expect(stdout(page)).toHaveText("before the limit");
+    // The next Run clears the console at once, before its own program prints.
+    await run(
+      page,
+      'import time\nend = time.time() + 2\nwhile time.time() < end:\n    pass\nprint("next")',
+    );
+    await expect(stdout(page)).toHaveCount(0);
+    await expect(page.locator("[data-outcome]")).toHaveCount(0);
+    await expect(stdout(page)).toHaveText("next\n", { timeout: 30_000 });
+  });
+
+  test("forged output is dropped: malformed, oversized, before the program starts, under another id, from an idle worker, after the result", async ({
+    page,
+  }) => {
+    // The worker's text with forged output added at every point the page must ignore it.
+    const forged = (text: string, change = "") =>
+      `post({ type: "output", id, stream: "stdout", text: "${text}", cut: false${change} });`;
+    await tamper(page, (text) =>
+      text
+        .replace(
+          'post({ type: "loaded", id });',
+          [
+            forged("FORGED-BEFORE-LOADED"),
+            'post({ type: "loaded", id });',
+            `post({ type: "output", id, stream: "stdout", text: "FORGED-OVERSIZED" + "x".repeat(${MAX_OUTPUT_TEXT}), cut: false });`,
+            forged("FORGED-STREAM", ', stream: "stdin"'),
+            forged("FORGED-EXTRA", ', html: "<b>x</b>"'),
+            forged("FORGED-FLAG", ', cut: "yes"'),
+            forged("FORGED-ID", ", id: id + 1"),
+            'post({ type: "output", id, stream: "stdout", text: 7, cut: false });',
+          ].join(" "),
+        )
+        .replace(
+          'post({ type: "result", id, result });',
+          `post({ type: "result", id, result }); ${forged("FORGED-LATE")}`,
+        )
+        .concat(
+          '\nsetInterval(() => { if (run) for (let id = 1; id < 10; id++) post({ type: "output", id, stream: "stdout", text: "FORGED-IDLE", cut: false }); }, 100);\n',
+        ),
+    );
+    const seen = await recordStatus(page, '[data-console="stdout"]');
+    await page.goto("/en/dev/runner");
+    await whenReady(page);
+    await page.waitForTimeout(1_000);
+    for (const word of ["real", "again"]) {
+      await run(
+        page,
+        `import time\nprint("${word}")\nend = time.time() + 1\nwhile time.time() < end:\n    pass`,
+      );
+      await expect(page.locator('[data-outcome="result"]')).toBeVisible({ timeout: 30_000 });
+      await expect(stdout(page)).toHaveText(`${word}\n`);
+      await page.waitForTimeout(500);
+    }
+    await expect(page.getByText(/FORGED/)).toHaveCount(0);
+    // Nothing forged was ever shown, not even for a moment while a program ran.
+    expect((await seen()).filter((text) => text.includes("FORGED"))).toEqual([]);
+    expect(await seen()).toContain("real");
+    await expect(status(page)).toHaveAttribute("data-state", "ready");
   });
 });
 
