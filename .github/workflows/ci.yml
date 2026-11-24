@@ -145,13 +145,48 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma migrate deploy
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      # The check below refuses a report written before this moment (a stale one).
+      - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - run: pnpm test:e2e --project=desktop --project=mobile
+      - name: No runner test skipped (desktop, mobile)
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json desktop mobile
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report, path: playwright-report, retention-days: 7 }
       # Reuses the production build made by the Playwright web server.
       - name: Lighthouse (performance and accessibility >= 90)
         run: pnpm dlx @lhci/cli@0.16.1 autorun
+
+  # The runner's spec in Firefox and WebKit (plan phase 2, section 11.4). Its own job, in
+  # parallel with Chromium's: together they took 21.5 minutes, and plan 11.8 splits the
+  # journeys past 15 minutes, never trims them.
+  e2e-engines:
+    name: Playwright runner (Firefox and WebKit)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: career_coach_ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm exec playwright install --with-deps firefox webkit
+      # The check below refuses a report written before this moment (a stale one).
+      - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - run: pnpm test:e2e --project=runner-firefox --project=runner-webkit
+      - name: No runner test skipped (Firefox, WebKit)
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-firefox runner-webkit
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report-engines, path: playwright-report, retention-days: 7 }
 
   security:
     name: Secrets and dependency audit

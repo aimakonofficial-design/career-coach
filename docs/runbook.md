@@ -298,6 +298,20 @@ policy's (a `securitypolicyviolation` event, within two seconds), the worker rep
 "unsafe" and runs no code. If a control fails, nothing is known about the policy: the
 worker reports that Python could not be loaded, and runs no code either.
 
+**In which browsers this is tested.** `e2e/runner.spec.ts` runs in four Playwright projects:
+Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox (`runner-firefox`)
+and WebKit (`runner-webkit`); the last two run that spec only. In CI they are two jobs that
+run side by side (one job took 21.5 minutes; plan phase 2, 11.8): Chromium's, with
+Lighthouse, and Firefox and WebKit's. After each run `scripts/ci/no-skipped-runner-tests.ts`
+fails the job if any runner test was skipped or did not run in that job's projects, and
+prints how many ran in each. It reads the JSON report, which is written only with `CI=1`,
+and refuses one written before `E2E_STARTED_AT` (seconds since 1970, set by the job just
+before the run), so a stale report cannot pass. CI runs with one worker and no retries.
+Locally, `pnpm exec playwright
+install firefox webkit` once, then `pnpm test:e2e --project=runner-firefox`. These are
+Playwright's builds of the engines, not the browsers people install: real Firefox, Safari
+(including 16.4) and phones are checked by hand.
+
 The page's side is `src/runner/client.ts`. Every Run gets a worker that has run nothing
 before, with one spare started in the background; a worker is stopped after its Run. A
 spare that cannot load is not started again until a Run has used a worker up, so a dead
@@ -355,6 +369,15 @@ spaced-review queue and their project checklists.
   (decision 0012). Never delete or edit an attempt to "reset" a learner: deleting one
   changes their course done, and the attempt limits count these rows (five an hour per
   course, twenty an hour in all, assumption N4). A learner who is rate-limited waits.
+- **`answers` holds what learners typed** (since plan item QZ1, `submitQuiz` stores every
+  graded attempt): treat backups and exports of `quiz_attempts` as personal data. A
+  submit that fails with "Something went wrong" after about five seconds is the learner's
+  row held by another transaction (a lock timeout, reported to Sentry as a scrubbed Prisma
+  error with no answers); nothing was stored and the learner can submit again. A pass whose
+  review queueing failed is stored and stays a pass; the next pass queues the questions.
+- **Attempt times are the server's.** Only attempts up to five minutes after "now" count
+  towards the limits, so a row with a later `taken_at` (which the application never
+  writes) cannot lock a learner out.
 - **`item_hash` is a fingerprint of a quiz question** (its options or code, answers and
   correct index), so it stays on the server: leave it out of every export, report, log
   line and support reply. The application writes it only from the compiled content and

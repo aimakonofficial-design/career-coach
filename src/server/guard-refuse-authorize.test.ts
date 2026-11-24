@@ -374,6 +374,8 @@ describe("authorize: the checks a GET route handler reuses", () => {
       "enrollments",
       "lessonProgress",
       "practiceCode",
+      "quizAttempts",
+      "reviewItems",
       "subscriptions",
       "users",
     ]);
