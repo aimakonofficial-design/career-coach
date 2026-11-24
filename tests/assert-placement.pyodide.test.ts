@@ -4,9 +4,11 @@
  * Nothing in the tests below is executed by the scan; the harness runs some samples
  * only to count its checks.
  */
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseTestsWithPython } from "../scripts/content/python-parse";
 import { startSession, type Session } from "./py-harness-session";
 import { readScans, type TestsLevel, type TestsScan } from "@/content/assert-placement";
@@ -259,37 +261,111 @@ describe("agreement with the harness", () => {
   });
 
   // Tests whose only checks are asserts: the harness's count of checks must be the
-  // number of top-level asserts the scan sees, nested ones not counted.
-  const samples = [
-    "assert 1 == 1",
-    "x = 1; assert x == 1; assert x",
-    lines("import math", "assert math.pi > 3", "y = [1, 2]", "assert len(y) == 2, 'two'"),
-    lines("def helper():", "    assert 1", "assert helper() is None"),
-    lines("for i in range(2):", "    assert i < 2", "assert True"),
-    lines("if True: assert 1", "assert 2"),
-    lines("class T:", "    assert 1", "assert T"),
-    lines("with open('/dev/null') as h:", "    assert h", "assert 1 < 2 < 3"),
-    lines(
-      "match 1:",
-      "    case 1:",
-      "        assert True",
-      "assert False, 'stops here'",
-      "assert 1",
-    ),
-    lines("# assert 0", "s = 'assert 0'", '"""', "assert 0", '"""', "assert s"),
-    "",
+  // number of top-level asserts the scan sees, and every other assert is nested.
+  const samples: [string, number][] = [
+    ["assert 1 == 1", 0],
+    ["x = 1; assert x == 1; assert x", 0],
+    [lines("import math", "assert math.pi > 3", "y = [1, 2]", "assert len(y) == 2, 'two'"), 0],
+    [lines("def helper():", "    assert 1", "assert helper() is None"), 1],
+    [lines("for i in range(2):", "    assert i < 2", "assert True"), 1],
+    [lines("if True: assert 1", "assert 2"), 1],
+    [lines("class T:", "    assert 1", "    assert 2", "assert T"), 2],
+    [lines("with open('/dev/null') as h:", "    assert h", "assert 1 < 2 < 3"), 1],
+    [
+      lines(
+        "match 1:",
+        "    case 1:",
+        "        assert True",
+        "assert False, 'stops here'",
+        "assert 1",
+      ),
+      1,
+    ],
+    [lines("# assert 0", "s = 'assert 0'", '"""', "assert 0", '"""', "assert s"), 0],
+    ["", 0],
   ];
 
-  it.each(samples.map((text, i) => [i, text]))("sample %i", async (_i, text) => {
-    const result = session({
-      parts: [
-        { name: "code", code: "", mode: "run" },
-        { name: "tests", code: text, mode: "checks" },
-      ],
-    });
-    const found = await one(text);
-    if ("error" in found) throw new Error(found.error.message);
-    expect(result.checks?.total).toBe(found.asserts);
+  it.each(samples.map(([text, nested], i) => [i, text, nested] as const))(
+    "sample %i",
+    async (_i, text, nestedCount) => {
+      const result = session({
+        parts: [
+          { name: "code", code: "", mode: "run" },
+          { name: "tests", code: text, mode: "checks" },
+        ],
+      });
+      const found = await one(text);
+      if ("error" in found) throw new Error(found.error.message);
+      expect(result.checks?.total).toBe(found.asserts);
+      expect(found.nested).toHaveLength(nestedCount);
+    },
+  );
+});
+
+describe("hostile tests: each is an answer for its own text, and the texts after it are still scanned", () => {
+  const elifs = (n: number) =>
+    "if x == 0:\n    pass\n" +
+    Array.from({ length: n }, (_, i) => `elif x == ${i + 1}:\n    pass\n`).join("");
+
+  it("brackets nested too deep, a long elif chain, a NUL character, a text that kills Python", async () => {
+    const texts = [
+      "(".repeat(5000) + ")".repeat(5000),
+      elifs(2000),
+      "assert 1\0",
+      "assert " + "1 + ".repeat(24_000) + "1",
+      "if a: assert b",
+    ];
+    const answers = await scan(...texts);
+    expect(answers).toEqual([
+      { error: { type: "SyntaxError", message: "too many nested parentheses", line: 1 } },
+      {
+        error: { type: "RecursionError", message: "maximum recursion depth exceeded", line: null },
+      },
+      {
+        error: {
+          type: "SyntaxError",
+          message: "source code string cannot contain null bytes",
+          line: null,
+        },
+      },
+      {
+        error: { type: "Python stopped", message: "Maximum call stack size exceeded", line: null },
+      },
+      { asserts: 0, nested: [{ line: 1, within: [["if", null, 1]] }] },
+    ]);
+  });
+
+  it("a 2000-term expression is valid Python, and Python in the worker parses it", async () => {
+    expect(await one("assert " + "1 + ".repeat(2000) + "1")).toEqual({ asserts: 1, nested: [] });
+  });
+});
+
+describe("Python that cannot load: the parser throws, so the rule reports it did not run", () => {
+  const temps: string[] = [];
+  afterAll(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+  it("a folder with no Pyodide", async () => {
+    const nowhere = path.join(tmpdir(), "no-pyodide-here") + "/";
+    await expect(parseTestsWithPython(["assert 1"], { indexURL: nowhere })).rejects.toThrow(
+      /^Python could not start: /,
+    );
+  });
+
+  it("Pyodide without its standard library (python_stdlib.zip)", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "pyodide-broken-"));
+    temps.push(dir);
+    const pyodide = path.dirname(createRequire(import.meta.url).resolve("pyodide/package.json"));
+    cpSync(pyodide, dir, { recursive: true });
+    rmSync(path.join(dir, "python_stdlib.zip"));
+    await expect(parseTestsWithPython(["assert 1"], { indexURL: dir + "/" })).rejects.toThrow(
+      /^Python could not start: .*python_stdlib\.zip/,
+    );
+  });
+
+  it("an interpreter that gives no answer in time", async () => {
+    await expect(parseTestsWithPython(["assert 1"], { startupMs: 1 })).rejects.toThrow(
+      "Python could not start: no answer within 0.001 seconds",
+    );
   });
 });
 

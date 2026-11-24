@@ -70,23 +70,24 @@ def __make_scan_tests():
                 find(text, inner, path + [level] if level else path, nested)
 
     def scan(text):
+        # Any failure, also RecursionError on a hostile text, is an answer for this text.
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 tree = compile(text, "<tests>", "exec", ast.PyCF_ONLY_AST, True)
                 compile(tree, "<tests>", "exec", 0, True)
+            nested = []
+            find(text, tree.body, [], nested)
+            top = sum(1 for node in tree.body if isinstance(node, ast.Assert))
+            every = sum(1 for node in ast.walk(tree) if isinstance(node, ast.Assert))
+            if top + len(nested) != every:
+                raise RuntimeError("the scan missed an assert")  # a fault here, not in the content
+            return {"asserts": top, "nested": nested}
         except BaseException as exc:
             syntax = isinstance(exc, SyntaxError)
             message = exc.msg if syntax else exc
             return {"error": {"type": type(exc).__name__, "message": str(message),
                               "line": exc.lineno if syntax else None}}
-        nested = []
-        find(text, tree.body, [], nested)
-        top = sum(1 for node in tree.body if isinstance(node, ast.Assert))
-        every = sum(1 for node in ast.walk(tree) if isinstance(node, ast.Assert))
-        if top + len(nested) != every:
-            raise RuntimeError("the scan missed an assert")  # a fault here, not in the content
-        return {"asserts": top, "nested": nested}
 
     return lambda texts_json: json.dumps([scan(text) for text in json.loads(texts_json)])
 
@@ -141,24 +142,30 @@ export function readScans(value: unknown, count: number): TestsScan[] {
 const level = ([clause, owner, line]: TestsLevel) =>
   owner === null ? `"${clause}" at line ${line}` : `"${clause}" of the "${owner}" at line ${line}`;
 
-const nestedMessage = (line: number, within: TestsLevel[]) =>
-  `tests line ${line}: an assert inside ${within.map(level).join(", inside ")}. ` +
-  "Only a top-level assert is a check: the harness neither counts nor reports this one. " +
+const nestedMessage = (line: number, within: TestsLevel[], count: number) =>
+  `tests line ${line}: ${count === 1 ? "an assert" : `${count} asserts`} inside ` +
+  `${within.map(level).join(", inside ")}. ` +
+  "Inside a block an assert is not a check of its own: it gets no number in " +
+  '"check n of m" and its two values are never shown; a failure is reported against the ' +
+  "top-level statement that was running (the whole block, or the call to a helper). " +
   "Make every assert a top-level statement. To check that code raises, define a helper " +
   "that calls it and returns what happened, and assert on its result at the top level " +
   '(the "outcome" helper, docs/content-spec.md section 5)';
+
+/** Above this many characters, tests are an error and are not parsed, so parsing cost is bounded. */
+export const TESTS_CHAR_LIMIT = 100_000;
 
 type Place = { course: string; file: string; index: number; tests: string };
 
 /**
  * X10 for every exercise's tests in every locale (runtime "torch" included: they are
- * parsed, never run). `parsed` is how many tests were checked, or null when the
+ * parsed, never run). `checked` is how many tests were checked, or null when the
  * parser failed, which is itself an error: the rule never passes without running.
  */
 export async function assertPlacementRules(
   tree: ContentTree,
   parse: ParseTests,
-): Promise<{ findings: Finding[]; parsed: number | null }> {
+): Promise<{ findings: Finding[]; checked: number | null }> {
   const places: Place[] = tree.courses.flatMap((entry) =>
     Object.entries(entry.screens).flatMap(([locale, screens]) =>
       (screens ?? []).flatMap((screen, index) => {
@@ -168,12 +175,13 @@ export async function assertPlacementRules(
       }),
     ),
   );
-  if (places.length === 0) return { findings: [], parsed: 0 };
+  if (places.length === 0) return { findings: [], checked: 0 };
   // Translations normally carry the same tests (rule S2): each text is parsed once.
-  const texts = [...new Set(places.map((place) => place.tests))];
+  const within = (text: string) => text.length <= TESTS_CHAR_LIMIT;
+  const texts = [...new Set(places.map((place) => place.tests))].filter(within);
   let scans: Map<string, TestsScan>;
   try {
-    const answer = readScans(await parse(texts), texts.length);
+    const answer = texts.length === 0 ? [] : readScans(await parse(texts), texts.length);
     scans = new Map(texts.map((text, i) => [text, answer[i]!]));
   } catch (error) {
     // A Python failure arrives as a traceback, whose last line names the exception.
@@ -184,13 +192,13 @@ export async function assertPlacementRules(
     const message = `the tests could not be parsed with Python, so rule X10 (top-level asserts) did not run: ${reason}`;
     return {
       findings: [{ level: "error", rule: "X10", course: null, file: null, message }],
-      parsed: null,
+      checked: null,
     };
   }
 
   const findings: Finding[] = [];
   for (const { course, file, index, tests } of places) {
-    const scan = scans.get(tests)!;
+    const scan = scans.get(tests);
     const add = (message: string) =>
       findings.push({
         level: "error",
@@ -200,15 +208,31 @@ export async function assertPlacementRules(
         at: `/${index}/exercise/tests`,
         message: `lesson ${index + 1}${message}`,
       });
-    if ("error" in scan) {
+    if (!scan) {
+      const size = tests.length.toLocaleString("en");
+      add(
+        `: the tests are ${size} characters long; the limit is ${TESTS_CHAR_LIMIT.toLocaleString("en")}. ` +
+          "They were not parsed. Shorten them",
+      );
+    } else if ("error" in scan) {
       const { type, message, line } = scan.error;
       const where = line === null ? "" : `, tests line ${line}`;
       add(
-        `: the tests are not valid Python (${type}: ${message}${where}), so no check can be counted. Fix the tests`,
+        `: the tests could not be parsed (${type}: ${message}${where}), so no check can be counted. Fix the tests`,
       );
     } else {
-      for (const { line, within } of scan.nested) add(`, ${nestedMessage(line, within)}`);
+      // Asserts in the same place (two on one line) are one finding, with their number.
+      const same = new Map<string, { line: number; within: TestsLevel[]; count: number }>();
+      for (const { line, within } of scan.nested) {
+        const key = JSON.stringify([line, within]);
+        const entry = same.get(key) ?? { line, within, count: 0 };
+        entry.count += 1;
+        same.set(key, entry);
+      }
+      for (const { line, within, count } of same.values()) {
+        add(`, ${nestedMessage(line, within, count)}`);
+      }
     }
   }
-  return { findings, parsed: places.length };
+  return { findings, checked: places.length };
 }

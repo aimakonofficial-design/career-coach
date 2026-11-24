@@ -11,19 +11,22 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { discover, loadSchemas } from "../scripts/content/discover";
-import { parseTestsWithPython } from "../scripts/content/python-parse";
 import { buildReport, formatReport } from "../scripts/content/report";
 import { run, validateContent } from "../scripts/content/validate";
+import type { ParseTests } from "@/content/assert-placement";
 import type { Finding } from "@/content/findings";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const schemas = loadSchemas(path.join(repo, "content"));
 const course = "w01-fixture-course";
 const temps: string[] = [];
-// The validator starts Python once per process for rule X10; start it before the timed tests.
-beforeAll(() => parseTestsWithPython([]), 30_000);
+// Rule X10's parser is Python in a worker thread; these tests replace it so that
+// `pnpm test` starts no interpreter. X10 with real Python is tested in
+// assert-placement.pyodide.test.ts and content-execute.pyodide.test.ts.
+const noPython: ParseTests = async (texts) => texts.map(() => ({ asserts: 1, nested: [] }));
+const cli = (argv: string[], parse: ParseTests = noPython) => run(argv, parse);
 
 /** A private copy of the fixture tree that a test can break. */
 function tree(change?: (dir: string) => void): string {
@@ -149,7 +152,7 @@ describe("discover", () => {
       "error F1 tracks/fixture.json /id: this key appears more than once in the same object",
     ]);
     expect(loaded).toMatchObject({ tracks: [], brokenTracks: 1 });
-    expect((await run(["--root", root, "--no-exec"])).output).not.toContain(
+    expect((await cli(["--root", root, "--no-exec"])).output).not.toContain(
       "not listed in any track",
     );
   });
@@ -370,7 +373,7 @@ describe("report", () => {
         "Lessons pending (no screens yet): 1 course",
         "  w03-c",
         "",
-        "Top-level asserts (X10): not checked; Python could not parse the tests (see the X10 error).",
+        "Top-level asserts (X10): not checked; Python could not start (see the X10 error).",
         "Code execution: skipped (--no-exec). No code was verified.",
         "3 courses checked · 4 errors · 2 warnings · 1 info",
         "FAILED: fix the errors above.",
@@ -415,7 +418,7 @@ describe("report", () => {
       ),
     ).toBe(
       [
-        "Top-level asserts (X10): 1 exercise test parsed by Python.",
+        "Top-level asserts (X10): 1 exercise test checked.",
         "Code execution: 214 executed · 34 not executed (needs runner, or marked not runnable) · 0 failed",
         "1 course checked · 0 errors · 0 warnings · 0 info",
         "OK: no errors.",
@@ -426,25 +429,29 @@ describe("report", () => {
 
 describe("validateContent and the command line", () => {
   it("the real content package has no file-level errors", async () => {
-    const report = await validateContent({ root: path.join(repo, "content"), exec: false });
+    const report = await validateContent({
+      root: path.join(repo, "content"),
+      exec: false,
+      parse: noPython,
+    });
     expect(brief(report.findings, "error")).toEqual([]);
   });
 
   it("exit 0 with warnings only; --json carries the same counts and every finding", async () => {
     const root = tree();
-    const text = await run(["--root", root, "--no-exec"]);
+    const text = await cli(["--root", root, "--no-exec"]);
     expect(text.exitCode).toBe(0);
     expect(text.output).toMatch(
       /1 course checked · 0 errors · 6 warnings · 4 info\nOK: no errors\.$/,
     );
-    const json = await run(["--root", root, "--no-exec", "--json"]);
+    const json = await cli(["--root", root, "--no-exec", "--json"]);
     expect(json.exitCode).toBe(0);
     expect(JSON.parse(json.output)).toMatchObject({
       ok: true,
       courses: 1,
       counts: { error: 0, warning: 6, info: 4 },
       execution: { status: "skipped" },
-      testsParsed: 2,
+      testsChecked: 2,
     });
     expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(10);
   });
@@ -458,14 +465,14 @@ describe("validateContent and the command line", () => {
       screens[1]!.exercise!.starter = "def triple(n): \n    ...";
       writeFileSync(file, JSON.stringify(screens));
     });
-    const text = await run(["--root", root, "--no-exec"]);
+    const text = await cli(["--root", root, "--no-exec"]);
     expect(text.exitCode).toBe(0);
     expect(text.output).toMatch(
       /1 course checked · 0 errors · 6 warnings · 5 info\nOK: no errors\.$/,
     );
     // Information is counted, not listed, in the text report; --json has the finding.
     expect(text.output).not.toContain("S6");
-    const json = JSON.parse((await run(["--root", root, "--no-exec", "--json"])).output) as {
+    const json = JSON.parse((await cli(["--root", root, "--no-exec", "--json"])).output) as {
       ok: boolean;
       findings: Finding[];
     };
@@ -475,32 +482,23 @@ describe("validateContent and the command line", () => {
     ]);
   });
 
-  it("X10 runs under --no-exec: a nested assert fails the run; invalid tests are their own error", async () => {
-    const root = tree((dir) => {
-      const file = path.join(dir, "screens.en.json");
-      const screens = JSON.parse(readFileSync(file, "utf8")) as {
-        exercise: { tests: string } | null;
-      }[];
-      screens[1]!.exercise!.tests = "for n in (2, 0):\n    assert triple(n) == n * 3";
-      screens[2]!.exercise!.tests = "assert result == (";
-      writeFileSync(file, JSON.stringify(screens));
+  it("X10's parser failing is an error and a non-zero exit, and the report says X10 was not checked", async () => {
+    const result = await cli(["--root", tree(), "--no-exec"], async () => {
+      throw new Error("Python could not start: no answer within 60 seconds");
     });
-    const result = await run(["--root", root, "--no-exec"]);
     expect(result.exitCode).toBe(1);
-    const at = `ERROR   · X10 · courses/${course}/screens.en.json`;
     expect(result.output).toContain(
-      `${at} · /1/exercise/tests · lesson 2, tests line 2: an assert inside "for" at line 1. Only a top-level assert is a check`,
+      "ERROR   · X10 · - · the tests could not be parsed with Python, so rule X10 (top-level asserts) did not run: Python could not start: no answer within 60 seconds",
     );
     expect(result.output).toContain(
-      `${at} · /2/exercise/tests · lesson 3: the tests are not valid Python (SyntaxError: '(' was never closed, tests line 1)`,
+      "Top-level asserts (X10): not checked; Python could not start (see the X10 error).",
     );
-    expect(result.output).toContain("Top-level asserts (X10): 2 exercise tests parsed by Python.");
-    expect(result.output).toContain("Code execution: skipped (--no-exec). No code was verified.");
+    expect(result.output).toMatch(/1 error · .*\nFAILED: fix the errors above\.$/);
   });
 
   it("exit 1 when content has an error", async () => {
     const root = tree((dir) => rmSync(path.join(dir, "course.json")));
-    const result = await run(["--root", root, "--no-exec"]);
+    const result = await cli(["--root", root, "--no-exec"]);
     expect(result.exitCode).toBe(1);
     expect(result.output).toContain(
       "ERROR   · F3 · courses/w01-fixture-course/course.json · missing",
@@ -510,8 +508,8 @@ describe("validateContent and the command line", () => {
   });
 
   it("--course limits the run; an unknown course is an error", async () => {
-    expect((await run(["--root", tree(), "--course", course, "--no-exec"])).exitCode).toBe(0);
-    expect((await run(["--root", tree(), "--course", "../tracks", "--no-exec"])).exitCode).toBe(1);
+    expect((await cli(["--root", tree(), "--course", course, "--no-exec"])).exitCode).toBe(0);
+    expect((await cli(["--root", tree(), "--course", "../tracks", "--no-exec"])).exitCode).toBe(1);
   });
 
   it.each([
@@ -521,7 +519,7 @@ describe("validateContent and the command line", () => {
     [["--root", ""], /could not run: --root needs a folder/],
     [["stray"], /could not run: .*stray/],
   ])("exit 2 with one clear line for %j", async (argv, message) => {
-    const result = await run(argv);
+    const result = await cli(argv);
     expect(result.exitCode).toBe(2);
     expect(result.output).toMatch(message);
     expect(result.output.split("\n")).toHaveLength(1);
@@ -530,7 +528,7 @@ describe("validateContent and the command line", () => {
   it("names a broken schema file in one line", async () => {
     const root = tree();
     writeFileSync(path.join(root, "schemas", "quiz.schema.json"), "{ nope");
-    const result = await run(["--root", root]);
+    const result = await cli(["--root", root]);
     expect(result.exitCode).toBe(2);
     expect(result.output).toMatch(/could not run: cannot load schema .*quiz\.schema\.json: /);
     expect(result.output.split("\n")).toHaveLength(1);
@@ -549,13 +547,13 @@ describe("validateContent and the command line", () => {
       ["{", /cannot load the host list .*hosts\.json: /],
     ] as const) {
       writeFileSync(hostsFile, content);
-      const result = await run(["--root", root]);
+      const result = await cli(["--root", root]);
       expect(result.exitCode).toBe(2);
       expect(result.output).toMatch(message);
       expect(result.output.split("\n")).toHaveLength(1);
     }
     rmSync(path.join(root, "validation"), { recursive: true });
-    expect((await run(["--root", root])).output).toMatch(
+    expect((await cli(["--root", root])).output).toMatch(
       /could not run: cannot load the host list /,
     );
   });
@@ -567,7 +565,7 @@ describe("validateContent and the command line", () => {
         '<p><a href="https://example.org/x">x</a></p>',
       ),
     );
-    const result = await run(["--root", root, "--no-exec"]);
+    const result = await cli(["--root", root, "--no-exec"]);
     expect(result.exitCode).toBe(1);
     expect(result.output).toContain(
       'ERROR   · U3 · courses/w01-fixture-course/lesson.en.html · "https://example.org/x": host "example.org" is not on the host list',
@@ -575,8 +573,8 @@ describe("validateContent and the command line", () => {
   });
 
   it("--help prints usage and exits 0", async () => {
-    expect(await run(["--help"])).toMatchObject({ exitCode: 0 });
-    expect((await run(["-h"])).output).toContain("Usage: pnpm content:validate");
+    expect(await cli(["--help"])).toMatchObject({ exitCode: 0 });
+    expect((await cli(["-h"])).output).toContain("Usage: pnpm content:validate");
   });
 
   // Two processes, each starting Python for rule X10 (about a second each, more on a busy runner).
