@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "retired-courses.schema.json",
+  "title": "retired-courses.json",
+  "description": "Course ids removed after they were published (owner, 2026-11-24). A retired id is never used again by a course folder, and never leaves this list.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["retired_course_ids"],
+  "properties": {
+    "retired_course_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$"
+      }
+    }
+  }
+}

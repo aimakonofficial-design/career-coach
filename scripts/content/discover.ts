@@ -155,6 +155,13 @@ export function discover(
     add("error", "F3", null, "tracks/", "no track file");
   }
 
+  // Optional: absent means no course has been retired (owner, 2026-11-24).
+  const retiredFile = "retired-courses.json";
+  const retired = existsSync(path.join(root, retiredFile))
+    ? readJson("retired-courses", retiredFile, null)
+    : null;
+  const retiredCourseIds = retired?.retired_course_ids ?? [];
+
   const courses: CourseEntry[] = [];
   const courseIds: string[] = [];
   for (const [id, folder] of entries(path.join(root, "courses"))) {
@@ -267,5 +274,5 @@ export function discover(
     add("error", "F3", options.course, `courses/${options.course}`, "no such course folder");
   }
 
-  return { tree: { tracks, brokenTracks, courses, courseIds }, findings };
+  return { tree: { tracks, brokenTracks, courses, courseIds, retiredCourseIds }, findings };
 }

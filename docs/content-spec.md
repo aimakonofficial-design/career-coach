@@ -38,9 +38,9 @@ order keeps every learner's ticks and links.
 - **Unique within the course**, and at most 40 deliverables per course.
 - **Shared by all locales.** Every locale's list holds the same ids in the same order as English,
   and has as many items. A locale without a list (for example `uz` today) is allowed.
-- **Never changed once published** (merged to `main`), and **never reused**. The 62 courses got
-  `d01`, `d02`, ... in their order of 2026-11-23, once, by `scripts/content/assign-deliverable-ids.ts`;
-  it refuses to renumber, is not run again, and is to be removed.
+- **Never changed once published** (merged to `main`), and **never reused**. The existing 62 courses'
+  ids were assigned once, in order (`d01`, `d02`, ...), on 2026-11-24 (pull request #89); new
+  ids are chosen by hand, and nothing renumbers them.
 
 What an author may do with a published item:
 
@@ -57,8 +57,18 @@ What an author may do with a published item:
   longer shown and is dropped at their next save.
 - **Remove or rename a whole course** (its folder): a published course id is never renamed;
   change its title instead. A deliberate removal is recorded in a list of retired course ids,
-  which are never reused (owner, 2026-11-24). Until that list exists (it is being built as its
-  own pull request), CI refuses any removed or renamed course.
+  which are never reused (owner, 2026-11-24). To remove a course, in one pull request:
+  1. delete its folder `content/courses/<id>/`;
+  2. add its id to `content/retired-courses.json` (`{"retired_course_ids": ["w07-old-course"]}`,
+     schema `content/schemas/retired-courses.schema.json`);
+  3. take it out of every track (`phases` and `assumes`) and every other course's
+     `prerequisites`.
+
+  A retired course id never leaves that list, and no course folder may use it again (rule C5);
+  a track or prerequisite that still names it is an error that says it is retired. Without the
+  entry, CI refuses a removed or renamed course. A "rename" is therefore a removal plus a new
+  course: learners' progress does not follow it, and their rows for the old id stay in the
+  database.
 
 The validator reports a missing, malformed or repeated id, a 41st deliverable, a locale whose ids
 differ from English, and a retired id still in use, each as an error naming the course, the
@@ -67,7 +77,7 @@ list gives no checklist. On every pull request, CI compares each course that is 
 branch with the pull request's version (`pnpm content:kept-ids <base>`, in the "Content rules and
 build" job; the base is the base branch as GitHub merged it for the test): an id on the base
 that is neither in the course nor retired, a retired id taken off the list, or a course whose
-`course.json` is gone is an error. A course new in the pull request has nothing to compare.
+`course.json` is gone without its id in `content/retired-courses.json` is an error, and so is a course id taken off that list. A course new in the pull request has nothing to compare.
 
 ## 2. The long lesson (`lesson.<locale>.html`) [LS]
 

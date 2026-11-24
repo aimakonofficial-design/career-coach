@@ -109,12 +109,16 @@ export type TrackSource = {
   assumes?: string[];
 };
 
+/** content/retired-courses.json: course ids removed after publication, never reused. */
+export type RetiredCoursesSource = { retired_course_ids: string[] };
+
 export type ContentSourceByKind = {
   course: CourseSource;
   screens: ScreensSource;
   quiz: QuizSource;
   practice: PracticeSource;
   track: TrackSource;
+  "retired-courses": RetiredCoursesSource;
 };
 
 export type ContentKind = keyof ContentSourceByKind;
@@ -125,4 +129,5 @@ export const contentKinds = [
   "quiz",
   "practice",
   "track",
+  "retired-courses",
 ] as const satisfies readonly ContentKind[];

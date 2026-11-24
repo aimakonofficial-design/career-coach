@@ -303,13 +303,17 @@ policy's (a `securitypolicyviolation` event, within two seconds), the worker rep
 "unsafe" and runs no code. If a control fails, nothing is known about the policy: the
 worker reports that Python could not be loaded, and runs no code either.
 
-**In which browsers this is tested.** `e2e/runner.spec.ts` runs in four Playwright projects:
-Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox (`runner-firefox`)
-and WebKit (`runner-webkit`); the last two run that spec only. In CI they are two jobs that
-run side by side (one job took 21.5 minutes; plan phase 2, 11.8): Chromium's, with
-Lighthouse, and Firefox and WebKit's. After each run `scripts/ci/no-skipped-runner-tests.ts`
-fails the job if any runner test was skipped or did not run in that job's projects, and
-prints how many ran in each. It reads the JSON report, which is written only with `CI=1`,
+**In which browsers this is tested.** The runner's spec files, `e2e/runner*.spec.ts`
+(`runner.spec.ts`, `runner-probe.spec.ts`, `runner-probe-control.spec.ts`), run in four
+Playwright projects: Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox
+(`runner-firefox`) and WebKit (`runner-webkit`); the last two run those files only. In CI
+they are two jobs that run side by side (one job took 21.5 minutes; plan phase 2, 11.8):
+Chromium's, with Lighthouse, and Firefox and WebKit's. After each run
+`scripts/ci/no-skipped-runner-tests.ts` fails the job if any runner test was skipped or did
+not run in that job's projects, or if the journeys that ran in a project are not exactly
+those listed in `scripts/ci/runner-journeys.json` ("file › describe › title"), and prints
+how many ran in each. A runner journey added, renamed, moved or deleted needs that list
+changed in the same pull request. It reads the JSON report, which is written only with `CI=1`,
 and refuses one written before `E2E_STARTED_AT` (seconds since 1970, set by the job just
 before the run), so a stale report cannot pass. CI runs with one worker and no retries.
 Locally, `pnpm exec playwright
@@ -336,6 +340,20 @@ Python downloads, and Retry when it could not be loaded. The progress line shows
 percentage of the bytes Pyodide reads (`PYODIDE_LOAD_BYTES`, about 12 MB unpacked) and
 names the download's size in words (about 6 MB): the two are different numbers. `/<locale>/dev/runner`
 shows this on development and test; on staging and production the page is a 404.
+
+**The probe** ("Run the probe" on `/<locale>/dev/runner`) starts a worker of its own, sends
+it `probe` and nothing else, and lists what each of the probe script's fifteen fixed
+attempts did: "reached", "refused by the policy" (the browser reported a violation for
+exactly that address), "did not get through" (no such report came), or "not available in
+this browser". Only the first, the control (a Pyodide file), may be reached. One attempt
+imports `/dev-probe/module.mjs`, a real module served on development and test only, which
+loads when no policy stops it. `e2e/runner-probe.spec.ts` runs the probe in the four
+projects and judges it by what arrived (routes for this site, listeners on 127.0.0.1 for
+other origins) and by each engine's pinned verdicts; `e2e/runner-probe-control.spec.ts` runs
+it with the policy taken off and requires every entry that can be reached to arrive. **If any attempt is reached in any engine, stop**: do not change the
+test; it goes to the security agent, and plan item R1c (the worker in a sandboxed iframe)
+is built after the plan is revised. The probe journeys open ports 65531 to 65535 on
+127.0.0.1 (UDP 65532); locally a second run of them waits until those are free.
 
 ## Learner progress (`lesson_progress`, `practice_code`)
 
@@ -390,10 +408,11 @@ spaced-review queue and their project checklists.
   the review page removes that question from a learner's queue when they meet it.
 - **Never edit a review row's schedule by hand** to make questions due; `question_ref`
   (`<courseId>#<0 to 9>`) and the schedule's ranges are enforced by the database.
-- **A project checklist is keyed by the deliverable's kind and English title** (a hash).
-  Changing a deliverable's English title or kind in the content hides every learner's tick
-  and link on it, and their next save removes them; restore a backup to bring them back.
-  Links are stored as learners pasted them (parsed, https only): never fetch or open them
+- **A project checklist is keyed by the deliverable's stable id** (`d01`, ...; plan item
+  DK1), so a changed title, kind or order keeps learners' ticks. A removed deliverable's id is
+  retired in its `course.json`; its ticks are no longer shown and go at the learner's next
+  save. Retiring a whole course (`content/retired-courses.json`) leaves its learners' rows in
+  place by design: never delete them by hand. Links are stored as learners pasted them (parsed, https only): never fetch or open them
   from an operator's account.
 - **Deleting a user** deletes their rows in all three tables.
 - **Rolling the migration back** (`20261123170112_quiz_review_tables/down.sql`) drops all
@@ -442,6 +461,20 @@ dropdb career_coach_scratch_test
    with the build currently running (add first, remove in a later release).
 3. Check staging: sign in, run the journey you changed.
 4. Production: `DATABASE_URL=<production> pnpm db:deploy`, then `vercel promote <staging-deployment-url>`.
+5. After every deployment and every promotion, on the deployed host (staging, then
+   production): the runner's worker may fetch anything whose address begins with
+   `/pyodide/`, so the host must not rewrite such an address toward another route. Send the
+   requests to the **public host name**, through whatever sits in front of the application
+   (CDN, proxy, the host's edge), never to the application directly. Send each of these as
+   written (`curl --path-as-is -s -o /dev/null -w '%{http_code}\n' https://<public host><address>`)
+   and require **404** (the first may be a 308 to `/pyodide/api/health`, which must then be
+   404). **A 200 on any of them is a stop, whatever the body**:
+   `/pyodide//api/health`, `/pyodide/<version>/..%2F..%2Fapi/health`,
+   `/pyodide/<version>/%2e%2e/%2e%2e/api/health`, `/pyodide/<version>/..%5C..%5Capi/health`.
+   Also require 404 for `/runner/<version>/probe.mjs` and `/dev-probe/module.mjs` (development
+   and test only). Record the result with step 3's check; a different answer is a stop: the
+   runner is not safe on that host (take it to the security agent). The same addresses are
+   pinned on the build by `e2e/runner-probe.spec.ts`.
 
 ## Rollback (not yet set up)
 

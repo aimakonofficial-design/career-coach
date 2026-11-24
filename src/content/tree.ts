@@ -33,6 +33,8 @@ export const trackCourseIds = (track: TrackSource): string[] =>
 
 export type ContentTree = {
   tracks: TrackEntry[];
+  /** content/retired-courses.json's ids (none when the file is absent or invalid). */
+  retiredCourseIds?: string[];
   /** Track files that exist but failed to load (already reported as F1/F2/F5). */
   brokenTracks: number;
   /** The courses being checked (one when --course is used). */
