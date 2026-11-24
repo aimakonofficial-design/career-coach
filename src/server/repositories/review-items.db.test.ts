@@ -23,7 +23,12 @@ describe("reviewItemsRepo against a real database", () => {
   const at = new Date("2026-11-23T12:00:00.000Z");
   const tomorrow = new Date("2026-11-24T00:00:00.000Z");
   const later = new Date("2026-11-30T00:00:00.000Z");
-  const plan = () => ({ dueAt: later, intervalDays: 6, ease: 2.5, repetitions: 2 });
+  /** Every state the scheduler was handed: only rows that were then written. */
+  let planned: unknown[] = [];
+  const plan = (state: unknown) => {
+    planned.push(state);
+    return { dueAt: later, intervalDays: 6, ease: 2.5, repetitions: 2 };
+  };
   /** Whether an answer at `reviewedAt` was stored. */
   const answer = async (userId: string, ref: string, reviewedAt: Date) =>
     (await repo(userId).reschedule(ref, reviewedAt, plan)).outcome === "rescheduled";
@@ -41,6 +46,7 @@ describe("reviewItemsRepo against a real database", () => {
     b = (await db.user.create({ data: { email: `${tag}-b@example.test` } })).id;
   });
   beforeEach(async () => {
+    planned = [];
     content = { [course]: ["q0", "q1", "q2"], [other]: ["o0", "o1"] };
     await db.reviewItem.deleteMany({ where: { userId: { in: [a, b] } } });
     await db.quizAttempt.deleteMany({ where: { userId: { in: [a, b] } } });
@@ -174,8 +180,11 @@ describe("reviewItemsRepo against a real database", () => {
     // The other learner's row is untouched, and a reference this learner does not hold is refused.
     expect(await repo(b).get(`${course}#0`)).toMatchObject({ repetitions: 0, dueAt: tomorrow });
     await db.reviewItem.deleteMany({ where: { userId: a, questionRef: `${course}#1` } });
+    planned = [];
     expect(await answer(a, `${course}#1`, tomorrow)).toBe(false);
     expect(await repo(b).get(`${course}#1`)).toMatchObject({ repetitions: 0 });
+    // The other learner's row is not even read into a schedule.
+    expect(planned).toEqual([]);
 
     expect(await repo(a).reviewedSince(tomorrow)).toBe(1);
     expect(await repo(a).reviewedSince(new Date(tomorrow.getTime() + 1))).toBe(0);
@@ -249,6 +258,9 @@ describe("reviewItemsRepo against a real database", () => {
     await repo(a).enqueue(course, tomorrow);
     const second = 1000;
     expect(await answer(a, `${course}#0`, new Date(tomorrow.getTime() - second))).toBe(false);
+    expect(await answer(a, `${course}#0`, new Date(tomorrow.getTime() - 1))).toBe(false);
+    // A row not due yet is not read into a schedule either.
+    expect(planned).toEqual([]);
     expect(await repo(a).due(new Date(tomorrow.getTime() - second), 10)).toEqual([]);
     expect(await answer(a, `${course}#0`, tomorrow)).toBe(true);
     expect(await answer(a, `${course}#1`, new Date(tomorrow.getTime() + second))).toBe(true);
