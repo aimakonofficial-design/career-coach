@@ -155,6 +155,17 @@ describe("assertPlacementRules", () => {
     expect(parse).not.toHaveBeenCalled();
   });
 
+  it("a Python traceback is reported by its last line, the exception", async () => {
+    const entry = course("w01-a", { en: [screen(exercise("A"))] });
+    const parse = vi.fn(async () => {
+      throw new Error(
+        'Traceback (most recent call last):\n  File "<exec>", line 1\nRuntimeError: x\n',
+      );
+    });
+    const result = await assertPlacementRules(tree(entry), parse);
+    expect(result.findings[0]!.message).toMatch(/did not run: RuntimeError: x$/);
+  });
+
   it("a parser that fails is one error saying the rule did not run, never silence", async () => {
     const entry = course("w01-a", { en: [screen(exercise("A"))] });
     for (const parse of [

@@ -176,7 +176,11 @@ export async function assertPlacementRules(
     const answer = readScans(await parse(texts), texts.length);
     scans = new Map(texts.map((text, i) => [text, answer[i]!]));
   } catch (error) {
-    const reason = String(error instanceof Error ? error.message : error).split("\n")[0];
+    // A Python failure arrives as a traceback, whose last line names the exception.
+    const lines = String(error instanceof Error ? error.message : error)
+      .trim()
+      .split("\n");
+    const reason = lines[0]!.startsWith("Traceback") ? lines.at(-1)! : lines[0]!;
     const message = `the tests could not be parsed with Python, so rule X10 (top-level asserts) did not run: ${reason}`;
     return {
       findings: [{ level: "error", rule: "X10", course: null, file: null, message }],
