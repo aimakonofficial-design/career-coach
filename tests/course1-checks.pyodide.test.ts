@@ -708,6 +708,58 @@ const wrong: Wrong[] = [
     },
   },
   {
+    lesson: 9,
+    what: "one try too many",
+    code: def(
+      "def with_retries(fn, attempts=5, base=0.5):",
+      "    for i in range(attempts + 1):",
+      "        try:",
+      "            return fn()",
+      "        except TimeoutError:",
+      "            if i == attempts:",
+      "                raise",
+    ),
+    passed: 4,
+    failed: {
+      check: 5,
+      line: 29,
+      source: "assert len(n) == 4, 'exactly attempts calls'",
+      ...assertion,
+      message: "exactly attempts calls",
+      operator: "==",
+      left: "5",
+      right: "4",
+      rightIsLiteral: true,
+    },
+  },
+  {
+    lesson: 9,
+    what: "swallows a ValueError instead of letting it propagate",
+    code: def(
+      "def with_retries(fn, attempts=5, base=0.5):",
+      "    for i in range(attempts):",
+      "        try:",
+      "            return fn()",
+      "        except TimeoutError:",
+      "            if i == attempts - 1:",
+      "                raise",
+      "        except ValueError:",
+      "            return None",
+    ),
+    passed: 5,
+    failed: {
+      check: 6,
+      line: 34,
+      source: "assert outcome(bad) == 'ValueError', 'ValueError must propagate'",
+      ...assertion,
+      message: "ValueError must propagate",
+      operator: "==",
+      left: "'no error'",
+      right: "'ValueError'",
+      rightIsLiteral: true,
+    },
+  },
+  {
     lesson: 10,
     what: "keeps the done items instead of the others",
     code: "def todo_items(items, done):\n    return [(i, t) for i, t in items if i in done]",
@@ -765,5 +817,71 @@ describe("wrong answers and the check that catches them", () => {
     const raises = await judge(`${exercise(2).solution}\nprint(next(countdown(0)))`, tests);
     expect(raises.error).toMatchObject({ part: "code", type: "StopIteration", line: 6 });
     expect(raises.checks).toBeNull();
+  });
+});
+
+/**
+ * Lesson 9 tells the learner that the checks switch off `time.sleep`, so a correct
+ * solution may keep its waiting. These solutions wait between tries (5 seconds in all
+ * if the waits were real). Before them, the job replaces the real `time.sleep` with one
+ * that raises: if the tests' switch let any wait through, a check stops with that error
+ * instead of passing. This does not depend on the speed of the machine. Each job runs
+ * in an interpreter of its own (the pool), because the replacement changes the `time`
+ * module itself.
+ */
+describe("lesson 9: the checks switch off the learner's waiting", () => {
+  const tripwire = def(
+    "import time as _real_time",
+    "def _really_slept(seconds):",
+    "    raise RuntimeError('time.sleep really ran')",
+    "_real_time.sleep = _really_slept",
+    "del _real_time, _really_slept",
+  );
+  const waiting = (imports: string, wait: string) =>
+    def(
+      tripwire,
+      imports,
+      "",
+      "def with_retries(fn, attempts=5, base=0.5):",
+      "    for i in range(attempts):",
+      "        try:",
+      "            return fn()",
+      "        except TimeoutError:",
+      "            if i == attempts - 1:",
+      "                raise",
+      `            ${wait}(base * 2 ** i)`,
+    );
+  const solutions = [
+    { style: "import time; time.sleep(...)", code: waiting("import time", "time.sleep") },
+    {
+      style: "from time import sleep; sleep(...)",
+      code: waiting("from time import sleep", "sleep"),
+    },
+  ];
+
+  it("the tripwire works: without the tests' switch, the first wait is caught", async () => {
+    const calledDirectly = def(
+      "def always():",
+      "    raise TimeoutError()",
+      "with_retries(always, attempts=2)",
+    );
+    for (const { code } of solutions) {
+      const outcome = await pool.run(parts(code, calledDirectly, "run"));
+      expect(outcome).toMatchObject({
+        kind: "result",
+        result: {
+          error: { part: "tests", type: "RuntimeError", message: "time.sleep really ran" },
+        },
+      });
+    }
+  });
+
+  it.each(solutions)("$style passes all 7 checks without waiting", async ({ code }) => {
+    const { tests } = exercise(9);
+    const outcome = await pool.run(parts(code, tests, "checks"));
+    expect(outcome).toMatchObject({
+      kind: "result",
+      result: { error: null, checks: { total: 7, passed: 7, failed: null } },
+    });
   });
 });
