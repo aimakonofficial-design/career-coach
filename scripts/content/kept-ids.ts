@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type CourseIds = { live: string[]; retired: string[] };
+const RETIRED = "content/retired-courses.json";
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -30,17 +31,31 @@ export function idsOf(text: string): CourseIds {
   return { live: [...live], retired: strings(course.retired_deliverable_ids) };
 }
 
+/** The ids in a retired-courses.json (owner, 2026-11-24). */
+export const retiredCoursesOf = (text: string): string[] =>
+  strings((JSON.parse(text) as { retired_course_ids?: unknown }).retired_course_ids);
+
 export function keptIdProblems(
   base: Record<string, CourseIds>,
   head: Record<string, CourseIds>,
   baseName = "main",
+  retiredCourses: { base: string[]; head: string[] } = { base: [], head: [] },
 ): string[] {
   const problems: string[] = [];
+  const retiredNow = new Set(retiredCourses.head);
+  for (const course of retiredCourses.base) {
+    if (!retiredNow.has(course)) {
+      problems.push(
+        `course ${course} is retired on ${baseName} but no longer in retired-courses.json; a retired course id stays retired and is never used again`,
+      );
+    }
+  }
   for (const [course, before] of Object.entries(base)) {
     const after = head[course];
     if (!after) {
+      if (retiredNow.has(course)) continue; // removed on purpose
       problems.push(
-        `course ${course} is on ${baseName}, but its course.json is gone; a published course id is never renamed (change its title instead), and a course is removed only by retiring its id`,
+        `course ${course} is on ${baseName}, but its course.json is gone; a published course id is never renamed (change its title instead), and a course is removed only by adding its id to content/retired-courses.json`,
       );
       continue;
     }
@@ -86,13 +101,24 @@ export function checkKeptIds(
     base,
     "--",
     "content/courses",
+    RETIRED,
   );
+  const show = (file: string) => git("show", "--end-of-options", `${base}:${file}`);
+  const retiredCourses = { base: [] as string[], head: [] as string[] };
   for (const file of listed.split("\0")) {
     const match = /^content\/courses\/([^/]+)\/course\.json$/.exec(file);
-    if (match) before[match[1]!] = idsOf(git("show", "--end-of-options", `${base}:${file}`));
+    if (match) before[match[1]!] = idsOf(show(file));
+    if (file === RETIRED) retiredCourses.base = retiredCoursesOf(show(file));
   }
   const after: Record<string, CourseIds> = {};
   const problems: string[] = [];
+  if (existsSync(path.join(repo, RETIRED))) {
+    try {
+      retiredCourses.head = retiredCoursesOf(readFileSync(path.join(repo, RETIRED), "utf8"));
+    } catch {
+      problems.push(`${RETIRED} could not be read as JSON`);
+    }
+  }
   const dir = path.join(repo, "content/courses");
   for (const id of Object.keys(before)) {
     const file = path.join(dir, id, "course.json");
@@ -106,7 +132,7 @@ export function checkKeptIds(
   // A course new in the pull request has nothing published to keep.
   return {
     compared: Object.keys(after).length,
-    problems: [...problems, ...keptIdProblems(before, after, baseName)],
+    problems: [...problems, ...keptIdProblems(before, after, baseName, retiredCourses)],
   };
 }
 

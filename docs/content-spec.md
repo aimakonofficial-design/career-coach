@@ -57,8 +57,13 @@ What an author may do with a published item:
   longer shown and is dropped at their next save.
 - **Remove or rename a whole course** (its folder): a published course id is never renamed;
   change its title instead. A deliberate removal is recorded in a list of retired course ids,
-  which are never reused (owner, 2026-11-24). Until that list exists (it is being built as its
-  own pull request), CI refuses any removed or renamed course.
+  which are never reused (owner, 2026-11-24): delete the course folder, add its id to
+  `content/retired-courses.json` (`{"retired_course_ids": ["w07-old-course"]}`, schema
+  `content/schemas/retired-courses.schema.json`), and take it out of every track and every
+  prerequisite list. A retired course id never leaves that list, and no course folder may use it
+  again (rule C5); a track or prerequisite that still names it is an error that says it is
+  retired. Without that entry, CI refuses a removed or renamed course. A "rename" is therefore a
+  removal plus a new course: learners' progress does not follow it.
 
 The validator reports a missing, malformed or repeated id, a 41st deliverable, a locale whose ids
 differ from English, and a retired id still in use, each as an error naming the course, the
@@ -67,7 +72,7 @@ list gives no checklist. On every pull request, CI compares each course that is 
 branch with the pull request's version (`pnpm content:kept-ids <base>`, in the "Content rules and
 build" job; the base is the base branch as GitHub merged it for the test): an id on the base
 that is neither in the course nor retired, a retired id taken off the list, or a course whose
-`course.json` is gone is an error. A course new in the pull request has nothing to compare.
+`course.json` is gone without its id in `content/retired-courses.json` is an error, and so is a course id taken off that list. A course new in the pull request has nothing to compare.
 
 ## 2. The long lesson (`lesson.<locale>.html`) [LS]
 

@@ -121,6 +121,26 @@ describe("quiz schema rejects, with exactly one actionable line", () => {
   });
 });
 
+describe("retired-courses schema (owner, 2026-11-24)", () => {
+  const check = (data: unknown) => lines(validators.check("retired-courses", data));
+  it("accepts a list of course ids, empty or not", () => {
+    expect(check({ retired_course_ids: [] })).toEqual([]);
+    expect(check({ retired_course_ids: ["w07-gone", "w08-also-gone"] })).toEqual([]);
+  });
+  it("rejects a malformed id, a repeated id and anything else", () => {
+    expect(check({ retired_course_ids: ["intro"] })).toEqual([
+      "/retired_course_ids/0 must be a course id: w, two digits, then lowercase words joined by hyphens (w01-like-this)",
+    ]);
+    expect(check({ retired_course_ids: ["w07-gone", "w07-gone"] })).toEqual([
+      '/retired_course_ids lists "w07-gone" more than once',
+    ]);
+    expect(check({ retired_course_ids: [], note: "x" })).toEqual(
+      ['unknown key "note"'].map((m) => ` ${m}`),
+    );
+    expect(check({})).toEqual([' missing "retired_course_ids"']);
+  });
+});
+
 describe("course schema rejects", () => {
   const broken = (change: (course: CourseSource) => void) => {
     const course = fixture<CourseSource>("course.json");
