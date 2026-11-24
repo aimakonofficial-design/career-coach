@@ -59,7 +59,7 @@ describe("keptIdProblems (plan item DK1, rule 12)", () => {
 
   it("refuses a course whose course.json is gone: removing or renaming one is not supported yet", () => {
     expect(keptIdProblems(base, {})).toEqual([
-      "course w01-a is on main, but its course.json is gone; removing or renaming a published course is not supported yet: ask the owner how it should be recorded",
+      "course w01-a is on main, but its course.json is gone; a published course id is never renamed (change its title instead), and a course is removed only by retiring its id",
     ]);
   });
 
@@ -112,7 +112,7 @@ describe("checkKeptIds against a git repository", () => {
     expect(checkKeptIds(repo, base, "main")).toEqual({
       compared: 1,
       problems: [
-        "course w02-b is on main, but its course.json is gone; removing or renaming a published course is not supported yet: ask the owner how it should be recorded",
+        "course w02-b is on main, but its course.json is gone; a published course id is never renamed (change its title instead), and a course is removed only by retiring its id",
       ],
     });
     expect(checkKeptIds(repo, base).problems[0]).toContain(`is on ${base},`);

@@ -40,7 +40,7 @@ export function keptIdProblems(
     const after = head[course];
     if (!after) {
       problems.push(
-        `course ${course} is on ${baseName}, but its course.json is gone; removing or renaming a published course is not supported yet: ask the owner how it should be recorded`,
+        `course ${course} is on ${baseName}, but its course.json is gone; a published course id is never renamed (change its title instead), and a course is removed only by retiring its id`,
       );
       continue;
     }

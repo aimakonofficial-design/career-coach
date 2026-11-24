@@ -55,9 +55,10 @@ What an author may do with a published item:
   agreed by the owner on 2026-11-23). A retired id follows the same form, is never also a live
   id, never leaves that list, and is never given to a new item. A learner's tick on it is no
   longer shown and is dropped at their next save.
-- **Remove or rename a whole course** (its folder): not supported yet. CI fails, because the
-  learners' checklists for that course are keyed by its folder name and its ids, and how such a
-  removal is recorded has not been decided; ask the owner.
+- **Remove or rename a whole course** (its folder): a published course id is never renamed;
+  change its title instead. A deliberate removal is recorded in a list of retired course ids,
+  which are never reused (owner, 2026-11-24). Until that list exists (it is being built as its
+  own pull request), CI refuses any removed or renamed course.
 
 The validator reports a missing, malformed or repeated id, a 41st deliverable, a locale whose ids
 differ from English, and a retired id still in use, each as an error naming the course, the
