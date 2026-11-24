@@ -27,6 +27,7 @@
     "content:build": "tsx scripts/content/build.ts",
     "content:verify-wheels": "tsx scripts/content/verify-wheels.ts",
     "content:check-urls": "tsx scripts/content/check-urls.ts",
+    "content:kept-ids": "tsx scripts/content/kept-ids.ts",
     "pyodide:copy": "tsx scripts/pyodide/copy-assets.ts"
   },
   "dependencies": {

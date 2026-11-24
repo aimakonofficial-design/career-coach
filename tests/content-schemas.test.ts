@@ -148,6 +148,66 @@ describe("course schema rejects", () => {
       "/deliverables/en/0/kind must be one of: learn, build, read, ship, watch",
     ]);
   });
+  describe("a deliverable id (plan item DK1)", () => {
+    const id = (value: string) => broken((c) => void (c.deliverables.ru![0]!.id = value));
+    const at = "/deliverables/ru/0/id";
+    const shape = `${at} must be a deliverable id: lowercase letters and digits, words joined by single hyphens, starting with a letter (d01, setup-2)`;
+    const digit = `${at} must contain a digit (d01, not a bare word)`;
+
+    it.each([
+      ["upper case", "D01"],
+      ["an underscore", "d_01"],
+      ["a leading digit", "1d"],
+      ["a trailing hyphen", "d01-"],
+      ["two hyphens", "d--01"],
+    ])("with %s", (_, value) => {
+      expect(id(value)).toEqual([shape]);
+    });
+    it("with no digit, for that reason alone", () => {
+      for (const value of ["intro", "constructor", "prototype", "then", "setup-guide"]) {
+        expect(id(value), value).toEqual([digit]);
+      }
+    });
+    it("of one character, and of 25", () => {
+      expect(id("d")).toEqual([digit, `${at} must be at least 2 characters long (has 1)`]);
+      expect(id("7")).toEqual([shape, `${at} must be at least 2 characters long (has 1)`]);
+      expect(id(`d${"0".repeat(24)}`)).toEqual([
+        `${at} must be at most 24 characters long (has 25)`,
+      ]);
+    });
+    it("accepts 2 and 24 characters", () => {
+      for (const value of ["d1", "d01", "setup-2", `d${"0".repeat(23)}`, "a1-b-c"]) {
+        expect(id(value), value).toEqual([]);
+      }
+    });
+    it("missing, in any locale", () => {
+      expect(broken((c) => void delete (c.deliverables.ru![0] as { id?: string }).id)).toEqual([
+        '/deliverables/ru/0 missing "id": give each deliverable a stable id such as "d01" (docs/content-spec.md, section 1.1)',
+      ]);
+    });
+    it("a 41st deliverable", () => {
+      const result = broken((c) => {
+        const first = c.deliverables.en[0]!;
+        c.deliverables.en = Array.from({ length: 41 }, (_, i) => ({ ...first, id: `d${i + 1}` }));
+      });
+      expect(result).toEqual(["/deliverables/en must NOT have more than 40 items (has 41)"]);
+      expect(
+        broken((c) => {
+          const first = c.deliverables.en[0]!;
+          c.deliverables.en = Array.from({ length: 40 }, (_, i) => ({ ...first, id: `d${i + 1}` }));
+        }),
+      ).toEqual([]);
+    });
+    it("a retired id with the same rules, each listed once", () => {
+      expect(broken((c) => void (c.retired_deliverable_ids = ["d07", "x9"]))).toEqual([]);
+      expect(broken((c) => void (c.retired_deliverable_ids = ["Old1"]))).toEqual([
+        "/retired_deliverable_ids/0 must be a deliverable id: lowercase letters and digits, words joined by single hyphens, starting with a letter (d01, setup-2)",
+      ]);
+      expect(broken((c) => void (c.retired_deliverable_ids = ["d07", "d07"]))).toEqual([
+        '/retired_deliverable_ids lists "d07" more than once',
+      ]);
+    });
+  });
   it("a resource that is not a web address", () => {
     const result = broken((c) => void (c.deliverables.en[0]!.resources[0]![1] = "ftp://x"));
     expect(result).toHaveLength(1);

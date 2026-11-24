@@ -53,6 +53,8 @@ jobs:
     # Every structure rule on every pull request, and the build. No course code runs here.
     steps:
       - uses: actions/checkout@v4
+        # The base commit's course files, for the deliverable-id check below.
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
@@ -61,6 +63,16 @@ jobs:
         run: pnpm content:validate --no-exec
       - name: Build content
         run: pnpm content:build
+      - name: Published deliverable ids are kept or retired (plan item DK1)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
+        # The checkout is the test merge commit; its first parent is the base branch as merged,
+        # which can be newer than base.sha (fixed when the pull request was opened or synced).
+        run: |
+          if git rev-parse -q --verify 'HEAD^2' >/dev/null; then BASE="$(git rev-parse 'HEAD^1')"; fi
+          pnpm content:kept-ids "$BASE" "$BASE_REF at ${BASE:0:7}"
 
   changes:
     name: Does course code need to run?
