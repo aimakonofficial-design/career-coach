@@ -32,12 +32,33 @@ describe("quizAttemptsRepo against a real database", () => {
   const fail = { answers: [1, "text", null], score: 1, passed: false };
   const pass = { answers: [0, "printed\nline", 3], score: 3, passed: true };
   const count = (userId: string) => db.quizAttempt.count({ where: { userId } });
-  /** Every submit finishes before the test goes on, and every one must have succeeded. */
-  const settled = async <T>(submits: Promise<T>[]) => {
+  /** Why a submit was rejected, in a line: what a failure must print (issue #85). */
+  const reason = (error: unknown) => {
+    if (!(error instanceof Error)) return `a thrown ${typeof error}`;
+    const code = (error as { code?: unknown }).code;
+    const message = error.message.replace(/\s+/g, " ").trim();
+    return `${error.name}${typeof code === "string" ? ` ${code}` : ""}: ${message}`;
+  };
+  /**
+   * Every submit finishes before the test goes on, and every one must have succeeded. When
+   * one did not, the failure says how many rows were stored and why each was rejected.
+   */
+  const settled = async <T>(submits: Promise<T>[], userId = a) => {
     const outcomes = await Promise.allSettled(submits);
-    expect(outcomes.filter((outcome) => outcome.status === "rejected")).toEqual([]);
+    const rejected = outcomes.flatMap((outcome) =>
+      outcome.status === "rejected" ? [reason(outcome.reason)] : [],
+    );
+    if (rejected.length > 0) {
+      expect.fail(
+        `${rejected.length} of ${outcomes.length} submits were rejected; ` +
+          `${await count(userId)} stored. Reasons:\n${rejected.join("\n")}`,
+      );
+    }
     return outcomes.map((outcome) => (outcome as PromiseFulfilledResult<T>).value);
   };
+  /** The message of a failed count: the rows stored and what every submit answered. */
+  const explain = async (results: unknown[], userId = a) =>
+    `${await count(userId)} stored; answers: ${JSON.stringify(results)}`;
 
   beforeAll(async () => {
     a = (await db.user.create({ data: { email: `${tag}-a@example.test` } })).id;
@@ -77,8 +98,15 @@ describe("quizAttemptsRepo against a real database", () => {
     const results = await settled(
       Array.from({ length: 6 }, () => repo(a).createIfUnderLimit(courses[0]!, fail, at)),
     );
-    expect(results.filter((r) => r.stored)).toHaveLength(5);
-    expect(results.filter((r) => !r.stored)).toEqual([{ stored: false, retryAt: plus(60) }]);
+    const why = await explain(results);
+    expect(
+      results.filter((r) => r.stored),
+      why,
+    ).toHaveLength(5);
+    expect(
+      results.filter((r) => !r.stored),
+      why,
+    ).toEqual([{ stored: false, retryAt: plus(60) }]);
     expect(await count(a)).toBe(5);
     // Another course, and another learner, are not held back by these five.
     expect(await repo(a).createIfUnderLimit(courses[1]!, fail, at)).toEqual({ stored: true });
@@ -98,8 +126,12 @@ describe("quizAttemptsRepo against a real database", () => {
         Array.from({ length: 5 }, () => repo(a).createIfUnderLimit(course, fail, at)),
       ),
     );
-    expect(results.filter((r) => r.stored)).toHaveLength(20);
-    expect(await count(a)).toBe(20);
+    const why = await explain(results);
+    expect(
+      results.filter((r) => r.stored),
+      why,
+    ).toHaveLength(20);
+    expect(await count(a), why).toBe(20);
     const refused = results.filter((r) => !r.stored);
     expect(refused).toHaveLength(5);
     for (const r of refused) expect(r).toEqual({ stored: false, retryAt: plus(60) });
@@ -117,8 +149,12 @@ describe("quizAttemptsRepo against a real database", () => {
         ),
       ),
     );
-    expect(results.filter((r) => r.stored)).toHaveLength(20);
-    expect(await count(a)).toBe(20);
+    const why = await explain(results);
+    expect(
+      results.filter((r) => r.stored),
+      why,
+    ).toHaveLength(20);
+    expect(await count(a), why).toBe(20);
   });
 
   it("the lock timeout ends with the transaction: the pooled connection is back to none", async () => {
@@ -156,12 +192,50 @@ describe("quizAttemptsRepo against a real database", () => {
 
   it("a row held longer than the lock timeout fails the submit within seconds and stores nothing", async () => {
     const release = await hold(a);
-    const started = Date.now();
-    await expect(repo(a).createIfUnderLimit(courses[0]!, fail, at)).rejects.toThrow(/lock timeout/);
-    expect(Date.now() - started).toBeLessThan(7_000);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(4_900);
-    await release();
+    // Released whatever happens: a failed assertion must not leave the row held for the
+    // next tests (issue #85).
+    try {
+      const started = Date.now();
+      await expect(repo(a).createIfUnderLimit(courses[0]!, fail, at)).rejects.toThrow(
+        /lock timeout/,
+      );
+      expect(Date.now() - started).toBeLessThan(7_000);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(4_900);
+    } finally {
+      await release();
+    }
     expect(await count(a)).toBe(0);
+  });
+
+  it("an attempt stored with a later time than `at` (which the action never writes) does not hold the learner back (plan item QZ1)", async () => {
+    // Five on one course and twenty in all, every one six minutes or more in the future.
+    await db.quizAttempt.createMany({
+      data: Array.from({ length: 20 }, (_, i) => ({
+        userId: a,
+        courseId: courses[i % 5]!,
+        answers: [null, null, null],
+        score: 0,
+        passed: false,
+        takenAt: plus(6 + i),
+      })),
+    });
+    expect(await repo(a).createIfUnderLimit(courses[0]!, fail, at)).toEqual({ stored: true });
+    // Within the five minutes of skew they count: parallel submits read `at` before the lock.
+    await db.quizAttempt.deleteMany({ where: { userId: a } });
+    await db.quizAttempt.createMany({
+      data: Array.from({ length: 5 }, () => ({
+        userId: a,
+        courseId: courses[0]!,
+        answers: [null, null, null],
+        score: 0,
+        passed: false,
+        takenAt: plus(5),
+      })),
+    });
+    expect(await repo(a).createIfUnderLimit(courses[0]!, fail, at)).toEqual({
+      stored: false,
+      retryAt: plus(65),
+    });
   });
 
   it("twenty in sequence, spread over the hour: the twenty-first waits for the oldest to leave", async () => {

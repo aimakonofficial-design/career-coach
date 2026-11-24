@@ -13,7 +13,9 @@ import { contentFingerprints } from "./fingerprints";
 import { enrollmentsRepo } from "./repositories/enrollments";
 import { lessonProgressRepo, ProgressRefusal } from "./repositories/lesson-progress";
 import { practiceCodeRepo } from "./repositories/practice-code";
+import { quizAttemptsRepo } from "./repositories/quiz-attempts";
 import { rateLimitRepo } from "./repositories/rate-limit";
+import { reviewItemsRepo } from "./repositories/review-items";
 import { subscriptionsRepo } from "./repositories/subscriptions";
 import { usersRepo } from "./repositories/users";
 
@@ -71,7 +73,9 @@ type Db = Parameters<typeof rateLimitRepo>[0] &
   Parameters<typeof enrollmentsRepo>[0] &
   Parameters<typeof subscriptionsRepo>[0] &
   Parameters<typeof lessonProgressRepo>[0] &
-  Parameters<typeof practiceCodeRepo>[0];
+  Parameters<typeof practiceCodeRepo>[0] &
+  Parameters<typeof quizAttemptsRepo>[0] &
+  Parameters<typeof reviewItemsRepo>[0];
 
 /**
  * Repositories already bound to the signed-in user. Later items add theirs here. The
@@ -83,6 +87,8 @@ function reposFor(client: Db, userId: string) {
   return {
     lessonProgress: lessonProgressRepo(client, userId, fingerprints),
     practiceCode: practiceCodeRepo(client, userId, fingerprints),
+    quizAttempts: quizAttemptsRepo(client, userId, fingerprints),
+    reviewItems: reviewItemsRepo(client, userId, fingerprints),
     users: usersRepo(client, userId),
     enrollments: enrollmentsRepo(client, userId),
     subscriptions: subscriptionsRepo(client, userId),

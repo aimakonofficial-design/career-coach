@@ -128,6 +128,31 @@ describe("what code outside src/server may import", () => {
     }
   });
 
+  it("only the attempt repository writes quiz attempts, by the client or by SQL (plan item QZ1)", () => {
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
+      (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated") && !/\.test\./.test(name),
+    );
+    const source = (name: string) => readFileSync(path.join(root, "src", name), "utf8");
+    const writes =
+      /quizAttempt\.(create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany)\b|(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"?quiz_attempts/i;
+    expect(files.filter((name) => writes.test(source(name)))).toEqual([
+      "server/repositories/quiz-attempts.ts",
+    ]);
+    const repository = source("server/repositories/quiz-attempts.ts");
+    expect(repository.match(/quizAttempt\.\w+/g)?.filter((call) => writes.test(call))).toEqual([
+      "quizAttempt.create",
+    ]);
+    for (const write of [
+      "tx.quizAttempt.create({",
+      "db.quizAttempt.updateMany({",
+      'INSERT INTO "quiz_attempts"',
+      "delete from quiz_attempts",
+    ]) {
+      expect(writes.test(write), write).toBe(true);
+    }
+    expect(writes.test("db.quizAttempt.findMany({")).toBe(false);
+  });
+
   it("a checklist key is made only from the content, by the content reader for repositories", () => {
     const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
       (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated") && !/\.test\./.test(name),
@@ -632,12 +657,15 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
   it("the lesson handlers and their schemas: nothing thrown or built into an error, safeParse only, no redirect or notFound, and the schemas read no content (conditions 7 and 8 on item A1)", () => {
     const handlers = [
       "server/actions/lesson.ts",
+      "server/actions/quiz.ts",
       "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
     ];
     const source = (name: string) => readFileSync(path.join(src, name), "utf8");
     const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    for (const name of [...handlers, "server/lesson-input.ts", "server/http.ts"]) {
+    // The quiz's schema and grader too (QZ1): nothing a learner typed goes into an error.
+    const helpers = ["server/lesson-input.ts", "server/quiz-input.ts", "server/quiz.ts"];
+    for (const name of [...handlers, ...helpers, "server/http.ts"]) {
       const code = withoutComments(source(name));
       // A handler's only "no" is refuse(); an error it made could carry input.
       expect(code, name).not.toMatch(/\bthrow\b|new \w*Error\b|console\./);
@@ -650,13 +678,24 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     }
     // JSON.parse is the one parse there is, in the reader that catches what it throws.
     const parses = (name: string) => withoutComments(source(name)).match(/\bparse\(/g) ?? [];
-    expect([...handlers, "server/lesson-input.ts"].flatMap(parses)).toEqual([]);
+    expect([...handlers, ...helpers].flatMap(parses)).toEqual([]);
     expect(parses("server/http.ts")).toHaveLength(1);
     // The schemas know forms, not content: zod and the list of locales, nothing else.
     expect(moduleSpecifiers("lesson-input.ts", source("server/lesson-input.ts")).sort()).toEqual([
       "@/i18n/locales",
       "zod",
     ]);
+    expect(moduleSpecifiers("quiz-input.ts", source("server/quiz-input.ts")).sort()).toEqual([
+      "./lesson-input",
+      "@/i18n/locales",
+      "zod",
+    ]);
+    // The grader is pure: the content's types and the attempt's, nothing that reads anything.
+    expect(moduleSpecifiers("quiz.ts", source("server/quiz.ts")).sort()).toEqual([
+      "./repositories/quiz-attempts",
+      "@/content/compiled",
+    ]);
+    expect(source("server/quiz.ts")).toMatch(/^import type .*\n^import type .*\n/m);
     // Every guarded endpoint names its course, so the access check is always made.
     for (const name of handlers) {
       const options = source(name).match(/\b(guard|authorize)\(/g)?.length ?? 0;

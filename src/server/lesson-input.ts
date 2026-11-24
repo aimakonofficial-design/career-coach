@@ -6,7 +6,7 @@ import { locales } from "@/i18n/locales";
 // the request. An id is checked for its form only; the access layer says if it exists.
 
 /** The form of a course id, as content/schemas has it, and at most 100 characters. */
-const courseId = z.string().regex(/^(?=.{1,100}$)w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$/);
+export const courseId = z.string().regex(/^(?=.{1,100}$)w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$/);
 const n = z.number().int().min(1).max(9999);
 
 /** A lesson number from a path: digits only, or NaN, which no schema here accepts. */

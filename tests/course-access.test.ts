@@ -671,3 +671,126 @@ describe("getTests: the only way hidden tests leave the access layer (plan item 
     expect(store.getScreen).not.toHaveBeenCalled();
   });
 });
+
+describe("the quiz in the access layer (plan item QZ1)", () => {
+  const items = [
+    ...[0, 1, 2, 3, 0, 1].map((correctIndex, n) => ({
+      kind: "choice",
+      question: `Q${n}?`,
+      options: ["o0", "o1", "o2", "o3"],
+      correctIndex,
+      explanation: `secret-explanation-${n}`,
+      itemHash: "fingerprint-on-an-item",
+    })),
+    ...[6, 7, 8, 9].map((n) => ({
+      kind: "output",
+      code: `print(${n})`,
+      answers: [`secret-answer-${n}`],
+      explanation: `secret-explanation-${n}`,
+    })),
+  ];
+  const right = [
+    0,
+    1,
+    2,
+    3,
+    0,
+    1,
+    "secret-answer-6",
+    "secret-answer-7",
+    "secret-answer-8",
+    "secret-answer-9",
+  ];
+  const quizStore = () => {
+    const getQuiz = vi.fn((locale: string, id: string) =>
+      id === "w01-a" || id === "w02-b"
+        ? {
+            locale,
+            sourceLocale: "en",
+            items,
+            itemHashes: Array(10).fill("fingerprint-of-a-question"),
+          }
+        : null,
+    );
+    const getCourse = vi.fn((_locale: string, id: string) =>
+      ["w01-a", "w02-b", "w03-c"].includes(id) ? { id } : null,
+    );
+    return {
+      getCourse,
+      getQuiz,
+      getScreens: () => null,
+      getScreen: () => null,
+      getTrack: (id: string) =>
+        id === "frontier" ? { phases: [{ courses: ["w01-a", "w03-c", "w09-gone"] }] } : null,
+    } as unknown as Store & { getQuiz: typeof getQuiz; getCourse: typeof getCourse };
+  };
+  const learner = (store = quizStore()) =>
+    buildCourseAccess({ role: async () => "learner", trackIds: async () => ["frontier"], store });
+
+  it("getQuizQuestions gives each question without its answer: exactly these keys, for every locale", async () => {
+    const a = await learner();
+    for (const locale of ["en", "ru", "uz"] as const) {
+      const quiz = a.getQuizQuestions(locale, "w01-a")!;
+      expect(Object.keys(quiz).sort()).toEqual(["locale", "questions", "sourceLocale"]);
+      expect(quiz.questions).toHaveLength(10);
+      for (const question of quiz.questions) {
+        expect(Object.keys(question).sort()).toEqual(
+          question.kind === "choice" ? ["kind", "options", "question"] : ["code", "kind"],
+        );
+      }
+      expect(quiz.questions[0]).toEqual({
+        kind: "choice",
+        question: "Q0?",
+        options: ["o0", "o1", "o2", "o3"],
+      });
+      expect(quiz.questions[6]).toEqual({ kind: "output", code: "print(6)" });
+      expect(JSON.stringify(quiz)).not.toMatch(
+        /secret|fingerprint|correctIndex|itemHash|answers|explanation/,
+      );
+    }
+  });
+
+  it("getQuizQuestions gives nothing for a course without a quiz or one the user may not open, without asking the store", async () => {
+    const store = quizStore();
+    const a = await learner(store);
+    expect(a.getQuizQuestions("en", "w03-c")).toBeNull();
+    store.getQuiz.mockClear();
+    expect(a.getQuizQuestions("en", "w02-b")).toBeNull();
+    expect(store.getQuiz).not.toHaveBeenCalled();
+  });
+
+  it("gradeQuiz grades against the content in the learner's locale; null for no quiz, invalid for answers that do not fit", async () => {
+    const store = quizStore();
+    const a = await learner(store);
+    const graded = a.gradeQuiz("ru", "w01-a", right);
+    expect(graded).not.toBeNull();
+    expect(graded).not.toBe("invalid");
+    if (graded === null || graded === "invalid") return;
+    expect(graded.attempt).toEqual({ answers: right, score: 10, passed: true });
+    expect(store.getQuiz).toHaveBeenLastCalledWith("ru", "w01-a");
+    expect(a.gradeQuiz("en", "w01-a", right.slice(0, 9))).toBe("invalid");
+    expect(a.gradeQuiz("en", "w01-a", ["0", ...right.slice(1)])).toBe("invalid");
+    expect(a.gradeQuiz("en", "w03-c", right)).toBeNull();
+    store.getQuiz.mockClear();
+    expect(a.gradeQuiz("en", "w02-b", right)).toBeNull();
+    expect(store.getQuiz).not.toHaveBeenCalled();
+    // Nothing a graded quiz holds is a fingerprint.
+    expect(JSON.stringify(graded)).not.toMatch(/fingerprint|itemHash/);
+  });
+
+  it("doneCourseIds: the passed courses that are in the content and open to the user, once each", async () => {
+    const a = await learner();
+    // w09-gone is in the track but no longer in the content; w02-b is not the user's.
+    expect(a.doneCourseIds(["w03-c", "w09-gone", "w01-a", "w02-b", "w03-c"])).toEqual([
+      "w03-c",
+      "w01-a",
+    ]);
+    expect(a.doneCourseIds([])).toEqual([]);
+    const admin = await buildCourseAccess({
+      role: async () => "admin",
+      trackIds: async () => [],
+      store: quizStore(),
+    });
+    expect(admin.doneCourseIds(["w02-b", "w09-gone"])).toEqual(["w02-b"]);
+  });
+});

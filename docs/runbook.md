@@ -355,6 +355,15 @@ spaced-review queue and their project checklists.
   (decision 0012). Never delete or edit an attempt to "reset" a learner: deleting one
   changes their course done, and the attempt limits count these rows (five an hour per
   course, twenty an hour in all, assumption N4). A learner who is rate-limited waits.
+- **`answers` holds what learners typed** (since plan item QZ1, `submitQuiz` stores every
+  graded attempt): treat backups and exports of `quiz_attempts` as personal data. A
+  submit that fails with "Something went wrong" after about five seconds is the learner's
+  row held by another transaction (a lock timeout, reported to Sentry as a scrubbed Prisma
+  error with no answers); nothing was stored and the learner can submit again. A pass whose
+  review queueing failed is stored and stays a pass; the next pass queues the questions.
+- **Attempt times are the server's.** Only attempts up to five minutes after "now" count
+  towards the limits, so a row with a later `taken_at` (which the application never
+  writes) cannot lock a learner out.
 - **`item_hash` is a fingerprint of a quiz question** (its options or code, answers and
   correct index), so it stays on the server: leave it out of every export, report, log
   line and support reply. The application writes it only from the compiled content and
