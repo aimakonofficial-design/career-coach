@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Transformer Circuits: A Mathematical Framework",
     "note": "Residual stream, attention heads as information movers, induction heads.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "TransformerLens / ARENA",
     "note": "Hooks, activation patching, logit lens.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Find induction heads",
     "note": "In GPT-2 small, locate induction heads with the standard test, then ablate them and measure in-context loss change.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Transformer Circuits: A Mathematical Framework",
     "note": "Residual stream, головы внимания как переносчики информации, induction heads.",
@@ -63,6 +67,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "TransformerLens / ARENA",
     "note": "Хуки, activation patching, logit lens.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Найди induction heads",
     "note": "В GPT-2 small найди induction heads стандартным тестом, затем отключи их и измерь изменение in-context loss.",

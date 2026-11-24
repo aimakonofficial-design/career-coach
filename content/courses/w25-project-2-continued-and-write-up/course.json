@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Checkpoint analysis",
     "note": "Evaluate every checkpoint; plot capability vs tokens. Try a short LR-decay anneal at the end and measure the gain.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "ship",
     "title": "Publish",
     "note": "Model + tokenizer on the Hub, config, training log, write-up with cost. Share it publicly and ask for feedback.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Paper of the week: SmolLM",
     "note": "How a small team trains strong small models.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Анализ чекпоинтов",
     "note": "Оцени каждый чекпоинт; построй способность vs токены. Попробуй короткий anneal LR в конце и измерь выигрыш.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "ship",
     "title": "Опубликуй",
     "note": "Модель + токенизатор на Hub, конфиг, лог обучения, отчёт со стоимостью. Поделись публично и попроси обратной связи.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Статья недели: SmolLM",
     "note": "Как маленькая команда обучает сильные маленькие модели.",

@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Llama 3 paper, infrastructure sections",
     "note": "Failure rates, checkpointing, straggler detection, numerics at scale.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Elastic training and fast checkpointing",
     "note": "Async checkpoints, resume-from-failure, deterministic data order.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Chaos test your trainer",
     "note": "Kill a worker mid-run; verify exact resume (same loss trajectory). Add NaN/inf detection with automatic rollback.",
@@ -43,6 +46,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Статья Llama 3, разделы про инфраструктуру",
     "note": "Частота сбоев, чекпоинты, обнаружение отстающих, численные вопросы в масштабе.",
@@ -54,6 +58,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Эластичное обучение и быстрые чекпоинты",
     "note": "Асинхронные чекпоинты, возобновление после сбоя, детерминированный порядок данных.",
@@ -65,6 +70,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Chaos-тест своего тренера",
     "note": "Убей воркер посреди запуска; проверь точное возобновление (та же траектория loss). Добавь детекцию NaN/inf с автоматическим откатом.",

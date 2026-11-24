@@ -13,12 +13,14 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "After every interview, write it up",
     "note": "Questions asked, what went well, what to fix. Adjust prep the same day.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Negotiation basics",
     "note": "Total comp structure (base, equity, vesting), competing offers, what is negotiable.",
@@ -30,6 +32,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Keep shipping",
     "note": "Do not stop public work during the search; momentum is visible.",
@@ -38,12 +41,14 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "После каждого собеседования — разбор",
     "note": "Заданные вопросы, что пошло хорошо, что исправить. Корректируй подготовку в тот же день.",
     "resources": []
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Основы переговоров",
     "note": "Структура total comp (база, акции, вестинг), конкурирующие офферы, что обсуждаемо.",
@@ -55,6 +60,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Продолжай выпускать",
     "note": "Не останавливай публичную работу во время поиска; импульс виден.",

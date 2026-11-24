@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Instruction data design",
     "note": "Diversity, difficulty, response quality; how Alpaca and Self-Instruct generated data.",
@@ -28,6 +29,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Deduplication and filtering",
     "note": "Exact dedup, MinHash near-dedup, length and quality heuristics.",
@@ -39,6 +41,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Your own SFT dataset",
     "note": "Pick a domain you know (your work). Use SQL to assemble raw records, Python to synthesize prompt/response pairs with an API model, dedup, filter, and push 5k examples to the Hub with a datasheet.",
@@ -52,6 +55,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "learn",
     "title": "Дизайн instruction-данных",
     "note": "Разнообразие, сложность, качество ответов; как Alpaca и Self-Instruct генерировали данные.",
@@ -67,6 +71,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "learn",
     "title": "Дедупликация и фильтрация",
     "note": "Точная дедупликация, MinHash для почти-дубликатов, эвристики по длине и качеству.",
@@ -78,6 +83,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "Собственный SFT-датасет",
     "note": "Выбери знакомую область (твоя работа). SQL — собрать сырые записи, Python — синтезировать пары промпт/ответ через API-модель, дедуплицировать, отфильтровать и выложить 5 тыс. примеров на Hub с описанием (datasheet).",

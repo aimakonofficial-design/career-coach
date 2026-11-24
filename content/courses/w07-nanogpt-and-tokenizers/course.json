@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Reproduce nanoGPT",
     "note": "Train the small config on Shakespeare, then OpenWebText sample on a rented GPU. Match the reference loss.",
@@ -32,6 +33,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "watch",
     "title": "Let's build the GPT tokenizer",
     "note": "Byte-pair encoding from scratch.",
@@ -47,6 +49,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "HF course: tokenizers",
     "note": "Vocabulary, special tokens, why tokenization causes weird model behavior.",
@@ -60,6 +63,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "build",
     "title": "Воспроизведи nanoGPT",
     "note": "Обучи малую конфигурацию на Шекспире, затем на сэмпле OpenWebText на арендованном GPU. Выйди на эталонный loss.",
@@ -79,6 +83,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "watch",
     "title": "Let's build the GPT tokenizer",
     "note": "Byte-pair encoding с нуля.",
@@ -94,6 +99,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "read",
     "title": "Курс HF: токенизаторы",
     "note": "Словарь, специальные токены, почему токенизация даёт странное поведение модели.",

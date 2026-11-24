@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Choose a paper",
     "note": "A recent post-training or reasoning-RL paper with open data and a result reproducible at ≤8B scale.",
@@ -24,12 +25,14 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Reproduce",
     "note": "Implement from the paper, not the authors' code first. Compare to their numbers. Then diff against their code to find what you missed.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Reproduction report",
     "note": "What replicated, what did not, hypotheses why, cost. Email the authors.",
@@ -43,6 +46,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Выбери статью",
     "note": "Свежая статья по post-training или reasoning-RL с открытыми данными и результатом, воспроизводимым на ≤8B.",
@@ -54,12 +58,14 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "build",
     "title": "Воспроизведи",
     "note": "Реализуй по статье, не глядя сначала в код авторов. Сравни с их числами. Потом сравни с их кодом и найди, что упустила.",
     "resources": []
    },
    {
+    "id": "d03",
     "kind": "ship",
     "title": "Отчёт о воспроизведении",
     "note": "Что воспроизвелось, что нет, гипотезы почему, стоимость. Напиши авторам.",

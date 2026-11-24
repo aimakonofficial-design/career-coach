@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "CS224N: transformers and pretraining lectures",
     "note": "Lectures 8–10 in the current schedule.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Attention Is All You Need",
     "note": "With notes. Draw the full architecture from memory afterwards.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "The Annotated Transformer",
     "note": "Work through the encoder-decoder implementation.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "watch",
     "title": "CS224N: лекции про трансформеры и предобучение",
     "note": "Лекции 8–10 в текущем расписании.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Attention Is All You Need",
     "note": "С заметками. После — нарисуй всю архитектуру по памяти.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "The Annotated Transformer",
     "note": "Пройди реализацию encoder-decoder.",

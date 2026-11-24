@@ -13,6 +13,7 @@
  "deliverables": {
   "en": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Sutton & Barto ch. 13",
     "note": "Policy gradient theorem, REINFORCE, baselines, actor-critic.",
@@ -24,6 +25,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Lilian Weng: policy gradient algorithms",
     "note": "A clear survey from REINFORCE to PPO.",
@@ -35,6 +37,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "REINFORCE and A2C on CartPole",
     "note": "With and without a baseline; plot variance of the gradient estimate.",
@@ -48,6 +51,7 @@
   ],
   "ru": [
    {
+    "id": "d01",
     "kind": "read",
     "title": "Sutton & Barto, гл. 13",
     "note": "Теорема policy gradient, REINFORCE, baseline, actor-critic.",
@@ -59,6 +63,7 @@
     ]
    },
    {
+    "id": "d02",
     "kind": "read",
     "title": "Lilian Weng: policy gradient algorithms",
     "note": "Ясный обзор от REINFORCE до PPO.",
@@ -70,6 +75,7 @@
     ]
    },
    {
+    "id": "d03",
     "kind": "build",
     "title": "REINFORCE и A2C на CartPole",
     "note": "С baseline и без; построй дисперсию оценки градиента.",
