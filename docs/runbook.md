@@ -342,13 +342,15 @@ names the download's size in words (about 6 MB): the two are different numbers. 
 shows this on development and test; on staging and production the page is a 404.
 
 **The probe** ("Run the probe" on `/<locale>/dev/runner`) starts a worker of its own, sends
-it `probe` and nothing else, and lists what each of the probe script's fixed attempts did:
-"reached", "refused by the policy" (the browser reported it), "did not get through" (no
-report came), or "not available in this browser". Only the first, the control (a Pyodide
-file), may be reached. `e2e/runner-probe.spec.ts` runs it in the four projects and checks it
-against what arrived (routes for this site, listeners on 127.0.0.1 for other origins);
-`e2e/runner-probe-control.spec.ts` runs it with the policy taken off and requires every
-attempt to arrive. **If any attempt is reached in any engine, stop**: do not change the
+it `probe` and nothing else, and lists what each of the probe script's fifteen fixed
+attempts did: "reached", "refused by the policy" (the browser reported a violation for
+exactly that address), "did not get through" (no such report came), or "not available in
+this browser". Only the first, the control (a Pyodide file), may be reached. One attempt
+imports `/dev-probe/module.mjs`, a real module served on development and test only, which
+loads when no policy stops it. `e2e/runner-probe.spec.ts` runs the probe in the four
+projects and judges it by what arrived (routes for this site, listeners on 127.0.0.1 for
+other origins) and by each engine's pinned verdicts; `e2e/runner-probe-control.spec.ts` runs
+it with the policy taken off and requires every entry that can be reached to arrive. **If any attempt is reached in any engine, stop**: do not change the
 test; it goes to the security agent, and plan item R1c (the worker in a sandboxed iframe)
 is built after the plan is revised. The probe journeys open ports 65531 to 65535 on
 127.0.0.1 (UDP 65532); locally a second run of them waits until those are free.
@@ -458,6 +460,18 @@ dropdb career_coach_scratch_test
    with the build currently running (add first, remove in a later release).
 3. Check staging: sign in, run the journey you changed.
 4. Production: `DATABASE_URL=<production> pnpm db:deploy`, then `vercel promote <staging-deployment-url>`.
+5. After every deployment and every promotion, on the deployed host (staging, then
+   production): the runner's worker may fetch anything whose address begins with
+   `/pyodide/`, so the host must not rewrite such an address toward another route. Send each
+   of these as written (`curl --path-as-is -s -o /dev/null -w '%{http_code}\n' <host><address>`)
+   and require **404** (the first may be a 308 to `/pyodide/api/health`, which must then be
+   404); none may answer `/api/health`'s `{"status":"ok"}`:
+   `/pyodide//api/health`, `/pyodide/<version>/..%2F..%2Fapi/health`,
+   `/pyodide/<version>/%2e%2e/%2e%2e/api/health`, `/pyodide/<version>/..%5C..%5Capi/health`.
+   Also require 404 for `/runner/<version>/probe.mjs` and `/dev-probe/module.mjs` (development
+   and test only). Record the result with step 3's check; a different answer is a stop: the
+   runner is not safe on that host (take it to the security agent). The same addresses are
+   pinned on the build by `e2e/runner-probe.spec.ts`.
 
 ## Rollback (not yet set up)
 
