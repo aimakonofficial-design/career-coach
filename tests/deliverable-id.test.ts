@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checklistOf, isDeliverableId } from "@/content/deliverable-id";
+import { checklistOf, checklistProblems, isDeliverableId } from "@/content/deliverable-id";
 import { createSchemaValidators } from "@/content/schema-validator";
 import {
   contentKinds,
@@ -68,6 +68,36 @@ describe("isDeliverableId (plan item DK1)", () => {
     ]);
   });
 
+  it("matches a predicate built from the schema's own pattern and limits", () => {
+    const schema = readJson(path.join(root, "content/schemas/course.schema.json")) as {
+      $defs: {
+        deliverableId: { minLength: number; maxLength: number; allOf: { pattern: string }[] };
+        deliverables: { maxItems: number };
+      };
+    };
+    const { minLength, maxLength, allOf } = schema.$defs.deliverableId;
+    const patterns = allOf.map(({ pattern }) => new RegExp(pattern, "u"));
+    const fromSchema = (id: string) =>
+      id.length >= minLength && id.length <= maxLength && patterns.every((p) => p.test(id));
+    const alphabet = ["a", "z", "0", "9", "-", "_", "A", ".", " "];
+    const generated = alphabet.flatMap((x) =>
+      alphabet.flatMap((y) => [x + y, `d${x}${y}`, `${x}1${y}`]),
+    );
+    for (const id of [...samples, ...generated]) {
+      expect(isDeliverableId(id), JSON.stringify(id)).toBe(fromSchema(id));
+    }
+    expect(
+      checklistOf(
+        Array.from({ length: schema.$defs.deliverables.maxItems }, (_, i) => item(`d${i + 1}`)),
+      ),
+    ).toBeDefined();
+    expect(
+      checklistOf(
+        Array.from({ length: schema.$defs.deliverables.maxItems + 1 }, (_, i) => item(`d${i + 1}`)),
+      ),
+    ).toBeUndefined();
+  });
+
   it("is false for what is not a string", () => {
     for (const value of [undefined, null, 1, ["d01"], { id: "d01" }]) {
       expect(isDeliverableId(value)).toBe(false);
@@ -113,5 +143,20 @@ describe("checklistOf", () => {
       ).toEqual(source.deliverables.en.map((_, i) => `d${String(i + 1).padStart(2, "0")}`));
     }
     expect(courses).toBe(62);
+  });
+});
+
+describe("checklistProblems", () => {
+  it("names each course and locale whose list gives no checklist", () => {
+    const good = structuredClone(fixture);
+    const bad = structuredClone(fixture);
+    bad.deliverables.ru![0]!.id = "D01";
+    expect(
+      checklistProblems([
+        { id: "w01-good", course: good },
+        { id: "w02-bad", course: bad },
+        { id: "w03-missing", course: null },
+      ]),
+    ).toEqual(["w02-bad · deliverables.ru: the ids give no checklist"]);
   });
 });

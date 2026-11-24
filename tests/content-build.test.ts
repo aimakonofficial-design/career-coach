@@ -214,6 +214,37 @@ describe("content:build", () => {
     expect(() => allFiles(fresh.out)).toThrow();
   });
 
+  it("refuses a course with a bad deliverable id, and stops on any list that gives no checklist (plan item DK1)", () => {
+    const setId = (dir: string, id: string) => {
+      const file = path.join(dir, "course.json");
+      const source = readJson<{ deliverables: Record<string, { id: string }[]> }>(file);
+      for (const list of Object.values(source.deliverables)) list[0]!.id = id;
+      writeFileSync(file, JSON.stringify(source));
+    };
+    const bad = tree((dir) => setId(dir, "constructor"));
+    const refused = buildContent(bad.root, bad.out);
+    expect(refused).toMatchObject({ ok: false, files: 0 });
+    expect(refused.output).toContain(
+      `F2 · courses/${course}/course.json · must contain a digit (d01, not a bare word)`,
+    );
+    // With the schema's id rules taken away, the build's own check still stops it.
+    const loose = tree((dir, root) => {
+      setId(dir, "Not An Id");
+      const file = path.join(root, "schemas", "course.schema.json");
+      const schema = readJson<{ $defs: Record<string, unknown> }>(file);
+      schema.$defs.deliverableId = { type: "string" };
+      writeFileSync(file, JSON.stringify(schema));
+    });
+    const stopped = buildContent(loose.root, loose.out);
+    expect(stopped).toMatchObject({ ok: false, files: 0 });
+    expect(stopped.output).toMatch(
+      /^content:build stopped: 2 deliverable list\(s\) give no project checklist/,
+    );
+    expect(stopped.output).toContain(`  ${course} · deliverables.en: the ids give no checklist`);
+    expect(stopped.output).toContain(`  ${course} · deliverables.ru: the ids give no checklist`);
+    expect(() => allFiles(loose.out)).toThrow();
+  });
+
   it("carries the link checker's results over a rebuild", () => {
     const { root, out } = tree();
     expect(buildContent(root, out).ok).toBe(true);

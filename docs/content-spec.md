@@ -40,19 +40,33 @@ order keeps every learner's ticks and links.
   and has as many items. A locale without a list (for example `uz` today) is allowed.
 - **Never changed once published** (merged to `main`), and **never reused**. The 62 courses got
   `d01`, `d02`, ... in their order of 2026-11-23, once, by `scripts/content/assign-deliverable-ids.ts`;
-  that script refuses to renumber and is not run again.
-- **Adding an item:** give it the next id not used and not retired in that course (after `d04`,
-  `d05`), in every locale's list at the same place. Its place in the list is free.
-- **Removing an item:** delete it from every locale's list and add its id to the course's
-  `retired_deliverable_ids` (`"retired_deliverable_ids": ["d03"]`, top level of `course.json`). A
-  retired id follows the same form, is never also a live id, never leaves that list, and is never
-  given to a new item. A learner's tick on it is no longer shown and is dropped at their next save.
+  it refuses to renumber, is not run again, and is to be removed.
+
+What an author may do with a published item:
+
+- **Reorder** items: free. Move the item to the same place in every locale's list.
+- **Retitle** an item, or change its note or links: free. The id stays.
+- **Change its kind:** allowed. A learner's tick is kept; a link they stored is shown only while
+  the kind is `build` or `ship`.
+- **Add** an item: give it the next id that is neither used nor retired in that course (after
+  `d04`, `d05`; never a retired id), at the same place in every locale's list.
+- **Remove** an item: delete it from every locale's list and add its id to the course's
+  `retired_deliverable_ids` (`"retired_deliverable_ids": ["d03"]`, top level of `course.json`;
+  agreed by the owner on 2026-11-23). A retired id follows the same form, is never also a live
+  id, never leaves that list, and is never given to a new item. A learner's tick on it is no
+  longer shown and is dropped at their next save.
+- **Remove or rename a whole course** (its folder): not supported yet. CI fails, because the
+  learners' checklists for that course are keyed by its folder name and its ids, and how such a
+  removal is recorded has not been decided; ask the owner.
 
 The validator reports a missing, malformed or repeated id, a 41st deliverable, a locale whose ids
 differ from English, and a retired id still in use, each as an error naming the course, the
-locale and the item (schema rules and rule C4). On every pull request, CI also compares each
-`course.json` with `main` (`pnpm content:kept-ids <base>`): an id on `main` that is neither in
-the course nor retired, or a retired id taken off the list, is an error.
+locale and the item (schema rules and rule C4); `pnpm content:build` also stops if any course's
+list gives no checklist. On every pull request, CI compares each course that is on the base
+branch with the pull request's version (`pnpm content:kept-ids <base>`, in the "Content rules and
+build" job; the base is the base branch as GitHub merged it for the test): an id on the base
+that is neither in the course nor retired, a retired id taken off the list, or a course whose
+`course.json` is gone is an error. A course new in the pull request has nothing to compare.
 
 ## 2. The long lesson (`lesson.<locale>.html`) [LS]
 

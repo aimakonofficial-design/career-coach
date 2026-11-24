@@ -3,7 +3,9 @@
  * A published deliverable id is never changed or removed (plan item DK1, rule 12;
  * docs/content-spec.md, section 1.1). One tree cannot show that, so on a pull request this
  * compares each course.json with the base commit's: every id there must still be a live id
- * or in `retired_deliverable_ids`, and every retired id must still be retired.
+ * or in `retired_deliverable_ids`, and every retired id must still be retired. A course on
+ * the base whose course.json is gone (removed, or its folder renamed) is an error: how a
+ * deliberate course removal is recorded is not decided yet, so the check fails closed.
  *
  * Reads files and runs `git ls-tree` and `git show`; no course code, no network, no secrets.
  */
@@ -31,24 +33,30 @@ export function idsOf(text: string): CourseIds {
 export function keptIdProblems(
   base: Record<string, CourseIds>,
   head: Record<string, CourseIds>,
+  baseName = "main",
 ): string[] {
   const problems: string[] = [];
   for (const [course, before] of Object.entries(base)) {
     const after = head[course];
-    if (!after) continue; // a removed course is not this check's question
+    if (!after) {
+      problems.push(
+        `course ${course} is on ${baseName}, but its course.json is gone; removing or renaming a published course is not supported yet: ask the owner how it should be recorded`,
+      );
+      continue;
+    }
     const live = new Set(after.live);
     const retired = new Set(after.retired);
     for (const id of before.live) {
       if (!live.has(id) && !retired.has(id)) {
         problems.push(
-          `${course}: deliverable id "${id}" is on main but no longer in course.json; an id is never changed or removed: keep it, or move it to retired_deliverable_ids`,
+          `${course}: deliverable id "${id}" is on ${baseName} but no longer in course.json; an id is never changed or removed: keep it, or move it to retired_deliverable_ids`,
         );
       }
     }
     for (const id of before.retired) {
       if (!retired.has(id)) {
         problems.push(
-          `${course}: retired deliverable id "${id}" is on main but no longer in retired_deliverable_ids; a retired id stays retired and is never used again`,
+          `${course}: retired deliverable id "${id}" is on ${baseName} but no longer in retired_deliverable_ids; a retired id stays retired and is never used again`,
         );
       }
     }
@@ -56,22 +64,39 @@ export function keptIdProblems(
   return problems;
 }
 
-/** Compares `<repo>/content/courses/*\/course.json` with the same files at `base`. */
-export function checkKeptIds(repo: string, base: string): { courses: number; problems: string[] } {
+/**
+ * Compares `<repo>/content/courses/*\/course.json` with the same files at `base`, and answers
+ * how many courses were compared (present on both sides) and every problem.
+ */
+export function checkKeptIds(
+  repo: string,
+  base: string,
+  baseName = base,
+): { compared: number; problems: string[] } {
+  if (base.startsWith("-")) throw new Error(`"${base}" is not a commit`);
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const before: Record<string, CourseIds> = {};
-  const files = git("ls-tree", "-r", "--name-only", base, "--", "content/courses").split("\n");
-  for (const file of files) {
+  const listed = git(
+    "ls-tree",
+    "-r",
+    "-z",
+    "--name-only",
+    "--end-of-options",
+    base,
+    "--",
+    "content/courses",
+  );
+  for (const file of listed.split("\0")) {
     const match = /^content\/courses\/([^/]+)\/course\.json$/.exec(file);
-    if (match) before[match[1]!] = idsOf(git("show", `${base}:${file}`));
+    if (match) before[match[1]!] = idsOf(git("show", "--end-of-options", `${base}:${file}`));
   }
   const after: Record<string, CourseIds> = {};
   const problems: string[] = [];
   const dir = path.join(repo, "content/courses");
   for (const id of Object.keys(before)) {
     const file = path.join(dir, id, "course.json");
-    if (!existsSync(file)) continue;
+    if (!existsSync(file)) continue; // reported by keptIdProblems
     try {
       after[id] = idsOf(readFileSync(file, "utf8"));
     } catch {
@@ -80,25 +105,32 @@ export function checkKeptIds(repo: string, base: string): { courses: number; pro
   }
   // A course new in the pull request has nothing published to keep.
   return {
-    courses: Object.keys(before).length,
-    problems: [...problems, ...keptIdProblems(before, after)],
+    compared: Object.keys(after).length,
+    problems: [...problems, ...keptIdProblems(before, after, baseName)],
   };
 }
 
 const entry = process.argv[1];
 if (entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.meta.url)) {
-  const base = process.argv[2];
-  if (!base) {
-    console.error("Deliverable ids: give the base commit, e.g. pnpm content:kept-ids origin/main");
+  const usage =
+    "Usage: pnpm content:kept-ids <base commit> [name]\n" +
+    "Checks that every deliverable id in the base commit's course files is still a live or\n" +
+    "retired id in the working tree (docs/content-spec.md, section 1.1). [name] is how\n" +
+    "messages call the base (default: the commit as given).";
+  const [base, name] = process.argv.slice(2);
+  if (base === "--help" || base === "-h") {
+    console.log(usage);
+  } else if (!base || base.startsWith("-")) {
+    console.error(`Deliverable ids: give the base commit, not "${base ?? ""}".\n${usage}`);
     process.exitCode = 2;
   } else {
     try {
-      const { courses, problems } = checkKeptIds(process.cwd(), base);
+      const { compared, problems } = checkKeptIds(process.cwd(), base, name ?? base);
       for (const problem of problems) console.error(`  ${problem}`);
       console.log(
         problems.length === 0
-          ? `Deliverable ids: every id of ${courses} published course files is kept.`
-          : `Deliverable ids: ${problems.length} problem(s).`,
+          ? `Deliverable ids: ${compared} course files compared with ${name ?? base}; every id is kept.`
+          : `Deliverable ids: ${problems.length} problem(s); ${compared} course files compared with ${name ?? base}.`,
       );
       process.exitCode = problems.length === 0 ? 0 : 1;
     } catch (error) {

@@ -169,9 +169,11 @@ describe("course schema rejects", () => {
       }
     });
     it("of one character, and of 25", () => {
-      expect(id("d")).toEqual([digit, `${at} must NOT have fewer than 2 characters`]);
-      expect(id("7")).toEqual([shape, `${at} must NOT have fewer than 2 characters`]);
-      expect(id(`d${"0".repeat(24)}`)).toEqual([`${at} must NOT have more than 24 characters`]);
+      expect(id("d")).toEqual([digit, `${at} must be at least 2 characters long (has 1)`]);
+      expect(id("7")).toEqual([shape, `${at} must be at least 2 characters long (has 1)`]);
+      expect(id(`d${"0".repeat(24)}`)).toEqual([
+        `${at} must be at most 24 characters long (has 25)`,
+      ]);
     });
     it("accepts 2 and 24 characters", () => {
       for (const value of ["d1", "d01", "setup-2", `d${"0".repeat(23)}`, "a1-b-c"]) {
@@ -180,7 +182,7 @@ describe("course schema rejects", () => {
     });
     it("missing, in any locale", () => {
       expect(broken((c) => void delete (c.deliverables.ru![0] as { id?: string }).id)).toEqual([
-        '/deliverables/ru/0 missing "id"',
+        '/deliverables/ru/0 missing "id": give each deliverable a stable id such as "d01" (docs/content-spec.md, section 1.1)',
       ]);
     });
     it("a 41st deliverable", () => {

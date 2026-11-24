@@ -1,4 +1,4 @@
-import type { Deliverable, DeliverableKind } from "./types";
+import type { CourseSource, Deliverable, DeliverableKind } from "./types";
 
 /** As `maxItems` in course.schema.json: a save carries at most 40 changes. */
 const MAX_DELIVERABLES = 40;
@@ -32,4 +32,19 @@ export function checklistOf(
     seen.add(id);
   }
   return deliverables.map(({ id, kind }) => ({ key: id, kind }));
+}
+
+/**
+ * Every course and locale whose deliverables give no checklist, for `pnpm content:build` to
+ * stop on: the validator should already have refused them, so one here means the schema and
+ * `isDeliverableId` disagree, and the build must not ship a course without its checklist.
+ */
+export function checklistProblems(
+  courses: readonly { id: string; course: CourseSource | null }[],
+): string[] {
+  return courses.flatMap(({ id, course }) =>
+    Object.entries(course?.deliverables ?? {})
+      .filter(([, list]) => !checklistOf(list))
+      .map(([locale]) => `${id} · deliverables.${locale}: the ids give no checklist`),
+  );
 }

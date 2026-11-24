@@ -57,8 +57,17 @@ describe("keptIdProblems (plan item DK1, rule 12)", () => {
     ]);
   });
 
-  it("leaves a course that is not in the pull request to the other checks", () => {
-    expect(keptIdProblems(base, {})).toEqual([]);
+  it("refuses a course whose course.json is gone: removing or renaming one is not supported yet", () => {
+    expect(keptIdProblems(base, {})).toEqual([
+      "course w01-a is on main, but its course.json is gone; removing or renaming a published course is not supported yet: ask the owner how it should be recorded",
+    ]);
+  });
+
+  it("names the base it was given", () => {
+    const head = { "w01-a": { live: ["d01", "d02", "d03"], retired: [] } };
+    expect(keptIdProblems(base, head, "origin/main")).toEqual([
+      'w01-a: retired deliverable id "d04" is on origin/main but no longer in retired_deliverable_ids; a retired id stays retired and is never used again',
+    ]);
   });
 });
 
@@ -87,14 +96,27 @@ describe("checkKeptIds against a git repository", () => {
     git("commit", "-q", "-m", "base");
     const base = git("rev-parse", "HEAD");
 
-    expect(checkKeptIds(repo, base)).toEqual({ courses: 2, problems: [] });
+    expect(checkKeptIds(repo, base, "main")).toEqual({ compared: 2, problems: [] });
     file("w01-a", course(["d01"], ["d02"]));
     file("w03-c", course(["d01"]));
-    expect(checkKeptIds(repo, base)).toEqual({ courses: 2, problems: [] });
+    // A new course has nothing published to compare.
+    expect(checkKeptIds(repo, base, "main")).toEqual({ compared: 2, problems: [] });
     file("w02-b", course(["d02"]));
-    expect(checkKeptIds(repo, base).problems).toEqual([
+    expect(checkKeptIds(repo, base, "main").problems).toEqual([
       'w02-b: deliverable id "d01" is on main but no longer in course.json; an id is never changed or removed: keep it, or move it to retired_deliverable_ids',
     ]);
+    file("w02-b", course(["d01"]));
+    // A renamed folder: the old course is gone, and the new one is not compared.
+    rmSync(path.join(repo, "content/courses/w02-b"), { recursive: true });
+    file("w02-b-renamed", course(["d01"]));
+    expect(checkKeptIds(repo, base, "main")).toEqual({
+      compared: 1,
+      problems: [
+        "course w02-b is on main, but its course.json is gone; removing or renaming a published course is not supported yet: ask the owner how it should be recorded",
+      ],
+    });
+    expect(checkKeptIds(repo, base).problems[0]).toContain(`is on ${base},`);
     expect(() => checkKeptIds(repo, "0".repeat(40))).toThrow();
+    expect(() => checkKeptIds(repo, "--output=/tmp/x")).toThrow(/not a commit/);
   });
 });

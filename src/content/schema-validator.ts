@@ -35,7 +35,14 @@ function describe(error: ErrorObject): string {
     case "additionalProperties":
       return `unknown key "${String(params.additionalProperty)}"`;
     case "required":
-      return `missing "${String(params.missingProperty)}"`;
+      return params.missingProperty === "id" && /^\/deliverables\//.test(error.instancePath)
+        ? 'missing "id": give each deliverable a stable id such as "d01" (docs/content-spec.md, section 1.1)'
+        : `missing "${String(params.missingProperty)}"`;
+    case "minLength":
+    case "maxLength": {
+      const word = error.keyword === "minLength" ? "at least" : "at most";
+      return `must be ${word} ${String(params.limit)} characters long (has ${String(error.data).length})`;
+    }
     case "enum":
       return `must be one of: ${(params.allowedValues as unknown[]).join(", ")}`;
     case "false schema":

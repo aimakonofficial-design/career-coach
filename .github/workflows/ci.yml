@@ -67,7 +67,12 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: pnpm content:kept-ids "$BASE"
+          BASE_REF: ${{ github.base_ref }}
+        # The checkout is the test merge commit; its first parent is the base branch as merged,
+        # which can be newer than base.sha (fixed when the pull request was opened or synced).
+        run: |
+          if git rev-parse -q --verify 'HEAD^2' >/dev/null; then BASE="$(git rev-parse 'HEAD^1')"; fi
+          pnpm content:kept-ids "$BASE" "$BASE_REF at ${BASE:0:7}"
 
   changes:
     name: Does course code need to run?

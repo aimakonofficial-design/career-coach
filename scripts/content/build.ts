@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { compileCourse, compileManifest, compileTrack } from "../../src/content/compile";
+import { checklistProblems } from "../../src/content/deliverable-id";
 import type { Finding } from "../../src/content/findings";
 import { structureRules } from "../../src/content/rules";
 import type { ContentTree } from "../../src/content/tree";
@@ -76,6 +77,11 @@ export function buildContent(root: string, out: string, cwd = process.cwd()): Bu
     const more = blocking.length > 20 ? [`  … and ${blocking.length - 20} more`] : [];
     const head = `content:build stopped: ${blocking.length} error(s). Run pnpm content:validate for the full report.`;
     return failed([head, ...lines, ...more].join("\n"));
+  }
+  const noChecklist = checklistProblems(tree.courses);
+  if (noChecklist.length > 0) {
+    const head = `content:build stopped: ${noChecklist.length} deliverable list(s) give no project checklist (ids missing, malformed or repeated, or more than 40; docs/content-spec.md, section 1.1).`;
+    return failed([head, ...noChecklist.map((line) => `  ${line}`)].join("\n"));
   }
   const notes = dropBrokenTranslations(
     tree,
