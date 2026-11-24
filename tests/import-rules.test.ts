@@ -153,6 +153,45 @@ describe("what code outside src/server may import", () => {
     expect(writes.test("db.quizAttempt.findMany({")).toBe(false);
   });
 
+  it("only the review repository writes review rows, by the client or by SQL (plan item V1)", () => {
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
+      (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated") && !/\.test\./.test(name),
+    );
+    const source = (name: string) => readFileSync(path.join(root, "src", name), "utf8");
+    const writes =
+      /reviewItem\.(create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany)\b|(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"?review_items/i;
+    expect(files.filter((name) => writes.test(source(name)))).toEqual([
+      "server/repositories/review-items.ts",
+    ]);
+    for (const write of ["tx.reviewItem.updateMany({", 'INSERT INTO "review_items"']) {
+      expect(writes.test(write), write).toBe(true);
+    }
+    expect(writes.test("db.reviewItem.findMany({")).toBe(false);
+  });
+
+  it("accepted answers leave the access layer only through the quiz and review actions: one caller each (QZ1, V1)", () => {
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
+      (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated") && !/\.test\./.test(name),
+    );
+    const source = (name: string) => readFileSync(path.join(root, "src", name), "utf8");
+    const naming = (pattern: RegExp) => files.filter((name) => pattern.test(source(name))).sort();
+    // The access layer defines both; the pure grader is quiz.ts's, called by the access layer.
+    expect(naming(/\bgradeQuiz\b/)).toEqual([
+      "server/actions/quiz.ts",
+      "server/course-access.ts",
+      "server/quiz.ts",
+    ]);
+    expect(naming(/\bgradeReviewItem\b/)).toEqual([
+      "server/actions/review.ts",
+      "server/course-access.ts",
+    ]);
+    // Called as the access layer's method by exactly one action each, once.
+    expect(naming(/\.gradeQuiz\(/)).toEqual(["server/actions/quiz.ts"]);
+    expect(naming(/\.gradeReviewItem\(/)).toEqual(["server/actions/review.ts"]);
+    expect(source("server/actions/quiz.ts").match(/\bgradeQuiz\b/g)).toHaveLength(1);
+    expect(source("server/actions/review.ts").match(/\bgradeReviewItem\b/g)).toHaveLength(1);
+  });
+
   it("a checklist key is made only from the content, by the content reader for repositories", () => {
     const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
       (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated") && !/\.test\./.test(name),
@@ -663,13 +702,19 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     const handlers = [
       "server/actions/lesson.ts",
       "server/actions/quiz.ts",
+      "server/actions/review.ts",
       "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
     ];
     const source = (name: string) => readFileSync(path.join(src, name), "utf8");
     const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
     // The quiz's schema and grader too (QZ1): nothing a learner typed goes into an error.
-    const helpers = ["server/lesson-input.ts", "server/quiz-input.ts", "server/quiz.ts"];
+    const helpers = [
+      "server/lesson-input.ts",
+      "server/quiz-input.ts",
+      "server/quiz.ts",
+      "server/review-input.ts",
+    ];
     for (const name of [...handlers, ...helpers, "server/http.ts"]) {
       const code = withoutComments(source(name));
       // A handler's only "no" is refuse(); an error it made could carry input.
@@ -692,6 +737,11 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     ]);
     expect(moduleSpecifiers("quiz-input.ts", source("server/quiz-input.ts")).sort()).toEqual([
       "./lesson-input",
+      "@/i18n/locales",
+      "zod",
+    ]);
+    expect(moduleSpecifiers("review-input.ts", source("server/review-input.ts")).sort()).toEqual([
+      "./quiz-input",
       "@/i18n/locales",
       "zod",
     ]);
