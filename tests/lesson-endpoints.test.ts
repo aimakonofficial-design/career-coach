@@ -22,6 +22,10 @@ const wired = vi.hoisted(() => ({
   stored: null as Record<string, unknown> | null,
   sql: [] as { text: string; values: unknown[] }[],
   captured: [] as { error: unknown; hint: unknown }[],
+  /** FEATURE_FLAGS, and the courses whose quiz the learner passed (plan item T1). */
+  flags: [] as string[],
+  passed: [] as string[],
+  quizReads: 0,
 }));
 
 vi.mock("next/headers", () => ({
@@ -32,6 +36,7 @@ vi.mock("@/server/env", () => ({
   getEnv: () => ({
     APP_ORIGIN: "https://app.example.test",
     TEST_NOW: new Date("2026-11-22T09:00:30Z"),
+    FEATURE_FLAGS: wired.flags,
   }),
 }));
 vi.mock("@sentry/nextjs", () => ({
@@ -43,6 +48,12 @@ vi.mock("@/server/db", () => ({
     enrollment: { findMany: async () => wired.tracks.map((trackId) => ({ trackId })) },
     rateLimit: { deleteMany: async () => ({ count: 0 }) },
     lessonProgress: { findUnique: async () => wired.stored },
+    quizAttempt: {
+      findMany: async () => {
+        wired.quizReads += 1;
+        return wired.passed.map((courseId) => ({ courseId }));
+      },
+    },
     $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const text = strings.join("?");
       wired.sql.push({ text, values });
@@ -92,8 +103,14 @@ vi.mock("@/server/content", () => {
         return screen ? { screen, total: 4, sourceLocale: locale } : null;
       },
       getPractice: () => null,
-      // The learner's track holds w01-a only: w02-b exists and is not theirs.
-      getTrack: (id: string) => (id === "frontier" ? { phases: [{ courses: ["w01-a"] }] } : null),
+      // The learner's track holds w01-a only: w02-b exists and is not theirs. The track
+      // "chain" holds both, in two phases, for the lock (plan item T1).
+      getTrack: (id: string) =>
+        id === "frontier"
+          ? { phases: [{ courses: ["w01-a"] }] }
+          : id === "chain"
+            ? { phases: [{ courses: ["w01-a"] }, { courses: ["w02-b"] }] }
+            : null,
     }),
   };
 });
@@ -138,6 +155,9 @@ beforeEach(() => {
     stored: null,
     sql: [],
     captured: [],
+    flags: [],
+    passed: [],
+    quizReads: 0,
   });
 });
 
@@ -603,5 +623,125 @@ describe("POST /api/courses/<id>/lessons/<n>/code", () => {
     expect(`${(error as Error).message}\n${(error as Error).stack}`).not.toMatch(
       /learner-code-marker|fingerprint-of/,
     );
+  });
+});
+
+describe("the course lock on the lesson actions and routes (plan item T1)", () => {
+  const LOCKED = "w02-b";
+  const tests = (courseId: string, n = 2) => {
+    wired.headers = BROWSER;
+    const url = `${ORIGIN}/api/courses/${courseId}/lessons/${n}/tests?locale=en`;
+    return GET(new Request(url, { headers: BROWSER }), {
+      params: Promise.resolve({ courseId, n: String(n) }),
+    });
+  };
+  const code = (courseId: string, n = 2) => {
+    wired.headers = POSTED;
+    const url = `${ORIGIN}/api/courses/${courseId}/lessons/${n}/code`;
+    const body = JSON.stringify({ code: "x = 1\n", baseVersion: 0 });
+    return POST(new Request(url, { method: "POST", headers: POSTED, body }), {
+      params: Promise.resolve({ courseId, n: String(n) }),
+    });
+  };
+  /** Every endpoint T1 guards, on one course: what each answers, as data. */
+  const all = async (courseId: string) => {
+    wired.rows = [{ status: "completed", completed_at: null, code_version: 1 }];
+    const read = await markRead(lesson(1, courseId));
+    wired.headers = { origin: ORIGIN };
+    const run = await recordRun({ ...lesson(2, courseId), ...pass });
+    return {
+      markRead: read.ok ? "ok" : read.error,
+      recordRun: run.ok ? "ok" : run.error,
+      tests: await snapshot(await tests(courseId)),
+      code: await snapshot(await code(courseId)),
+    };
+  };
+  const closed = async () => {
+    const tracks = wired.tracks;
+    wired.tracks = ["frontier"];
+    const answer = await all(LOCKED);
+    wired.tracks = tracks;
+    return answer;
+  };
+
+  beforeEach(() => {
+    wired.tracks = ["chain"];
+  });
+
+  it("with the flag on, a locked course is answered by all four exactly as a closed one, and nothing is written", async () => {
+    wired.flags = ["course-locks"];
+    const locked = await all(LOCKED);
+    expect(locked.markRead).toBe("not_found");
+    expect(locked.recordRun).toBe("not_found");
+    expect(locked.tests.status).toBe(404);
+    expect(locked.code.status).toBe(404);
+    expect(locked).toEqual(await closed());
+    expect(writes()).toEqual([]);
+    // Nothing of the lesson, and no word of a lock, in what a locked course answers.
+    expect(JSON.stringify(locked)).not.toMatch(/assert|lock|previous|w01-a/i);
+    expect(wired.captured).toEqual([]);
+  });
+
+  it("with the flag on, the first course stays open, and a pass of it, or of the course itself, opens the next", async () => {
+    wired.flags = ["course-locks"];
+    const open = await all(COURSE);
+    expect([open.markRead, open.recordRun, open.tests.status, open.code.status]).toEqual([
+      "ok",
+      "ok",
+      200,
+      200,
+    ]);
+    for (const passed of [["w01-a"], [LOCKED]]) {
+      wired.passed = passed;
+      const now = await all(LOCKED);
+      expect([now.markRead, now.recordRun, now.tests.status, now.code.status], passed[0]).toEqual([
+        "ok",
+        "ok",
+        200,
+        200,
+      ]);
+    }
+  });
+
+  it("with the flag off, everything is as before T1: the course opens, and no pass is even read", async () => {
+    wired.flags = [];
+    const open = await all(LOCKED);
+    expect([open.markRead, open.recordRun, open.tests.status, open.code.status]).toEqual([
+      "ok",
+      "ok",
+      200,
+      200,
+    ]);
+    expect(wired.quizReads).toBe(0);
+    // The other flag does not switch the lock on.
+    wired.flags = ["landing-exercise"];
+    expect((await all(LOCKED)).tests.status).toBe(200);
+    expect(wired.quizReads).toBe(0);
+  });
+
+  it("an admin is never locked", async () => {
+    wired.flags = ["course-locks"];
+    wired.role = "admin";
+    wired.tracks = [];
+    expect((await all(LOCKED)).tests.status).toBe(200);
+    expect(wired.quizReads).toBe(0);
+  });
+
+  it("a failure to read the passes is a failure, never an open course: 500 and failed, reported", async () => {
+    wired.flags = ["course-locks"];
+    const { db } = await import("@/server/db");
+    const reads = vi.spyOn(db.quizAttempt, "findMany").mockRejectedValue(databaseError());
+    try {
+      const answer = await all(LOCKED);
+      expect([answer.markRead, answer.recordRun, answer.tests.status, answer.code.status]).toEqual([
+        "failed",
+        "failed",
+        500,
+        500,
+      ]);
+      expect(writes()).toEqual([]);
+    } finally {
+      reads.mockRestore();
+    }
   });
 });

@@ -60,6 +60,7 @@ describe("the progress repositories a handler gets from the guard, against a rea
         getQuizQuestions: () => null,
         gradeQuiz: () => null,
         doneCourseIds: () => [],
+        lockOf: async () => null,
       }),
       report: (error) => void reported.push(error),
     })(

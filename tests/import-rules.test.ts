@@ -712,6 +712,26 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     }
   });
 
+  it("only the quiz (and, once it exists, review) is open on a locked course: who sets openWhenLocked (plan item T1, decision 0011 Q17)", () => {
+    const production = sources(src)
+      .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
+      // guard.ts declares the option and reads it.
+      .filter(({ name }) => !/\.test\.tsx?$/.test(name) && name !== "server/guard.ts");
+    const setters = production.filter(({ source }) => /\bopenWhenLocked\b/.test(source));
+    expect(setters.map(({ name }) => name)).toEqual(["server/actions/quiz.ts"]);
+    const quiz = setters[0]!.source;
+    expect(quiz.match(/\bopenWhenLocked\s*:\s*true\b/g)).toHaveLength(1);
+    expect(quiz.match(/=\s*guard\(/g)).toHaveLength(1);
+    // Every other guarded endpoint asks the lock: the lesson actions and both lesson routes.
+    for (const name of [
+      "server/actions/lesson.ts",
+      "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
+      "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
+    ]) {
+      expect(readFileSync(path.join(src, name), "utf8"), name).not.toMatch(/openWhenLocked/);
+    }
+  });
+
   it("only these modules import the database client, and none passes it on (condition N1 on item A1)", () => {
     const files = sources(src)
       .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
