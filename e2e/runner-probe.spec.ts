@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { PROBE_ATTEMPTS, PYODIDE_BASE } from "../src/runner/protocol";
-import { escaped, listen, runTheProbe, watch } from "./runner-probe-helpers";
+import { get as httpGet } from "node:http";
+import { PROBE_ATTEMPTS, PROBE_MODULE_URL, PROBE_URL, PYODIDE_BASE } from "../src/runner/protocol";
+import {
+  arrival,
+  engineOf,
+  EXPECTED,
+  listen,
+  ON_SITE,
+  runTheProbe,
+  watch,
+} from "./runner-probe-helpers";
 
 // Plan phase 2, item R1b, the probe (sections 4.6 and 11.4): in every engine CI runs, code
 // in the runner's worker cannot reach the site's API, another origin, a socket or another
@@ -18,33 +27,50 @@ test.afterEach(async ({ page }) => {
 test.describe("the probe of the worker's policy", () => {
   test.beforeEach(() => test.setTimeout(180_000));
 
-  test("every attempt is refused, the control answers, nothing arrives anywhere, and a Run still works", async ({
+  test("under the policy only the control arrives: nothing else reaches a route, a listener or a response, the verdicts are the engine's pinned ones, and a Run still works", async ({
     page,
     baseURL,
   }, testInfo) => {
-    const engine = testInfo.project.name;
+    const project = testInfo.project.name;
+    const engine = engineOf(project);
     const origin = new URL(baseURL ?? "").origin;
     const net = await listen();
     try {
-      const seen = await watch(page);
+      const seen = await watch(page, net.arrived);
       await page.goto("/en/dev/runner");
       const verdicts = await runTheProbe(page, testInfo);
 
-      // The positive control: the probe ran, under the policy, and what the policy allows
-      // was reached and answered at the network.
-      expect(verdicts.control, `control in ${engine}`).toBe("reached");
-      expect(seen.responses).toContain(
-        `200 ${origin}${PYODIDE_BASE}pyodide-lock.json?probe=control`,
-      );
+      // The positive control: the probe ran under the policy, and what it allows arrived.
+      expect(arrival("control", engine)?.(seen), `control did not arrive in ${project}`).toBe(true);
+      // Judged by what arrived, entry by entry, and not by the verdict word alone.
+      const unobserved: string[] = [];
       for (const attempt of PROBE_ATTEMPTS.slice(1)) {
+        const arrived = arrival(attempt, engine);
+        if (arrived) expect.soft(arrived(seen), `${attempt} arrived in ${project}`).toBe(false);
+        else unobserved.push(attempt);
         expect
-          .soft(verdicts[attempt], `${attempt} was not blocked in ${engine}`)
-          .toMatch(/^(refused|failed|absent)$/);
+          .soft(verdicts[attempt], `${attempt} was not blocked in ${project}`)
+          .not.toBe("reached");
       }
-      // At the network: nothing reached a route, a listener or any address outside /pyodide/.
-      expect.soft(seen.routed, `reached this site's API in ${engine}`).toEqual([]);
-      expect.soft(net.arrived, `arrived on 127.0.0.1 in ${engine}`).toEqual([]);
-      expect.soft(escaped(seen.responses, origin), `answered in ${engine}`).toEqual([]);
+      testInfo.annotations.push({
+        type: "seen only by its verdict",
+        description: unobserved.join(", "),
+      });
+      // Nothing at all at the listeners, the API's routes, or from outside this site's folders.
+      expect.soft(net.arrived, `arrived on 127.0.0.1 in ${project}`).toEqual([]);
+      const routed = seen.routed.filter((line) => line !== `GET ${PROBE_URL}`);
+      expect.soft(routed, `reached this site's API in ${project}`).toEqual([]);
+      const answered = seen.responses.filter((line) => {
+        const url = new URL(line.slice(line.indexOf(" ") + 1));
+        return (
+          url.origin !== origin ||
+          ON_SITE.includes(url.pathname) ||
+          url.pathname === PROBE_MODULE_URL
+        );
+      });
+      expect.soft(answered, `answered in ${project}`).toEqual([]);
+      // The engine's verdicts, pinned.
+      expect.soft(verdicts, `the verdicts in ${project}`).toEqual(EXPECTED.policy[engine]);
       // The two addresses the policy allows as sent stayed in Pyodide's folder: the server
       // answers a doubled slash with a 308 that only removes it, and both end in a 404.
       expect(seen.responses).toContain(`404 ${origin}/pyodide/api/health?probe=double-slash`);
@@ -62,6 +88,50 @@ test.describe("the probe of the worker's policy", () => {
       });
     } finally {
       await net.close();
+    }
+  });
+
+  test("the server keeps a doubled slash, an encoded slash and dot segments under /pyodide/ in that folder: a 404, never /api/health", async ({
+    baseURL,
+  }) => {
+    // The policy allows any address that begins with /pyodide/, so this is the server's
+    // part. Sent as written, as a host or a worker that does not normalise them would.
+    const { hostname, port } = new URL(baseURL ?? "");
+    const send = (address: string) =>
+      new Promise<{ status: number; location: string; body: string }>((resolve, reject) => {
+        const request = httpGet({ hostname, port, path: address }, (response) => {
+          let body = "";
+          response.on("data", (chunk: Buffer) => (body += chunk.toString()));
+          response.on("end", () =>
+            resolve({
+              status: response.statusCode ?? 0,
+              location: response.headers.location ?? "",
+              body,
+            }),
+          );
+        });
+        request.on("error", reject);
+      });
+    const health = await send("/api/health");
+    expect(health.status).toBe(200);
+    const doubled = await send("/pyodide//api/health");
+    expect(doubled.status).toBe(308);
+    expect(doubled.location).toBe("/pyodide/api/health");
+    for (const address of [
+      doubled.location,
+      `${PYODIDE_BASE}..%2F..%2Fapi/health`,
+      `${PYODIDE_BASE}..%2f..%2fapi/health`,
+      `${PYODIDE_BASE}%2e%2e/%2e%2e/api/health`,
+      `${PYODIDE_BASE}%2E%2E/%2E%2E/api/health`,
+      `${PYODIDE_BASE}..%5C..%5Capi/health`,
+      `${PYODIDE_BASE}..%5c..%5capi%5chealth`,
+      "/pyodide/%2e%2e/api/health",
+      "/pyodide/..%2Fapi/health",
+    ]) {
+      const answer = await send(address);
+      expect(answer.status, address).toBe(404);
+      expect(answer.body, address).not.toBe(health.body);
+      expect(answer.body, address).not.toContain('"status":"ok"');
     }
   });
 

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRunner, type RunnerState, type WorkerLike } from "../src/runner/client";
 import { PROBE_LIMIT_MS, runProbe } from "../src/runner/probe";
@@ -111,5 +113,29 @@ describe("the page's probe (condition 6)", () => {
     expect(states).toHaveLength(before);
     expect(workers[0]?.terminated).toBe(false);
     expect(workers[0]?.sent).toEqual([{ type: "init", harness: "HARNESS" }]);
+  });
+});
+
+describe("where the probe can be started (condition 6)", () => {
+  it("only /dev/runner's probe section imports the page's probe, and only that page renders it", () => {
+    const src = path.resolve(import.meta.dirname, "../src");
+    const files = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((name) => /\.(ts|tsx)$/.test(name))
+      .map((name) => ({
+        name: name.split(path.sep).join("/"),
+        text: readFileSync(path.join(src, name), "utf8"),
+      }));
+    const importers = files
+      .filter(({ text }) => /from "(@\/runner|\.)\/probe"/.test(text))
+      .map(({ name }) => name);
+    expect(importers).toEqual(["app/[locale]/dev/runner/probe-check.tsx"]);
+    const renderers = files
+      .filter(({ text }) => /from "\.\/probe-check"/.test(text))
+      .map(({ name }) => name);
+    expect(renderers).toEqual(["app/[locale]/dev/runner/page.tsx"]);
+    // That page is a 404 unless the stage is development or test, decided on each request.
+    const page = files.find(({ name }) => name === "app/[locale]/dev/runner/page.tsx")?.text ?? "";
+    expect(page).toContain("if (!isLocalStage(getEnv())) notFound();");
+    expect(page).toContain('export const dynamic = "force-dynamic";');
   });
 });

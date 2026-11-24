@@ -1,6 +1,7 @@
 [
-  "runner-probe-control.spec.ts › the probe's positive control › with the policy taken off, the same probe reaches what it tries, and it is seen arriving",
-  "runner-probe.spec.ts › the probe of the worker's policy › every attempt is refused, the control answers, nothing arrives anywhere, and a Run still works",
+  "runner-probe-control.spec.ts › the probe's positive control › with the policy taken off, every entry that can be reached is, and is seen arriving; the verdicts are the engine's pinned ones",
+  "runner-probe.spec.ts › the probe of the worker's policy › under the policy only the control arrives: nothing else reaches a route, a listener or a response, the verdicts are the engine's pinned ones, and a Run still works",
+  "runner-probe.spec.ts › the probe of the worker's policy › the server keeps a doubled slash, an encoded slash and dot segments under /pyodide/ in that folder: a 404, never /api/health",
   "runner-probe.spec.ts › the probe of the worker's policy › its strings are translated (ru)",
   "runner-probe.spec.ts › the probe of the worker's policy › its strings are translated (uz)",
   "runner.spec.ts › /dev/runner › the worker starts under its policy, passes its self-test, imports Pyodide and runs Python",

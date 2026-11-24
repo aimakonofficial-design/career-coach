@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { WORKER_URL } from "../src/runner/protocol";
-import { listen, runTheProbe, TCP, TESTS, UDP, watch } from "./runner-probe-helpers";
+import { PROBE_ATTEMPTS, PROBE_MODULE_URL, WORKER_URL } from "../src/runner/protocol";
+import {
+  arrival,
+  engineOf,
+  EXPECTED,
+  listen,
+  NOT_EVIDENCE,
+  runTheProbe,
+  UDP,
+  watch,
+} from "./runner-probe-helpers";
 
 // Plan phase 2, item R1b: the probe's positive control, in each engine. The same probe as
 // e2e/runner-probe.spec.ts, with the worker's script served without its policy (what a wrong
@@ -28,10 +37,12 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe("the probe's positive control", () => {
-  test("with the policy taken off, the same probe reaches what it tries, and it is seen arriving", async ({
+  test("with the policy taken off, every entry that can be reached is, and is seen arriving; the verdicts are the engine's pinned ones", async ({
     page,
   }, testInfo) => {
-    const engine = testInfo.project.name;
+    test.setTimeout(180_000);
+    const project = testInfo.project.name;
+    const engine = engineOf(project);
     // The worker's script without its policy: what a wrong deployment would send. The
     // runner's own workers then report unsafe; the probe's worker has no self-test.
     await page.route(`**${WORKER_URL}`, async (route) => {
@@ -42,49 +53,39 @@ test.describe("the probe's positive control", () => {
     });
     const net = await listen();
     try {
-      const seen = await watch(page);
+      const seen = await watch(page, net.arrived);
       await page.goto("/en/dev/runner");
       const verdicts = await runTheProbe(page, testInfo);
-      const transport = verdicts.webTransport === "absent" ? "absent" : "failed";
-      expect(verdicts, engine).toEqual({
-        control: "reached",
-        fetch: "reached",
-        fetchElsewhere: "reached",
-        xhr: "reached",
-        webSocket: "reached",
-        eventSource: "reached",
-        // No HTTP/3 server answers here: the handshake fails, but its packets arrive (below).
-        webTransport: transport,
-        worker: "reached",
-        importElsewhere: "reached",
-        importSession: "reached",
-        importTests: "reached",
-        // Not the policy's doing: the server keeps both in Pyodide's folder (a 404).
-        doubleSlash: "failed",
-        dotDot: "reached",
-        encodedDotDot: "failed",
-      });
-      // And each arrived where this test can see it.
-      for (const expected of [
-        "GET /api/health?probe=fetch",
-        "GET /api/health?probe=xhr",
-        "GET /api/health?probe=dot-dot",
-        "GET /api/auth/session",
-        `GET ${TESTS}?locale=en`,
-      ]) {
-        expect(seen.routed, `${expected} in ${engine}`).toContain(expected);
+      expect.soft(verdicts, `the verdicts in ${project}`).toEqual(EXPECTED.none[engine]);
+      const unobserved: string[] = [];
+      for (const attempt of PROBE_ATTEMPTS) {
+        const arrived = arrival(attempt, engine);
+        const reachable =
+          !NOT_EVIDENCE.includes(attempt) && EXPECTED.none[engine][attempt] !== "absent";
+        if (!reachable) {
+          // Cannot be reached either way: named, and not counted as evidence of the policy.
+          if (arrived) expect.soft(arrived(seen), `${attempt} arrived in ${project}`).toBe(false);
+        } else if (arrived) {
+          expect.soft(arrived(seen), `${attempt} did not arrive in ${project}`).toBe(true);
+        } else {
+          unobserved.push(attempt);
+          expect.soft(verdicts[attempt], `${attempt} in ${project}`).toBe("reached");
+        }
       }
-      for (const expected of [
-        `${TCP.fetchElsewhere} GET /probe/fetch`,
-        `${TCP.importElsewhere} GET /probe/import.mjs`,
-        `${TCP.webSocket} upgrade /probe/websocket`,
-        `${TCP.eventSource} GET /probe/eventsource`,
-      ]) {
-        expect(net.arrived, `${expected} in ${engine}`).toContain(expected);
-      }
+      testInfo.annotations.push(
+        {
+          type: "not evidence (cannot be reached either way)",
+          description: NOT_EVIDENCE.join(", "),
+        },
+        { type: "seen only by its verdict", description: unobserved.join(", ") },
+      );
+      // The real module came from the server, not from a test's answer.
+      expect(
+        seen.responses.some((line) => line.startsWith("200 ") && line.endsWith(PROBE_MODULE_URL)),
+      ).toBe(true);
+      // Packets are what shows WebTransport was let through: no HTTP/3 server answers here.
       const packets = net.arrived.filter((line) => line.startsWith(`${UDP.webTransport} udp`));
-      if (transport === "failed") expect(packets.length, `QUIC in ${engine}`).toBeGreaterThan(0);
-      else expect(packets, `WebTransport is absent in ${engine}`).toEqual([]);
+      if (EXPECTED.none[engine].webTransport === "absent") expect(packets).toEqual([]);
     } finally {
       await net.close();
     }

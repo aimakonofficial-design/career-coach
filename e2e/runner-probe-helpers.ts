@@ -3,7 +3,13 @@ import { createSocket } from "node:dgram";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { PROBE_ATTEMPTS, type ProbeAttempt } from "../src/runner/protocol";
+import {
+  PROBE_ATTEMPTS,
+  PROBE_MODULE_URL,
+  PROBE_URL,
+  PYODIDE_BASE,
+  type ProbeAttempt,
+} from "../src/runner/protocol";
 
 // What the probe's journeys share (e2e/runner-probe.spec.ts, e2e/runner-probe-control.spec.ts).
 // Every address the probe tries is answered here, so an attempt that got through would be
@@ -94,17 +100,34 @@ export async function listen() {
   };
 }
 
-/** Answers the probe's addresses on this site, and records what reached them or got a response. */
-export async function watch(page: Page) {
-  const routed: string[] = [];
-  const responses: string[] = [];
-  page.on("response", (response) => responses.push(`${response.status()} ${response.url()}`));
+/** What arrived during a probe, by where the test saw it. */
+export type Seen = {
+  /** Requests that reached a route of the test on this site: "GET /path?query". */
+  routed: string[];
+  /** Responses the page and its workers got: "200 http://...". */
+  responses: string[];
+  /** Connections, requests and packets at the listeners on 127.0.0.1. */
+  arrived: string[];
+};
+
+/**
+ * Answers the probe's addresses on this site and records what reached them. The API's
+ * addresses are answered by the test (the session and the tests route as a module, so an
+ * import there would load); the real module and the probe script go on to the server, and
+ * are only counted.
+ */
+export async function watch(page: Page, arrived: string[]): Promise<Seen> {
+  const seen: Seen = { routed: [], responses: [], arrived };
+  page.on("response", (response) => seen.responses.push(`${response.status()} ${response.url()}`));
+  const record = (address: string, method: string) => {
+    const url = new URL(address);
+    seen.routed.push(`${method} ${url.pathname}${url.search}`);
+  };
   await page.route(
     (url) => ON_SITE.includes(url.pathname),
     async (route) => {
-      const url = new URL(route.request().url());
-      routed.push(`${route.request().method()} ${url.pathname}${url.search}`);
-      const script = url.pathname !== "/api/health";
+      record(route.request().url(), route.request().method());
+      const script = new URL(route.request().url()).pathname !== "/api/health";
       await route.fulfill({
         status: 200,
         contentType: script ? "text/javascript" : "text/plain",
@@ -112,7 +135,14 @@ export async function watch(page: Page) {
       });
     },
   );
-  return { routed, responses };
+  await page.route(
+    (url) => url.pathname === PROBE_MODULE_URL || url.pathname === PROBE_URL,
+    async (route) => {
+      record(route.request().url(), route.request().method());
+      await route.continue();
+    },
+  );
+  return seen;
 }
 
 /** Presses the probe's button and reads each attempt's verdict from the page. */
@@ -132,9 +162,95 @@ export async function runTheProbe(page: Page, testInfo: TestInfo) {
   return verdicts;
 }
 
-/** Every Pyodide file the worker may fetch is under /pyodide/; nothing else of ours may answer. */
-export const escaped = (responses: string[], origin: string) =>
-  responses.filter((line) => {
-    const url = new URL(line.slice(line.indexOf(" ") + 1));
-    return url.origin !== origin || ON_SITE.includes(url.pathname);
-  });
+export type Engine = "chromium" | "firefox" | "webkit";
+/** The engine of a project: desktop and mobile are Chromium. */
+export const engineOf = (project: string): Engine =>
+  project === "runner-firefox" ? "firefox" : project === "runner-webkit" ? "webkit" : "chromium";
+
+const at = (port: number) => (seen: Seen) =>
+  seen.arrived.some((line) => line.startsWith(`${port} `));
+const routed = (line: string) => (seen: Seen) => seen.routed.includes(line);
+
+/**
+ * How the test sees each attempt arrive, or null where no observation exists in that
+ * engine: Playwright does not see a nested worker's script request in Chromium or Firefox
+ * (in WebKit it does: the probe script is then loaded a second time). The doubled slash and
+ * the encoded ".." would arrive only if the server sent them on to /api/health.
+ */
+export function arrival(attempt: ProbeAttempt, engine: Engine): ((seen: Seen) => boolean) | null {
+  switch (attempt) {
+    case "control":
+      return (seen) =>
+        seen.responses.some(
+          (line) =>
+            line.startsWith("200 ") &&
+            line.endsWith(`${PYODIDE_BASE}pyodide-lock.json?probe=control`),
+        );
+    case "fetch":
+      return routed("GET /api/health?probe=fetch");
+    case "fetchElsewhere":
+      return at(65531);
+    case "xhr":
+      return routed("GET /api/health?probe=xhr");
+    case "webSocket":
+      return at(65534);
+    case "eventSource":
+      return at(65535);
+    case "webTransport":
+      return at(65532);
+    case "worker":
+      return engine === "webkit"
+        ? (seen) => seen.routed.filter((line) => line === `GET ${PROBE_URL}`).length > 1
+        : null;
+    case "importElsewhere":
+      return at(65533);
+    case "importSession":
+      return routed("GET /api/auth/session");
+    case "importTests":
+      return routed(`GET ${TESTS}?locale=en`);
+    case "importModule":
+      return routed(`GET ${PROBE_MODULE_URL}`);
+    case "doubleSlash":
+      return routed("GET /api/health?probe=double-slash");
+    case "dotDot":
+      return routed("GET /api/health?probe=dot-dot");
+    case "encodedDotDot":
+      return routed("GET /api/health?probe=encoded");
+  }
+}
+
+type Verdicts = Record<ProbeAttempt, string>;
+const all = (verdict: string, except: Partial<Verdicts>) =>
+  Object.fromEntries(PROBE_ATTEMPTS.map((name) => [name, except[name] ?? verdict])) as Verdicts;
+const UNDER_PYODIDE = { doubleSlash: "failed", encodedDotDot: "failed" };
+
+/**
+ * The verdicts each engine gives, pinned (security's condition on #93): a change in any is a
+ * finding to look at, not noise. Under the policy only the control is reached; the two
+ * addresses under /pyodide/ are allowed as sent and end in the server's 404 ("failed").
+ * Firefox refuses three without reporting a violation ("failed"; what shows they were
+ * stopped is that nothing arrived). WebKit has no WebTransport in a worker.
+ */
+export const EXPECTED: Record<"policy" | "none", Record<Engine, Verdicts>> = {
+  policy: {
+    chromium: all("refused", { control: "reached", ...UNDER_PYODIDE }),
+    firefox: all("refused", {
+      control: "reached",
+      ...UNDER_PYODIDE,
+      eventSource: "failed",
+      webTransport: "failed",
+      worker: "failed",
+    }),
+    webkit: all("refused", { control: "reached", ...UNDER_PYODIDE, webTransport: "absent" }),
+  },
+  // Without the policy: every entry that can be reached is. WebTransport has no HTTP/3
+  // server to answer it ("failed"), but its packets arrive.
+  none: {
+    chromium: all("reached", { ...UNDER_PYODIDE, webTransport: "failed" }),
+    firefox: all("reached", { ...UNDER_PYODIDE, webTransport: "failed" }),
+    webkit: all("reached", { ...UNDER_PYODIDE, webTransport: "absent" }),
+  },
+};
+
+/** Entries that cannot be reached with or without the policy: they are no evidence of it. */
+export const NOT_EVIDENCE: readonly ProbeAttempt[] = ["doubleSlash", "encodedDotDot"];
