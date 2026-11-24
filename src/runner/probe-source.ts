@@ -9,10 +9,12 @@ import { PROBE_URL, PYODIDE_BASE } from "./protocol";
  *
  * Each entry is tried in a worker under the worker's own policy, which must refuse it; the
  * first is the positive control, which the policy allows. Addresses of another origin are
- * on this machine (127.0.0.1), each with its own port so that a browser that reports only
- * the origin of a refused address still says which entry it was; the journey listens on
- * those ports and routes the others, so an entry the policy let through is "reached" and
- * is seen arriving (e2e/runner-probe.spec.ts).
+ * on this machine (127.0.0.1), one port each. An entry is "refused" only when the browser
+ * reported a violation for exactly its address (host, path and query): one report never
+ * covers two entries. An entry the policy let through is "reached" only if what it got
+ * back works (an answer, an open socket, a module that loads); otherwise it is "failed",
+ * so the journeys that run the probe must also look at what arrived, not at the verdict
+ * alone.
  */
 export const PROBE_SOURCE = `// The runner's probe. Tries a fixed list of requests; returns, for each, what happened.
 const BASE = "${PYODIDE_BASE}";
@@ -89,14 +91,12 @@ function attempt(start, address) {
   });
 }
 
-// The browser reported that its policy refused this address (some report only the origin).
+// The browser reported that its policy refused exactly this address: host, path and query.
 function reported(reports, address) {
   return reports.some((uri) => {
     try {
       const seen = new URL(uri);
-      const sameQuery = seen.search === "" || seen.search === address.search;
-      const originOnly = uri.replace(/\\/$/, "") === seen.origin;
-      return seen.host === address.host && (originOnly || (seen.pathname === address.pathname && sameQuery));
+      return seen.host === address.host && seen.pathname === address.pathname && seen.search === address.search;
     } catch {
       return false;
     }

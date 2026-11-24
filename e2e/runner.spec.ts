@@ -906,6 +906,24 @@ test.describe("what the server sends", () => {
       expect(response.headers()["x-frame-options"], address).toBe("DENY");
       expect(response.headers()["x-content-type-options"], address).toBe("nosniff");
     }
+
+    // The exemption is the two scripts' exact addresses, not a prefix (qa on #92): what only
+    // starts like them carries the page policy, and the scripts' own "not found" (another
+    // version) carries it too, set by their route.
+    for (const address of [
+      `/runner/${PYODIDE_VERSION}/probe.mjs/x`,
+      `/runner/${PYODIDE_VERSION}/worker.mjs/x`,
+      `/runner/${PYODIDE_VERSION}/probe.mjsx`,
+      `/runner/${PYODIDE_VERSION}/worker.mjsx`,
+      `/runner/${PYODIDE_VERSION}/probe.mjs.map`,
+      `/runner/${PYODIDE_VERSION}/worker.mjs.map`,
+      "/runner/314.0.7/probe.mjs",
+      "/runner/314.0.7/worker.mjs",
+    ]) {
+      const response = await request.get(address, { maxRedirects: 0 });
+      expect(response.status(), address).toBe(404);
+      expect(response.headers()["content-security-policy"], address).toBe("frame-ancestors 'none'");
+    }
   });
 
   test("copying Pyodide's files leaves the working tree as it was", () => {
@@ -980,6 +998,7 @@ test.describe("one build, promoted", () => {
       // production, does not answer it (decided on the request, not when it was built).
       const probe = await fetch(`${at}${PROBE_URL}`, { redirect: "manual" });
       expect(probe.status).toBe(404);
+      expect(probe.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
       expect(await probe.text()).not.toContain("probe()");
 
       for (const locale of ["en", "ru", "uz"]) {
