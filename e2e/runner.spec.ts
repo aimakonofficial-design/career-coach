@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { PROBE_URL, PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
+import {
+  PROBE_MODULE_URL,
+  PROBE_URL,
+  PYODIDE_BASE,
+  PYODIDE_VERSION,
+  WORKER_URL,
+} from "../src/runner/protocol";
 
 // Plan phase 2, items R1a and R1b (sections 4.2, 4.6 and 11.4): the worker and Pyodide's
 // files as a browser gets them, and the check page with the client in front of the worker.
@@ -1000,6 +1006,9 @@ test.describe("one build, promoted", () => {
       expect(probe.status).toBe(404);
       expect(probe.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
       expect(await probe.text()).not.toContain("probe()");
+      const probeModule = await fetch(`${at}${PROBE_MODULE_URL}`, { redirect: "manual" });
+      expect(probeModule.status).toBe(404);
+      expect(await probeModule.text()).not.toContain("export default");
 
       for (const locale of ["en", "ru", "uz"]) {
         const page = await fetch(`${at}/${locale}/dev/runner`, { redirect: "manual" });

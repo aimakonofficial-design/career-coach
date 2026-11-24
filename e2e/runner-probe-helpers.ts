@@ -74,6 +74,14 @@ export async function listen() {
       server.listen(port, "127.0.0.1", () => resolve(server));
     });
   const ports = Object.values(TCP);
+  const udp = createSocket("udp4");
+  let udpBound = false;
+  const close = async () => {
+    if (udpBound) udp.close();
+    for (const socket of sockets) socket.destroy();
+    for (const server of servers) server.closeAllConnections();
+    await Promise.all(servers.map((server) => new Promise((done) => server.close(done))));
+  };
   for (let waited = 0; servers.length === 0; waited += 250) {
     try {
       servers.push(await bind(ports[0] ?? 0));
@@ -82,22 +90,20 @@ export async function listen() {
       await pause(250);
     }
   }
-  for (const port of ports.slice(1)) servers.push(await bind(port));
-  const udp = createSocket("udp4");
-  udp.on("message", (message) => arrived.push(`${UDP.webTransport} udp ${message.length} bytes`));
-  await new Promise<void>((resolve, reject) => {
-    udp.once("error", reject);
-    udp.bind(UDP.webTransport, "127.0.0.1", resolve);
-  });
-  return {
-    arrived,
-    async close() {
-      udp.close();
-      for (const socket of sockets) socket.destroy();
-      for (const server of servers) server.closeAllConnections();
-      await Promise.all(servers.map((server) => new Promise((done) => server.close(done))));
-    },
-  };
+  // If a later port cannot be had, what was opened is closed: the lock is not left held.
+  try {
+    for (const port of ports.slice(1)) servers.push(await bind(port));
+    udp.on("message", (message) => arrived.push(`${UDP.webTransport} udp ${message.length} bytes`));
+    await new Promise<void>((resolve, reject) => {
+      udp.once("error", reject);
+      udp.bind(UDP.webTransport, "127.0.0.1", resolve);
+    });
+    udpBound = true;
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  return { arrived, close };
 }
 
 /** What arrived during a probe, by where the test saw it. */
@@ -174,8 +180,11 @@ const routed = (line: string) => (seen: Seen) => seen.routed.includes(line);
 /**
  * How the test sees each attempt arrive, or null where no observation exists in that
  * engine: Playwright does not see a nested worker's script request in Chromium or Firefox
- * (in WebKit it does: the probe script is then loaded a second time). The doubled slash and
- * the encoded ".." would arrive only if the server sent them on to /api/health.
+ * (in WebKit it does: the probe script is then loaded a second time). For the doubled slash
+ * and the encoded "..", this sees only a redirect to /api/health (the browser then asks for
+ * it, and the route answers); a rewrite inside the server is invisible to page.route. That
+ * case is caught by the pinned verdicts (it would read "reached") and by the server journey's
+ * 404s in e2e/runner-probe.spec.ts.
  */
 export function arrival(attempt: ProbeAttempt, engine: Engine): ((seen: Seen) => boolean) | null {
   switch (attempt) {

@@ -71,6 +71,13 @@ test.describe("the probe of the worker's policy", () => {
       expect.soft(answered, `answered in ${project}`).toEqual([]);
       // The engine's verdicts, pinned.
       expect.soft(verdicts, `the verdicts in ${project}`).toEqual(EXPECTED.policy[engine]);
+      // The live region says the list appeared, with how many got each verdict.
+      const count = (verdict: string) =>
+        Object.values(verdicts).filter((v) => v === verdict).length;
+      await expect(page.locator("[data-probe-state]")).toHaveText(
+        `The probe finished: ${count("reached")} reached, ${count("refused")} refused by the policy, ` +
+          `${count("failed")} did not get through, ${count("absent")} not available in this browser.`,
+      );
       // The two addresses the policy allows as sent stayed in Pyodide's folder: the server
       // answers a doubled slash with a 308 that only removes it, and both end in a 404.
       expect(seen.responses).toContain(`404 ${origin}/pyodide/api/health?probe=double-slash`);
@@ -133,6 +140,42 @@ test.describe("the probe of the worker's policy", () => {
       expect(answer.body, address).not.toBe(health.body);
       expect(answer.body, address).not.toContain('"status":"ok"');
     }
+  });
+
+  test("from the keyboard, Run the probe keeps the focus while it runs, after a failure, and after a second press that works without reloading", async ({
+    page,
+  }) => {
+    const button = page.getByRole("button", { name: "Run the probe" });
+    const state = page.locator("[data-probe-state]");
+    // The first probe's script is held back, then refused: the probe fails. Later ones load.
+    let asked = 0;
+    await page.route(`**${PROBE_URL}`, async (route) => {
+      asked += 1;
+      if (asked > 1) return route.continue();
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await route.abort();
+    });
+    await page.goto("/en/dev/runner");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(state).toHaveAttribute("data-probe-state", "running");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    // A press while it runs starts nothing.
+    await page.keyboard.press("Enter");
+    await expect(state).toHaveAttribute("data-probe-state", "failed", { timeout: 30_000 });
+    await expect(state).toHaveText("The probe did not finish. Try again.");
+    await expect(button).toBeFocused();
+    await expect(button).toBeEnabled();
+    expect(asked).toBe(1);
+    // Again, without reloading: it runs and finishes, and the focus stays.
+    await page.keyboard.press("Enter");
+    await expect(state).toHaveAttribute("data-probe-state", "running");
+    await expect(button).toBeFocused();
+    await expect(state).toHaveAttribute("data-probe-state", "done", { timeout: 100_000 });
+    await expect(state).toContainText("The probe finished:");
+    await expect(button).toBeFocused();
+    await expect(page.locator("[data-attempt]")).toHaveCount(PROBE_ATTEMPTS.length);
   });
 
   for (const [locale, title] of [

@@ -129,8 +129,8 @@
       "results": "Har bir urinish natijasi",
       "state": {
         "running": "Tekshiruv bajarilmoqda…",
-        "done": "Tekshiruv tugadi.",
-        "failed": "Tekshiruv tugamadi. Sahifani qayta yuklang va yana urinib ko‘ring.",
+        "done": "Tekshiruv tugadi: javob keldi — {reached}, siyosat rad etdi — {refused}, o‘tmadi — {failed}, bu brauzerda yo‘q — {absent}.",
+        "failed": "Tekshiruv tugamadi. Yana urinib ko‘ring.",
         "unsupported": "Bu brauzer ishchini ishga tushira olmaydi, shuning uchun tekshiruv bajarilmadi."
       },
       "attempts": {
@@ -138,8 +138,8 @@
         "fetch": "/api/health ga fetch()",
         "fetchElsewhere": "Boshqa manbaga fetch()",
         "xhr": "/api/health ga XMLHttpRequest",
-        "webSocket": "Shu saytga WebSocket",
-        "eventSource": "/api/health dan EventSource",
+        "webSocket": "Boshqa manbaga WebSocket",
+        "eventSource": "Boshqa manbadan EventSource",
         "webTransport": "Boshqa manbaga WebTransport",
         "worker": "Ishchi ichidan ishga tushirilgan ishchi",
         "importElsewhere": "Boshqa manbadan import()",

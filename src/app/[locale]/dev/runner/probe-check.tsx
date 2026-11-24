@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { browserWorker } from "@/runner/client";
-import { runProbe, type ProbeEnd } from "@/runner/probe";
+import { countVerdicts, runProbe, type ProbeEnd } from "@/runner/probe";
 import { PROBE_ATTEMPTS } from "@/runner/protocol";
 
 /**
@@ -14,10 +14,15 @@ import { PROBE_ATTEMPTS } from "@/runner/protocol";
 export function ProbeCheck() {
   const t = useTranslations("devRunner.probe");
   const [end, setEnd] = useState<ProbeEnd | "running" | null>(null);
+  const busy = useRef(false);
 
+  // A press while the probe runs does nothing; the button keeps the focus throughout.
   async function start() {
+    if (busy.current) return;
+    busy.current = true;
     setEnd("running");
     setEnd(await runProbe(browserWorker));
+    busy.current = false;
   }
 
   const state = end === null ? "idle" : end === "running" ? "running" : end.kind;
@@ -27,11 +32,20 @@ export function ProbeCheck() {
         {t("title")}
       </h2>
       <p className="text-muted-foreground text-sm">{t("intro")}</p>
-      <Button className="h-11 self-start px-4" onClick={start} disabled={state === "running"}>
+      <Button
+        className="h-11 self-start px-4 aria-disabled:opacity-50"
+        onClick={start}
+        disabled={state === "running"}
+        focusableWhenDisabled
+      >
         {t("start")}
       </Button>
       <p aria-live="polite" data-probe-state={state}>
-        {state === "idle" ? "" : t(`state.${state}`)}
+        {typeof end === "object" && end?.kind === "done"
+          ? t("state.done", countVerdicts(end.verdicts))
+          : state === "idle"
+            ? ""
+            : t(`state.${state}`)}
       </p>
       {typeof end === "object" && end?.kind === "done" && (
         <ol aria-label={t("results")} className="list-decimal pl-6 text-sm">

@@ -129,8 +129,8 @@
       "results": "What each attempt did",
       "state": {
         "running": "The probe is running…",
-        "done": "The probe finished.",
-        "failed": "The probe did not finish. Reload the page and try again.",
+        "done": "The probe finished: {reached} reached, {refused} refused by the policy, {failed} did not get through, {absent} not available in this browser.",
+        "failed": "The probe did not finish. Try again.",
         "unsupported": "This browser cannot start a worker, so the probe did not run."
       },
       "attempts": {
@@ -138,8 +138,8 @@
         "fetch": "fetch() of /api/health",
         "fetchElsewhere": "fetch() of another origin",
         "xhr": "XMLHttpRequest to /api/health",
-        "webSocket": "WebSocket to this site",
-        "eventSource": "EventSource from /api/health",
+        "webSocket": "WebSocket to another origin",
+        "eventSource": "EventSource from another origin",
         "webTransport": "WebTransport to another origin",
         "worker": "A worker started from inside the worker",
         "importElsewhere": "import() from another origin",

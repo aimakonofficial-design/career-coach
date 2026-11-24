@@ -5,9 +5,9 @@
  * and nothing this worker says reaches the runner.
  */
 import type { WorkerLike } from "./client";
-import { parseProbeMessage, type ProbeVerdict } from "./protocol";
+import { parseProbeMessage, PROBE_VERDICTS, type ProbeVerdict } from "./protocol";
 
-/** Fourteen attempts of at most 5 seconds each, and 2 seconds for the browser's reports. */
+/** Fifteen attempts of at most 5 seconds each, and 2 seconds for the browser's reports. */
 export const PROBE_LIMIT_MS = 90_000;
 
 export type ProbeEnd =
@@ -40,4 +40,11 @@ export function runProbe(createWorker: () => WorkerLike | null): Promise<ProbeEn
     };
     worker.postMessage({ type: "probe" });
   });
+}
+
+/** How many attempts got each verdict, for the sentence that announces the result. */
+export function countVerdicts(verdicts: readonly ProbeVerdict[]): Record<ProbeVerdict, number> {
+  const counts = Object.fromEntries(PROBE_VERDICTS.map((verdict) => [verdict, 0]));
+  for (const verdict of verdicts) counts[verdict] = (counts[verdict] ?? 0) + 1;
+  return counts as Record<ProbeVerdict, number>;
 }

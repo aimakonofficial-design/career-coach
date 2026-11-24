@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRunner, type RunnerState, type WorkerLike } from "../src/runner/client";
-import { PROBE_LIMIT_MS, runProbe } from "../src/runner/probe";
+import { countVerdicts, PROBE_LIMIT_MS, runProbe } from "../src/runner/probe";
 import {
   parseProbeMessage,
   PROBE_ATTEMPTS,
@@ -137,5 +137,17 @@ describe("where the probe can be started (condition 6)", () => {
     const page = files.find(({ name }) => name === "app/[locale]/dev/runner/page.tsx")?.text ?? "";
     expect(page).toContain("if (!isLocalStage(getEnv())) notFound();");
     expect(page).toContain('export const dynamic = "force-dynamic";');
+  });
+});
+
+describe("the sentence that announces the result", () => {
+  it("counts each verdict, zero included", () => {
+    expect(countVerdicts(["reached", "refused", "refused", "failed"])).toEqual({
+      reached: 1,
+      refused: 2,
+      failed: 1,
+      absent: 0,
+    });
+    expect(countVerdicts([])).toEqual({ reached: 0, refused: 0, failed: 0, absent: 0 });
   });
 });
