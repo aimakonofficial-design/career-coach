@@ -202,8 +202,9 @@ that raises. The learner is told "check 2 of 5 failed", so what counts as a chec
   `for`, `if`, `with`. If a setup statement raises, the learner is shown that statement and
   the error, with no check number.
 - **Every `assert` is a top-level statement** [owner decision 2026-11-22, `docs/decisions/0013`,
-  item 5]. An `assert` inside a `try`, `except`, `else`, `finally`, `for`, `while`, `if`,
-  `match`, `with`, a function or a class is a validator error.
+  item 5]. An `assert` inside a `try`, `except`, `except*`, `else` (also the `else` of a loop),
+  `finally`, `for`, `while`, `if`, `elif`, `match`, `with`, `async def`, `async for`,
+  `async with`, a function or a class is a validator error.
 - **To check that code raises,** define a small helper in the tests that calls the code and
   returns what happened (the exception's type name, or `'no error'`), then assert on its
   result at the top level: `assert outcome(bad) == 'ValueError', 'ValueError must propagate'`.
@@ -336,10 +337,10 @@ From the platform spec [SPEC 6, SPEC 15]:
 - The pedagogy reviewer finds nothing left to fix; the review log is saved with the course.
 - Content cannot be published unless `pnpm content:validate` passes. It runs every structure
   rule and then executes every quiz snippet, lesson example, exercise solution and test.
-  `--no-exec` runs the structure rules only (a second or less), `--course <id>` checks one
-  course. In CI the structure rules and the build run on every pull request; the execution
-  runs when the content, the runner or the validator change, and every night on `main`
-  (decision 0010).
+  `--no-exec` runs the structure rules plus X10, which parses exercise tests with Python and
+  runs no course code (a few seconds), `--course <id>` checks one course. In CI the
+  structure rules and the build run on every pull request; the execution runs when the
+  content, the runner or the validator change, and every night on `main` (decision 0010).
 - "Every URL responds" is checked by `pnpm content:check-urls`, which the "Content links"
   workflow runs every Monday and when content changes on `main`, never on a pull request.
   A link is dead when its page answers 404 or 410 or its host does not exist; a site that

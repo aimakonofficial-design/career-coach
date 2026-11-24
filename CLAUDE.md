@@ -1,33 +1,32 @@
 # Career Coach platform
 
-A coaching platform that takes a learner from a questionnaire to a personal path, two-pane
-lessons with instant checking, and career coaching. The full specification is `docs/SPEC.md`:
-read it before any work. When the spec and the code disagree, stop and ask; spec changes are
-made in `docs/SPEC.md` first, then built.
+A coaching platform that takes a learner from a questionnaire to a personal path, two-pane lessons
+with instant checking, and career coaching. The full specification is `docs/SPEC.md`: read it before
+any work. When the spec and the code disagree, stop and ask; spec changes are made in `docs/SPEC.md`
+first, then built.
 
 ## Stack
 
-Next.js 15 (App Router) · TypeScript strict · Tailwind 4 · shadcn/ui (Base UI) · Prisma 7 +
-Postgres · Auth.js v5 (magic link, Google) · next-intl (en, ru, uz) · Vitest · Playwright ·
-Sentry · pnpm.
+Next.js 15 (App Router) · TypeScript strict · Tailwind 4 · shadcn/ui (Base UI) · Prisma 7 + Postgres
+· Auth.js v5 (magic link, Google) · next-intl (en, ru, uz) · Vitest · Playwright · Sentry · pnpm.
 
 ## Commands
 
-| Command                                        | What it does                                                                                                                                                            |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                     | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                                                           |
-| `pnpm typecheck` / `pnpm lint` / `pnpm format` | tsc, ESLint (zero warnings), Prettier                                                                                                                                   |
-| `pnpm test` / `pnpm test:coverage`             | Vitest; coverage gate is 85% on `src/server`                                                                                                                            |
-| `pnpm test:e2e`                                | Playwright, desktop and mobile projects; starts its own server                                                                                                          |
-| `pnpm db:migrate`                              | Create and apply a migration in development (then write its `down.sql`)                                                                                                 |
-| `pnpm db:deploy`                               | Apply migrations (CI, staging, production)                                                                                                                              |
-| `scripts/check-migrations.sh`                  | Up, down, up on a scratch database (name must contain `_test`)                                                                                                          |
-| `pnpm db:backup` / `pnpm db:restore`           | See `docs/runbook.md`; also there: `pnpm course-access`, who may open which courses (decision 0010)                                                                     |
-| `docker compose up -d`                         | Local Postgres on :5433                                                                                                                                                 |
-| `pnpm content:validate`                        | Every content rule, and runs all course code in Pyodide (about 100 s locally, many minutes in CI); `--no-exec` for structure rules only, `--course <id>` for one course |
-| `pnpm content:build`                           | Compiles `content/` into `.content/` (server-only, git-ignored); runs before `dev` and `build`                                                                          |
-| `pnpm test:content`                            | Tests that start real Pyodide interpreters                                                                                                                              |
-| `pnpm content:verify-wheels`                   | Checks the packages Pyodide downloaded against the hashes in its `pyodide-lock.json`                                                                                    |
+| Command                                               | What it does                                                                                                                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm dev`                                            | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                                                                                                                                    |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format`        | tsc, ESLint (zero warnings), Prettier                                                                                                                                                                                                            |
+| `pnpm test` / `pnpm test:coverage`                    | Vitest; coverage gate is 85% on `src/server`                                                                                                                                                                                                     |
+| `pnpm test:e2e`                                       | Playwright, desktop and mobile projects; starts its own server                                                                                                                                                                                   |
+| `pnpm db:migrate`                                     | Create and apply a migration in development (then write its `down.sql`)                                                                                                                                                                          |
+| `pnpm db:deploy`                                      | Apply migrations (CI, staging, production)                                                                                                                                                                                                       |
+| `scripts/check-migrations.sh`                         | Up, down, up on a scratch database (name must contain `_test`)                                                                                                                                                                                   |
+| `pnpm db:backup` / `pnpm db:restore`                  | See `docs/runbook.md`; also there: `pnpm course-access`, who may open which courses (decision 0010)                                                                                                                                              |
+| `docker compose up -d`                                | Local Postgres on :5433                                                                                                                                                                                                                          |
+| `pnpm content:validate`                               | Every content rule, and runs all course code in Pyodide (about 100 s locally, many minutes in CI); `--no-exec` for the structure rules plus X10, which parses exercise tests with Python and runs no course code, `--course <id>` for one course |
+| `pnpm content:build` / `pnpm content:kept-ids <base>` | Compiles `content/` into `.content/` (server-only, git-ignored); runs before `dev` and `build`. `kept-ids` fails when a deliverable id or course published on the base is neither kept nor retired                                               |
+| `pnpm test:content`                                   | Tests that start real Pyodide interpreters                                                                                                                                                                                                       |
+| `pnpm content:verify-wheels`                          | Checks the packages Pyodide downloaded against the hashes in its `pyodide-lock.json`                                                                                                                                                             |
 
 ## Folder layout
 
@@ -82,17 +81,17 @@ e2e/                  Playwright journeys
 
 - Start a session with: read this file and `docs/SPEC.md`, run the tests, then continue.
 - Each phase starts with the **architect** writing `docs/plans/phase-N.md`.
-- Loop per plan item: implementer builds on a branch → **qa** and **reviewer** review in
-  parallel → implementer fixes → both sign off on the final commit → squash-merge.
-  **security** audits before phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
+- Loop per plan item: implementer builds on a branch → **qa** and **reviewer** review in parallel →
+  implementer fixes → both sign off on the final commit → squash-merge. **security** audits before
+  phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
 - PRs under 400 changed lines of production code; tests, fixtures, schemas, lock files,
   generated files and hash manifests are excluded (owner, 2026-11-19 and 2026-11-22). Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Do not
   touch unrelated files. Never force-push a pushed branch: merge `main` into it. At most two plan items are built or fixed by implementer agents at the same time, each with its reviewer, qa and (where marked) security agents (owner, 2026-11-21; `docs/decisions/0012`). Models (owner, 2026-11-23; the `model` field of each file in `.claude/agents/`): the main session, architect, security and reviewer stay on Fable; qa, implementer, designer and growth writers run on `claude-opus-5-5`; content-validator, translator, project-manager and any docs-only or plan-update work on `claude-sonnet-5-5`. If a PR from an Opus implementer gets more than two must-fix findings in one review round, the status note says so, so the owner can revisit the assignment.
-- An architectural decision gets a file in `docs/decisions/` (`NNNN-title.md`: context,
-  decision, consequences). Update `docs/` when behaviour changes, and keep `docs/plans/` and
-  `docs/decisions/` current: they are how the owner reads what happened.
-- Content, growth and business agents write files that are reviewed like code. No agent
-  publishes anything to customers directly.
+- An architectural decision gets a file in `docs/decisions/` (`NNNN-title.md`: context, decision,
+  consequences). Update `docs/` when behaviour changes, and keep `docs/plans/` and `docs/decisions/`
+  current: they are how the owner reads what happened.
+- Content, growth and business agents write files that are reviewed like code. No agent publishes
+  anything to customers directly.
 
 ## Autonomy and hard stops (owner, 2026-11-19; full text in `docs/decisions/0007`)
 
@@ -112,16 +111,16 @@ removing a quality gate; changing prices, plans, legal texts or terms. Deleting 
 
 ## Definition of done
 
-Plan item implemented · unit and e2e tests exist and pass · reviewer and qa signed off · works in en,
-ru and uz · works on a phone · errors actionable · logged and measurable (PostHog event or
-admin metric, from Phase 6) · docs updated.
+Plan item implemented · unit and e2e tests exist and pass · reviewer and qa signed off · works in
+en, ru and uz · works on a phone · errors actionable · logged and measurable (PostHog event or admin
+metric, from Phase 6) · docs updated.
 
 ## CI gates (a PR cannot merge if any fails)
 
-Typecheck · ESLint and Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and
-mobile · Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit` with no
-high-severity findings · migrations up/down/up on a fresh database and no schema drift ·
-`pnpm content:validate --no-exec` and `pnpm content:build` on every PR · course code
+Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile ·
+Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit`, no high-severity findings ·
+migrations up/down/up on a fresh database and no schema drift · `pnpm content:validate --no-exec`,
+`pnpm content:kept-ids <base>` and `pnpm content:build` on every PR · course code
 (`pnpm content:validate`, `pnpm test:content`) when content, the runner or the validator change,
 and nightly on `main` (`docs/decisions/0010`). Do not propose relaxing a gate to move faster.
 
@@ -130,20 +129,21 @@ and nightly on `main` (`docs/decisions/0010`). Do not propose relaxing a gate to
 - **Prisma 7**: the datasource URL lives in `prisma.config.ts`, not the schema; the client is
   generated into `src/generated/prisma` and needs the `@prisma/adapter-pg` driver adapter.
   `prisma migrate dev` no longer runs `generate`; `pnpm install` does (postinstall).
-- **Auth.js server actions**: call `signIn(..., { redirect: false })` and redirect yourself;
-  letting it redirect through `/api/auth/*` strands the client router.
-- **`APP_ENV`** (development | test | staging | production) is the deployment stage and
-  defaults to production when unset. Console and file magic links work only on
-  development/test. `NODE_ENV` is not a safe signal: `next start` is always production.
+- **Auth.js server actions**: call `signIn(..., { redirect: false })` and redirect yourself; letting
+  it redirect through `/api/auth/*` strands the client router.
+- **`APP_ENV`** (development | test | staging | production) is the deployment stage and defaults to
+  production when unset. Console and file magic links work only on development/test. `NODE_ENV` is
+  not a safe signal: `next start` is always production.
 - **Sentry v11**: `withSentryConfig` is imported from `@sentry/nextjs/config`.
-- **Local Postgres**: `.env` decides which one you use. `pg_dump` must be at least the
-  server's major version.
-- **Where code runs** (SPEC section 6; `docs/decisions/0006`). The validator and the build
-  run course code from the repository in Pyodide under Node. That prevents accidents and is
-  not a sandbox, so it runs only content that passed review in a pull request, and the CI job
-  that runs it never holds secrets or write access. Code written by a learner runs in exactly
-  two places: Pyodide in the learner's own browser, and the isolated container runner for
-  torch exercises. Learner code never runs in the validator, the build, or any server
-  process of the web app.
-- These libraries move quickly; check the installed package's types or docs before assuming
-  an API from memory.
+- **Local Postgres**: `.env` decides which one you use. `pg_dump` must be ≥ the server's major version.
+- **Where code runs** (SPEC section 6; `docs/decisions/0006`). The validator and the build run
+  course code from the repository in Pyodide under Node. That prevents accidents and is not a
+  sandbox, so it runs only content that passed review in a pull request, and the CI job that runs it
+  never holds secrets or write access. Parsing and compiling course code with Python's own parser
+  (validator rule X10) is not running it: it happens in a worker thread of the validator, with and
+  without `--no-exec`, on content that has not been reviewed yet, and executes no statement of that
+  content. Code written by a learner runs in exactly two places: Pyodide in the learner's own
+  browser, and the isolated container runner for torch exercises. Learner code never runs in the
+  validator, the build, or any server process of the web app.
+- These libraries move quickly; check the installed package's types or docs before assuming an API
+  from memory.
