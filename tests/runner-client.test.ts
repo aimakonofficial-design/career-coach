@@ -694,9 +694,13 @@ describe("streamed output (plan 4.2 'Output', R3)", () => {
 
   it("what came in the last moment before a timeout is told before the run ends, and stays", async () => {
     const { run, told, worker } = running();
+    vi.advanceTimersByTime(RUN_LIMIT_MS - 50);
     worker?.say(out(1, "before the end\n"));
-    vi.advanceTimersByTime(RUN_LIMIT_MS);
-    expect(told.at(-1)?.stdout).toEqual({ text: "before the end\n", cut: false });
+    // The limit comes 50 ms later, before the next update would: it is told then, at once.
+    vi.advanceTimersByTime(50);
+    expect(told).toEqual([
+      { stdout: { text: "before the end\n", cut: false }, stderr: { text: "", cut: false } },
+    ]);
     expect(await run).toEqual({ kind: "timeout" });
     // The worker is gone; nothing it could still say is read.
     worker?.say(out(1, "late\n"));
