@@ -292,6 +292,73 @@ describe("course rules", () => {
     ).toEqual([]);
   });
 
+  describe("C4: deliverable ids (plan item DK1)", () => {
+    /** Two items, d01 and d02, in English and Russian; then `change`. */
+    const two = (change: (course: CourseSource) => void) => (e: CourseEntry) => {
+      const course = e.course!;
+      for (const list of [course.deliverables.en, course.deliverables.ru!]) {
+        list.push({ ...structuredClone(list[0]!), id: "d02" });
+      }
+      change(course);
+    };
+
+    it("two items with their own ids, in the same order in every locale, are fine; uz may be absent", () => {
+      expect(errors(two(() => {}))).toEqual([]);
+    });
+
+    it("a duplicate id in English", () => {
+      expect(
+        errors(
+          two((c) => {
+            c.deliverables.en[1]!.id = "d01";
+            c.deliverables.ru![1]!.id = "d01";
+          }),
+        ),
+      ).toEqual([
+        `error C4 ${courseFile} /deliverables/en/1/id: "d01" is already the id of /deliverables/en/0; each deliverable needs its own id`,
+      ]);
+    });
+
+    it("a locale whose ids differ from English", () => {
+      expect(errors(two((c) => void (c.deliverables.ru![1]!.id = "d03")))).toEqual([
+        `error C4 ${courseFile} /deliverables/ru/1/id: is "d03", English has "d02" here; every locale lists the same ids in the same order`,
+      ]);
+    });
+
+    it("a locale whose order differs from English", () => {
+      expect(errors(two((c) => void c.deliverables.ru!.reverse()))).toEqual([
+        `error C4 ${courseFile} /deliverables/ru/0/id: is "d02", English has "d01" here; every locale lists the same ids in the same order`,
+        `error C4 ${courseFile} /deliverables/ru/1/id: is "d01", English has "d02" here; every locale lists the same ids in the same order`,
+      ]);
+    });
+
+    it("a locale whose length differs from English (C3, ids not compared then)", () => {
+      expect(errors(two((c) => void c.deliverables.ru!.pop()))).toEqual([
+        `error C3 ${courseFile} /deliverables/ru: has 1 deliverables, English has 2`,
+      ]);
+    });
+
+    it("an uz list is held to the same ids", () => {
+      expect(
+        errors(
+          two((c) => {
+            c.deliverables.uz = structuredClone(c.deliverables.en);
+            c.deliverables.uz[0]!.id = "d09";
+          }),
+        ),
+      ).toEqual([
+        `error C4 ${courseFile} /deliverables/uz/0/id: is "d09", English has "d01" here; every locale lists the same ids in the same order`,
+      ]);
+    });
+
+    it("a retired id that is also a live id", () => {
+      expect(errors(two((c) => void (c.retired_deliverable_ids = ["d03", "d02"])))).toEqual([
+        `error C4 ${courseFile} /retired_deliverable_ids/1: "d02" is retired, but /deliverables/en/1 still uses it; a retired id is never used again`,
+      ]);
+      expect(errors(two((c) => void (c.retired_deliverable_ids = ["d03"])))).toEqual([]);
+    });
+  });
+
   it("skips a course whose course.json did not load", () => {
     expect(run((e) => void (e.course = null))).toEqual([]);
   });

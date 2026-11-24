@@ -1,11 +1,15 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildContent } from "../scripts/content/build";
 import { practiceFingerprint, quizItemFingerprint, screenFingerprint } from "@/content/fingerprint";
-import type { PracticeTaskSource, QuizItemSource, ScreenSource } from "@/content/types";
-import { deliverableKey } from "@/content/deliverable-key";
+import type {
+  CourseSource,
+  PracticeTaskSource,
+  QuizItemSource,
+  ScreenSource,
+} from "@/content/types";
 import { createContentStore } from "@/server/content";
 import { contentFingerprints } from "@/server/fingerprints";
 
@@ -14,18 +18,26 @@ const course = "w01-fixture-course";
 const base = mkdtempSync(path.join(tmpdir(), "fingerprints-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
-/** The fixture course, built as `pnpm content:build` builds it. */
-function built() {
-  const root = path.join(base, "content");
+/** The fixture course, built as `pnpm content:build` builds it, after `change` to its course.json. */
+function built(change?: (course: CourseSource) => void) {
+  const root = mkdtempSync(path.join(base, "content-"));
   cpSync(path.join(repo, "tests/fixtures/content"), root, { recursive: true });
+  if (change) {
+    const file = path.join(root, "courses", course, "course.json");
+    const source = JSON.parse(readFileSync(file, "utf8")) as CourseSource;
+    change(source);
+    writeFileSync(file, JSON.stringify(source));
+  }
   cpSync(path.join(repo, "content/schemas"), path.join(root, "schemas"), { recursive: true });
   rmSync(path.join(root, "schemas", "not-executed.json"), { force: true });
   rmSync(path.join(root, "html-cases"), { recursive: true });
-  buildContent(root, path.join(base, ".content"));
+  const out = `${root}.out`;
+  buildContent(root, out);
   const source = <T>(file: string) =>
     JSON.parse(readFileSync(path.join(root, "courses", course, file), "utf8")) as T;
   return {
-    store: createContentStore(path.join(base, ".content")),
+    out,
+    store: createContentStore(out),
     screens: source<ScreenSource[]>("screens.en.json"),
     tasks: source<PracticeTaskSource[]>("practice.en.json"),
     quiz: source<QuizItemSource[]>("quiz.en.json"),
@@ -58,12 +70,56 @@ describe("contentFingerprints", () => {
     expect(store.getQuiz("ru", "w99-none")).toBeNull();
   });
 
-  it("gives a course's checklist keys from its English deliverables, in order (plan item D2)", () => {
+  it("gives a course's checklist keys: its English deliverables' ids, in order (plan item DK1)", () => {
     const english = store.getCourse("en", course)?.deliverables ?? [];
-    expect(english.length).toBeGreaterThan(0);
-    expect(fingerprints.projectItems(course)).toEqual(
-      english.map((item) => ({ key: deliverableKey(item), kind: item.kind })),
+    expect(english.map((item) => item.id)).toEqual(["d01"]);
+    expect(store.getCourse("ru", course)?.deliverables.map((item) => item.id)).toEqual(["d01"]);
+    expect(fingerprints.projectItems(course)).toEqual([{ key: "d01", kind: "build" }]);
+  });
+
+  it("keeps every key when a title changes or the items are reordered", () => {
+    const second = (c: CourseSource) => {
+      for (const list of [c.deliverables.en, c.deliverables.ru!]) {
+        list.push({ ...structuredClone(list[0]!), id: "d02", kind: "learn", title: "Second" });
+      }
+    };
+    const before = contentFingerprints(built(second).store).projectItems(course);
+    expect(before).toEqual([
+      { key: "d01", kind: "build" },
+      { key: "d02", kind: "learn" },
+    ]);
+    const retitled = built((c) => {
+      second(c);
+      c.deliverables.en[0]!.title = "A tiny repository, renamed";
+    });
+    expect(contentFingerprints(retitled.store).projectItems(course)).toEqual(before);
+    const reordered = built((c) => {
+      second(c);
+      c.deliverables.en.reverse();
+      c.deliverables.ru!.reverse();
+    });
+    expect(contentFingerprints(reordered.store).projectItems(course)).toEqual(
+      [...before!].reverse(),
     );
+  });
+
+  it("gives no checklist for a course whose compiled ids break the rules (checked again on read)", () => {
+    // The build refuses such content; this is compiled output changed after the build.
+    const { out } = built();
+    const file = path.join(out, "en", "courses", course, "course.json");
+    const compiled = readFileSync(file, "utf8");
+    const reader = (edit: (deliverables: { id: string }[]) => void) => {
+      const value = JSON.parse(compiled) as { deliverables: { id: string }[] };
+      edit(value.deliverables);
+      writeFileSync(file, JSON.stringify(value));
+      return contentFingerprints(createContentStore(out));
+    };
+    const repeated = reader((list) => void list.push(structuredClone(list[0]!)));
+    expect(repeated.projectItems(course)).toBeUndefined();
+    expect(
+      reader((list) => void (list[0]!.id = "constructor")).projectItems(course),
+    ).toBeUndefined();
+    expect(reader(() => {}).projectItems(course)).toEqual([{ key: "d01", kind: "build" }]);
   });
 
   it("answers undefined for what the content does not have", () => {

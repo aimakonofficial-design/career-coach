@@ -13,7 +13,7 @@ vi.mock("@/server/env", async (original) => ({
 
 import { dynamic, GET } from "../src/app/runner/[version]/worker.mjs/route";
 import * as route from "../src/app/runner/[version]/worker.mjs/route";
-import { PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
+import { PROBE_URL, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
 import { WORKER_SOURCE } from "../src/runner/worker-source";
 
 const ORIGIN = "https://app.example.test";
@@ -76,7 +76,7 @@ describe("GET /runner/<version>/worker.mjs", () => {
       env.get = get;
       const response = await call(new Request(url));
       expect(response.status).toBe(500);
-      expect(response.headers.get("content-security-policy")).toBeNull();
+      expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       const body = await response.text();
@@ -103,14 +103,17 @@ describe("GET /runner/<version>/worker.mjs", () => {
       env.get = () => ({ APP_ORIGIN: bad });
       const response = await call(new Request(url));
       expect(response.status, bad).toBe(500);
-      expect(response.headers.get("content-security-policy"), bad).toBeNull();
+      expect(response.headers.get("content-security-policy"), bad).toBe("frame-ancestors 'none'");
     }
-    expect(
-      readFileSync(
-        path.resolve(import.meta.dirname, "../src/app/runner/[version]/worker.mjs/route.ts"),
-        "utf8",
-      ),
-    ).not.toContain("'self'");
+    for (const file of [
+      "../src/app/runner/[version]/worker.mjs/route.ts",
+      "../src/app/runner/[version]/probe.mjs/route.ts",
+      "../src/server/runner-script.ts",
+    ]) {
+      expect(readFileSync(path.resolve(import.meta.dirname, file), "utf8"), file).not.toContain(
+        "'self'",
+      );
+    }
   });
 
   it("a wrong version is 404, whatever it looks like, and is the same for all of them", async () => {
@@ -126,7 +129,9 @@ describe("GET /runner/<version>/worker.mjs", () => {
     for (const version of wrong) {
       const response = await call(new Request(url), version);
       expect(response.status, version).toBe(404);
-      expect(response.headers.get("content-security-policy"), version).toBeNull();
+      expect(response.headers.get("content-security-policy"), version).toBe(
+        "frame-ancestors 'none'",
+      );
       expect(await response.text(), version).toBe("Not found");
     }
   });
@@ -143,7 +148,9 @@ describe("GET /runner/<version>/worker.mjs", () => {
     ]) {
       const response = await call(new Request(`${ORIGIN}${spelled}`));
       expect(response.status, spelled).toBe(404);
-      expect(response.headers.get("content-security-policy"), spelled).toBeNull();
+      expect(response.headers.get("content-security-policy"), spelled).toBe(
+        "frame-ancestors 'none'",
+      );
       expect(await response.text(), spelled).toBe("Not found");
     }
     for (const same of [`${WORKER_URL}/`, `${WORKER_URL}?x=1`, `${WORKER_URL}#x`]) {
@@ -161,10 +168,9 @@ describe("GET /runner/<version>/worker.mjs", () => {
 
 describe("the worker's text", () => {
   it("is short, plain JavaScript that imports nothing from the application", () => {
-    expect(WORKER_SOURCE.split("\n").length).toBeLessThan(100);
-    // Its only import is Pyodide's loader, from the versioned path the policy allows.
-    const imports = WORKER_SOURCE.match(/\bimport\s*\(([^)]*)\)|\bimport\s[^;]*;/g) ?? [];
-    expect(imports).toEqual(['import(BASE + "pyodide.mjs")']);
+    // Under 104 lines: 100 before the probe branch, which the security agent allowed four
+    // lines and no more (ruling of 2026-11-23; plan 4.2). The three pins below go with it.
+    expect(WORKER_SOURCE.split("\n").length).toBeLessThan(104);
     // What it reads of a message: the harness, and a run's id and parts. Nothing else.
     const read = [...WORKER_SOURCE.matchAll(/\bmessage\.(\w+)/g)].map((match) => match[1]);
     expect([...new Set(read)].sort()).toEqual(["harness", "id", "parts", "type"]);
@@ -175,5 +181,34 @@ describe("the worker's text", () => {
     expect(WORKER_SOURCE).not.toMatch(/importScripts|\beval\b|Function\(|https?:\/\//);
     // ASCII only: the response names no charset.
     expect(WORKER_SOURCE).toMatch(/^[\x09\x0a\x20-\x7e]*$/);
+  });
+
+  // The security agent's three pins on the probe branch (plan 4.6). A change to any of
+  // them goes back to the security agent.
+  it("holds exactly two imports: Pyodide's loader, and the probe script from its fixed address", () => {
+    const imports = WORKER_SOURCE.match(/\bimport\b[^\n]*/g) ?? [];
+    expect(imports.map((line) => /\bimport\s*\([^)]*\)/.exec(line)?.[0])).toEqual([
+      'import(BASE + "pyodide.mjs")',
+      "import(PROBE)",
+    ]);
+    expect(WORKER_SOURCE).toContain(`const PROBE = "${PROBE_URL}";\n`);
+    expect(PROBE_URL).toBe(`/runner/${PYODIDE_VERSION}/probe.mjs`);
+    // PROBE is named once more, in the branch, and nowhere else.
+    expect(WORKER_SOURCE.match(/\bPROBE\b/g)).toHaveLength(2);
+  });
+
+  it("has the probe branch exactly as ruled, and nowhere else posts a probe result", () => {
+    const branch = [
+      '  } else if (message.type === "probe" && !started) {',
+      "    started = true; // No init after a probe, so no run: a probe never shares a worker with a program.",
+      '    post({ type: "probe", results: await (await import(PROBE)).probe() });',
+      '  } else if (message.type === "run" && run && ',
+    ].join("\n");
+    expect(WORKER_SOURCE).toContain(branch);
+    expect(WORKER_SOURCE.match(/"probe"/g)).toHaveLength(2);
+    // The branch follows init's, so init is accepted only while nothing has started either.
+    expect(WORKER_SOURCE).toContain(
+      'if (message.type === "init" && !started && typeof message.harness === "string") {',
+    );
   });
 });

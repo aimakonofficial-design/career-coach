@@ -24,6 +24,9 @@ const patternMessages: Record<string, string> = {
   "^w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$":
     "must be a course id: w, two digits, then lowercase words joined by hyphens (w01-like-this)",
   "^https?://": "must be a web address starting with http:// or https://",
+  "^[a-z][a-z0-9]*(-[a-z0-9]+)*$":
+    "must be a deliverable id: lowercase letters and digits, words joined by single hyphens, starting with a letter (d01, setup-2)",
+  "[0-9]": "must contain a digit (d01, not a bare word)",
 };
 
 function describe(error: ErrorObject): string {
@@ -32,7 +35,14 @@ function describe(error: ErrorObject): string {
     case "additionalProperties":
       return `unknown key "${String(params.additionalProperty)}"`;
     case "required":
-      return `missing "${String(params.missingProperty)}"`;
+      return params.missingProperty === "id" && /^\/deliverables\//.test(error.instancePath)
+        ? 'missing "id": give each deliverable a stable id such as "d01" (docs/content-spec.md, section 1.1)'
+        : `missing "${String(params.missingProperty)}"`;
+    case "minLength":
+    case "maxLength": {
+      const word = error.keyword === "minLength" ? "at least" : "at most";
+      return `must be ${word} ${String(params.limit)} characters long (has ${String(error.data).length})`;
+    }
     case "enum":
       return `must be one of: ${(params.allowedValues as unknown[]).join(", ")}`;
     case "false schema":

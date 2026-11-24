@@ -14,6 +14,8 @@ export type Report = {
   lessonsPending: string[];
   /** What happened to code. A run that executed nothing must say so. */
   execution: Execution;
+  /** Exercise tests (one per locale) checked by rule X10; null when Python could not start. */
+  testsChecked: number | null;
 };
 
 export type Execution =
@@ -25,6 +27,7 @@ export function buildReport(
   courses: number,
   findings: readonly Finding[],
   execution: Execution,
+  testsChecked: number | null,
 ): Report {
   const sorted = sortFindings(findings);
   const counts = countFindings(sorted);
@@ -35,6 +38,7 @@ export function buildReport(
     findings: sorted,
     lessonsPending: sorted.filter(isPending).map((f) => f.course ?? ""),
     execution,
+    testsChecked,
   };
 }
 
@@ -78,6 +82,9 @@ export function formatReport(report: Report): string {
   const { counts } = report;
   lines.push(
     "",
+    report.testsChecked === null
+      ? "Top-level asserts (X10): not checked; Python could not start (see the X10 error)."
+      : `Top-level asserts (X10): ${plural(report.testsChecked, "exercise test")} checked.`,
     report.execution.status === "skipped"
       ? "Code execution: skipped (--no-exec). No code was verified."
       : `Code execution: ${report.execution.executed} executed · ` +

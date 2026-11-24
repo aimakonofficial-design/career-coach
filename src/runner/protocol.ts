@@ -11,11 +11,41 @@ export const PYODIDE_VERSION = "314.0.8";
 export const PYODIDE_BASE = `/pyodide/${PYODIDE_VERSION}/`;
 /** The worker's script, served with its own content security policy. */
 export const WORKER_URL = `/runner/${PYODIDE_VERSION}/worker.mjs`;
+/** The probe script (plan 4.6), imported by a worker whose first message is "probe". */
+export const PROBE_URL = `/runner/${PYODIDE_VERSION}/probe.mjs`;
 
 /** The harness's job is built by the worker from `parts` alone: nothing else is sent. */
 export type ToWorker =
   /** The first message: the Python harness. The worker tests itself, then loads Pyodide. */
-  { type: "init"; harness: string } | { type: "run"; id: number; parts: SnippetPart[] };
+  | { type: "init"; harness: string }
+  | { type: "run"; id: number; parts: SnippetPart[] }
+  /** The first and only message to a worker started for the probe, on /dev/runner only. */
+  | { type: "probe" };
+
+/** The probe's fixed list, in its order (src/runner/probe-source.ts has the addresses). */
+export const PROBE_ATTEMPTS = [
+  "control",
+  "fetch",
+  "fetchElsewhere",
+  "xhr",
+  "webSocket",
+  "eventSource",
+  "webTransport",
+  "worker",
+  "importElsewhere",
+  "importSession",
+  "importTests",
+  "doubleSlash",
+  "dotDot",
+  "encodedDotDot",
+] as const;
+export type ProbeAttempt = (typeof PROBE_ATTEMPTS)[number];
+/**
+ * What happened to one attempt: it got an answer; it did not, and the browser reported that
+ * its policy refused it; it did not, with no such report; or the browser has no such thing.
+ */
+export const PROBE_VERDICTS = ["reached", "refused", "failed", "absent"] as const;
+export type ProbeVerdict = (typeof PROBE_VERDICTS)[number];
 
 /**
  * What the worker's "progress" counts up to: the bytes of the files Pyodide fetches while

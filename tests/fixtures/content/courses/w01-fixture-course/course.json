@@ -13,6 +13,7 @@
   "deliverables": {
     "en": [
       {
+        "id": "d01",
         "kind": "build",
         "title": "A tiny repository",
         "note": "Public from the start.",
@@ -21,6 +22,7 @@
     ],
     "ru": [
       {
+        "id": "d01",
         "kind": "build",
         "title": "Маленький репозиторий",
         "note": "Публичный с самого начала.",

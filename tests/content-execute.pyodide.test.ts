@@ -10,6 +10,7 @@ import {
   type NotExecutedEntry,
 } from "../scripts/content/execute";
 import { PyodidePool } from "../scripts/content/pyodide-pool";
+import { parseTestsWithPython } from "../scripts/content/python-parse";
 import { run } from "../scripts/content/validate";
 import type { Finding } from "@/content/findings";
 
@@ -466,6 +467,73 @@ describe("the command with execution on", () => {
     expect(result.output).toContain(
       "Code execution: 8 executed · 1 not executed (needs runner, or marked not runnable) · 0 failed",
     );
+  });
+
+  it("X10 runs under --no-exec: a nested assert fails the run; invalid tests are their own error", async () => {
+    const root = treeWithScreens((screens) => {
+      screens[1]!.exercise!.tests = "for n in (2, 0):\n    assert triple(n) == n * 3";
+      screens[2]!.exercise!.tests = "assert result == (";
+    });
+    const result = await run(["--root", root, "--no-exec"]);
+    expect(result.exitCode).toBe(1);
+    const at = `ERROR   · X10 · ${screensFile}`;
+    expect(result.output).toContain(
+      `${at} · /1/exercise/tests · lesson 2, tests line 2: an assert inside "for" at line 1. Inside a block an assert is not a check of its own`,
+    );
+    expect(result.output).toContain(
+      `${at} · /2/exercise/tests · lesson 3: the tests could not be parsed (SyntaxError: '(' was never closed, tests line 1)`,
+    );
+    expect(result.output).toContain("Top-level asserts (X10): 2 exercise tests checked.");
+    expect(result.output).toContain("Code execution: skipped (--no-exec). No code was verified.");
+  });
+
+  it("X10: a text that kills Python names its lesson, and the other lessons are still checked", async () => {
+    const root = treeWithScreens((screens) => {
+      screens[1]!.exercise!.tests = "assert " + "1 + ".repeat(24_000) + "1";
+      screens[2]!.exercise!.tests = "if result:\n    assert result == 'ok'";
+    });
+    const result = await run(["--root", root, "--no-exec"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain(
+      `ERROR   · X10 · ${screensFile} · /1/exercise/tests · lesson 2: the tests could not be parsed (Python stopped: Maximum call stack size exceeded), so no check can be counted`,
+    );
+    expect(result.output).toContain(
+      `/2/exercise/tests · lesson 3, tests line 2: an assert inside "if"`,
+    );
+    expect(result.output).toContain("Top-level asserts (X10): 2 exercise tests checked.");
+  });
+
+  it.each([false, true])(
+    "X10: Python that cannot load is an error and a full report, not a crash (execution %s)",
+    async (exec) => {
+      const parse = (texts: readonly string[]) =>
+        parseTestsWithPython(texts, { indexURL: path.join(tmpdir(), "no-pyodide-here") + "/" });
+      const result = await run(["--root", tree(), ...(exec ? [] : ["--no-exec"])], parse);
+      expect(result.exitCode).toBe(1);
+      expect(result.output).toMatch(
+        /ERROR {3}· X10 · - · the tests could not be parsed with Python, so rule X10 \(top-level asserts\) did not run: Python could not start: \S/,
+      );
+      expect(result.output).toContain(
+        "Top-level asserts (X10): not checked; Python could not start (see the X10 error).",
+      );
+      expect(result.output).toContain(
+        exec ? "Code execution: 8 executed" : "Code execution: skipped",
+      );
+      expect(result.output).toMatch(/1 error · .*\nFAILED: fix the errors above\.$/);
+    },
+  );
+
+  it("X10 runs with execution too: a nested assert fails the run though the tests pass", async () => {
+    const root = treeWithScreens((screens) => {
+      screens[1]!.exercise!.tests = "try:\n    assert triple(2) == 6\nexcept TypeError:\n    pass";
+    });
+    const result = await run(["--root", root]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain(
+      `ERROR   · X10 · ${screensFile} · /1/exercise/tests · lesson 2, tests line 2: an assert inside "try" at line 1.`,
+    );
+    expect(result.output).toContain("Top-level asserts (X10): 2 exercise tests checked.");
+    expect(result.output).toContain("Code execution: 8 executed");
   });
 
   it("exits 1 when a snippet prints something else, and --json carries the counts", async () => {
