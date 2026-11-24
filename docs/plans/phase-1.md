@@ -345,6 +345,7 @@ Not machine-checkable and deliberately left to the pedagogy-reviewer agent: "exa
 | X7  | Snippet exceeds 10 seconds                                                                                       | error                                        |
 | X8  | Snippet needs a package Pyodide does not have and is not listed in `native-only.json`; or is listed but does run | error                                        |
 | X9  | Snippet imports `js`, `pyodide` or `pyodide_js`                                                                  | error (section 9)                            |
+| X10 | An `assert` in an exercise's `tests` that is not top-level, or `tests` that do not parse (phase 2, VA1)          | error; parsed only, also under `--no-exec`   |
 
 ### 5.3 How snippets run
 

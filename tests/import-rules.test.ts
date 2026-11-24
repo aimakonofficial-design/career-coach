@@ -622,10 +622,12 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     }
 
     // The tree as it is. Open on purpose, and named here: Auth.js's own endpoints, the
-    // liveness probe, and the worker's fixed text (R1a); none returns a learner's data.
+    // liveness probe, the worker's fixed text (R1a) and the probe's (R1b, development and
+    // test only); none returns a learner's data.
     const open = [
       "app/api/auth/[...nextauth]/route.ts",
       "app/api/health/route.ts",
+      "app/runner/[version]/probe.mjs/route.ts",
       "app/runner/[version]/worker.mjs/route.ts",
     ];
     const routes = sources(src)

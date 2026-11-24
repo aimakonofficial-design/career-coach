@@ -1,13 +1,16 @@
-import { PYODIDE_BASE } from "./protocol";
+import { PROBE_URL, PYODIDE_BASE } from "./protocol";
 
 /**
  * The Web Worker that runs Python in the learner's browser: plain JavaScript held as a
  * string, as PY_HARNESS is, and served only by /runner/<version>/worker.mjs with the policy
  * that confines it (plan phase 2, 4.6). It imports nothing from the application; the
- * Python harness arrives in the first message. Keep it ASCII and under 100 lines.
+ * Python harness arrives in the first message. Keep it ASCII and under 104 lines: 100,
+ * and the probe branch's four, which the security agent ruled on (a change to that branch
+ * goes back to the security agent).
  */
 export const WORKER_SOURCE = `// Runs Python in this browser. Served with its own content security policy.
 const BASE = "${PYODIDE_BASE}";
+const PROBE = "${PROBE_URL}";
 const quiet = () => {};
 const post = (message) => self.postMessage(message);
 const realFetch = self.fetch.bind(self);
@@ -99,6 +102,9 @@ async function handle(message) {
   if (message.type === "init" && !started && typeof message.harness === "string") {
     started = true;
     await boot(message.harness);
+  } else if (message.type === "probe" && !started) {
+    started = true; // No init after a probe, so no run: a probe never shares a worker with a program.
+    post({ type: "probe", results: await (await import(PROBE)).probe() });
   } else if (message.type === "run" && run && message.id >= 0 && Number.isSafeInteger(message.id) && Array.isArray(message.parts)) {
     await runJob(message.id, message.parts);
   }
