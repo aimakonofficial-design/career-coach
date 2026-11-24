@@ -47,6 +47,17 @@ export type ProbeAttempt = (typeof PROBE_ATTEMPTS)[number];
 export const PROBE_VERDICTS = ["reached", "refused", "failed", "absent"] as const;
 export type ProbeVerdict = (typeof PROBE_VERDICTS)[number];
 
+/** The probe worker's one message: a verdict for each attempt, in order, or null. */
+export function parseProbeMessage(data: unknown): ProbeVerdict[] | null {
+  if (!isObject(data) || data.type !== "probe" || Object.keys(data).length !== 2) return null;
+  const { results } = data;
+  if (!Array.isArray(results) || results.length !== PROBE_ATTEMPTS.length) return null;
+  const verdicts = results.map((value) => PROBE_VERDICTS.find((verdict) => verdict === value));
+  return verdicts.every((verdict): verdict is ProbeVerdict => verdict !== undefined)
+    ? verdicts
+    : null;
+}
+
 /**
  * What the worker's "progress" counts up to: the bytes of the files Pyodide fetches while
  * it loads (the wasm, the standard library and the lock file), as they are after the

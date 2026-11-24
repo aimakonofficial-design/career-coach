@@ -303,13 +303,17 @@ policy's (a `securitypolicyviolation` event, within two seconds), the worker rep
 "unsafe" and runs no code. If a control fails, nothing is known about the policy: the
 worker reports that Python could not be loaded, and runs no code either.
 
-**In which browsers this is tested.** `e2e/runner.spec.ts` runs in four Playwright projects:
-Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox (`runner-firefox`)
-and WebKit (`runner-webkit`); the last two run that spec only. In CI they are two jobs that
-run side by side (one job took 21.5 minutes; plan phase 2, 11.8): Chromium's, with
-Lighthouse, and Firefox and WebKit's. After each run `scripts/ci/no-skipped-runner-tests.ts`
-fails the job if any runner test was skipped or did not run in that job's projects, and
-prints how many ran in each. It reads the JSON report, which is written only with `CI=1`,
+**In which browsers this is tested.** The runner's spec files, `e2e/runner*.spec.ts`
+(`runner.spec.ts`, `runner-probe.spec.ts`, `runner-probe-control.spec.ts`), run in four
+Playwright projects: Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox
+(`runner-firefox`) and WebKit (`runner-webkit`); the last two run those files only. In CI
+they are two jobs that run side by side (one job took 21.5 minutes; plan phase 2, 11.8):
+Chromium's, with Lighthouse, and Firefox and WebKit's. After each run
+`scripts/ci/no-skipped-runner-tests.ts` fails the job if any runner test was skipped or did
+not run in that job's projects, or if the journeys that ran in a project are not exactly
+those listed in `scripts/ci/runner-journeys.json` ("file › describe › title"), and prints
+how many ran in each. A runner journey added, renamed, moved or deleted needs that list
+changed in the same pull request. It reads the JSON report, which is written only with `CI=1`,
 and refuses one written before `E2E_STARTED_AT` (seconds since 1970, set by the job just
 before the run), so a stale report cannot pass. CI runs with one worker and no retries.
 Locally, `pnpm exec playwright
@@ -336,6 +340,18 @@ Python downloads, and Retry when it could not be loaded. The progress line shows
 percentage of the bytes Pyodide reads (`PYODIDE_LOAD_BYTES`, about 12 MB unpacked) and
 names the download's size in words (about 6 MB): the two are different numbers. `/<locale>/dev/runner`
 shows this on development and test; on staging and production the page is a 404.
+
+**The probe** ("Run the probe" on `/<locale>/dev/runner`) starts a worker of its own, sends
+it `probe` and nothing else, and lists what each of the probe script's fixed attempts did:
+"reached", "refused by the policy" (the browser reported it), "did not get through" (no
+report came), or "not available in this browser". Only the first, the control (a Pyodide
+file), may be reached. `e2e/runner-probe.spec.ts` runs it in the four projects and checks it
+against what arrived (routes for this site, listeners on 127.0.0.1 for other origins);
+`e2e/runner-probe-control.spec.ts` runs it with the policy taken off and requires every
+attempt to arrive. **If any attempt is reached in any engine, stop**: do not change the
+test; it goes to the security agent, and plan item R1c (the worker in a sandboxed iframe)
+is built after the plan is revised. The probe journeys open ports 65531 to 65535 on
+127.0.0.1 (UDP 65532); locally a second run of them waits until those are free.
 
 ## Learner progress (`lesson_progress`, `practice_code`)
 

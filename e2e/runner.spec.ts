@@ -11,7 +11,7 @@ import { PROBE_URL, PYODIDE_BASE, PYODIDE_VERSION, WORKER_URL } from "../src/run
 // and WebKit (runner-firefox, runner-webkit), with none skipped: CI checks that after the
 // run (scripts/ci/no-skipped-runner-tests.ts). The slowed and stalled downloads hold the
 // worker's own requests back with page.route, which works in all three engines. The
-// probes' journeys arrive with the next part of R1b.
+// probe's journeys are in e2e/runner-probe.spec.ts and e2e/runner-probe-control.spec.ts.
 const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(
   readFileSync(path.join(root, "scripts/pyodide/core-files.json"), "utf8"),

@@ -121,6 +121,40 @@
       "flood": "Kodingiz bu sahifa qabul qila oladiganidan ko‘p matn chiqardi va to‘xtatildi. Kamroq chiqaring yoki tugamaydigan siklni qidiring.",
       "failed": "Ishga tushirish kutilmaganda to‘xtadi, ko‘rsatadigan narsa yo‘q. Qayta urinish uchun «Ishga tushirish»ni bosing.",
       "unavailable": "Python bu yerda mavjud emas, shuning uchun hech narsa ishga tushirilmadi."
+    },
+    "probe": {
+      "title": "Siyosat tekshiruvi",
+      "intro": "Alohida ishchini ishga tushiradi; u xavfsizlik siyosati rad etishi kerak bo‘lgan so‘rovlarning qat’iy ro‘yxatini sinab ko‘radi. Yuqoridagi maydondagi kodni ishga tushirmaydi.",
+      "start": "Tekshiruvni boshlash",
+      "results": "Har bir urinish natijasi",
+      "state": {
+        "running": "Tekshiruv bajarilmoqda…",
+        "done": "Tekshiruv tugadi.",
+        "failed": "Tekshiruv tugamadi. Sahifani qayta yuklang va yana urinib ko‘ring.",
+        "unsupported": "Bu brauzer ishchini ishga tushira olmaydi, shuning uchun tekshiruv bajarilmadi."
+      },
+      "attempts": {
+        "control": "Nazorat: Pyodide fayli (javob kelishi kerak)",
+        "fetch": "/api/health ga fetch()",
+        "fetchElsewhere": "Boshqa manbaga fetch()",
+        "xhr": "/api/health ga XMLHttpRequest",
+        "webSocket": "Shu saytga WebSocket",
+        "eventSource": "/api/health dan EventSource",
+        "webTransport": "Boshqa manbaga WebTransport",
+        "worker": "Ishchi ichidan ishga tushirilgan ishchi",
+        "importElsewhere": "Boshqa manbadan import()",
+        "importSession": "/api/auth/session ni import()",
+        "importTests": "Dars testlarini import()",
+        "doubleSlash": "/pyodide/ ichida // bilan /api/health ni ko‘rsatuvchi manzil",
+        "dotDot": "/pyodide/ ichida ../ bilan /api/health ga olib boruvchi manzil",
+        "encodedDotDot": "/pyodide/ ichida kodlangan ../ bilan /api/health ni ko‘rsatuvchi manzil"
+      },
+      "verdicts": {
+        "reached": "javob keldi",
+        "refused": "siyosat rad etdi",
+        "failed": "o‘tmadi (brauzer rad etish haqida xabar bermadi)",
+        "absent": "bu brauzerda yo‘q"
+      }
     }
   },
   "refusal": {

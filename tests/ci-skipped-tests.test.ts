@@ -5,15 +5,19 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   checkRunnerReport,
+  RUNNER_JOURNEYS,
   RUNNER_PROJECTS,
   runnerTestCounts,
   skippedRunnerTests,
+  unpinnedRunnerTests,
 } from "../scripts/ci/runner-skips";
 
 // Plan phase 2, section 11.4: after the Playwright run, CI fails if any runner test was
 // skipped in any of the four projects. This is the check, read against reports shaped as
 // Playwright's JSON reporter writes them.
 
+type Suite = { title: string; file: string; specs: Spec[]; suites?: Suite[] };
+type Spec = { title: string; file: string; tests: Test[] };
 type Test = {
   projectName: string;
   status: string;
@@ -33,7 +37,7 @@ const report = (
   runner: Test[][],
   other: Test[] = [test("desktop", "skipped")],
   startTime = new Date().toISOString(),
-) => ({
+): Record<string, unknown> & { suites: Suite[] } => ({
   stats: { startTime },
   suites: [
     {
@@ -56,6 +60,89 @@ const report = (
   ],
 });
 
+/**
+ * A report as Playwright writes it, holding each named journey ("file › describe › title")
+ * once per project, in the files and describes its name says.
+ */
+function pinnedReport(status = "expected", names: readonly string[] = RUNNER_JOURNEYS) {
+  const files = new Map<string, Suite>();
+  for (const name of names) {
+    const [file = "", ...rest] = name.split(" › ");
+    const title = rest.pop() ?? "";
+    let suite = files.get(file) ?? { title: file, file, specs: [], suites: [] };
+    files.set(file, suite);
+    for (const describe of rest) {
+      const inner = suite.suites?.find((child) => child.title === describe);
+      const next = inner ?? { title: describe, file, specs: [], suites: [] };
+      if (!inner) suite.suites?.push(next);
+      suite = next;
+    }
+    suite.specs.push({ title, file, tests: everywhere(status) });
+  }
+  return { stats: { startTime: new Date().toISOString() }, suites: [...files.values()] };
+}
+
+describe("the runner's journeys are the pinned ones (scripts/ci/runner-journeys.json)", () => {
+  it("passes when each project ran exactly the pinned journeys, in every runner spec file", () => {
+    expect(unpinnedRunnerTests(pinnedReport(), RUNNER_PROJECTS)).toEqual([]);
+    expect(skippedRunnerTests(pinnedReport())).toEqual([]);
+    // More than one file is read: the probe's journeys are in files of their own.
+    const files = new Set(RUNNER_JOURNEYS.map((name) => name.split(" › ")[0]));
+    expect([...files].sort()).toEqual([
+      "runner-probe-control.spec.ts",
+      "runner-probe.spec.ts",
+      "runner.spec.ts",
+    ]);
+  });
+
+  it("a journey deleted or renamed fails until the list is changed with it, naming it and the project", () => {
+    const [first = "", ...rest] = RUNNER_JOURNEYS;
+    const renamed = [`${first} (renamed)`, ...rest];
+    expect(unpinnedRunnerTests(pinnedReport("expected", renamed), ["runner-webkit"])).toEqual([
+      `runner-webkit › ${first}: missing (pinned in scripts/ci/runner-journeys.json)`,
+      `runner-webkit › ${first} (renamed): not in scripts/ci/runner-journeys.json`,
+    ]);
+    expect(unpinnedRunnerTests(pinnedReport("expected", rest), ["desktop"])).toEqual([
+      `desktop › ${first}: missing (pinned in scripts/ci/runner-journeys.json)`,
+      `desktop: ${rest.length} runner journeys ran, ${RUNNER_JOURNEYS.length} are pinned`,
+    ]);
+  });
+
+  it("a journey moved to another file, or filtered out of one project, is noticed", () => {
+    const moved = RUNNER_JOURNEYS.map((name, i) => (i === 0 ? `runner-moved.spec.ts › x` : name));
+    expect(unpinnedRunnerTests(pinnedReport("expected", moved), ["mobile"])).toContain(
+      `mobile › ${RUNNER_JOURNEYS[0]}: missing (pinned in scripts/ci/runner-journeys.json)`,
+    );
+    const filtered = pinnedReport();
+    const spec = filtered.suites[0]?.suites?.[0]?.specs[0];
+    if (spec) spec.tests = spec.tests.filter((entry) => entry.projectName !== "runner-firefox");
+    expect(unpinnedRunnerTests(filtered, RUNNER_PROJECTS)).toEqual([
+      `runner-firefox › ${RUNNER_JOURNEYS[0]}: missing (pinned in scripts/ci/runner-journeys.json)`,
+      `runner-firefox: ${RUNNER_JOURNEYS.length - 1} runner journeys ran, ${RUNNER_JOURNEYS.length} are pinned`,
+    ]);
+  });
+
+  it("files not named runner*.spec.ts are not its business", () => {
+    const withOther = pinnedReport("expected", [...RUNNER_JOURNEYS, "lesson.spec.ts › a › b"]);
+    expect(unpinnedRunnerTests(withOther, RUNNER_PROJECTS)).toEqual([]);
+  });
+
+  it("the committed list: no duplicate, every entry a runner spec's, and the journeys security named", () => {
+    expect(new Set(RUNNER_JOURNEYS).size).toBe(RUNNER_JOURNEYS.length);
+    for (const name of RUNNER_JOURNEYS) expect(name).toMatch(/^runner[\w-]*\.spec\.ts › .+ › .+$/);
+    // The security agent's three (review of #81), and the probe with its positive control.
+    for (const required of [
+      "runner.spec.ts › /dev/runner › the worker starts under its policy, passes its self-test, imports Pyodide and runs Python",
+      "runner.spec.ts › /dev/runner › a worker served without its policy reports unsafe, loads no Pyodide and runs nothing",
+      "runner.spec.ts › running code on /dev/runner › what a ready worker says about itself is not believed, before a Run or during one",
+      "runner-probe.spec.ts › the probe of the worker's policy › every attempt is refused, the control answers, nothing arrives anywhere, and a Run still works",
+      "runner-probe-control.spec.ts › the probe's positive control › with the policy taken off, the same probe reaches what it tries, and it is seen arriving",
+    ]) {
+      expect(RUNNER_JOURNEYS).toContain(required);
+    }
+  });
+});
+
 describe("no runner test is skipped", () => {
   it("names the four projects", () => {
     expect([...RUNNER_PROJECTS].sort()).toEqual([
@@ -74,7 +161,7 @@ describe("no runner test is skipped", () => {
     const tests = everywhere();
     tests[3] = test("runner-webkit", "skipped");
     expect(skippedRunnerTests(report([everywhere(), tests]))).toEqual([
-      "runner-webkit › /dev/runner › case 1: skipped",
+      "runner-webkit › runner.spec.ts › /dev/runner › case 1: skipped",
     ]);
   });
 
@@ -86,21 +173,21 @@ describe("no runner test is skipped", () => {
       results: [{ status: "skipped" }, { status: "passed" }],
     });
     expect(skippedRunnerTests(report([marked, attempt]))).toEqual([
-      "desktop › /dev/runner › case 0: skipped",
-      "mobile › /dev/runner › case 1: skipped",
+      "desktop › runner.spec.ts › /dev/runner › case 0: skipped",
+      "mobile › runner.spec.ts › /dev/runner › case 1: skipped",
     ]);
   });
 
   it("a test that is missing from a project fails too: not run is not passed", () => {
     const tests = everywhere().filter((entry) => entry.projectName !== "runner-firefox");
     expect(skippedRunnerTests(report([everywhere(), tests]))).toEqual([
-      "runner-firefox › /dev/runner › case 1: not run",
+      "runner-firefox › runner.spec.ts › /dev/runner › case 1: not run",
     ]);
   });
 
   it("a report with no runner tests at all fails: the check must be looking at something", () => {
-    expect(skippedRunnerTests(report([]))).toEqual(["runner.spec.ts: no tests in the report"]);
-    expect(skippedRunnerTests({})).toEqual(["runner.spec.ts: no tests in the report"]);
+    expect(skippedRunnerTests(report([]))).toEqual(["runner*.spec.ts: no tests in the report"]);
+    expect(skippedRunnerTests({})).toEqual(["runner*.spec.ts: no tests in the report"]);
   });
 
   it("checks only the projects it is given, and refuses none or an unknown one", () => {
@@ -108,7 +195,7 @@ describe("no runner test is skipped", () => {
     tests[3] = test("runner-webkit", "skipped");
     expect(skippedRunnerTests(report([tests]), ["desktop", "mobile"])).toEqual([]);
     expect(skippedRunnerTests(report([tests]), ["runner-firefox", "runner-webkit"])).toEqual([
-      "runner-webkit › /dev/runner › case 0: skipped",
+      "runner-webkit › runner.spec.ts › /dev/runner › case 0: skipped",
     ]);
     expect(skippedRunnerTests(report([everywhere()]), [])).toEqual(["no projects named"]);
     expect(skippedRunnerTests(report([everywhere()]), ["desktop", "runner-chrome"])).toEqual([
@@ -127,11 +214,12 @@ describe("no runner test is skipped", () => {
 describe("the report it reads is this run's", () => {
   const now = () => String(Math.floor(Date.now() / 1000));
   const fresh = JSON.stringify(report([everywhere()]));
+  const pinned = ["runner.spec.ts › /dev/runner › case 0"];
 
   it("accepts a report written after the run began, and summarises it", () => {
-    expect(checkRunnerReport(fresh, ["desktop"], now())).toEqual({
+    expect(checkRunnerReport(fresh, ["desktop"], now(), pinned)).toEqual({
       problems: [],
-      summary: "desktop 1",
+      summary: "desktop 1 (1 pinned)",
     });
   });
 
@@ -143,7 +231,7 @@ describe("the report it reads is this run's", () => {
       [fresh, later],
       [JSON.stringify({ ...report([everywhere()]), stats: {} }), now()],
     ] as const) {
-      expect(checkRunnerReport(text, ["desktop"], started).problems).toEqual([
+      expect(checkRunnerReport(text, ["desktop"], started, pinned).problems).toEqual([
         "the Playwright report is older than this run (or has no start time): run the tests again",
       ]);
     }
@@ -179,18 +267,28 @@ describe("the report it reads is this run's", () => {
       });
 
     const clean = path.join(dir, "clean.json");
-    writeFileSync(clean, JSON.stringify(report([everywhere()])));
+    writeFileSync(clean, JSON.stringify(pinnedReport()));
     const ok = runWith(clean);
     expect(ok.status, ok.stderr).toBe(0);
     expect(ok.stdout).toContain("desktop, mobile, runner-firefox, runner-webkit");
-    expect(ok.stdout).toContain("desktop 1, mobile 1, runner-firefox 1, runner-webkit 1");
+    const n = RUNNER_JOURNEYS.length;
+    expect(ok.stdout).toContain(
+      `desktop ${n}, mobile ${n}, runner-firefox ${n}, runner-webkit ${n} (${n} pinned)`,
+    );
     expect(runWith(clean, []).status).toBe(1);
 
+    // The committed list is what the command compares with: a report short of one fails.
+    const short = path.join(dir, "short.json");
+    writeFileSync(short, JSON.stringify(pinnedReport("expected", RUNNER_JOURNEYS.slice(1))));
+    const missing = runWith(short);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain(`desktop › ${RUNNER_JOURNEYS[0]}: missing`);
+
     const skipped = path.join(dir, "skipped.json");
-    writeFileSync(skipped, JSON.stringify(report([everywhere("skipped")])));
+    writeFileSync(skipped, JSON.stringify(pinnedReport("skipped")));
     const bad = runWith(skipped);
     expect(bad.status).toBe(1);
-    expect(bad.stderr).toContain("runner-firefox › /dev/runner › case 0: skipped");
+    expect(bad.stderr).toContain(`runner-firefox › ${RUNNER_JOURNEYS[0]}: skipped`);
 
     const absent = runWith(path.join(dir, "absent.json"));
     expect(absent.status).toBe(1);
@@ -260,7 +358,7 @@ function playwrightGateProblems(ci: string, config: string): string[] {
   const trigger = ci.slice(ci.search(/^on:/m), ci.search(/^concurrency:/m));
   const pullRequest = /^ {2}pull_request:.*\n((?: {4}.*\n)*)/m.exec(trigger);
   if (!pullRequest) problems.push("the workflow does not run on pull_request");
-  else if (/^ {4}(paths|paths-ignore|branches|branches-ignore):/m.test(pullRequest[1] ?? ""))
+  else if (/^ {4}(paths|paths-ignore|branches|branches-ignore|types):/m.test(pullRequest[1] ?? ""))
     problems.push("the pull_request trigger is filtered");
   if (!jobOf(ci, "e2e").includes("run: pnpm dlx @lhci/cli@0.16.1 autorun\n"))
     problems.push("e2e: Lighthouse does not run");
@@ -279,10 +377,10 @@ function playwrightGateProblems(ci: string, config: string): string[] {
     ["runner-webkit", "Desktop Safari"],
   ]) {
     const project = new RegExp(
-      `name: "${name}",\\s*testMatch: "runner\\.spec\\.ts",\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\}`,
+      `name: "${name}",\\s*testMatch: "runner\\*\\.spec\\.ts",\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\}`,
     );
     if (!project.test(config))
-      problems.push(`${name}: not a ${device} project limited to the runner's spec`);
+      problems.push(`${name}: not a ${device} project limited to the runner's specs`);
   }
   return problems;
 }
@@ -371,17 +469,25 @@ describe("the Playwright jobs", () => {
       ],
       "e2e-engines: has needs:",
     ],
-    ...(["paths: [src/**]", "paths-ignore: [docs/**]", "branches: [main]"] as const).map(
-      (filter): [string, () => [string, string], string] => [
-        `the pull_request trigger filtered by ${filter}`,
-        () => [
-          ci.replace("on:\n  pull_request:\n", `on:\n  pull_request:\n    ${filter}\n`),
-          config,
-        ],
-        "the pull_request trigger is filtered",
-      ],
-    ),
+    ...(
+      [
+        "paths: [src/**]",
+        "paths-ignore: [docs/**]",
+        "branches: [main]",
+        // Only some events of a pull request: a push to it would not run the gate.
+        "types: [opened]",
+      ] as const
+    ).map((filter): [string, () => [string, string], string] => [
+      `the pull_request trigger filtered by ${filter}`,
+      () => [ci.replace("on:\n  pull_request:\n", `on:\n  pull_request:\n    ${filter}\n`), config],
+      "the pull_request trigger is filtered",
+    ]),
   ];
+  mutations.push([
+    "the engines' projects limited to runner.spec.ts again (the probe's files would not run there)",
+    () => [ci, config.replaceAll('testMatch: "runner*.spec.ts"', 'testMatch: "runner.spec.ts"')],
+    "runner-firefox: not a Desktop Firefox project limited to the runner's specs",
+  ]);
   it.each(mutations)("notices %s", (_, mutate, problem) => {
     const [mutatedCi, mutatedConfig] = mutate();
     expect(mutatedCi + mutatedConfig, "the mutation changed something").not.toBe(ci + config);
