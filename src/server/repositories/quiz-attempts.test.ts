@@ -41,7 +41,12 @@ describe("quizAttemptsRepo", () => {
   });
 
   it("the limits are N4's: five an hour per course, twenty an hour in all", () => {
-    expect(QUIZ_ATTEMPT_LIMITS).toEqual({ perCourse: 5, perLearner: 20, windowMs: hour });
+    expect(QUIZ_ATTEMPT_LIMITS).toEqual({
+      perCourse: 5,
+      perLearner: 20,
+      windowMs: hour,
+      skewMs: 300_000,
+    });
   });
 
   it("stores an attempt under both limits, in a transaction that first locks this learner", async () => {
@@ -61,7 +66,12 @@ describe("quizAttemptsRepo", () => {
     expect(strings.join("?")).toMatch(/SELECT "id" FROM "users" WHERE "id" = \? FOR NO KEY UPDATE/);
     expect(values).toEqual(["u1"]);
     expect(tx.quizAttempt.findMany.mock.calls[0]?.[0]).toEqual({
-      where: { userId: "u1", takenAt: { gt: new Date(at.getTime() - hour) } },
+      // Only attempts up to five minutes after `at` count: one stored with a later time
+      // (which the action never writes) cannot hold the learner back until then.
+      where: {
+        userId: "u1",
+        takenAt: { gt: new Date(at.getTime() - hour), lte: new Date(at.getTime() + 300_000) },
+      },
       select: { courseId: true, takenAt: true },
       orderBy: { takenAt: "desc" },
       take: 20,

@@ -412,6 +412,8 @@ describe("guard: success", () => {
       "enrollments",
       "lessonProgress",
       "practiceCode",
+      "quizAttempts",
+      "reviewItems",
       "subscriptions",
       "users",
     ]);
