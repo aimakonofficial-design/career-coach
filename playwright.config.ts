@@ -13,8 +13,12 @@ const isCI = Boolean(process.env.CI);
 export const MAIN_URL = baseURL;
 export const FIXTURE_URL = `http://localhost:${port + 1}`;
 export const FIXTURE_SPECS = "**/*.fixture.spec.ts";
-/** The fixture server's fixed clock (TEST_NOW). */
-export const FIXTURE_NOW = "2026-11-24T09:00:00Z";
+/**
+ * The fixture server's fixed clock (TEST_NOW). Far in the future (SI1): the main server, on
+ * the real clock, deletes sign-in counts whose window started a day before its own time,
+ * and the two servers share the table; a past date would let it delete the fixture's.
+ */
+export const FIXTURE_NOW = "2099-11-24T09:00:00Z";
 
 /**
  * The sign-in limit (plan for Phase 2, section 6.1). The fixture server reads the client's
