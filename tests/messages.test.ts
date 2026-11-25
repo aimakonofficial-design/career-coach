@@ -4,6 +4,7 @@ import ru from "../messages/ru.json";
 import uz from "../messages/uz.json";
 import type { GuardError } from "@/server/guard";
 import type { codeProblem } from "@/server/lesson-input";
+import type { ServerRun } from "@/server/runner";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -39,10 +40,11 @@ describe.each([
 
 // Plan item A1: every code an action or a route can answer has a message the learner can
 // act on, in each language. The record's type makes this list fail to compile when the
-// guard gains a code, and the two helper types name the codes the code route adds.
+// guard gains a code, and the helper types name the codes the code route adds and the
+// status `runOnServer` answers while the torch runner is not configured (plan item A2).
 describe("every refusal an action or a route can answer has a message", () => {
   type RouteCode = NonNullable<ReturnType<typeof codeProblem>> | "conflict";
-  const codes: Record<GuardError | RouteCode, true> = {
+  const codes: Record<GuardError | RouteCode | ServerRun["status"], true> = {
     forbidden_origin: true,
     signed_out: true,
     invalid: true,
@@ -53,6 +55,7 @@ describe("every refusal an action or a route can answer has a message", () => {
     too_large: true,
     bad_characters: true,
     conflict: true,
+    not_configured: true,
   };
 
   it.each([

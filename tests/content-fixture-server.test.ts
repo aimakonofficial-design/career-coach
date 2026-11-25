@@ -75,6 +75,18 @@ describe("the fixture server's content", () => {
     }
   });
 
+  it("has one torch exercise, the first course's lesson 4, in English and Russian: the stub runner's lesson (plan item A2)", () => {
+    for (const locale of ["en", "ru"] as const) {
+      const torch = ["w01-fixture-first", "w02-fixture-second"].flatMap((id) =>
+        store
+          .getScreens(locale, id)!
+          .screens.filter((screen) => screen.exercise?.runtime === "torch")
+          .map((screen) => `${id}/${screen.n}`),
+      );
+      expect(torch, locale).toEqual(["w01-fixture-first/4"]);
+    }
+  });
+
   it("is told apart from the real content by its ids: every course is w..-fixture-…", () => {
     const ids = store.listCourses("en").map((course) => course.id);
     expect(ids).toHaveLength(2);

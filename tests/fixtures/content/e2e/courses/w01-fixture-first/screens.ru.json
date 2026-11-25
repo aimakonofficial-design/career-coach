@@ -39,5 +39,24 @@
       "tests": "assert triple_all([1, 2]) == [3, 6]\nassert triple_all([]) == []",
       "checks": "triple_all([1, 2]) is [3, 6] and an empty list gives an empty list."
     }
+  },
+  {
+    "title": "Нули в PyTorch",
+    "concept": "<p>Этому упражнению нужен PyTorch, который работает в отдельной изолированной среде, а не в браузере.</p>",
+    "example": {
+      "code": "import torch\n\nprint(torch.zeros(2))",
+      "explain": ["<code>torch.zeros(2)</code> создаёт тензор из двух нулей."],
+      "output": "tensor([0., 0.])",
+      "runnable": false,
+      "why_not_runnable": "нужен PyTorch, который не работает в браузере"
+    },
+    "exercise": {
+      "instructions": ["Напиши <code>zeros(n)</code>, которая возвращает тензор из n нулей."],
+      "starter": "import torch\n\ndef zeros(n):\n    ...",
+      "solution": "import torch\n\ndef zeros(n):\n    return torch.zeros(n)",
+      "tests": "assert zeros(3).tolist() == [0.0, 0.0, 0.0]\nassert zeros(0).shape == (0,)",
+      "checks": "zeros(3) holds three zeros and zeros(0) is empty.",
+      "runtime": "torch"
+    }
   }
 ]
