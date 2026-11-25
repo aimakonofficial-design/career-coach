@@ -260,7 +260,9 @@ Nothing reads the fingerprint yet; the later Phase 2 items store it with a learn
 
 The landing page opens with one short exercise that a visitor can run before signing up. It is
 its own content, not a lesson of a course, because every course is open only to the learners
-enrolled in it [SPEC 6]. One file per locale in `content/landing/`, English first:
+enrolled in it [SPEC 6]. **Write it for the landing page; never copy a lesson's exercise into
+it**: its tests are public, and a lesson's tests are not (rule L2 below). One file per locale in
+`content/landing/`, English first:
 
 ```json
 {
@@ -274,7 +276,8 @@ enrolled in it [SPEC 6]. One file per locale in `content/landing/`, English firs
 
 - All five fields are required (rule F2, schema `content/schemas/landing.schema.json`). There is
   no `runtime` (it runs in the visitor's browser only) and no `checks` (there is no tutor on the
-  landing page). A translation may add `test_messages`, as a screen's exercise does.
+  landing page). A translation repeats all five fields (the code may differ from English only in
+  its comments) and may add `test_messages`, as a screen's exercise does.
 - **The tests are public**: the page sends them to every visitor's browser. Write them as a
   lesson's tests (section 5, "How `tests` are run and counted"): every `assert` at the top level
   (rule X10).
@@ -285,12 +288,16 @@ enrolled in it [SPEC 6]. One file per locale in `content/landing/`, English firs
 - The rules of a screen's exercise apply under the same ids: H1 and H3 to the instructions, U1 to
   U3 to their links, S5 to `test_messages`, and S2 to a translation (the same starter, solution
   and tests as English, comments aside; the same number of instructions, a warning). A missing
-  translation is F6; any other file in `content/landing/` is F5. A translation with an error is
-  left out of the build and English is shown; an English file with an error stops the build.
+  translation is F6; any other entry in `content/landing/` is F5, and an F5 there stops the build
+  whatever the entry's name. A translation with any other error is left out of the build and
+  English is shown; an English file with an error stops the build.
 - **L1** (warning): `content/landing/exercise.en.json` does not exist ("landing exercise
   pending"). The page then has no exercise; nothing else fails. `--course` leaves the landing
   exercise out.
-- Uzbek falls back to English. A change to this file touches no learner's progress: nothing is
+- **L2** (error): the English `tests` or `solution` is the same code as a course exercise's
+  `tests` or `solution` (compared as S2 compares code: comments aside). A structure rule: it runs
+  with `--no-exec`, and not with `--course`.
+- Uzbek falls back to English until `exercise.uz.json` exists; a valid one is then used. A change to this file touches no learner's progress: nothing is
   stored about it.
 
 ## 6. Tone and style [LS]
