@@ -199,7 +199,7 @@ None is fixed into the build: all are read again when the server starts.
 | `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder, for Playwright's fixture server). Honoured when `APP_ENV` is `development` or `test`. **Never set on staging or production:** there, or with `APP_ENV` unset, the server prints `Invalid environment: CONTENT_DIR: is allowed only when APP_ENV is development or test` (or `TEST_NOW: …`), never the value, and exits with code 1. `CONTENT_DIR` is a folder name, `.content-` and lower-case letters, digits and single hyphens (`.content-fixture`), never a path |
 | `PORT`                    | When set, a whole number from 1 to 65535                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `SIGN_IN_LIMIT_KEY`       | The secret key of the sign-in limit's hashes. Required on staging and production; at least 32 characters wherever it is set; the message never repeats it                                                                                                                                                                                                                                                                                                                                                                       |
-| `CLIENT_IP_HEADER`        | The one header the host overwrites with the client's address, for the sign-in limit. A header name; never `X-Forwarded-For` or `Forwarded`                                                                                                                                                                                                                                                                                                                                                                                      |
+| `CLIENT_IP_HEADER`        | The one header the host overwrites with the client's address, for the sign-in limit. Required on staging and production. A header name; never `X-Forwarded-For` or `Forwarded`. Interim: any such name is accepted there until `TRUSTED_CLIENT_IP_HEADERS` in `env.ts` lists the host's (see Deploy)                                                                                                                                                                                                                            |
 | `SIGN_IN_LIMITS`          | The sign-in limit's counts by name (below). On staging and production a count above its default stops the server                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 On development and test `AUTH_URL` is optional, and an unset `APP_ORIGIN` follows
@@ -234,7 +234,7 @@ allowance and a silent drop does not count against the site.
 - **The client's address** is the value of the header `CLIENT_IP_HEADER` names, which must be
   one the host overwrites; an IPv6 address counts by its /64. Without the header (or the
   variable), every request shares one count of 10 an hour, so set it wherever the site is
-  reachable. Which header this host overwrites is not verified yet.
+  reachable. Which header this host overwrites is not verified yet: see Deploy, step 6.
 - **Rotating `SIGN_IN_LIMIT_KEY`:** set a new value and restart; the day's counts start again.
 - **Locally** an unset key is replaced by a random one at each start, and `pnpm dev` keeps the
   default counts: an eleventh sign-in email in an hour from your machine is refused. To work
@@ -558,6 +558,17 @@ dropdb career_coach_scratch_test
    and test only). Record the result with step 3's check; a different answer is a stop: the
    runner is not safe on that host (take it to the security agent). The same addresses are
    pinned on the build by `e2e/runner-probe.spec.ts`.
+6. **The sign-in limit's client header (interim; plan item SI1).** Plan 6.1 wants
+   `CLIENT_IP_HEADER` checked against a list of the headers the host overwrites, written in
+   `TRUSTED_CLIENT_IP_HEADERS` in `src/server/env.ts`. The host is not chosen yet, so the list
+   is empty and staging and production accept any valid header name (never `X-Forwarded-For`
+   or `Forwarded`); this is an interim rule, not 6.1's. When the owner names the host, write
+   its header into the list. Before real visitors, on each deployed host, verify that the host
+   overwrites the header: a request that sends its own value for that header must not change
+   the counted address (ask for sign-in emails from one machine with two different values of
+   the header: the eleventh in the hour must be refused whatever value it sent). Without that,
+   one client can evade the per-network limit by sending a new value each time; the
+   per-address and site limits still hold. A failed check is a stop.
 
 ## Rollback (not yet set up)
 
