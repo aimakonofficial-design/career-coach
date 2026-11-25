@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { redirect } from "@/i18n/navigation";
 import { auth, isGoogleEnabled, signIn } from "@/server/auth";
-import { isSignInLimited } from "@/server/sign-in-limit";
+import { now } from "@/server/clock";
+import { isSignInLimited, refusalOf, signInFailed } from "@/server/sign-in-limit";
 import { LimitAlert } from "./limit-alert";
 
 type Props = {
@@ -14,19 +15,11 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-/** The sign-in limit's refusal, from the address the action redirected to, if valid. */
-function limitOf(query: Record<string, string | string[] | undefined>) {
-  const { scope, until } = query;
-  if (query.error !== "limited" || (scope !== "ip" && scope !== "global")) return null;
-  if (typeof until !== "string" || Number.isNaN(Date.parse(until))) return null;
-  return { scope, until } as const;
-}
-
 export default async function SignInPage({ params, searchParams }: Props) {
   const { locale } = await params;
   const query = await searchParams;
   const error = query.error;
-  const limit = limitOf(query);
+  const limit = refusalOf(query, now());
   setRequestLocale(locale);
 
   const session = await auth();
@@ -52,7 +45,7 @@ export default async function SignInPage({ params, searchParams }: Props) {
     }
     // A failure Auth.js does not throw (the email or the sign-in limit could not be
     // handled) comes back as its error page's address: no email was sent, so say so.
-    if (new URL(String(to), "http://site.invalid").searchParams.has("error")) {
+    if (signInFailed(to)) {
       return redirect({ href: { pathname: "/sign-in", query: { error: "send" } }, locale });
     }
     redirect({ href: "/check-email", locale });
