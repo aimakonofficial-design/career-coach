@@ -64,7 +64,13 @@ export function clientAddress(value: string | null): string {
   const right = tail ? tail.split(":") : [];
   const groups = [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
   const words = groups.map((group) => parseInt(group, 16).toString(16));
-  if (words.slice(0, 6).join(":") === "0:0:0:0:0:ffff" && v4) return v4.slice(1).join(".");
+  // IPv4-mapped, dotted or in hex (::ffff:c000:201): the IPv4 address it carries.
+  if (words.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+    return words
+      .slice(6)
+      .flatMap((word) => [parseInt(word, 16) >> 8, parseInt(word, 16) & 255])
+      .join(".");
+  }
   return `${words.slice(0, 4).join(":")}::/64`;
 }
 
