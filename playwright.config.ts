@@ -38,13 +38,15 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   // Never retry in CI: a test that fails there must fail the run. Locally one retry (two
-  // attempts) is allowed; the first failure keeps its screenshot and trace, and the list
-  // reporter names the test.
+  // attempts), by the owner's decision while issue #11 (intermittent failures of local runs,
+  // first seen against the dev server) stays open (docs/decisions/0008, item 13); the first
+  // failure keeps its screenshot and trace, and the list reporter names the test.
   retries: isCI ? 0 : 1,
   // One worker in CI, pinned: a larger runner would otherwise run more at once, and the
   // runner's journeys time out under that load (seen locally with three engines at once).
   workers: isCI ? 1 : undefined,
-  // The JSON report is read by scripts/ci/no-skipped-runner-tests.ts after the run.
+  // The JSON report is read after the run by scripts/ci/no-skipped-runner-tests.ts and
+  // scripts/ci/no-skipped-fixture-tests.ts.
   reporter: isCI
     ? [["github"], ["html", { open: "never" }], ["json", { outputFile: E2E_RESULTS }]]
     : "list",
