@@ -58,4 +58,11 @@ export const runInput = z
 
 export const lessonInput = z.strictObject({ courseId, n });
 
+/** `runOnServer`'s input: the lesson and the code, held to the same rules as saved code. */
+export const serverRunInput = z.strictObject({
+  courseId,
+  n,
+  code: z.string().refine((value) => codeProblem(value) === null),
+});
+
 export const testsInput = z.strictObject({ courseId, n, locale: z.enum(locales) });
