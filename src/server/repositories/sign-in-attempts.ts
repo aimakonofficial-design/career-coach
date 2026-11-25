@@ -8,18 +8,12 @@ const KINDS: readonly string[] = ["address", "ip", "global"];
 const DAY_SECONDS = 86_400;
 
 /**
- * The sign-in limit's counts (plan for Phase 2, section 6.1). A named exception with no
- * user: it is read only by src/server/sign-in-limit.ts (ESLint keeps it out of code
- * outside src/server; tests/import-rules.test.ts checks the one importer inside). It
- * stores keyed hashes, never an address or an IP, and has no reader of any row.
+ * The sign-in limit's counts (plan 6.1): a named exception with no user, imported only by
+ * sign-in-limit.ts (tests/import-rules.test.ts). Keyed hashes only; no reader of any row.
  */
 export function signInAttemptsRepo(db: Db) {
   return {
-    /**
-     * Counts one hit on a key in the fixed window that contains `at`, and says whether it
-     * is within `limit`. One atomic upsert, as in rate-limit.ts. Then deletes every row
-     * whose window started more than a day before `at`.
-     */
+    /** One atomic hit in the window holding `at` (as rate-limit.ts); drops day-old rows. */
     async hit(
       kind: SignInAttemptKind,
       keyHash: string,

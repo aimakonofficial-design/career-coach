@@ -7,13 +7,9 @@ import { now } from "./clock";
 import { getEnv, type SignInLimits } from "./env";
 import { signInAttemptsRepo } from "./repositories/sign-in-attempts";
 
-/**
- * The sign-in limit (plan for Phase 2, section 6.1), checked where the email is sent
- * (auth.ts, sendVerificationRequest), so a request straight to Auth.js's endpoint is
- * limited too. Per client address: refused visibly. For the whole site: refused visibly,
- * and Sentry hears of it. Per email address: dropped silently, so that nobody can learn
- * whether someone asked for an address, or see that a victim's address is locked out.
- */
+// The sign-in limit (plan for Phase 2, section 6.1), checked where the email is sent
+// (auth.ts), so Auth.js's own endpoint is limited too. An email address over its limit is
+// dropped silently: nobody may learn that someone asked for it, or lock a victim out.
 
 const HOUR = 3600;
 
@@ -85,20 +81,10 @@ export async function limitSignIn(
   const byIp = await deps.hit("ip", hash("ip", ip), deps.limits["ip-hour"], HOUR, at);
   if (!byIp.allowed) throw new SignInLimited("ip", byIp.retryAt);
 
-  const short = await deps.hit(
-    "address",
-    hash("address-15m", identifier),
-    deps.limits["address-15m"],
-    900,
-    at,
-  );
-  const day = await deps.hit(
-    "address",
-    hash("address-day", identifier),
-    deps.limits["address-day"],
-    86_400,
-    at,
-  );
+  const address = (window: "address-15m" | "address-day", seconds: number) =>
+    deps.hit("address", hash(window, identifier), deps.limits[window], seconds, at);
+  const short = await address("address-15m", 900);
+  const day = await address("address-day", 86_400);
   if (!short.allowed || !day.allowed) return "drop";
 
   const limit = deps.limits["global-hour"];
@@ -113,10 +99,7 @@ export async function limitSignIn(
 /** Used only on development and test, where SIGN_IN_LIMIT_KEY may be unset (env.ts). */
 let localKey: string | undefined;
 
-/**
- * limitSignIn with the server's clock, configuration and Sentry, counting in `db` (auth.ts
- * hands over its client, so the list of the database client's importers stays as it is).
- */
+/** limitSignIn with the server's clock, configuration and Sentry; `db` comes from auth.ts. */
 export function signInLimit(
   db: Parameters<typeof signInAttemptsRepo>[0],
   identifier: string,
