@@ -23,7 +23,9 @@
     "submit": "Kirish havolasini yuborish",
     "google": "Google orqali davom etish",
     "or": "yoki",
-    "error": "Kirib bo‘lmadi. Manzilni tekshirib, qayta urinib ko‘ring."
+    "error": "Kirib bo‘lmadi. Manzilni tekshirib, qayta urinib ko‘ring.",
+    "limitedNetwork": "Tarmog‘ingizdan kirish so‘rovlari juda ko‘p. {time} dan keyin qayta urinib ko‘ring.",
+    "limitedAll": "Kirish so‘rovlari juda ko‘p. {time} dan keyin qayta urinib ko‘ring."
   },
   "checkEmail": {
     "title": "Pochtangizni tekshiring",

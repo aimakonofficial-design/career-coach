@@ -6,15 +6,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { redirect } from "@/i18n/navigation";
 import { auth, isGoogleEnabled, signIn } from "@/server/auth";
+import { isSignInLimited } from "@/server/sign-in-limit";
+import { LimitAlert } from "./limit-alert";
 
 type Props = {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+/** The sign-in limit's refusal, from the address the action redirected to, if valid. */
+function limitOf(query: Record<string, string | string[] | undefined>) {
+  const { scope, until } = query;
+  if (query.error !== "limited" || (scope !== "ip" && scope !== "global")) return null;
+  if (typeof until !== "string" || Number.isNaN(Date.parse(until))) return null;
+  return { scope, until } as const;
+}
 
 export default async function SignInPage({ params, searchParams }: Props) {
   const { locale } = await params;
-  const { error } = await searchParams;
+  const query = await searchParams;
+  const error = query.error;
+  const limit = limitOf(query);
   setRequestLocale(locale);
 
   const session = await auth();
@@ -30,7 +42,19 @@ export default async function SignInPage({ params, searchParams }: Props) {
       .toLowerCase();
     // Redirect ourselves: Auth.js would send the browser through an /api URL,
     // which the client router cannot follow from a server action.
-    await signIn("resend", { email, redirectTo: `/${locale}`, redirect: false });
+    let to: unknown;
+    try {
+      to = await signIn("resend", { email, redirectTo: `/${locale}`, redirect: false });
+    } catch (thrown) {
+      if (!isSignInLimited(thrown)) throw thrown;
+      const query = { error: "limited", scope: thrown.scope, until: thrown.retryAt.toISOString() };
+      return redirect({ href: { pathname: "/sign-in", query }, locale });
+    }
+    // A failure Auth.js does not throw (the email or the sign-in limit could not be
+    // handled) comes back as its error page's address: no email was sent, so say so.
+    if (new URL(String(to), "http://site.invalid").searchParams.has("error")) {
+      return redirect({ href: { pathname: "/sign-in", query: { error: "send" } }, locale });
+    }
     redirect({ href: "/check-email", locale });
   }
 
@@ -54,7 +78,9 @@ export default async function SignInPage({ params, searchParams }: Props) {
             <CardDescription>{t("subtitle")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {error ? (
+            {limit ? (
+              <LimitAlert scope={limit.scope} until={limit.until} />
+            ) : error ? (
               <p role="alert" className="text-destructive text-sm">
                 {t("error")}
               </p>
