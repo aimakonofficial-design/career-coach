@@ -237,8 +237,8 @@ first …` and exit code 1. Run `pnpm content:build-fixture` (it compiles `.cont
 - **In CI** the fixture journeys run in the two Chromium jobs, and after each run
   `scripts/ci/no-skipped-fixture-tests.ts` fails the job if a journey of
   `e2e/fixture-server.spec.ts` (projects `desktop`, `mobile`) or of a `*.fixture.spec.ts`
-  (`fixture-desktop`, `fixture-mobile`) was skipped, retried, did not run, or is not exactly
-  as listed in `scripts/ci/fixture-journeys.json`. A fixture journey added, renamed or
+  (`fixture-desktop`, `fixture-mobile`) was skipped, retried, marked to fail (`test.fail()`),
+  interrupted, did not run, or is not exactly as listed in `scripts/ci/fixture-journeys.json`. A fixture journey added, renamed or
   deleted needs that list changed in the same pull request.
 - **What this means for a deployment** (security review of FX1):
   - A deployable build is made only with the staging or production environment, from a
@@ -356,8 +356,9 @@ is split, never trimmed): "Playwright desktop (with the fixture server) and Ligh
 (`desktop`, `fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
 `fixture-mobile`) and "Playwright runner (Firefox and WebKit)". Each makes its own build.
 After each run
-`scripts/ci/no-skipped-runner-tests.ts` fails the job if any runner test was skipped or did
-not run in that job's projects, or if the journeys that ran in a project are not exactly
+`scripts/ci/no-skipped-runner-tests.ts` fails the job if any runner test was skipped, did
+not run, or did not pass at its one attempt while expected to (a retry, `test.fail()` or an
+interrupted attempt fails it) in that job's projects, or if the journeys that ran in a project are not exactly
 those listed in `scripts/ci/runner-journeys.json` ("file › describe › title"), and prints
 how many ran in each. A runner journey added, renamed, moved or deleted needs that list
 changed in the same pull request. It reads the JSON report, which is written only with `CI=1`,
