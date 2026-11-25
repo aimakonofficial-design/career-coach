@@ -9,6 +9,7 @@ import { PY_HARNESS } from "@/content/py-harness";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { outcomeOf, type Outcome } from "@/runner/outcome";
 import { PYODIDE_LOAD_BYTES, type SelfTestStep } from "@/runner/protocol";
+import type { LiveOutput } from "@/runner/stream";
 
 // What the box holds at first. Code comes from typing or pasting here and from nowhere
 // else (never the address or another window), and runs only when Run is pressed.
@@ -32,6 +33,8 @@ export function RunnerCheck() {
   const [code, setCode] = useState(STARTER);
   const [waiting, setWaiting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
+  // What the program printed so far (R3): capped and coalesced by the client.
+  const [live, setLive] = useState<LiveOutput>();
   // After Retry nothing is ready until a worker says so, whatever was ready before.
   const [retried, setRetried] = useState(false);
   const runner = useRef<Runner | null>(null);
@@ -62,9 +65,10 @@ export function RunnerCheck() {
     busy.current = true;
     setWaiting(true);
     setOutcome(undefined);
+    setLive(undefined);
     // It waits for a worker if none is ready. What comes back is shown as text only, and
     // never written to the browser's console: that would travel with an error report.
-    const end = await runner.current.run([{ name: "program", code, mode: "run" }]);
+    const end = await runner.current.run([{ name: "program", code, mode: "run" }], setLive);
     setOutcome(outcomeOf(end));
     setWaiting(false);
     busy.current = false;
@@ -87,6 +91,15 @@ export function RunnerCheck() {
       ? Math.min(99, Math.floor((100 * state.loaded) / PYODIDE_LOAD_BYTES))
       : 0;
   const stopped = ["unsupported", "unsafe", "failed"].includes(state.phase);
+  // The result is the source of truth; until it comes, and after a timeout or a flood, what
+  // was printed so far is shown. After a failure there is nothing to show (ended.failed).
+  const output =
+    outcome?.kind === "result"
+      ? outcome
+      : !outcome || ["timeout", "flood"].includes(outcome.kind)
+        ? live
+        : undefined;
+  const cut = output !== undefined && (output.stdout.cut || output.stderr.cut);
 
   return (
     <>
@@ -137,8 +150,13 @@ export function RunnerCheck() {
       {outcome && outcome.kind !== "result" && (
         <p data-outcome={outcome.kind}>{t(`ended.${outcome.kind}`)}</p>
       )}
-      {outcome?.kind === "result" && (
-        <section className="flex flex-col gap-2" data-outcome="result">
+      {/* One section from the first streamed line to the result, so nothing is mounted again.
+          The consoles are not live regions: output is never read out line by line. */}
+      {output && (
+        <section
+          className="flex flex-col gap-2"
+          data-outcome={outcome?.kind === "result" ? "result" : undefined}
+        >
           <h2 className="font-medium">{t("output")}</h2>
           <pre
             data-console="stdout"
@@ -147,10 +165,9 @@ export function RunnerCheck() {
             aria-label={t("output")}
             className="bg-muted max-h-96 overflow-y-auto rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap"
           >
-            {outcome.stdout.text}
+            {output.stdout.text}
           </pre>
-          {outcome.stdout.cut && <p data-cut>{t("cut")}</p>}
-          {outcome.stderr.text !== "" && (
+          {output.stderr.text !== "" && (
             <>
               <h2 className="font-medium">{t("errors")}</h2>
               <pre
@@ -160,12 +177,11 @@ export function RunnerCheck() {
                 aria-label={t("errors")}
                 className="bg-muted max-h-96 overflow-y-auto rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap"
               >
-                {outcome.stderr.text}
+                {output.stderr.text}
               </pre>
-              {outcome.stderr.cut && <p>{t("cut")}</p>}
             </>
           )}
-          {outcome.error && (
+          {outcome?.kind === "result" && outcome.error && (
             <p data-python-error={outcome.error.type}>
               <span lang="en" className="font-mono text-sm break-words">
                 {outcome.error.type}: {outcome.error.message}
@@ -175,6 +191,10 @@ export function RunnerCheck() {
           )}
         </section>
       )}
+      {/* Always on the page and empty until a run is cut, so the notice is announced once. */}
+      <p aria-live="polite" data-cut-notice>
+        {cut && <span data-cut>{t("cut")}</span>}
+      </p>
     </>
   );
 }

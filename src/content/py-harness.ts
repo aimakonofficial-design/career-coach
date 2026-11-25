@@ -25,7 +25,23 @@ export type SnippetJob = {
   parts: SnippetPart[];
   /** Let code import js, pyodide and pyodide_js. Never set for course content. */
   allowHostImports?: boolean;
+  /**
+   * Stream mode (the browser's worker, R3; never the validator): with a function as
+   * `__run_job`'s second argument, what the code writes is sent to it while it runs, as
+   * `(stream, text, cut)`, and each stream is kept up to `STREAM_CAP` characters.
+   */
+  stream?: boolean;
 };
+
+/**
+ * Stream mode, plan 4.2 "Output": a piece is sent when `STREAM_EVERY_MS` have passed since
+ * the last one (checked at each write: no timer fires while Python runs; the first write is
+ * sent at once) or `STREAM_CHUNK` characters have gathered. Each stream keeps `STREAM_CAP`
+ * characters; the rest is dropped and counted, the last piece says `cut`, and nothing follows.
+ */
+export const STREAM_CAP = 65_536;
+export const STREAM_CHUNK = 4_096;
+export const STREAM_EVERY_MS = 50;
 
 export type SnippetError = {
   part: string;
@@ -105,6 +121,8 @@ export type SnippetResult = {
    * tests (what is known to differ is listed in decision 0006).
    */
   checks?: ChecksReport | null;
+  /** Stream mode only: how many writes to each stream were dropped, whole or in part, at the cap. */
+  dropped?: { stdout: number; stderr: number };
 };
 
 /** `SnippetError.type` when code imports a module that reaches the JavaScript host (rule X9). */
@@ -119,7 +137,7 @@ export const HOST_IMPORT = "HostImport";
  */
 export const PY_HARNESS = `
 def __make_run_job():
-    import ast, contextlib, io, json, linecache, sys, types
+    import ast, contextlib, io, json, linecache, sys, time, types
 
     dumps, loads = json.dumps, json.loads
     compile_, exec_, walk, ONLY_AST = compile, exec, ast.walk, ast.PyCF_ONLY_AST
@@ -145,6 +163,45 @@ def __make_run_job():
     }
     check_nodes, Expr, Call = (Assert, ast.Try, ast.TryStar), ast.Expr, ast.Call
     future_flags = sum(getattr(__future__, name).compiler_flag for name in __future__.all_feature_names)
+    write_, monotonic, join, never = StringIO.write, time.monotonic, "".join, float("-inf")
+
+    class Discard(StringIO):
+        # What __str__ and __repr__ print while a failure is described: kept nowhere.
+        def write(self, text):
+            return len_(text)
+
+    class Streamed(StringIO):
+        # Stream mode: see STREAM_CAP in py-harness.ts. Sends through emit(stream, text, cut).
+        def __init__(self, name, emit):
+            StringIO.__init__(self)
+            self.stream, self.emit, self.kept, self.dropped = name, emit, 0, 0
+            self.pending, self.size, self.at, self.open = [], 0, never, True
+
+        def write(self, text):
+            if not isinstance_(text, str_):
+                return write_(self, text)  # StringIO's own TypeError
+            room = ${STREAM_CAP} - self.kept
+            if len_(text) > room:
+                self.dropped += 1
+                if not self.open:
+                    return len_(text)
+            kept = text if len_(text) <= room else cut(text, slice_(room))
+            if kept:
+                write_(self, kept)
+                self.kept += len_(kept)
+                self.size += len_(kept)
+                self.pending.append(kept)
+            self.flush()
+            return len_(text)
+
+        def flush(self):
+            if not self.open or not (self.pending or self.dropped):
+                return
+            now = monotonic()
+            if self.dropped or self.size >= ${STREAM_CHUNK} or now - self.at >= ${STREAM_EVERY_MS / 1000}:
+                self.emit(self.stream, join(self.pending), bool_(self.dropped))
+                self.pending, self.size, self.at = [], 0, now
+                self.open = not self.dropped
 
     def parse(code, filename="<unknown>"):
         # Not ast.parse, which looks compile up in the built-ins each time it is called.
@@ -272,7 +329,7 @@ def __make_run_job():
             except BaseException as exc:  # includes SystemExit and KeyboardInterrupt
                 # Describing the failure calls __str__ and __repr__ of the code under test;
                 # what those print is not output of the run ("run" does not capture it either).
-                with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                with redirect_stdout(Discard()), redirect_stderr(Discard()):
                     line = run[5] if isinstance_(run, tuple_) else step.lineno
                     error = error_of(name, exc, filename, line)
                     failed = {
@@ -291,10 +348,11 @@ def __make_run_job():
             report["passed"] += is_check
         return report, None
 
-    def run_job(job_json):
+    def run_job(job_json, emit=None):
         job = loads(job_json)
         parts = job["parts"]
-        out, err = StringIO(), StringIO()
+        streamed = emit is not None and job.get("stream") is True
+        out, err = (Streamed("stdout", emit), Streamed("stderr", emit)) if streamed else (StringIO(), StringIO())
         error = None
 
         seen = set()
@@ -347,6 +405,9 @@ def __make_run_job():
         result = {"stdout": getvalue(out), "stderr": getvalue(err), "error": error}
         if has_checks:
             result["checks"] = checks
+        if streamed:
+            out.open = err.open = False  # nothing is sent after the job
+            result["dropped"] = {"stdout": out.dropped, "stderr": err.dropped}
         return dumps(result)
 
     return run_job
@@ -378,6 +439,13 @@ function parseError(value: unknown): SnippetError | null {
   if (line !== null && !isCount(line)) return null;
   if (module !== null && typeof module !== "string") return null;
   return { part, type, message, line, module };
+}
+
+/** Undefined when absent; null when malformed. */
+function parseDropped(value: unknown): SnippetResult["dropped"] | null {
+  if (value === undefined) return undefined;
+  if (!isObject(value) || !isCount(value.stdout) || !isCount(value.stderr)) return null;
+  return { stdout: value.stdout, stderr: value.stderr };
 }
 
 function parseChecks(value: unknown, error: SnippetError | null): ChecksReport | null {
@@ -417,8 +485,13 @@ export function parseSnippetResult(value: unknown): SnippetResult | null {
   if (value.error === undefined) return null;
   const error = value.error === null ? null : parseError(value.error);
   if (value.error !== null && error === null) return null;
-  if (value.checks === undefined) return { stdout, stderr, error };
-  if (value.checks === null) return { stdout, stderr, error, checks: null };
+  const dropped = parseDropped(value.dropped);
+  if (dropped === null) return null;
+  const base: SnippetResult = dropped
+    ? { stdout, stderr, error, dropped }
+    : { stdout, stderr, error };
+  if (value.checks === undefined) return base;
+  if (value.checks === null) return { ...base, checks: null };
   const checks = parseChecks(value.checks, error);
-  return checks && { stdout, stderr, error, checks };
+  return checks && { ...base, checks };
 }

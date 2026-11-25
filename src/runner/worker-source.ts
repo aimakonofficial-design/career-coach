@@ -6,7 +6,8 @@ import { PROBE_URL, PYODIDE_BASE } from "./protocol";
  * that confines it (plan phase 2, 4.6). It imports nothing from the application; the
  * Python harness arrives in the first message. Keep it ASCII and under 104 lines: 100,
  * and the probe branch's four, which the security agent ruled on (a change to that branch
- * goes back to the security agent).
+ * goes back to the security agent). Streamed output (R3) changed two lines and added none:
+ * the job asks the harness to stream, and the harness sends through the function it is given.
  */
 export const WORKER_SOURCE = `// Runs Python in this browser. Served with its own content security policy.
 const BASE = "${PYODIDE_BASE}";
@@ -80,7 +81,7 @@ async function boot(harness) {
 async function runJob(id, parts) {
   // The job is built here, from the parts alone: no other field of a message reaches Python.
   const part = ({ name, code, mode }) => ({ name: String(name), code: String(code), mode: String(mode) });
-  const job = { parts: parts.map(part) };
+  const job = { parts: parts.map(part), stream: true };
   for (const { code, mode } of job.parts) {
     if (mode === "compile") continue;
     // The packages the code imports, as the validator loads them. Unparsable code, or a
@@ -88,7 +89,7 @@ async function runJob(id, parts) {
     await pyodide.loadPackagesFromImports(code, { messageCallback: quiet, errorCallback: quiet }).catch(quiet);
   }
   post({ type: "loaded", id });
-  const result = JSON.parse(run(JSON.stringify(job)));
+  const result = JSON.parse(run(JSON.stringify(job), (stream, text, cut) => post({ type: "output", id, stream: String(stream), text: String(text), cut: cut === true })));
   // The page shows far less than this and counts what it gets; this keeps the message small.
   for (const stream of ["stdout", "stderr"]) result[stream] = String(result[stream]).slice(0, 100000);
   post({ type: "result", id, result });

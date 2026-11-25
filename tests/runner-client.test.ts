@@ -9,7 +9,13 @@ import {
   type RunnerState,
   type WorkerLike,
 } from "../src/runner/client";
-import { MAX_MESSAGE_SIZE, WORKER_URL, type ToWorker } from "../src/runner/protocol";
+import {
+  MAX_MESSAGE_SIZE,
+  MAX_OUTPUT_TEXT,
+  WORKER_URL,
+  type ToWorker,
+} from "../src/runner/protocol";
+import { type LiveOutput, OUTPUT_EVERY_MS } from "../src/runner/stream";
 
 const result = { stdout: "42\n", stderr: "", error: null };
 const parts = [{ name: "program", code: "print(42)", mode: "run" as const }];
@@ -650,6 +656,128 @@ describe("the page's own caps, whatever the worker sends", () => {
     for (let i = 0; i < 1500; i++) workers[0]?.say({ type: "noise" });
     workers[0]?.say({ type: "result", id: 1, result });
     expect(await run).toEqual({ kind: "result", result });
+  });
+});
+
+describe("streamed output (plan 4.2 'Output', R3)", () => {
+  const out = (id: number, text: string, cut = false, stream = "stdout") => ({
+    type: "output",
+    id,
+    stream,
+    text,
+    cut,
+  });
+  function running() {
+    const told: LiveOutput[] = [];
+    const context = setup();
+    context.workers[0]?.boot();
+    context.workers[1]?.boot();
+    const run = context.runner.run(parts, (live) => told.push(live));
+    context.workers[0]?.say({ type: "loaded", id: 1 });
+    return { ...context, run, told, worker: context.workers[0] };
+  }
+
+  it("reaches the page while the program runs, coalesced, before the run ends", async () => {
+    const { run, told, worker } = running();
+    worker?.say(out(1, "first\n"));
+    worker?.say(out(1, "warn\n", false, "stderr"));
+    worker?.say(out(1, "second\n"));
+    expect(told).toEqual([]);
+    vi.advanceTimersByTime(OUTPUT_EVERY_MS);
+    expect(told).toEqual([
+      { stdout: { text: "first\nsecond\n", cut: false }, stderr: { text: "warn\n", cut: false } },
+    ]);
+    expect(await ended(run)).toBe("pending");
+    worker?.say({ type: "result", id: 1, result });
+    expect(await run).toEqual({ kind: "result", result });
+  });
+
+  it("what came in the last moment before a timeout is told before the run ends, and stays", async () => {
+    const { run, told, worker } = running();
+    vi.advanceTimersByTime(RUN_LIMIT_MS - 50);
+    worker?.say(out(1, "before the end\n"));
+    // The limit comes 50 ms later, before the next update would: it is told then, at once.
+    vi.advanceTimersByTime(50);
+    expect(told).toEqual([
+      { stdout: { text: "before the end\n", cut: false }, stderr: { text: "", cut: false } },
+    ]);
+    expect(await run).toEqual({ kind: "timeout" });
+    // The worker is gone; nothing it could still say is read.
+    worker?.say(out(1, "late\n"));
+    vi.advanceTimersByTime(10 * OUTPUT_EVERY_MS);
+    expect(told).toHaveLength(1);
+  });
+
+  it("is read only from the worker running this job, after 'loaded', with this job's id", async () => {
+    const told: LiveOutput[] = [];
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    // Before any run: from the worker that will take it, and from the spare.
+    workers[0]?.say(out(1, "idle\n"));
+    workers[1]?.boot();
+    const run = runner.run(parts, (live) => told.push(live));
+    // Before 'loaded': no program has started.
+    workers[0]?.say(out(1, "early\n"));
+    workers[0]?.say({ type: "loaded", id: 1 });
+    workers[0]?.say(out(2, "other id\n"));
+    workers[1]?.say(out(1, "spare\n"));
+    workers[1]?.say(out(2, "spare\n"));
+    vi.advanceTimersByTime(10 * OUTPUT_EVERY_MS);
+    expect(told).toEqual([]);
+    workers[0]?.say(out(1, "real\n"));
+    vi.advanceTimersByTime(OUTPUT_EVERY_MS);
+    expect(told.map((live) => live.stdout.text)).toEqual(["real\n"]);
+    workers[0]?.say({ type: "result", id: 1, result });
+    await run;
+    // After the result, the worker is dropped: a late message is not read.
+    workers[0]?.say(out(1, "after\n"));
+    vi.advanceTimersByTime(10 * OUTPUT_EVERY_MS);
+    expect(told).toHaveLength(1);
+  });
+
+  it("a malformed or oversized message is dropped, and still counted toward the run's caps", async () => {
+    const { run, told, worker } = running();
+    worker?.say(out(1, "x".repeat(MAX_OUTPUT_TEXT + 1)));
+    worker?.say({ ...out(1, "bad\n"), stream: "stdin" });
+    worker?.say({ ...out(1, "bad\n"), extra: true });
+    vi.advanceTimersByTime(10 * OUTPUT_EVERY_MS);
+    expect(told).toEqual([]);
+    // Ten oversized ones pass the run's size limit: the worker is stopped.
+    for (let i = 0; i < 10; i++) worker?.say(out(1, "x".repeat(MAX_OUTPUT_TEXT + 1)));
+    expect(await run).toEqual({ kind: "flood" });
+    expect(worker?.terminated).toBe(true);
+  });
+
+  it("the page holds no more than a console shows, however much valid output comes", async () => {
+    const { run, told, worker } = running();
+    for (let i = 0; i < 1_500; i++) worker?.say(out(1, "line\n".repeat(20)));
+    vi.advanceTimersByTime(OUTPUT_EVERY_MS);
+    expect(told).toHaveLength(1);
+    expect(told[0]?.stdout.text.split("\n")).toHaveLength(500);
+    expect(told[0]?.stdout.cut).toBe(true);
+    expect(await ended(run)).toBe("pending");
+    // A print loop past 2,000 messages in one run is stopped, as any flood is.
+    for (let i = 0; i < 500; i++) worker?.say(out(1, "x\n"));
+    expect(await run).toEqual({ kind: "flood" });
+  });
+
+  it("a Run without a listener ignores output; each Run starts empty", async () => {
+    const { runner, workers } = setup();
+    workers[0]?.boot();
+    workers[1]?.boot();
+    const first = runner.run(parts);
+    workers[0]?.say({ type: "loaded", id: 1 });
+    workers[0]?.say(out(1, "unheard\n"));
+    workers[0]?.say({ type: "result", id: 1, result });
+    await first;
+    const told: LiveOutput[] = [];
+    const second = runner.run(parts, (live) => told.push(live));
+    workers[1]?.say({ type: "loaded", id: 2 });
+    workers[1]?.say(out(2, "heard\n"));
+    vi.advanceTimersByTime(OUTPUT_EVERY_MS);
+    expect(told.map((live) => live.stdout.text)).toEqual(["heard\n"]);
+    workers[1]?.say({ type: "result", id: 2, result });
+    await second;
   });
 });
 

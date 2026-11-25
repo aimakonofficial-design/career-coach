@@ -90,6 +90,17 @@ describe("outcomeOf", () => {
     expect(Object.keys(outcome.error ?? {}).sort()).toEqual(["line", "message", "module", "type"]);
   });
 
+  it("a stream the worker cut is shown as cut, even when what it kept fits the console", () => {
+    const outcome = outcomeOf({
+      kind: "result",
+      result: { stdout: "a\n", stderr: "b\n", error: null, dropped: { stdout: 0, stderr: 2 } },
+    });
+    expect(outcome).toMatchObject({
+      stdout: { text: "a\n", cut: false },
+      stderr: { text: "b\n", cut: true },
+    });
+  });
+
   it("shows a checks report with its texts cleaned, and only its own fields", () => {
     const error = { part: "tests", type: "AssertionError", message: "", line: 2, module: null };
     const failed = {

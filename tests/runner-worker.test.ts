@@ -21,6 +21,7 @@ function world(
     load?: () => Promise<unknown>;
     reports?: string;
     probe?: (...args: unknown[]) => Promise<unknown>;
+    emits?: unknown[][];
   } = {},
 ) {
   const posted: Posted[] = [];
@@ -51,8 +52,10 @@ function world(
     version: "0.0.0-test",
     runPython: (code: string) => void (harness = code),
     globals: {
-      get: (name: string) => (job: string) => {
+      get: (name: string) => (job: string, emit?: unknown) => {
         jobs.push(`${name} ${job}`);
+        // As the harness does in stream mode: output goes out through the second argument.
+        if (typeof emit === "function") for (const piece of options.emits ?? []) emit(...piece);
         return JSON.stringify({ stdout: "x".repeat(250_000), stderr: "", error: null });
       },
     },
@@ -227,12 +230,43 @@ describe("the worker's messages", () => {
       job: { parts: [], allowHostImports: true },
     });
     await settle();
-    expect(w.jobs).toEqual([`__run_job ${JSON.stringify({ parts })}`]);
+    expect(w.jobs).toEqual([`__run_job ${JSON.stringify({ parts, stream: true })}`]);
     const [loaded, result] = w.posted.slice(-2);
     expect(loaded).toEqual({ type: "loaded", id: 7 });
     expect(result).toMatchObject({ type: "result", id: 7 });
     expect((result?.result as { stdout: string }).stdout).toHaveLength(100_000);
     expect(parseWorkerMessage(result)?.type).toBe("result");
+  });
+
+  it("streams: what the harness hands its second argument is posted as output, between 'loaded' and the result", async () => {
+    const w = world({
+      emits: [
+        ["stdout", "first\n", false],
+        ["stderr", "warn\n", false],
+        ["stdout", "x".repeat(10), true],
+      ],
+    });
+    w.send(init);
+    await settle();
+    const from = w.posted.length;
+    w.send({ type: "run", id: 5, parts });
+    await settle();
+    const posted = w.posted.slice(from);
+    expect(posted.map((message) => message.type)).toEqual([
+      "loaded",
+      "output",
+      "output",
+      "output",
+      "result",
+    ]);
+    expect(posted.slice(1, 4)).toEqual([
+      { type: "output", id: 5, stream: "stdout", text: "first\n", cut: false },
+      { type: "output", id: 5, stream: "stderr", text: "warn\n", cut: false },
+      { type: "output", id: 5, stream: "stdout", text: "xxxxxxxxxx", cut: true },
+    ]);
+    // Each is a message the page accepts as it was sent.
+    for (const message of posted) expect(parseWorkerMessage(message)?.type).toBe(message.type);
+    for (const message of posted.slice(1, 4)) expect(parseWorkerMessage(message)).toEqual(message);
   });
 
   it("ignores what is not a message, a second init, and a run before it is ready", async () => {
