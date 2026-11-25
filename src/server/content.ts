@@ -3,6 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type {
   CompiledCourse,
+  CompiledLanding,
   CompiledPractice,
   CompiledQuiz,
   CompiledScreen,
@@ -47,6 +48,11 @@ export type ContentStore = {
    * only when the caller asks for it by passing `{ internal: true }`.
    */
   getTrack(id: string, options?: { internal?: boolean }): CompiledTrack | null;
+  /**
+   * The landing exercise (plan section 7.8): `<locale>/landing.json` and no other file, for a
+   * locale of the manifest. Null when the content has none.
+   */
+  getLanding(locale: ContentLocale): CompiledLanding | null;
 };
 
 const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -139,6 +145,8 @@ export function createContentStore(dir: string): ContentStore {
       if (!compiled || !screen) return null;
       return { screen, total: compiled.screens.length, sourceLocale: compiled.sourceLocale };
     },
+    getLanding: (locale) =>
+      manifest().locales.includes(locale) ? read<CompiledLanding>(`${locale}/landing.json`) : null,
     getTrack(id, options) {
       const track = manifest().tracks.includes(id)
         ? read<CompiledTrack>(`tracks/${id}.json`)

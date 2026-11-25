@@ -10,7 +10,12 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { compileCourse, compileManifest, compileTrack } from "../../src/content/compile";
+import {
+  compileCourse,
+  compileLanding,
+  compileManifest,
+  compileTrack,
+} from "../../src/content/compile";
 import { checklistProblems } from "../../src/content/deliverable-id";
 import type { Finding } from "../../src/content/findings";
 import { structureRules } from "../../src/content/rules";
@@ -53,6 +58,8 @@ function dropBrokenTranslations(tree: ContentTree, errors: Finding[]): string[] 
   for (const finding of errors) {
     if (!finding.file || dropped.has(finding.file)) continue;
     dropped.set(finding.file, finding.rule);
+    const landing = /^landing\/exercise\.(ru|uz)\.json$/.exec(finding.file);
+    if (landing && tree.landing) delete tree.landing[landing[1] as "ru" | "uz"];
     const match = /^courses\/([^/]+)\/(quiz|practice|screens|lesson)\.(ru|uz)\./.exec(finding.file);
     const entry = match && tree.courses.find((course) => course.id === match[1]);
     if (!match || !entry) continue;
@@ -100,6 +107,9 @@ export function buildContent(
   for (const { track } of tree.tracks)
     write(`tracks/${track.id}.json`, stableJson(compileTrack(track)));
   for (const locale of locales) {
+    // The landing exercise, without its solution (plan section 7.8). None until it is written.
+    const landing = compileLanding(tree.landing, locale);
+    if (landing) write(`${locale}/landing.json`, stableJson(landing));
     for (const entry of tree.courses) {
       const compiled = compileCourse(entry, locale);
       if (!compiled) continue;
