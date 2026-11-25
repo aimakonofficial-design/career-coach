@@ -238,11 +238,14 @@ describe("no runner test is skipped", () => {
 
 describe("the report it reads is this run's", () => {
   const now = () => String(Math.floor(Date.now() / 1000));
+  // When "the run began": read before any report below is built, so a report's start time
+  // is never earlier, even when a second boundary falls between the two (issue #108).
+  const started = now();
   const fresh = JSON.stringify(report([everywhere()]));
   const pinned = ["runner.spec.ts › /dev/runner › case 0"];
 
   it("accepts a report written after the run began, and summarises it", () => {
-    expect(checkRunnerReport(fresh, ["desktop"], now(), pinned)).toEqual({
+    expect(checkRunnerReport(fresh, ["desktop"], started, pinned)).toEqual({
       problems: [],
       summary: "desktop 1 (1 pinned)",
     });
@@ -290,7 +293,7 @@ describe("the report it reads is this run's", () => {
     const runWith = (file: string, projects = [...RUNNER_PROJECTS], command = script) =>
       spawnSync(process.execPath, ["--import", "tsx", command, file, ...projects], {
         encoding: "utf8",
-        env: { ...process.env, E2E_STARTED_AT: now() },
+        env: { ...process.env, E2E_STARTED_AT: started },
       });
 
     const clean = path.join(dir, "clean.json");

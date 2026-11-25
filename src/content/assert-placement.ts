@@ -28,24 +28,27 @@ export type ParseTests = (texts: readonly string[]) => Promise<unknown>;
  */
 export const PY_ASSERT_SCAN = `
 def __make_scan_tests():
-    import ast, json, warnings
+    import ast, json, re, warnings
 
     defs = {"FunctionDef": "def", "AsyncFunctionDef": "async def", "ClassDef": "class"}
     clauses = {"orelse": "else", "finalbody": "finally"}
 
-    def is_elif(text, node):
-        return (ast.get_source_segment(text, node) or "").startswith("elif")
+    def is_elif(lines, node):
+        # Read on the statement's own line only (its offset counts UTF-8 bytes): slicing
+        # the whole text for each if made a chain of n elifs cost n squared (issue #96).
+        line = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
+        return line.encode()[node.col_offset:].startswith(b"elif")
 
-    def blocks(text, node):
+    def blocks(lines, node):
         # The blocks of statements that node holds, each with the level it adds to the
         # place of an assert inside: (clause, owner, line), or None for no level.
         kind, line = type(node).__name__, node.lineno
         if kind in defs:
             return [((defs[kind] + " " + node.name, None, line), node.body)]
         if kind == "If":
-            word = "elif" if is_elif(text, node) else "if"
+            word = "elif" if is_elif(lines, node) else "if"
             orelse = node.orelse
-            chained = len(orelse) == 1 and isinstance(orelse[0], ast.If) and is_elif(text, orelse[0])
+            chained = len(orelse) == 1 and isinstance(orelse[0], ast.If) and is_elif(lines, orelse[0])
             return [((word, None, line), node.body), (None if chained else ("else", word, line), orelse)]
         if kind in ("Try", "TryStar"):
             star = "*" if kind == "TryStar" else ""
@@ -60,14 +63,14 @@ def __make_scan_tests():
                 for field, value in ast.iter_fields(node)
                 if isinstance(value, list) and value and isinstance(value[0], ast.stmt)]
 
-    def find(text, body, path, nested):
+    def find(lines, body, path, nested):
         for node in body:
             if isinstance(node, ast.Assert):
                 if path:
                     nested.append({"line": node.lineno, "within": [list(level) for level in reversed(path)]})
                 continue
-            for level, inner in blocks(text, node):
-                find(text, inner, path + [level] if level else path, nested)
+            for level, inner in blocks(lines, node):
+                find(lines, inner, path + [level] if level else path, nested)
 
     def scan(text):
         # Any failure, also RecursionError on a hostile text, is an answer for this text.
@@ -77,7 +80,8 @@ def __make_scan_tests():
                 tree = compile(text, "<tests>", "exec", ast.PyCF_ONLY_AST, True)
                 compile(tree, "<tests>", "exec", 0, True)
             nested = []
-            find(text, tree.body, [], nested)
+            # Split as Python counts lines: at \\r\\n, \\r and \\n only.
+            find(re.split("\\r\\n|\\r|\\n", text), tree.body, [], nested)
             top = sum(1 for node in tree.body if isinstance(node, ast.Assert))
             every = sum(1 for node in ast.walk(tree) if isinstance(node, ast.Assert))
             if top + len(nested) != every:
