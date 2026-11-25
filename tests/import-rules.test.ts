@@ -715,10 +715,21 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
   });
 
   it("the lesson handlers and their schemas: nothing thrown or built into an error, safeParse only, no redirect or notFound, and the schemas read no content (conditions 7 and 8 on item A1)", () => {
+    // Every action file, read from the folder, so a new one cannot be left out (A2's review).
+    const actionFiles = readdirSync(path.join(src, "server", "actions"))
+      .filter((name) => /\.ts$/.test(name))
+      .map((name) => `server/actions/${name}`)
+      .sort();
+    expect(actionFiles).toEqual(
+      expect.arrayContaining([
+        "server/actions/lesson.ts",
+        "server/actions/quiz.ts",
+        "server/actions/review.ts",
+        "server/actions/run-on-server.ts",
+      ]),
+    );
     const handlers = [
-      "server/actions/lesson.ts",
-      "server/actions/quiz.ts",
-      "server/actions/review.ts",
+      ...actionFiles,
       "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
     ];
@@ -730,6 +741,8 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       "server/quiz-input.ts",
       "server/quiz.ts",
       "server/review-input.ts",
+      // The torch runner's stub (A2): it is handed a learner's code.
+      "server/runner.ts",
     ];
     for (const name of [...handlers, ...helpers, "server/http.ts"]) {
       const code = withoutComments(source(name));

@@ -38,6 +38,33 @@ describe("codeProblem: what may be stored as code", () => {
     expect(codeProblem(`${"x".repeat(MAX_CODE_POINTS - 1)}\u{1F600}`)).toBeNull();
   });
 
+  it("a string over 100,000 UTF-16 units is too large without counting its code points; the answers at the edge are the same (A2's review)", () => {
+    const units = 2 * MAX_CODE_POINTS;
+    const astral = "\u{1F600}".repeat(MAX_CODE_POINTS);
+    expect(astral.length).toBe(units);
+    const iterate = Object.getOwnPropertyDescriptor(String.prototype, Symbol.iterator)!;
+    const counted = () => {
+      throw new Error("the code points were counted");
+    };
+    Object.defineProperty(String.prototype, Symbol.iterator, { ...iterate, value: counted });
+    try {
+      // Over 100,000 units there are always more than 50,000 code points: answered at once.
+      expect(codeProblem(`${astral}x`)).toBe("too_large");
+      expect(codeProblem("x".repeat(units + 1))).toBe("too_large");
+      expect(codeProblem(`${"x".repeat(units)}\uD83D`)).toBe("too_large");
+      expect(codeProblem("x".repeat(1_000_000))).toBe("too_large");
+      // The guard of this test works: at 100,000 units the code points are counted.
+      expect(() => codeProblem(astral)).toThrow("the code points were counted");
+    } finally {
+      Object.defineProperty(String.prototype, Symbol.iterator, iterate);
+    }
+    // At exactly 100,000 units: 50,000 emoji are within the limit, 100,000 letters are not.
+    expect(codeProblem(astral)).toBeNull();
+    expect(codeProblem("x".repeat(units))).toBe("too_large");
+    expect(codeProblem(`${"x".repeat(units - 2)}\u{1F600}`)).toBe("too_large");
+    expect(codeProblem(`${"\u{1F600}".repeat(MAX_CODE_POINTS - 1)}\uD83D`)).toBe("bad_characters");
+  });
+
   it("refuses U+0000 and an unpaired surrogate, and accepts a pair", () => {
     for (const code of ["a\u0000b", "\u0000", "a\uD83Db", "a\uDE00b", "\uDE00\uD83D"]) {
       expect(codeProblem(code), JSON.stringify(code)).toBe("bad_characters");

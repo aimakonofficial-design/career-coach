@@ -40,9 +40,12 @@ describe.each([
 // Plan item A1: every code an action or a route can answer has a message the learner can
 // act on, in each language. The record's type makes this list fail to compile when the
 // guard gains a code, and the two helper types name the codes the code route adds.
-describe("every refusal an action or a route can answer has a message", () => {
+// "not_configured" is not a refusal: it is the status `runOnServer` answers while the torch
+// runner is not configured (plan item A2), shown like a refusal. It sits in `refusal` until
+// L1 moves it to the lesson's strings.
+describe("every refusal an action or a route can answer, and the torch runner's status, has a message", () => {
   type RouteCode = NonNullable<ReturnType<typeof codeProblem>> | "conflict";
-  const codes: Record<GuardError | RouteCode, true> = {
+  const codes: Record<GuardError | RouteCode | "not_configured", true> = {
     forbidden_origin: true,
     signed_out: true,
     invalid: true,
@@ -53,6 +56,7 @@ describe("every refusal an action or a route can answer has a message", () => {
     too_large: true,
     bad_characters: true,
     conflict: true,
+    not_configured: true,
   };
 
   it.each([

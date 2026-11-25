@@ -171,6 +171,7 @@
     "no_fetch_metadata": "This browser is too old for the exercises. Update it, or open the site in a current Chrome, Edge, Firefox or Safari.",
     "too_large": "This code is too long to save: the limit is 50,000 characters. Shorten it and try again.",
     "bad_characters": "This code holds a character that cannot be saved (a null character or a broken symbol). Delete it and try again.",
-    "conflict": "Newer code was saved from another device."
+    "conflict": "Newer code was saved from another device.",
+    "not_configured": "Exercises that use PyTorch cannot run on this site yet. Read this lesson, then go on to the next one; you can come back and run this exercise once it is available."
   }
 }
