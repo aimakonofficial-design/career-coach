@@ -109,6 +109,23 @@ export type TrackSource = {
   assumes?: string[];
 };
 
+/**
+ * content/landing/exercise.<locale>.json: the landing page's exercise (phase 2 plan,
+ * section 7.8). Its own content, never a course's lesson; it runs in the browser only.
+ */
+export type LandingSource = {
+  title: string;
+  /** HTML, as a screen's instructions. */
+  instructions: string[];
+  starter: string;
+  /** Run by the validator; never compiled into anything the app reads. */
+  solution: string;
+  /** Public by design: the landing page runs them in the visitor's browser. */
+  tests: string;
+  /** Translations only, as in a screen's exercise (rule S5). */
+  test_messages?: Record<string, string>;
+};
+
 /** content/retired-courses.json: course ids removed after publication, never reused. */
 export type RetiredCoursesSource = { retired_course_ids: string[] };
 
@@ -119,6 +136,7 @@ export type ContentSourceByKind = {
   practice: PracticeSource;
   track: TrackSource;
   "retired-courses": RetiredCoursesSource;
+  landing: LandingSource;
 };
 
 export type ContentKind = keyof ContentSourceByKind;
@@ -130,4 +148,5 @@ export const contentKinds = [
   "practice",
   "track",
   "retired-courses",
+  "landing",
 ] as const satisfies readonly ContentKind[];

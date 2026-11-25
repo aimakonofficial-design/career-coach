@@ -15,6 +15,7 @@
  *      longer matches any code
  *   X9 code imports js, pyodide, pyodide_js or _pyodide (the host environment);
  *      the harness refuses it before anything runs
+ * X4 to X7 and X9 apply to the landing exercise as to a lesson's (plan section 7.8).
  * Code on the not-executed list is run too, and has to fail: the list cannot switch
  * the check off for code that works here. A listed snippet that fails is counted as
  * "not executed (needs runner)", never as passed; its answer is not verified.
@@ -198,11 +199,14 @@ export async function executionRules(
         jobs.push(checkExample(context, fail, screen.example));
       }
       if (screen.exercise) {
-        jobs.push(checkExercise(context, entry.id, file, index, screen.exercise));
+        jobs.push(checkExercise(context, entry.id, file, `/${index}/exercise`, screen.exercise));
       }
       return jobs;
     }),
   );
+  // The landing exercise (plan section 7.8): translations carry the same code (rule S2).
+  const landing = tree.landing?.en;
+  if (landing) screens.push(checkExercise(context, null, "landing/exercise.en.json", "", landing));
 
   await Promise.all([...quiz, ...screens]);
 
@@ -232,7 +236,7 @@ const hostMessage = (host: string) =>
 
 function failer(
   context: Context,
-  course: string,
+  course: string | null,
   file: string,
   at: string,
   count: () => void = () => void (context.summary.failed += 1),
@@ -313,14 +317,15 @@ async function checkExample(context: Context, fail: Fail, example: ExampleSource
   }
 }
 
+/** `base` is the exercise's JSON pointer in `file`: "/3/exercise", or "" for the landing exercise. */
 async function checkExercise(
   context: Context,
-  course: string,
+  course: string | null,
   file: string,
-  index: number,
-  exercise: ExerciseSource,
+  base: string,
+  exercise: Pick<ExerciseSource, "solution" | "starter" | "tests" | "runtime">,
 ): Promise<void> {
-  const at = (field: string) => `/${index}/exercise/${field}`;
+  const at = (field: string) => `${base}/${field}`;
   // One exercise is one unit in the summary, however many of its parts fail.
   let counted: keyof ExecutionSummary | null = null;
   const count = (as: keyof ExecutionSummary) => {

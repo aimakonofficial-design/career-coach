@@ -92,6 +92,19 @@ export type CompiledPractice = Localised<{
   tasks: { title: string; task: string; starter: string; checks: string; contentHash: string }[];
 }>;
 
+/**
+ * The landing page's exercise (plan section 7.8), `<locale>/landing.json`: public, so it
+ * holds no solution and no fingerprint. Its tests are public by design (plan section 4.1).
+ */
+export type CompiledLanding = Localised<{
+  title: string;
+  instructionsHtml: SanitizedHtml[];
+  starter: string;
+  /** Always the English ones, as a lesson's. */
+  tests: string;
+  testMessages: Record<string, string>;
+}>;
+
 /** Server only: an `internal` track must never be shown; the loader filters by `visibility`. */
 export type CompiledTrack = {
   id: string;

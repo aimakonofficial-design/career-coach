@@ -155,12 +155,14 @@ const nestedMessage = (line: number, within: TestsLevel[], count: number) =>
 /** Above this many characters, tests are an error and are not parsed, so parsing cost is bounded. */
 export const TESTS_CHAR_LIMIT = 100_000;
 
-type Place = { course: string; file: string; index: number; tests: string };
+/** `label` starts the message: "lesson 3", or "the landing exercise". */
+type Place = { course: string | null; file: string; at: string; label: string; tests: string };
 
 /**
  * X10 for every exercise's tests in every locale (runtime "torch" included: they are
- * parsed, never run). `checked` is how many tests were checked, or null when the
- * parser failed, which is itself an error: the rule never passes without running.
+ * parsed, never run), and for the landing exercise's. `checked` is how many tests were
+ * checked, or null when the parser failed, which is itself an error: the rule never
+ * passes without running.
  */
 export async function assertPlacementRules(
   tree: ContentTree,
@@ -171,10 +173,23 @@ export async function assertPlacementRules(
       (screens ?? []).flatMap((screen, index) => {
         const tests = screen.exercise?.tests;
         const file = `courses/${entry.id}/screens.${locale}.json`;
-        return tests === undefined ? [] : [{ course: entry.id, file, index, tests }];
+        const at = `/${index}/exercise/tests`;
+        const label = `lesson ${index + 1}`;
+        return tests === undefined ? [] : [{ course: entry.id, file, at, label, tests }];
       }),
     ),
   );
+  // The landing exercise's tests (plan section 7.8), in every locale.
+  for (const [locale, landing] of Object.entries(tree.landing ?? {})) {
+    const file = `landing/exercise.${locale}.json`;
+    places.push({
+      course: null,
+      file,
+      at: "/tests",
+      label: "the landing exercise",
+      tests: landing.tests,
+    });
+  }
   if (places.length === 0) return { findings: [], checked: 0 };
   // Translations normally carry the same tests (rule S2): each text is parsed once.
   const within = (text: string) => text.length <= TESTS_CHAR_LIMIT;
@@ -197,7 +212,7 @@ export async function assertPlacementRules(
   }
 
   const findings: Finding[] = [];
-  for (const { course, file, index, tests } of places) {
+  for (const { course, file, at, label, tests } of places) {
     const scan = scans.get(tests);
     const add = (message: string) =>
       findings.push({
@@ -205,8 +220,8 @@ export async function assertPlacementRules(
         rule: "X10",
         course,
         file,
-        at: `/${index}/exercise/tests`,
-        message: `lesson ${index + 1}${message}`,
+        at,
+        message: `${label}${message}`,
       });
     if (!scan) {
       const size = tests.length.toLocaleString("en");

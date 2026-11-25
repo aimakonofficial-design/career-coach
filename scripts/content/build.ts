@@ -10,7 +10,12 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { compileCourse, compileManifest, compileTrack } from "../../src/content/compile";
+import {
+  compileCourse,
+  compileLanding,
+  compileManifest,
+  compileTrack,
+} from "../../src/content/compile";
 import { checklistProblems } from "../../src/content/deliverable-id";
 import type { Finding } from "../../src/content/findings";
 import { structureRules } from "../../src/content/rules";
@@ -53,6 +58,8 @@ function dropBrokenTranslations(tree: ContentTree, errors: Finding[]): string[] 
   for (const finding of errors) {
     if (!finding.file || dropped.has(finding.file)) continue;
     dropped.set(finding.file, finding.rule);
+    const landing = /^landing\/exercise\.(ru|uz)\.json$/.exec(finding.file);
+    if (landing && tree.landing) delete tree.landing[landing[1] as "ru" | "uz"];
     const match = /^courses\/([^/]+)\/(quiz|practice|screens|lesson)\.(ru|uz)\./.exec(finding.file);
     const entry = match && tree.courses.find((course) => course.id === match[1]);
     if (!match || !entry) continue;
@@ -77,7 +84,10 @@ export function buildContent(
   const { tree, findings } = discover(root, loadSchemas(root, schemas));
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(root) })];
   const errors = all.filter((finding) => finding.level === "error");
-  const blocking = errors.filter((f) => !(f.file && translationFile.test(f.file)));
+  // Under landing/, an unknown entry (F5) stops the build whatever its name, so a link or a
+  // stray file named like a translation cannot pass as one that is merely left out.
+  const landingF5 = (f: Finding) => f.rule === "F5" && /^landing(\/|$)/.test(f.file ?? "");
+  const blocking = errors.filter((f) => landingF5(f) || !(f.file && translationFile.test(f.file)));
   if (blocking.length > 0) {
     const lines = blocking.slice(0, 20).map((f) => `  ${f.rule} · ${f.file ?? "-"} · ${f.message}`);
     const more = blocking.length > 20 ? [`  … and ${blocking.length - 20} more`] : [];
@@ -100,6 +110,9 @@ export function buildContent(
   for (const { track } of tree.tracks)
     write(`tracks/${track.id}.json`, stableJson(compileTrack(track)));
   for (const locale of locales) {
+    // The landing exercise, without its solution (plan section 7.8). None until it is written.
+    const landing = compileLanding(tree.landing, locale);
+    if (landing) write(`${locale}/landing.json`, stableJson(landing));
     for (const entry of tree.courses) {
       const compiled = compileCourse(entry, locale);
       if (!compiled) continue;

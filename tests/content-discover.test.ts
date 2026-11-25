@@ -59,7 +59,11 @@ describe("discover", () => {
       `warning F6 courses/${course}/screens.ru.json: not translated yet`,
       `warning F6 courses/${course}/lesson.ru.html: not translated yet`,
     ]);
-    expect(findings.filter((f) => f.level === "info")).toHaveLength(4); // uz
+    // uz: the course's four files and the landing exercise.
+    expect(brief(findings, "info")).toHaveLength(5);
+    expect(brief(findings, "info")).toContain(
+      "info F6 landing/exercise.uz.json: not translated yet",
+    );
     expect(loaded.tracks.map((t) => t.track.id)).toEqual(["fixture"]);
     const [entry] = loaded.courses;
     expect(entry?.id).toBe(course);
@@ -467,18 +471,19 @@ describe("validateContent and the command line", () => {
     const text = await cli(["--root", root, "--no-exec"]);
     expect(text.exitCode).toBe(0);
     expect(text.output).toMatch(
-      /1 course checked · 0 errors · 6 warnings · 4 info\nOK: no errors\.$/,
+      /1 course checked · 0 errors · 6 warnings · 5 info\nOK: no errors\.$/,
     );
     const json = await cli(["--root", root, "--no-exec", "--json"]);
     expect(json.exitCode).toBe(0);
     expect(JSON.parse(json.output)).toMatchObject({
       ok: true,
       courses: 1,
-      counts: { error: 0, warning: 6, info: 4 },
+      counts: { error: 0, warning: 6, info: 5 },
       execution: { status: "skipped" },
-      testsChecked: 2,
+      // The course's two exercises and the landing exercise in English and Russian.
+      testsChecked: 4,
     });
-    expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(10);
+    expect((JSON.parse(json.output) as { findings: unknown[] }).findings).toHaveLength(11);
   });
 
   it("a trailing space in an exercise's starter adds one info finding (S6) and changes nothing else", async () => {
@@ -493,7 +498,7 @@ describe("validateContent and the command line", () => {
     const text = await cli(["--root", root, "--no-exec"]);
     expect(text.exitCode).toBe(0);
     expect(text.output).toMatch(
-      /1 course checked · 0 errors · 6 warnings · 5 info\nOK: no errors\.$/,
+      /1 course checked · 0 errors · 6 warnings · 6 info\nOK: no errors\.$/,
     );
     // Information is counted, not listed, in the text report; --json has the finding.
     expect(text.output).not.toContain("S6");
@@ -622,8 +627,9 @@ describe("validateContent and the command line", () => {
         ({ status, stdout } = error as { status: number; stdout: string });
       }
       expect(status).toBe(1);
-      // The real worker ran: rule X10 checked the fixture's two exercise tests.
-      expect(stdout).toContain("Top-level asserts (X10): 2 exercise tests checked.");
+      // The real worker ran: rule X10 checked the fixture's two exercise tests and the
+      // landing exercise's, in English and Russian.
+      expect(stdout).toContain("Top-level asserts (X10): 4 exercise tests checked.");
       expect(stdout).toContain("FAILED: fix the errors above.");
     }
   });

@@ -1,6 +1,7 @@
 import type {
   CompiledAnswers,
   CompiledCourse,
+  CompiledLanding,
   CompiledPractice,
   CompiledQuiz,
   CompiledScreens,
@@ -11,7 +12,7 @@ import { practiceFingerprint, quizItemFingerprint, screenFingerprint } from "./f
 import { lessonProfile, screenProfile } from "./html-rules";
 import { sanitizeHtml, type SanitizedHtml } from "./sanitize";
 import { trackCourseIds, type ContentTree, type CourseEntry, type PerLocale } from "./tree";
-import type { ContentLocale, CourseSource, Localized } from "./types";
+import type { ContentLocale, CourseSource, LandingSource, Localized } from "./types";
 
 /** The value for a locale, falling back to English, with the locale it came from. */
 function pick<T>(
@@ -172,6 +173,27 @@ function compileCourseInfo(
     project: field(source.project, locale),
     prerequisites: source.prerequisites,
     ...rest,
+  };
+}
+
+/**
+ * The landing exercise for one locale, English when it has no translation. Built field by
+ * field, so its solution cannot reach `landing.json`. Null when there is none.
+ */
+export function compileLanding(
+  landing: PerLocale<LandingSource> | undefined,
+  locale: ContentLocale,
+): CompiledLanding | null {
+  const found = landing && pick(landing, locale);
+  if (!found) return null;
+  return {
+    locale,
+    sourceLocale: found.from,
+    title: found.value.title,
+    instructionsHtml: found.value.instructions.map((html) => sanitizeHtml(html, screenProfile)),
+    starter: found.value.starter,
+    tests: landing.en?.tests ?? found.value.tests,
+    testMessages: { ...found.value.test_messages },
   };
 }
 

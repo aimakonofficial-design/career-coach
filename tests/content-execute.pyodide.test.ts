@@ -51,6 +51,8 @@ function tree(snippets: Record<number, { code: string; answer: string }> = {}): 
   cpSync(path.join(repo, "content/schemas"), path.join(root, "schemas"), { recursive: true });
   rmSync(path.join(root, "schemas", "not-executed.json"));
   rmSync(path.join(root, "html-cases"), { recursive: true });
+  // The counts below are the course's; the landing exercise has its own tests (withLanding).
+  rmSync(path.join(root, "landing"), { recursive: true });
   const file = path.join(root, quizFile);
   const quiz = JSON.parse(readFileSync(file, "utf8")) as Quiz;
   for (const [index, { code, answer }] of Object.entries(snippets)) {
@@ -441,6 +443,104 @@ describe("screen execution", () => {
       `error X9 ${at("/1/exercise/solution")}: imports "pyodide", which reaches the host environment; content code must not (in tests)`,
       `error X9 ${at("/2/exercise/starter")}: imports "js", which reaches the host environment; content code must not (in starter)`,
     ]);
+  });
+});
+
+type Landing = { starter: string; solution: string; tests: string };
+
+/** A copy of the fixture tree with its landing exercise, whose English file a test can change. */
+function withLanding(change?: (landing: Landing) => void): string {
+  const root = tree();
+  cpSync(path.join(repo, "tests/fixtures/content/landing"), path.join(root, "landing"), {
+    recursive: true,
+  });
+  const file = path.join(root, "landing", "exercise.en.json");
+  const landing = JSON.parse(readFileSync(file, "utf8")) as Landing;
+  change?.(landing);
+  writeFileSync(file, JSON.stringify(landing));
+  return root;
+}
+
+describe("the landing exercise (plan item LD1)", () => {
+  const at = (field: string) => `landing/exercise.en.json /${field}`;
+  /** Runs the landing exercise alone: the course is dropped from the tree, so each case is short. */
+  async function executeLanding(change?: (landing: Landing) => void) {
+    const { tree: loaded } = discover(withLanding(change), schemas);
+    const findings = await executionRules({ ...loaded, courses: [] }, [], pool, {
+      complete: true,
+    });
+    const brief = (f: Finding) =>
+      `${f.level} ${f.rule} ${f.file}${f.at ? ` ${f.at}` : ""}: ${f.message}`;
+    return {
+      lines: findings.findings.map(brief).sort(),
+      courses: findings.findings.map((f) => f.course),
+      summary: findings.summary,
+    };
+  }
+
+  it("runs like a lesson's exercise: its solution passes its tests, which fail against its starter", async () => {
+    // Translations carry the same code (S2), so the exercise is run once.
+    expect(await executeLanding()).toEqual({
+      lines: [],
+      courses: [],
+      summary: { executed: 1, notExecuted: 0, failed: 0 },
+    });
+  });
+
+  it("the command runs it with the course: 9 executed, 4 tests checked by X10", async () => {
+    const result = await run(["--root", withLanding()]);
+    expect(result.exitCode, result.output).toBe(0);
+    expect(result.output).toContain("Top-level asserts (X10): 4 exercise tests checked.");
+    expect(result.output).toContain("Code execution: 9 executed");
+  });
+
+  it("X4: a solution that fails the tests, reported against the landing file with no course", async () => {
+    const wrong = await executeLanding((landing) => {
+      landing.solution = "def evens(numbers):\n    return numbers";
+    });
+    expect(wrong.lines).toEqual([
+      `error X4 ${at("solution")}: check 1 of 2 failed (tests line 1): "assert evens([1, 2, 3, 4]) == [2, 4], 'evens([1, 2, 3, 4]) should be [2, 4]'" raised AssertionError: evens([1, 2, 3, 4]) should be [2, 4]; got [1, 2, 3, 4], expected [2, 4]`,
+    ]);
+    expect(wrong.courses).toEqual([null]);
+    expect(wrong.summary).toEqual({ executed: 0, notExecuted: 0, failed: 1 });
+  });
+
+  it("X5: a starter that does not compile", async () => {
+    const { lines } = await executeLanding((landing) => {
+      landing.starter = "def evens(numbers:\n    ...";
+    });
+    expect(lines).toEqual([
+      `error X5 ${at("starter")}: does not compile: '(' was never closed (<starter>, line 1) (line 1)`,
+    ]);
+  });
+
+  it("X6: tests that pass against the starter", async () => {
+    const { lines } = await executeLanding((landing) => {
+      landing.starter = landing.solution;
+    });
+    expect(lines).toEqual([
+      `warning X6 ${at("tests")}: the tests pass against the starter code, so they do not check the exercise`,
+    ]);
+  });
+
+  it("X9: tests that import the host environment", async () => {
+    const { lines } = await executeLanding((landing) => {
+      landing.tests = `import js\n${landing.tests}`;
+    });
+    expect(lines).toEqual([
+      `error X9 ${at("solution")}: imports "js", which reaches the host environment; content code must not (in tests)`,
+    ]);
+  });
+
+  it("X10 with Python: a nested assert in the landing tests fails the run", async () => {
+    const root = withLanding((landing) => {
+      landing.tests = "if True:\n    assert evens([]) == []";
+    });
+    const result = await run(["--root", root, "--no-exec"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain(
+      'ERROR   · X10 · landing/exercise.en.json · /tests · the landing exercise, tests line 2: an assert inside "if" at line 1.',
+    );
   });
 });
 

@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
-import type { CompiledScreen, Localised, PageScreen } from "@/content/compiled";
+import type { CompiledLanding, CompiledScreen, Localised, PageScreen } from "@/content/compiled";
 import type { ContentLocale } from "@/content/types";
+import { isLocale } from "@/i18n/locales";
 import type { ContentStore } from "./content";
 import { content } from "./content";
 import { db } from "./db";
@@ -219,3 +220,28 @@ export const courseAccess = cache((userId: string): Promise<CourseAccess> => {
     locksOn: () => isEnabled("course-locks"),
   });
 });
+
+/**
+ * The landing page's exercise (plan section 7.8), for anyone, signed in or not: the one read
+ * of this module that takes no user, so it checks no enrolment. It can return only
+ * `<locale>/landing.json`, never a course: nothing but a locale of the app reaches the store.
+ * Null unless the `landing-exercise` flag is on, so a mistake in a page cannot publish it.
+ * Built field by field, as a copy. The tests are public by design; there is no solution.
+ */
+export function landingExercise(locale: ContentLocale): CompiledLanding | null {
+  if (!isEnabled("landing-exercise") || typeof locale !== "string" || !isLocale(locale)) {
+    return null;
+  }
+  const found = content().getLanding(locale);
+  return (
+    found && {
+      locale: found.locale,
+      sourceLocale: found.sourceLocale,
+      title: found.title,
+      instructionsHtml: [...found.instructionsHtml],
+      starter: found.starter,
+      tests: found.tests,
+      testMessages: { ...found.testMessages },
+    }
+  );
+}
