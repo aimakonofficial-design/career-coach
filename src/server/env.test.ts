@@ -20,7 +20,7 @@ const production = {
   AUTH_URL: "https://app.example.test",
   // Made at run time: no committed value can start staging or production.
   SIGN_IN_LIMIT_KEY: randomBytes(32).toString("hex"),
-  CLIENT_IP_HEADER: "x-test-only-client-ip",
+  CLIENT_IP_HEADER: "x-forwarded-for",
 };
 
 describe("parseEnv", () => {
@@ -333,7 +333,7 @@ describe("CLIENT_IP_HEADER", () => {
   });
 });
 
-describe("CLIENT_IP_HEADER on staging and production (interim rule, plan 6.1's As built)", () => {
+describe("CLIENT_IP_HEADER on staging and production (plan 6.1; decision 0018)", () => {
   it("is required there, and only there", () => {
     for (const APP_ENV of ["staging", "production", undefined]) {
       expect(() => parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: "" })).toThrow(
@@ -343,19 +343,41 @@ describe("CLIENT_IP_HEADER on staging and production (interim rule, plan 6.1's A
     expect(parseEnv({ ...local, APP_ENV: "test" }).CLIENT_IP_HEADER).toBeUndefined();
   });
 
-  it("while the host's list is empty, takes any valid name but never a list a client writes into", () => {
-    expect(TRUSTED_CLIENT_IP_HEADERS).toEqual([]);
-    expect(parseEnv({ ...production, CLIENT_IP_HEADER: "X-Some-Host-IP" }).CLIENT_IP_HEADER).toBe(
-      "x-some-host-ip",
-    );
-    for (const name of ["X-Forwarded-For", "forwarded"]) {
-      expect(() => parseEnv({ ...production, CLIENT_IP_HEADER: name }), name).toThrow(
-        /^Invalid environment: CLIENT_IP_HEADER: must be the name of one header that the host overwrites/,
-      );
+  it("the list holds exactly the header Vercel documents as overwritten, and only it passes there", () => {
+    expect(TRUSTED_CLIENT_IP_HEADERS).toEqual(["x-forwarded-for"]);
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(
+        parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: "X-Forwarded-For" }).CLIENT_IP_HEADER,
+      ).toBe("x-forwarded-for");
+      for (const name of [
+        "x-real-ip",
+        "x-vercel-forwarded-for",
+        "forwarded",
+        "Forwarded",
+        "x-test-only-client-ip",
+        "x-e2e-client",
+      ]) {
+        expect(() => parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: name }), name).toThrow(
+          /^Invalid environment: CLIENT_IP_HEADER: must be one of the headers this host overwrites: x-forwarded-for$/,
+        );
+      }
     }
   });
 
-  it("once the host's list is written, takes only its names there; development and test any", () => {
+  it("development and test take any valid name but never X-Forwarded-For or Forwarded, listed or not", () => {
+    for (const APP_ENV of ["development", "test"]) {
+      expect(
+        parseEnv({ ...local, APP_ENV, CLIENT_IP_HEADER: "x-e2e-client" }).CLIENT_IP_HEADER,
+      ).toBe("x-e2e-client");
+      for (const name of ["x-forwarded-for", "X-Forwarded-For", "forwarded"]) {
+        expect(() => parseEnv({ ...local, APP_ENV, CLIENT_IP_HEADER: name }), name).toThrow(
+          /^Invalid environment: CLIENT_IP_HEADER: /,
+        );
+      }
+    }
+  });
+
+  it("another list passed to the rule is the one that counts there", () => {
     const listed = ["x-host-client-ip", "x-other-host-ip"];
     expect(
       parseEnv({ ...production, CLIENT_IP_HEADER: "X-Host-Client-IP" }, listed).CLIENT_IP_HEADER,
