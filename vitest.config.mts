@@ -11,6 +11,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    // next-auth imports "next/server" without an extension, which Node's own resolver
+    // refuses; through Vite's resolver it loads (sign-in-limit.test.ts needs its AuthError).
+    server: { deps: { inline: ["next-auth"] } },
     // Tests that start real Pyodide interpreters run with `pnpm test:content`; tests that
     // need a real database run with `pnpm test:db` (vitest.db.config.mts). One exception: the
     // validator's real-process test starts Python, which rule X10 uses to parse tests.

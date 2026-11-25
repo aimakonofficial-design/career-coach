@@ -36,7 +36,7 @@ const eslintConfig = [
     // - "State is tables": no Prisma client; query through a user-scoped repository.
     // - Course content only through the access layer, which checks enrolment
     //   (docs/decisions/0010); never the content store itself.
-    // - Never the operator-only repository.
+    // - Never the operator-only repository, nor the sign-in limit's (plan phase 2, 5.2).
     // - Never the content's fingerprints (plan for Phase 2, section 12.2).
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/server/**"],
@@ -61,6 +61,13 @@ const eslintConfig = [
               group: ["**/server/repositories/admin", "**/server/repositories/admin.*"],
               message: "Operator actions run from the command line only.",
             },
+            {
+              group: [
+                "**/server/repositories/sign-in-attempts",
+                "**/server/repositories/sign-in-attempts.*",
+              ],
+              message: "The sign-in limit's counts are read only by src/server/sign-in-limit.ts.",
+            },
           ],
         },
       ],
@@ -69,7 +76,7 @@ const eslintConfig = [
         {
           // The import rules above see `import … from`; this sees `await import("…")`.
           selector:
-            "ImportExpression[source.value=/server\\/(content|fingerprints|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
+            "ImportExpression[source.value=/server\\/(content|fingerprints|repositories\\/(admin|sign-in-attempts))([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
           message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
         },
       ],
@@ -87,7 +94,7 @@ const eslintConfig = [
         {
           // The import rules above see `import … from`; this sees `await import("…")`.
           selector:
-            "ImportExpression[source.value=/server\\/(content|fingerprints|repositories\\/admin)([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
+            "ImportExpression[source.value=/server\\/(content|fingerprints|repositories\\/(admin|sign-in-attempts))([.\\/]|$)|generated\\/prisma|^@prisma\\/client/]",
           message: "Use courseAccess() or a repository; see the import rules in eslint.config.mjs.",
         },
         {
