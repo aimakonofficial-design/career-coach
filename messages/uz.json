@@ -118,6 +118,7 @@
     "errors": "Xatolar chiqishi",
     "cut": "… qolgani kesildi: faqat dastlabki 500 qator yoki 64 000 belgi ko‘rsatiladi.",
     "errorLine": "{line}-qator",
+    "noInput": "Dastur klaviaturadan kiritishni so‘radi (input() yoki sys.stdin) va to‘xtadi: bu yerda kod ishlayotganda hech narsa kiritib bo‘lmaydi. Buning o‘rniga qiymatni o‘zgaruvchiga yozing, masalan name = input() o‘rniga name = \"Ada\".",
     "ended": {
       "timeout": "Kodingiz 10 soniyadan ortiq ishladi va to‘xtatildi. Tugamaydigan sikl yoki uzoq kutishni qidiring.",
       "flood": "Kodingiz bu sahifa qabul qila oladiganidan ko‘p matn chiqardi va to‘xtatildi. Kamroq chiqaring yoki tugamaydigan siklni qidiring.",

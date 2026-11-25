@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { PY_HARNESS } from "@/content/py-harness";
+import { NO_INPUT, PY_HARNESS } from "@/content/py-harness";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { outcomeOf, type Outcome } from "@/runner/outcome";
 import { PYODIDE_LOAD_BYTES, type SelfTestStep } from "@/runner/protocol";
@@ -188,6 +188,10 @@ export function RunnerCheck() {
               </span>
               {outcome.error.line !== null && ` (${t("errorLine", { line: outcome.error.line })})`}
             </p>
+          )}
+          {/* Reading the keyboard (issue #106): Python's line above, and what to do instead. */}
+          {outcome?.kind === "result" && outcome.error?.type === NO_INPUT && (
+            <p data-no-input>{t("noInput")}</p>
           )}
         </section>
       )}

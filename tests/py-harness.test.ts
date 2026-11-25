@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COMPARISON_OPERATORS,
   HOST_IMPORT,
+  NO_INPUT,
   PY_HARNESS,
   parseSnippetResult,
   withoutFinalNewline,
@@ -25,6 +26,8 @@ describe("py-harness (the parts that need no interpreter)", () => {
     expect(PY_HARNESS).toContain("__run_job = __make_run_job()");
     expect(PY_HARNESS).toContain("del __make_run_job");
     expect(HOST_IMPORT).toBe("HostImport");
+    expect(NO_INPUT).toBe("NoInput");
+    expect(PY_HARNESS).toContain(`class ${NO_INPUT}(OSError)`);
   });
 });
 
