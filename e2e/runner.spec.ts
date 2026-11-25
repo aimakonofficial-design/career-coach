@@ -353,6 +353,7 @@ test.describe("running code on /dev/runner", () => {
     for (const [code, line] of [
       ["import sys\nx = 1\nsys.stdin.read()", 3],
       ["import sys\nx = 1\ny = 2\nfor line in sys.stdin: pass", 4],
+      ["import sys\nx = 1\ny = 2\nz = 3\nsys.stdin.buffer.read()", 5],
     ] as const) {
       await runIn("uz", code);
       await expect(error, code).toHaveText(`NoInput: [Errno 29] I/O error (${line}-qator)`);

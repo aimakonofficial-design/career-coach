@@ -227,10 +227,21 @@ describe("keyboard input: stream mode only (issue #106)", () => {
     "sys.stdin.readlines()",
     "next(iter(sys.stdin))",
     "[line for line in sys.stdin]",
+    "sys.stdin.read(1)",
+    "sys.stdin.buffer.read()",
+    "sys.stdin.buffer.read1()",
+    "sys.stdin.buffer.readline()",
+    "sys.stdin.buffer.readlines()",
+    "sys.stdin.buffer.readinto(bytearray(1))",
+    "next(iter(sys.stdin.buffer))",
+    "list(fileinput.input())",
+    "list(fileinput.FileInput(mode='rb'))",
   ];
 
   it.each(readers)("%s stops the program with NoInput at its line", (reader) => {
-    const { result } = judge(program(lines("import sys", "print('before')", `x = ${reader}`)));
+    const { result } = judge(
+      program(lines("import fileinput, sys", "print('before')", `x = ${reader}`)),
+    );
     expect(result.error).toEqual({
       part: "program",
       type: NO_INPUT,
@@ -283,6 +294,122 @@ describe("keyboard input: stream mode only (issue #106)", () => {
     expect(judge(program(probe, false), false).result.stdout).toBe("TextIOWrapper\n");
     expect(judge({ parts: program(probe).parts }).result.stdout).toBe("TextIOWrapper\n");
     expect(judge(program(probe)).result.stdout).not.toBe("TextIOWrapper\n");
+  });
+
+  it("not covered: sys.__stdin__ and file descriptor 0 still fail with the bare OSError", () => {
+    for (const reader of [
+      "sys.__stdin__.read()",
+      "os.read(0, 1)",
+      "open(0, closefd=False).read()",
+    ]) {
+      const { result } = judge(program(lines("import os, sys", `x = ${reader}`)));
+      expect(result.error, reader).toEqual({
+        part: "program",
+        type: "OSError",
+        message: "[Errno 29] I/O error",
+        line: 2,
+        module: null,
+      });
+    }
+  });
+
+  it("the stand-in: utf-8, not a terminal, no file number, and plain names in a traceback", () => {
+    const code = lines(
+      "import io, sys, traceback",
+      "s = sys.stdin",
+      "print(s.encoding, s.isatty(), s.readable(), type(s).__name__, type(s.buffer).__name__)",
+      "try:",
+      "    s.fileno()",
+      "except io.UnsupportedOperation:",
+      "    print('no fileno')",
+      "try:",
+      "    input()",
+      "except OSError:",
+      "    print(traceback.format_exc())",
+    );
+    const { result } = judge(program(code));
+    expect(result.error).toBeNull();
+    const [first, second, ...rest] = result.stdout.split("\n");
+    expect(first).toBe("utf-8 False False NoKeyboard NoKeyboardBuffer");
+    expect(second).toBe("no fileno");
+    const traceback = rest.join("\n");
+    expect(traceback).toContain("\nNoInput: [Errno 29] I/O error\n");
+    expect(traceback).not.toMatch(/__make_run_job|<locals>|builtins\./);
+  });
+
+  it("getpass.getpass() is not covered: it does not read sys.stdin", () => {
+    // In a browser it ends with EOFError (qa, #117); here, with stdin set to fail, OSError.
+    const { result } = judge(program("import getpass\ngetpass.getpass()"));
+    expect(result.error?.line).toBe(2);
+    expect(result.error?.type).not.toBe(NO_INPUT);
+  });
+
+  describe("a program that stops sys from taking attributes", () => {
+    // Restores this test interpreter: the harness cannot, which is the point.
+    const repair = () =>
+      pyodide.runPython(
+        "import sys, types\nobject.__setattr__(sys, '__class__', types.ModuleType)\nsys.stdin = sys.__stdin__",
+      );
+    // Refuses one name, or every name (then even the harness's redirects fail, on main too).
+    const locked = (refused: string) =>
+      lines(
+        "import sys, types",
+        "class Locked(types.ModuleType):",
+        "    def __setattr__(self, name, value):",
+        `        if ${refused}:`,
+        "            raise AttributeError('locked')",
+        "        types.ModuleType.__setattr__(self, name, value)",
+        "sys.__class__ = Locked",
+        "print('ok')",
+      );
+    const stdinType = () =>
+      String(pyodide.runPython("import sys\ntype(sys.stdin).__name__") as unknown);
+
+    it("refusing sys.stdin: the normal result in both modes, though it cannot be put back", () => {
+      const streamed = judge(program(locked("name == 'stdin'"))).result;
+      expect(stdinType()).toBe("NoKeyboard");
+      repair();
+      const plain = judge(program(locked("name == 'stdin'"), false), false).result;
+      repair();
+      expect(streamed).toMatchObject({ error: null, stdout: "ok\n" });
+      expect(plain).toMatchObject({ error: null, stdout: "ok\n" });
+      expect(stdinType()).toBe("TextIOWrapper");
+    });
+
+    it("refusing everything: stream mode reports what the plain run reports, and returns", () => {
+      const { dropped, ...streamed } = judge(program(locked("True"))).result;
+      repair();
+      const plain = judge(program(locked("True"), false), false).result;
+      repair();
+      expect(dropped).toEqual({ stdout: 0, stderr: 0 });
+      expect(streamed).toEqual(plain);
+      expect(plain.error).toMatchObject({ type: "AttributeError", message: "locked" });
+    });
+
+    it("without stream mode the harness neither reads nor writes sys.stdin", () => {
+      pyodide.runPython(
+        lines(
+          "import sys, types",
+          "class Guarded(types.ModuleType):",
+          "    def __getattribute__(self, name):",
+          "        if name == 'stdin':",
+          "            raise RuntimeError('read')",
+          "        return types.ModuleType.__getattribute__(self, name)",
+          "    def __setattr__(self, name, value):",
+          "        if name == 'stdin':",
+          "            raise RuntimeError('written')",
+          "        types.ModuleType.__setattr__(self, name, value)",
+          "sys.__class__ = Guarded",
+        ),
+      );
+      try {
+        const { result } = judge(program("print('ran')", false), false);
+        expect(result).toMatchObject({ error: null, stdout: "ran\n" });
+      } finally {
+        repair();
+      }
+      expect(stdinType()).toBe("TextIOWrapper");
+    });
   });
 
   it("a checks part that reads input fails as it did, with the new type", () => {
