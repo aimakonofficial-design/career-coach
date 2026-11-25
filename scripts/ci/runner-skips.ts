@@ -1,9 +1,10 @@
 /**
- * Fails CI if any test of the runner's spec files (e2e/runner*.spec.ts) was skipped, or did
- * not run, in any of the four Playwright projects (plan phase 2, section 11.4), or if the
- * journeys that ran are not exactly the pinned ones. Reads the JSON reporter's output.
- * The four run in two CI jobs (plan 11.8: the job passed 15 minutes), so each job names
- * the projects it ran; together they must name all four (tests/ci-skipped-tests.test.ts).
+ * Fails CI if any test of the runner's spec files (e2e/runner*.spec.ts) was skipped, did
+ * not run, or did not pass at its first and only attempt, in any of the four Playwright
+ * projects (plan phase 2, section 11.4), or if the journeys that ran are not exactly the
+ * pinned ones. Reads the JSON reporter's output. The four run in three CI jobs (plan 11.8:
+ * a job that passes 15 minutes is split), so each job names the projects it ran; together
+ * they must name all four (tests/ci-skipped-tests.test.ts).
  *
  * The pinned list, scripts/ci/runner-journeys.json, names every runner journey as
  * "file › describe › title". A journey deleted, renamed, moved to another file or filtered
@@ -60,6 +61,16 @@ export const isSkipped = (test: ReportTest): boolean =>
   test.expectedStatus === "skipped" ||
   (test.results ?? []).some((result) => result.status === "skipped");
 
+/**
+ * Passed at the first and only attempt, and expected to pass: a `test.fail()` that fails is
+ * "expected" too, and an interrupted attempt is not a pass.
+ */
+export const passedOnce = (test: ReportTest): boolean =>
+  test.status === "expected" &&
+  test.expectedStatus === "passed" &&
+  (test.results ?? []).length === 1 &&
+  test.results?.[0]?.status === "passed";
+
 /** What is wrong, one line each; empty when every runner test ran in every project. */
 export function skippedRunnerTests(
   report: Report,
@@ -79,6 +90,8 @@ export function skippedRunnerTests(
       const skipped = tests.some(isSkipped);
       if (tests.length === 0) problems.push(`${project} › ${name}: not run`);
       else if (skipped) problems.push(`${project} › ${name}: skipped`);
+      else if (!tests.every(passedOnce))
+        problems.push(`${project} › ${name}: retried or not passed at the first attempt`);
     }
   }
   return problems;

@@ -11,7 +11,7 @@
  * the way ./runner-skips.ts does; the command is scripts/ci/no-skipped-fixture-tests.ts.
  */
 import journeys from "./fixture-journeys.json";
-import { isSkipped, readReport, type Report, type ReportTest, specsOf } from "./runner-skips";
+import { isSkipped, passedOnce, readReport, type Report, specsOf } from "./runner-skips";
 
 export const FIXTURE_PROJECTS = ["desktop", "mobile", "fixture-desktop", "fixture-mobile"] as const;
 export const FIXTURE_JOURNEYS: readonly string[] = journeys;
@@ -26,10 +26,6 @@ export function runsFixtureFile(project: string, file: unknown): boolean {
     ? name.endsWith(".fixture.spec.ts")
     : name === "fixture-server.spec.ts";
 }
-
-/** Passed at the first and only attempt. */
-const passedOnce = (test: ReportTest) =>
-  test.status === "expected" && (test.results ?? []).length === 1;
 
 /** What is wrong, one line each; empty when every pinned journey passed once everywhere. */
 export function fixtureProblems(
@@ -50,8 +46,10 @@ export function fixtureProblems(
       continue;
     }
     const ran: string[] = [];
+    const notRun: string[] = [];
     for (const { name, spec } of specs) {
       const tests = (spec.tests ?? []).filter((test) => test.projectName === project);
+      if (tests.length === 0) notRun.push(name);
       if (tests.length === 0) problems.push(`${project} › ${name}: not run`);
       else if (tests.some(isSkipped)) problems.push(`${project} › ${name}: skipped`);
       else if (!tests.every(passedOnce))
@@ -60,7 +58,8 @@ export function fixtureProblems(
     }
     const expected = pinned.filter((name) => runsFixtureFile(project, name.split(" › ")[0]));
     for (const name of expected) {
-      if (!ran.includes(name)) problems.push(`${project} › ${name}: missing (pinned in ${LIST})`);
+      if (!ran.includes(name) && !notRun.includes(name))
+        problems.push(`${project} › ${name}: missing (pinned in ${LIST})`);
     }
     for (const name of new Set(ran)) {
       if (!expected.includes(name)) problems.push(`${project} › ${name}: not in ${LIST}`);

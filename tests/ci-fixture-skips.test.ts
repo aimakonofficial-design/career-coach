@@ -116,13 +116,46 @@ describe("the fixture journeys are the pinned ones (scripts/ci/fixture-journeys.
     ]);
   });
 
+  // Security on #105: a test marked `test.fail()` passes the run when it fails (expected
+  // "failed", one failed attempt), and an interrupted one is not a pass either.
+  it("a journey expected to fail, or interrupted, is not a pass", () => {
+    for (const [extra, label] of [
+      [{ expectedStatus: "failed", results: [{ status: "failed" }] }, "test.fail()"],
+      [{ status: "unexpected", results: [{ status: "interrupted" }] }, "interrupted"],
+      [{ results: [{ status: "interrupted" }] }, "interrupted, reported as expected"],
+      [{ results: [{ status: "timedOut" }] }, "timed out, reported as expected"],
+    ] satisfies [Partial<Test>, string][]) {
+      const report = pinnedReport(FIXTURE_JOURNEYS, (project, name) =>
+        project === "fixture-desktop" && name === fixtureJourney
+          ? passed(project, extra)
+          : passed(project),
+      );
+      expect(fixtureProblems(report, FIXTURE_PROJECTS), label).toEqual([
+        `fixture-desktop › ${fixtureJourney}: retried or not passed at the first attempt`,
+      ]);
+    }
+  });
+
+  it("the desktop job's report checked for the mobile projects says each journey once", () => {
+    const desktopOnly = pinnedReport(FIXTURE_JOURNEYS, (project) =>
+      project === "desktop" || project === "fixture-desktop" ? passed(project) : null,
+    );
+    const problems = fixtureProblems(desktopOnly, ["mobile", "fixture-mobile"]);
+    for (const name of FIXTURE_JOURNEYS) {
+      expect(problems.filter((line) => line.includes(name))).toHaveLength(1);
+    }
+    expect(problems.filter((line) => line.endsWith(": not run"))).toHaveLength(
+      FIXTURE_JOURNEYS.length,
+    );
+  });
+
   it("a journey missing from a project, deleted, renamed or added without the list fails", () => {
     const filtered = pinnedReport(FIXTURE_JOURNEYS, (project, name) =>
       project === "mobile" && name === serverJourney ? null : passed(project),
     );
     expect(fixtureProblems(filtered, ["mobile"])).toEqual([
+      // One line for the journey (qa on #105): "not run" says it; "missing" would repeat it.
       `mobile › ${serverJourney}: not run`,
-      `mobile › ${serverJourney}: missing (pinned in scripts/ci/fixture-journeys.json)`,
       `mobile: ${FIXTURE_JOURNEYS.filter((name) => name.startsWith("fixture-server.spec.ts")).length - 1} fixture journeys ran, ${FIXTURE_JOURNEYS.filter((name) => name.startsWith("fixture-server.spec.ts")).length} are pinned`,
     ]);
     const renamed = FIXTURE_JOURNEYS.map((name) =>
@@ -201,6 +234,8 @@ describe("the fixture check as a command", () => {
       env: { ...process.env, E2E_STARTED_AT: started },
     });
 
+  // Each run starts a Node process that compiles the check with tsx, several in a row;
+  // under load that passed Vitest's 5-second default once (security on #105).
   it("exit 0 with the counts when clean; 1 with the list when not; 1 for a stale or missing report", () => {
     const clean = path.join(dir, "clean.json");
     writeFileSync(clean, JSON.stringify(pinnedReport()));
@@ -228,7 +263,7 @@ describe("the fixture check as a command", () => {
       "written only when the run has CI=1",
     );
     expect(runWith(clean, []).status).toBe(1);
-  });
+  }, 30_000);
 
   it("checkFixtureReport refuses without the start time", () => {
     expect(checkFixtureReport("{}", ["desktop"], undefined).problems[0]).toMatch(
