@@ -27,7 +27,9 @@ export const MAX_CODE_POINTS = 50_000;
  */
 export function codeProblem(value: unknown): "invalid" | "too_large" | "bad_characters" | null {
   if (typeof value !== "string") return "invalid";
-  // A string has at most as many code points as UTF-16 units: skip counting when it fits.
+  // A string has at most as many code points as UTF-16 units, and at least half as many:
+  // count them only between the two bounds, so a long body is refused without a copy.
+  if (value.length > 2 * MAX_CODE_POINTS) return "too_large";
   if (value.length > MAX_CODE_POINTS && [...value].length > MAX_CODE_POINTS) return "too_large";
   if (value.includes("\u0000") || !value.isWellFormed()) return "bad_characters";
   return null;
