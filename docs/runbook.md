@@ -198,6 +198,9 @@ None is fixed into the build: all are read again when the server starts.
 | `FEATURE_FLAGS`           | Comma-separated. The flags are `landing-exercise` and `course-locks`; a flag is on when listed. Any other name stops the server, so a typo cannot silently switch a flag off. The message lists the flags and does not repeat what was typed                                                                                                                                                                                                                                                                                    |
 | `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder, for Playwright's fixture server). Honoured when `APP_ENV` is `development` or `test`. **Never set on staging or production:** there, or with `APP_ENV` unset, the server prints `Invalid environment: CONTENT_DIR: is allowed only when APP_ENV is development or test` (or `TEST_NOW: …`), never the value, and exits with code 1. `CONTENT_DIR` is a folder name, `.content-` and lower-case letters, digits and single hyphens (`.content-fixture`), never a path |
 | `PORT`                    | When set, a whole number from 1 to 65535                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `SIGN_IN_LIMIT_KEY`       | The secret key of the sign-in limit's hashes. Required on staging and production; at least 32 characters wherever it is set; the message never repeats it                                                                                                                                                                                                                                                                                                                                                                       |
+| `CLIENT_IP_HEADER`        | The one header the host overwrites with the client's address, for the sign-in limit. A header name; never `X-Forwarded-For` or `Forwarded`                                                                                                                                                                                                                                                                                                                                                                                      |
+| `SIGN_IN_LIMITS`          | The sign-in limit's counts by name (below). On staging and production a count above its default stops the server                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 On development and test `AUTH_URL` is optional, and an unset `APP_ORIGIN` follows
 `AUTH_URL`'s origin, or else `http://localhost:<PORT or 3000>`. If you open the site under
@@ -206,6 +209,41 @@ another address than that (another port, `127.0.0.1` instead of `localhost`), se
 
 Promoting a build from staging to production: each stage has its own `APP_ORIGIN` and
 `AUTH_URL`; they are read when the server starts, never fixed at build time.
+
+### The sign-in limit (plan item SI1)
+
+Where the sign-in email is sent (`sendVerificationRequest` in `src/server/auth.ts`), so a
+request straight to Auth.js's endpoint is limited too, `src/server/sign-in-limit.ts` counts
+each email asked for in fixed windows (the server's clock):
+
+| Count (`SIGN_IN_LIMITS` name) | Default | Window      | Over it                                                                                               |
+| ----------------------------- | ------- | ----------- | ----------------------------------------------------------------------------------------------------- |
+| `ip-hour`                     | 10      | the hour    | Refused: the sign-in page says "Too many sign-in requests from your network. Try again after <time>." |
+| `address-15m`, `address-day`  | 3, 10   | 15 min, day | Not sent, and nothing is said: the visitor sees the check-email page as usual                         |
+| `global-hour`                 | 200     | the hour    | Refused: "Too many sign-in requests. Try again after <time>."; a Sentry warning once an hour          |
+
+`SIGN_IN_LIMITS` is `name=count` pairs separated by commas (`ip-hour=5,global-hour=100`);
+unnamed counts keep their defaults. The time is shown in the device's time zone. The client
+is counted before the address and the address before the site, so a refusal costs no other
+allowance and a silent drop does not count against the site.
+
+- **Stored:** the table `sign_in_attempts` holds HMAC-SHA-256 hashes under
+  `SIGN_IN_LIMIT_KEY` (never an address or an IP; a CHECK allows only 64 hex characters),
+  with a count per window. Rows whose window started more than a day earlier are deleted on
+  each hit; the e2e clean-up also deletes rows made more than a day ago.
+- **The client's address** is the value of the header `CLIENT_IP_HEADER` names, which must be
+  one the host overwrites; an IPv6 address counts by its /64. Without the header (or the
+  variable), every request shares one count of 10 an hour, so set it wherever the site is
+  reachable. Which header this host overwrites is not verified yet.
+- **Rotating `SIGN_IN_LIMIT_KEY`:** set a new value and restart; the day's counts start again.
+- **Locally** an unset key is replaced by a random one at each start, and `pnpm dev` keeps the
+  default counts: an eleventh sign-in email in an hour from your machine is refused. To work
+  past that, raise the counts in your `.env` (allowed on development and test only), for
+  instance `SIGN_IN_LIMITS="ip-hour=1000,address-15m=100"`.
+- **Playwright:** the main server runs with counts of 100000 (the code runs, nothing bites);
+  the fixture server with the default counts per address and per client, a high site count,
+  and `CLIENT_IP_HEADER=x-e2e-client`, which `e2e/fixture-test.ts` sets to a value of its own
+  for each test and run. `e2e/sign-in-limit.fixture.spec.ts` is the check.
 
 ### The fixture server (Playwright only; plan item FX1)
 
@@ -602,6 +640,7 @@ psql '<production-url>' -v ON_ERROR_STOP=1 -c "\copy access_grants FROM 'grants-
 | `AUTH_SECRET`        | Generate a new value, set it in the environment, redeploy                         | Pending magic links stop working; database sessions survive |
 | `AUTH_GOOGLE_SECRET` | New client secret in Google Cloud console, update, redeploy, delete the old one   | None for signed-in users                                    |
 | `AUTH_RESEND_KEY`    | New API key in Resend, update, redeploy, revoke the old one                       | None                                                        |
+| `SIGN_IN_LIMIT_KEY`  | Generate a new value (`openssl rand -hex 32`), set it, redeploy                   | The sign-in limit's counts of the day start again           |
 | Database password    | Rotate in the provider, update `DATABASE_URL` and `BACKUP_DATABASE_URL`, redeploy | Brief reconnect                                             |
 | `SENTRY_AUTH_TOKEN`  | New token in Sentry, update, revoke the old one                                   | None                                                        |
 | `BACKUP_PASSPHRASE`  | Update the secret; keep the old one until old artifacts expire (14 days)          | Old backups need the old passphrase                         |
