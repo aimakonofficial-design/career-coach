@@ -9,7 +9,8 @@ import { signInAttemptsRepo } from "./repositories/sign-in-attempts";
 
 // The sign-in limit (plan for Phase 2, section 6.1), checked where the email is sent
 // (auth.ts), so Auth.js's own endpoint is limited too. An email address over its limit is
-// dropped silently: nobody may learn that someone asked for it, or lock a victim out.
+// dropped silently, so nobody learns that someone asked for it; a lock-out is hidden, not
+// prevented.
 
 const HOUR = 3600;
 
@@ -31,6 +32,7 @@ export const isSignInLimited = (error: unknown): error is SignInLimited =>
 
 export type SignInLimitDeps = {
   hit: ReturnType<typeof signInAttemptsRepo>["hit"];
+  sweep: ReturnType<typeof signInAttemptsRepo>["sweep"];
   key: string;
   limits: SignInLimits;
   ipHeader: string | undefined;
@@ -63,10 +65,9 @@ export function clientAddress(value: string | null): string {
 
 /**
  * Counts one sign-in email asked for, and answers "send" or "drop" (an address over its
- * limit), or throws SignInLimited (a client address or the whole site over its limit).
- * Order: the client address first, so its refusal costs no address or site allowance; then
- * the address, so a dropped email never counts against the site. Anything the counting
- * throws reaches the caller, and no email is sent.
+ * limit), or throws SignInLimited (the client address or the whole site over its limit).
+ * The address comes last, so a refusal is the same answer for every address and counts
+ * nothing further. Anything the counting throws reaches the caller; no email is sent.
  */
 export async function limitSignIn(
   identifier: string,
@@ -74,6 +75,7 @@ export async function limitSignIn(
   deps: SignInLimitDeps,
 ): Promise<"send" | "drop"> {
   const at = deps.now();
+  await deps.sweep(at);
   const hash = (purpose: string, text: string) =>
     createHmac("sha256", deps.key).update(`${purpose}\u0000${text}`).digest("hex");
 
@@ -81,20 +83,34 @@ export async function limitSignIn(
   const byIp = await deps.hit("ip", hash("ip", ip), deps.limits["ip-hour"], HOUR, at);
   if (!byIp.allowed) throw new SignInLimited("ip", byIp.retryAt);
 
-  const address = (window: "address-15m" | "address-day", seconds: number) =>
-    deps.hit("address", hash(window, identifier), deps.limits[window], seconds, at);
-  const short = await address("address-15m", 900);
-  const day = await address("address-day", 86_400);
-  if (!short.allowed || !day.allowed) return "drop";
-
   const limit = deps.limits["global-hour"];
   const all = await deps.hit("global", hash("global", ""), limit, HOUR, at);
   if (!all.allowed) {
     if (all.count === limit + 1) deps.report("Sign-in emails: the site's hourly limit was reached");
     throw new SignInLimited("global", all.retryAt);
   }
-  return "send";
+
+  const address = (window: "address-15m" | "address-day", seconds: number) =>
+    deps.hit("address", hash(window, identifier), deps.limits[window], seconds, at);
+  const short = await address("address-15m", 900);
+  const day = await address("address-day", 86_400);
+  return short.allowed && day.allowed ? "send" : "drop";
 }
+
+/** The page's alert for a refusal in the address (`query`), if it is one the action wrote. */
+export function refusalOf(query: Record<string, string | string[] | undefined>, at: Date) {
+  const { error, scope, until } = query;
+  if (error !== "limited" || (scope !== "ip" && scope !== "global")) return null;
+  const kind: "ip" | "global" = scope;
+  const time = typeof until === "string" ? Date.parse(until) : NaN;
+  if (Number.isNaN(time) || new Date(time).toISOString() !== until) return null;
+  if (time < at.getTime() || time > at.getTime() + HOUR * 1000) return null;
+  return { scope: kind, until };
+}
+
+/** signIn() answered without throwing: its address carries `error` when nothing was sent. */
+export const signInFailed = (to: unknown): boolean =>
+  typeof to !== "string" || new URL(to, "http://site.invalid").searchParams.has("error");
 
 /** Used only on development and test, where SIGN_IN_LIMIT_KEY may be unset (env.ts). */
 let localKey: string | undefined;
@@ -106,8 +122,10 @@ export function signInLimit(
   headers: Headers,
 ): Promise<"send" | "drop"> {
   const env = getEnv();
+  const repo = signInAttemptsRepo(db);
   return limitSignIn(identifier, headers, {
-    hit: signInAttemptsRepo(db).hit,
+    hit: repo.hit,
+    sweep: repo.sweep,
     key: env.SIGN_IN_LIMIT_KEY ?? (localKey ??= randomBytes(32).toString("hex")),
     limits: env.SIGN_IN_LIMITS,
     ipHeader: env.CLIENT_IP_HEADER,

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 // The wiring's collaborators: no database and no Sentry in a unit test.
 const wired = vi.hoisted(() => ({
   hit: vi.fn(),
+  sweep: vi.fn(),
   captureMessage: vi.fn(),
   env: {} as Record<string, unknown>,
 }));
@@ -12,7 +13,7 @@ vi.mock("./env", async (original) => ({
   getEnv: () => wired.env,
 }));
 vi.mock("./repositories/sign-in-attempts", () => ({
-  signInAttemptsRepo: () => ({ hit: wired.hit }),
+  signInAttemptsRepo: () => ({ hit: wired.hit, sweep: wired.sweep }),
 }));
 vi.mock("@sentry/nextjs", () => ({ captureMessage: wired.captureMessage }));
 import { SIGN_IN_LIMIT_DEFAULTS } from "./env";
@@ -22,6 +23,8 @@ import {
   limitSignIn,
   signInLimit,
   SignInLimited,
+  refusalOf,
+  signInFailed,
   type SignInLimitDeps,
 } from "./sign-in-limit";
 
@@ -51,8 +54,10 @@ function setup(overrides: Partial<SignInLimitDeps> = {}) {
     },
   );
   const report = vi.fn();
+  const sweep = vi.fn(async (...[]: [Date]) => undefined);
   const deps: SignInLimitDeps = {
     hit,
+    sweep,
     key: KEY,
     limits: { ...SIGN_IN_LIMIT_DEFAULTS },
     ipHeader: "x-client-test",
@@ -60,7 +65,7 @@ function setup(overrides: Partial<SignInLimitDeps> = {}) {
     report,
     ...overrides,
   };
-  return { deps, hits, hit, report };
+  return { deps, hits, hit, report, sweep };
 }
 
 const from = (ip?: string) => new Headers(ip === undefined ? {} : { "x-client-test": ip });
@@ -76,9 +81,11 @@ async function refusal(promise: Promise<unknown>): Promise<SignInLimited> {
 
 describe("limitSignIn", () => {
   it("stores only keyed hashes: never the address, the IP, or a plain hash of either", async () => {
-    const { deps, hits } = setup();
+    const { deps, hits, sweep } = setup();
     await limitSignIn("someone@example.test", from("203.0.113.7"), deps);
-    expect(hits.map((h) => h.kind)).toEqual(["ip", "address", "address", "global"]);
+    // Client address, then the site, then the address; the day-old rows are swept once.
+    expect(hits.map((h) => h.kind)).toEqual(["ip", "global", "address", "address"]);
+    expect(sweep.mock.calls).toEqual([[at]]);
     for (const { keyHash } of hits) {
       expect(keyHash).toMatch(/^[0-9a-f]{64}$/);
       expect(keyHash).not.toContain("someone");
@@ -86,11 +93,11 @@ describe("limitSignIn", () => {
     // Each key is an HMAC under the key, and the two address windows have keys of their own.
     expect(hits.map((h) => h.keyHash)).toEqual([
       hmac("ip\u0000203.0.113.7"),
+      hmac("global\u0000"),
       hmac("address-15m\u0000someone@example.test"),
       hmac("address-day\u0000someone@example.test"),
-      hmac("global\u0000"),
     ]);
-    expect(hits.map((h) => h.windowSeconds)).toEqual([3600, 900, 86_400, 3600]);
+    expect(hits.map((h) => h.windowSeconds)).toEqual([3600, 3600, 900, 86_400]);
   });
 
   it("per address: the fourth in 15 minutes is dropped without a word, and so is the eleventh in a day", async () => {
@@ -132,24 +139,41 @@ describe("limitSignIn", () => {
     expect(await limitSignIn("u11@example.test", from("203.0.113.8"), deps)).toBe("send");
   });
 
-  it("whole site: over the hourly count the refusal names no network, and Sentry hears of it once a window", async () => {
-    const { deps, report } = setup({ limits: { ...SIGN_IN_LIMIT_DEFAULTS, "global-hour": 2 } });
+  it("whole site: over the hourly count the refusal names no network, counts no address, and Sentry hears of it once a window", async () => {
+    const { deps, report, hits } = setup({
+      limits: { ...SIGN_IN_LIMIT_DEFAULTS, "global-hour": 2 },
+    });
     await limitSignIn("g1@example.test", from("192.0.2.1"), deps);
     await limitSignIn("g2@example.test", from("192.0.2.2"), deps);
+    hits.length = 0;
     const first = await refusal(limitSignIn("g3@example.test", from("192.0.2.3"), deps));
     const second = await refusal(limitSignIn("g4@example.test", from("192.0.2.4"), deps));
     expect([first.scope, second.scope]).toEqual(["global", "global"]);
     expect(first.retryAt.toISOString()).toBe("2026-11-24T10:00:00.000Z");
+    expect(hits.map((h) => h.kind)).toEqual(["ip", "global", "ip", "global"]);
     expect(report).toHaveBeenCalledTimes(1);
     expect(String(report.mock.calls[0]?.[0])).not.toMatch(/@|192\.0/);
   });
 
-  it("an address already limited is dropped before the site's count, so it never refuses visibly", async () => {
+  it("site exhausted: a limited and an unlimited address get the same answer", async () => {
+    const { deps } = setup({
+      limits: { ...SIGN_IN_LIMIT_DEFAULTS, "address-15m": 1, "global-hour": 3 },
+    });
+    expect(await limitSignIn("limited@example.test", from("192.0.2.1"), deps)).toBe("send");
+    expect(await limitSignIn("limited@example.test", from("192.0.2.2"), deps)).toBe("drop");
+    expect(await limitSignIn("other@example.test", from("192.0.2.3"), deps)).toBe("send");
+    const limited = await refusal(limitSignIn("limited@example.test", from("192.0.2.4"), deps));
+    const fresh = await refusal(limitSignIn("fresh@example.test", from("192.0.2.5"), deps));
+    expect([limited.scope, limited.retryAt]).toEqual([fresh.scope, fresh.retryAt]);
+    expect(limited.message).toBe(fresh.message);
+  });
+
+  it("a dropped email has used the site's allowance; a limited address is never refused visibly while the site has room", async () => {
     const { deps, hits } = setup({ limits: { ...SIGN_IN_LIMIT_DEFAULTS, "address-15m": 1 } });
     await limitSignIn("d@example.test", from("192.0.2.1"), deps);
     hits.length = 0;
     expect(await limitSignIn("d@example.test", from("192.0.2.2"), deps)).toBe("drop");
-    expect(hits.map((h) => h.kind)).toEqual(["ip", "address", "address"]);
+    expect(hits.map((h) => h.kind)).toEqual(["ip", "global", "address", "address"]);
   });
 
   it("without the header, or with no header configured, every request shares one bucket", async () => {
@@ -168,6 +192,55 @@ describe("limitSignIn", () => {
     });
     await expect(limitSignIn("e@example.test", from("192.0.2.1"), deps)).rejects.toThrow(
       "database down",
+    );
+  });
+});
+
+describe("refusalOf", () => {
+  const now = new Date("2099-11-24T09:00:00Z");
+  const query = (until: unknown, more: Record<string, unknown> = {}) =>
+    ({ error: "limited", scope: "ip", until, ...more }) as Record<string, string>;
+
+  it("accepts exactly what the action writes: an ISO instant from now to an hour ahead", () => {
+    for (const until of ["2099-11-24T10:00:00.000Z", "2099-11-24T09:00:00.000Z"]) {
+      expect(refusalOf(query(until), now)).toEqual({ scope: "ip", until });
+    }
+    expect(refusalOf(query("2099-11-24T09:30:00.000Z", { scope: "global" }), now)).toEqual({
+      scope: "global",
+      until: "2099-11-24T09:30:00.000Z",
+    });
+  });
+
+  it("anything else shows the generic alert", () => {
+    for (const until of [
+      "2099-11-24T10:00:00.001Z",
+      "2099-11-24T08:59:59.999Z",
+      "2099-11-24T10:00:00Z",
+      "2099-11-24T10:00:00.000+00:00",
+      "Tue, 24 Nov 2099 10:00:00 GMT",
+      "2099-11-24",
+      "x",
+      "",
+      undefined,
+      ["2099-11-24T10:00:00.000Z"],
+    ]) {
+      expect(refusalOf(query(until), now), String(until)).toBeNull();
+    }
+    expect(refusalOf(query("2099-11-24T10:00:00.000Z", { scope: "address" }), now)).toBeNull();
+    expect(refusalOf(query("2099-11-24T10:00:00.000Z", { error: "send" }), now)).toBeNull();
+  });
+});
+
+describe("signInFailed", () => {
+  it("is true when the address Auth.js answered names an error, or is not an address at all", () => {
+    expect(signInFailed("http://localhost:3601/sign-in?error=Configuration")).toBe(true);
+    expect(signInFailed("/sign-in?error=AccessDenied")).toBe(true);
+    expect(signInFailed(undefined)).toBe(true);
+    expect(signInFailed("http://localhost:3601/check-email?provider=resend&type=email")).toBe(
+      false,
+    );
+    expect(signInFailed("http://localhost:3601/api/auth/verify-request?provider=resend")).toBe(
+      false,
     );
   });
 });

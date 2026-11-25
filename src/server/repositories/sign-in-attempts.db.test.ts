@@ -52,12 +52,14 @@ describe("signInAttemptsRepo against a real database", () => {
     );
   });
 
-  it("deletes rows whose window started more than a day before a hit, and only those", async () => {
+  it("the sweep deletes rows whose window started more than a day earlier, and only those", async () => {
     const [old, recent, hit] = [newKey(), newKey(), newKey()];
     const repo = signInAttemptsRepo(db);
     await repo.hit("ip", old, 10, 3600, new Date("2026-11-20T08:00:00Z"));
     await repo.hit("ip", recent, 10, 3600, new Date("2026-11-23T10:00:00Z"));
     await repo.hit("global", hit, 10, 3600, new Date("2026-11-24T09:30:00Z"));
+    expect(await db.signInAttempt.count({ where: { keyHash: old } })).toBe(1);
+    await repo.sweep(new Date("2026-11-24T09:30:00Z"));
     const left = await db.signInAttempt.findMany({
       where: { keyHash: { in: [old, recent, hit] } },
     });

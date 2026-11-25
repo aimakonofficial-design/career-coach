@@ -13,7 +13,7 @@ const DAY_SECONDS = 86_400;
  */
 export function signInAttemptsRepo(db: Db) {
   return {
-    /** One atomic hit in the window holding `at` (as rate-limit.ts); drops day-old rows. */
+    /** One atomic hit in the window holding `at`, as in rate-limit.ts. */
     async hit(
       kind: SignInAttemptKind,
       keyHash: string,
@@ -48,15 +48,16 @@ export function signInAttemptsRepo(db: Db) {
       if (typeof count !== "number") {
         throw new Error("signInAttemptsRepo: the count was not returned");
       }
-
-      await db.signInAttempt.deleteMany({
-        where: { windowStart: { lt: new Date(at.getTime() - DAY_SECONDS * 1000) } },
-      });
       return {
         allowed: count <= limit,
         count,
         retryAt: new Date(windowStart.getTime() + windowMs),
       };
+    },
+    /** Deletes every row whose window started more than a day before `at`. */
+    async sweep(at: Date): Promise<void> {
+      const before = new Date(at.getTime() - DAY_SECONDS * 1000);
+      await db.signInAttempt.deleteMany({ where: { windowStart: { lt: before } } });
     },
   };
 }

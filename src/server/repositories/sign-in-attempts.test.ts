@@ -46,9 +46,11 @@ describe("signInAttemptsRepo", () => {
     expect(day.retryAt.toISOString()).toBe("2026-11-25T00:00:00.000Z");
   });
 
-  it("deletes every row whose window started more than a day before the hit", async () => {
+  it("a hit deletes nothing; the sweep deletes every row whose window started more than a day before", async () => {
     const { db, signInAttempt } = fakeDb();
     await signInAttemptsRepo(db).hit("global", key, 200, 3600, at);
+    expect(signInAttempt.deleteMany).not.toHaveBeenCalled();
+    await signInAttemptsRepo(db).sweep(at);
     expect(signInAttempt.deleteMany).toHaveBeenCalledWith({
       where: { windowStart: { lt: new Date("2026-11-23T09:07:42.500Z") } },
     });
