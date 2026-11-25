@@ -19,6 +19,7 @@ import {
   type ToWorker,
   WORKER_URL,
 } from "./protocol";
+import { createOutput, type LiveOutput } from "./stream";
 
 /** Loading Pyodide, or the packages a job imports. */
 export const LOAD_LIMIT_MS = 60_000;
@@ -98,13 +99,22 @@ type Session = {
   count: number;
   size: number;
   timer: ReturnType<typeof setTimeout> | undefined;
-  /** `timed`: the 10 seconds have started. They start once. */
-  job: { id: number; done: (end: RunEnd) => void; timed: boolean } | null;
+  /** `timed`: the 10 seconds have started. They start once. `output`: what it printed so far. */
+  job: {
+    id: number;
+    done: (end: RunEnd) => void;
+    timed: boolean;
+    output: ReturnType<typeof createOutput> | null;
+  } | null;
 };
 
 export type Runner = {
-  /** Runs the parts in a worker that has run nothing before. Never rejects. */
-  run(parts: SnippetPart[]): Promise<RunEnd>;
+  /**
+   * Runs the parts in a worker that has run nothing before. Never rejects. `onOutput` is
+   * told what the program printed so far while it runs (capped and coalesced; R3), and once
+   * more, at once, before the run ends if anything was still pending.
+   */
+  run(parts: SnippetPart[], onOutput?: (output: LiveOutput) => void): Promise<RunEnd>;
   /** After "failed" only: a new worker, and the whole self-test again. */
   retry(): void;
   dispose(): void;
@@ -140,6 +150,7 @@ export function createRunner(options: {
     session.worker.onmessage = session.worker.onerror = null;
     session.worker.terminate();
     sessions = sessions.filter((other) => other !== session);
+    session.job?.output?.close();
     session.job?.done(end);
     session.job = null;
   };
@@ -219,8 +230,8 @@ export function createRunner(options: {
     if (!message) return;
     const { job } = session;
     // Once a worker is ready, the learner's program is in it and can post anything. From
-    // then on only what belongs to a run is read: "loaded", "result" and "failed".
-    const lifecycle = !["loaded", "result", "failed"].includes(message.type);
+    // then on only what belongs to a run is read: "loaded", "output", "result" and "failed".
+    const lifecycle = !["loaded", "output", "result", "failed"].includes(message.type);
     if (lifecycle && session.version !== null) return;
     switch (message.type) {
       case "unsafe": {
@@ -259,6 +270,11 @@ export function createRunner(options: {
         job.timed = true;
         within(session, RUN_LIMIT_MS, () => lose(session, "error", { kind: "timeout" }));
         return;
+      case "output":
+        // Only from the program of this job, once it has started; never from a spare.
+        if (job?.id === message.id && job.timed)
+          job.output?.add(message.stream, message.text, message.cut);
+        return;
       case "result":
         if (job?.id !== message.id) return;
         drop(
@@ -271,7 +287,10 @@ export function createRunner(options: {
     if (session === sessions[0]) publish();
   }
 
-  async function run(parts: SnippetPart[]): Promise<RunEnd> {
+  async function run(
+    parts: SnippetPart[],
+    onOutput?: (output: LiveOutput) => void,
+  ): Promise<RunEnd> {
     if (sessions.some((session) => session.job) || waiting) return { kind: "unavailable" };
     if (!final && sessions.length === 0) start();
     if (!final && sessions[0]?.version === null) {
@@ -282,7 +301,8 @@ export function createRunner(options: {
     const session = sessions[0];
     if (final || !session || session.version === null) return { kind: "unavailable" };
     return new Promise((done) => {
-      session.job = { id: nextId++, done, timed: false };
+      const output = onOutput ? createOutput(onOutput) : null;
+      session.job = { id: nextId++, done, timed: false, output };
       session.count = session.size = 0;
       within(session, LOAD_LIMIT_MS, () => lose(session, "error", { kind: "failed" }));
       session.worker.postMessage({ type: "run", id: session.job.id, parts });

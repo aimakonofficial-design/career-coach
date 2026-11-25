@@ -76,6 +76,27 @@ describe("parseSnippetResult", () => {
     expect(parseSnippetResult(failing)).toEqual(failing);
   });
 
+  it("reads the counts of writes a streamed job dropped, and refuses them malformed", () => {
+    const plain = { stdout: "a", stderr: "", error: null };
+    const counted = { ...plain, dropped: { stdout: 3, stderr: 0 } };
+    expect(parseSnippetResult(counted)).toEqual(counted);
+    expect(parseSnippetResult({ ...counted, dropped: { stdout: 3, stderr: 0, x: 1 } })).toEqual(
+      counted,
+    );
+    expect("dropped" in (parseSnippetResult(plain) as SnippetResult)).toBe(false);
+    for (const dropped of [
+      null,
+      3,
+      { stdout: 1 },
+      { stdout: -1, stderr: 0 },
+      { stdout: 0.5, stderr: 0 },
+    ]) {
+      expect(parseSnippetResult({ ...plain, dropped }), JSON.stringify(dropped)).toBeNull();
+    }
+    const failing = { ...counted, error: { ...assertion, part: "code" }, checks: null };
+    expect(parseSnippetResult(failing)).toEqual(failing);
+  });
+
   it("accepts a failure without values, a setup failure, and a line in the learner's code", () => {
     const bare = {
       ...failed,

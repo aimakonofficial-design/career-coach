@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { STREAM_CAP } from "../src/content/py-harness";
 import {
   MAX_MESSAGE_SIZE,
+  MAX_OUTPUT_TEXT,
   parseWorkerMessage,
   PYODIDE_BASE,
   PYODIDE_VERSION,
@@ -183,6 +185,47 @@ describe("parseWorkerMessage: what a worker says is data", () => {
     expect(
       parseWorkerMessage({ type: "result", id: 1, result: { ...result, stdout: fits } }),
     ).not.toBeNull();
+  });
+});
+
+describe("parseWorkerMessage: output as the program writes it (plan 4.2, R3)", () => {
+  const output = { type: "output", id: 4, stream: "stdout", text: "x\n", cut: false };
+
+  it("accepts output on either stream, with or without the cut flag, up to the limit", () => {
+    expect(parseWorkerMessage(output)).toEqual(output);
+    const errors = { ...output, stream: "stderr", text: "", cut: true };
+    expect(parseWorkerMessage(errors)).toEqual(errors);
+    // The harness keeps 65,536 characters of a stream; an astral character is two in JavaScript.
+    expect(MAX_OUTPUT_TEXT).toBe(2 * STREAM_CAP);
+    const longest = { ...output, text: "x".repeat(MAX_OUTPUT_TEXT) };
+    expect(parseWorkerMessage(longest)).toEqual(longest);
+  });
+
+  it("drops an oversized one whole, never a part of it", () => {
+    expect(parseWorkerMessage({ ...output, text: "x".repeat(MAX_OUTPUT_TEXT + 1) })).toBeNull();
+  });
+
+  it("drops every other shape: exact fields, known streams, a whole id, a boolean flag", () => {
+    const bad: unknown[] = [
+      { ...output, extra: 1 },
+      { type: "output", id: 4, stream: "stdout", text: "x" },
+      { type: "output", stream: "stdout", text: "x", cut: false, other: 1 },
+      { ...output, stream: "stdin" },
+      { ...output, stream: "STDOUT" },
+      { ...output, stream: ["stdout"] },
+      { ...output, text: 7 },
+      { ...output, text: ["x"] },
+      { ...output, text: null },
+      { ...output, cut: "false" },
+      { ...output, cut: 0 },
+      { ...output, id: -1 },
+      { ...output, id: 1.5 },
+      { ...output, id: "4" },
+      { ...output, type: "Output" },
+    ];
+    for (const message of bad) {
+      expect(parseWorkerMessage(message), JSON.stringify(message)).toBeNull();
+    }
   });
 });
 
