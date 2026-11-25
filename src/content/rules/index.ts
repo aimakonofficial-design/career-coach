@@ -3,6 +3,7 @@ import type { HostList } from "../host-list";
 import type { ContentTree } from "../tree";
 import { courseRules } from "./course";
 import { htmlRules } from "./html";
+import { landingRules } from "./landing";
 import { linkRules } from "./links";
 import { practiceRules } from "./practice";
 import { quizRules } from "./quiz";
@@ -27,5 +28,6 @@ export function structureRules(tree: ContentTree, options: StructureOptions): Fi
       ...htmlRules(entry),
       ...linkRules(entry, options.hostList),
     ]),
+    ...landingRules(tree.landing, options.hostList),
   ];
 }

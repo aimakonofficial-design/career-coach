@@ -1,0 +1,13 @@
+{
+  "title": "Оставьте чётные числа",
+  "instructions": [
+    "Напишите <code>evens(numbers)</code>, которая возвращает чётные числа по порядку.",
+    "Нажмите «Запустить»."
+  ],
+  "starter": "def evens(numbers):\n    ...  # ваш код",
+  "solution": "def evens(numbers):\n    return [n for n in numbers if n % 2 == 0]",
+  "tests": "assert evens([1, 2, 3, 4]) == [2, 4], 'evens([1, 2, 3, 4]) should be [2, 4]'\nassert evens([]) == []",
+  "test_messages": {
+    "evens([1, 2, 3, 4]) should be [2, 4]": "evens([1, 2, 3, 4]) должна вернуть [2, 4]"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "landing.schema.json",
+  "title": "landing/exercise.<locale>.json",
+  "description": "The landing page's exercise (phase 2 plan, section 7.8): its own content, not a course's lesson. It runs only in the visitor's browser, so it has no `runtime` and no `checks` for a tutor. The build writes it without `solution`; `tests` are public by design. The validator runs the solution against the tests like any exercise's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "instructions", "starter", "solution", "tests"],
+  "properties": {
+    "title": {
+      "$ref": "#/$defs/text"
+    },
+    "instructions": {
+      "description": "HTML, the tags a screen's instructions may use (rules H1, H3).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "starter": {
+      "description": "The code in the editor when the page opens.",
+      "$ref": "#/$defs/text"
+    },
+    "solution": {
+      "description": "Never leaves the build: the validator runs it against the tests (rule X4).",
+      "$ref": "#/$defs/text"
+    },
+    "tests": {
+      "description": "Plain Python asserts, run after the visitor's code in the same namespace, as a lesson's tests are.",
+      "$ref": "#/$defs/text"
+    },
+    "test_messages": {
+      "description": "Translations only (rule S5): assertion messages from `tests`, keyed by the exact English message.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/text"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  }
+}

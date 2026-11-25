@@ -5,6 +5,7 @@
  *   F3 required files exist                 F4 screens.en.json missing ("lessons pending")
  *   F5 translation without English; unknown file; not a regular file
  *   F6 translation missing
+ *   L1 content/landing/exercise.en.json missing ("landing exercise pending", a warning)
  * Files that fail F1 or F2 are left out of the tree, and so is a translation
  * whose English file is missing or invalid: rules that compare a translation
  * with English can rely on `en` being present.
@@ -14,8 +15,13 @@ import path from "node:path";
 import type { Finding } from "../../src/content/findings";
 import { findDuplicateKeys } from "../../src/content/json";
 import { createSchemaValidators, type SchemaValidators } from "../../src/content/schema-validator";
-import type { ContentTree, CourseEntry } from "../../src/content/tree";
-import { contentKinds, type ContentKind, type ContentSourceByKind } from "../../src/content/types";
+import type { ContentTree, CourseEntry, PerLocale } from "../../src/content/tree";
+import {
+  contentKinds,
+  type ContentKind,
+  type ContentSourceByKind,
+  type LandingSource,
+} from "../../src/content/types";
 import { locales, type AppLocale } from "../../src/i18n/locales";
 
 const translations = locales.filter((locale) => locale !== "en");
@@ -273,5 +279,63 @@ export function discover(
     add("error", "F3", options.course, `courses/${options.course}`, "no such course folder");
   }
 
-  return { tree: { tracks, brokenTracks, courses, courseIds, retiredCourseIds }, findings };
+  // The landing page's exercise (plan section 7.8) is not a course: --course leaves it out.
+  const landing = options.course === undefined ? discoverLanding() : undefined;
+  return {
+    tree: { tracks, brokenTracks, courses, courseIds, retiredCourseIds, landing },
+    findings,
+  };
+
+  /** content/landing/: optional until it is written (content item C2), so absent is a warning. */
+  function discoverLanding(): PerLocale<LandingSource> {
+    const landing: PerLocale<LandingSource> = {};
+    const folder = entries(root).get("landing");
+    if (folder && !folder.isDirectory()) {
+      add(
+        "error",
+        "F5",
+        null,
+        "landing",
+        folder.isSymbolicLink()
+          ? notAFile(folder)
+          : "unknown file; the landing exercise is landing/exercise.<locale>.json",
+      );
+    }
+    const names = folder?.isDirectory()
+      ? entries(path.join(root, "landing"))
+      : new Map<string, Dirent>();
+    const file = (locale: AppLocale) => `landing/exercise.${locale}.json`;
+    const present = new Set<AppLocale>();
+    for (const locale of locales) {
+      const entry = names.get(`exercise.${locale}.json`);
+      names.delete(`exercise.${locale}.json`);
+      if (entry?.isFile()) present.add(locale);
+      else if (entry) add("error", "F5", null, file(locale), notAFile(entry));
+    }
+    for (const [name, entry] of names) {
+      const why = entry.isFile()
+        ? "unknown file; the landing exercise is exercise.<locale>.json"
+        : notAFile(entry);
+      add("error", "F5", null, `landing/${name}`, why);
+    }
+    if (present.has("en")) {
+      const english = readJson("landing", file("en"), null);
+      if (english) landing.en = english;
+    } else {
+      const message =
+        "landing exercise pending: the landing page has no exercise until this file is written";
+      add("warning", "L1", null, file("en"), message);
+    }
+    for (const locale of translations) {
+      if (present.has(locale) && !present.has("en")) {
+        add("error", "F5", null, file(locale), "translation exists but exercise.en.json does not");
+      } else if (present.has(locale) && landing.en) {
+        const data = readJson("landing", file(locale), null);
+        if (data) landing[locale] = data;
+      } else if (!present.has(locale) && present.has("en")) {
+        add(locale === "ru" ? "warning" : "info", "F6", null, file(locale), "not translated yet");
+      }
+    }
+    return landing;
+  }
 }
