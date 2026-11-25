@@ -639,8 +639,8 @@ dropdb career_coach_scratch_test
    - L3. No route reaches the app without passing Vercel's edge, which writes the header; no
      proxy or CDN sits in front.
    - L4. A value with a port, brackets or a list is never a client of its own: the code counts
-     it in the shared count (closed in code by decision 0018). Step 2 shows Vercel sends a bare
-     address.
+     it in the shared count (closed in code by decision 0018). Item 3 of the check above shows that Vercel
+     sends a bare address.
    - L5. Each stage has its own generated `SIGN_IN_LIMIT_KEY` (`openssl rand -hex 32`).
    - L6. CI is green on the merge head.
 
