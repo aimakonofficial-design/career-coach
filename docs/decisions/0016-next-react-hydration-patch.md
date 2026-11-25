@@ -25,9 +25,13 @@ browser; splitting before the server action's bound arguments does not.
 
 React fixed this in facebook/react#35494 ("[Fiber] Correctly handle replaying when hydrating",
 merged 2026-01-13): before replaying a host component, the cursor is put back on its own node.
-No Next 15 release has it: 15.5.29 is the newest 15.x (npm tag `backport`), and its React is
-older. Whether a Next 16 release has it was not checked; moving to Next 16 changes the stack
-(decision 0001) and is not a bug fix.
+Next 15.5.29 does not have it: its React DOM client builds, as installed, have no
+`popHydrationStateOnInterruptedWork`, and its React is the canary of 2025-08-18, older than the
+fix. 15.5.29 is the newest Next 15 release as of 2026-11-25 (published 2026-11-03); checked with
+`pnpm view next time --json`, a read of the npm registry's public metadata, filtered to the
+versions that start with `15.`. Earlier 15.x releases were not inspected one by one. Whether a
+Next 16 release has the fix was not checked. Next 15 is the framework that `docs/SPEC.md`
+section 7 names, and changing it is the owner's decision, not a bug fix.
 
 Working around it in our code does not reach the cause: the 3200-character rule makes such
 references in any long page (the course and lesson pages have them from that rule alone),
@@ -37,17 +41,52 @@ so no rule for our components can rule them out.
 
 `patches/next@15.5.29.patch` (pnpm `patchedDependencies`) backports the change of #35494 to the
 four client builds of React DOM in Next: production, development, and the two profiling ones.
-It adds `popHydrationStateOnInterruptedWork`, as upstream wrote it, and calls it where the work
-loop replays a host component. The experimental React builds (used only with experimental Next
-features this project does not turn on) are not patched.
+It adds `popHydrationStateOnInterruptedWork` and calls it where the work loop replays a host
+component, as upstream does. One line of upstream's function is left out: its first statement,
+`if (!supportsHydration) return;`. That constant does not exist in the compiled React DOM builds
+(none of the four mentions it; React DOM's host config sets it to `true`, so the compiler most
+likely folded it away), so the line could not be kept as written, and for React DOM it would
+never return early.
+
+Not patched:
+
+- Next's experimental React builds. Next switches to them when `next.config.ts` turns on one of
+  the features listed in `next/dist/lib/needs-experimental-react.js` (in 15.5.29: `ppr`, `taint`,
+  `viewTransition`, `routerBFCache`). A unit test fails if one is turned on.
+- The pages router's React DOM: the `react-dom` 19.1.0 of `package.json`, bundled into
+  `framework-*.js` and used for Next's own `/_error` page. This project has no pages-router page.
+
+Only review stands between a later change to the patch and every visitor's browser. Any change
+under `patches/` or to `patchedDependencies` therefore gets a security audit, and
+`tests/next-react-hydration-patch.test.ts` pins the set of patches and each file's sha256, so such
+a change cannot pass without a visible, named edit of that test.
 
 ## Consequences
 
 - With the patch, the same probe gives 0 errors in 160 loads on sign-in, home, check-email, a
   course page, a lesson page and `/dev/runner`.
-- `e2e/hydration.spec.ts` loads the public pages from six contexts at once on desktop and
-  mobile; before the patch it failed in 10 of 10 runs. `tests/next-react-hydration-patch.test.ts`
-  checks that the patched code is in all four builds.
-- The patch names Next 15.5.29. Whoever changes the Next version checks whether the new Next's
-  React has #35494 (the test above passes without the patch): if it does, remove the patch and
-  its entry in `pnpm-workspace.yaml`; if not, port it again.
+- Qa measured independently, on a laptop, with the production build on the test stage and many
+  browser clients at once: Chromium desktop 202 errors in 3344 loads before, 0 in 3344 after;
+  Chromium mobile 46 in 1144 before, 0 after; Firefox 7 in 2056 before, 0 after; WebKit 0 before
+  and after. Under `next dev` it did not reproduce.
+- `e2e/hydration.spec.ts` loads sign-in (en, ru, uz) signed out and a course page and a lesson
+  page signed in, from several contexts at once, on desktop and mobile, and fails on any page or
+  console error. Its numbers before and after the patch are in pull request #113.
+- `tests/next-react-hydration-patch.test.ts` checks that the restore is in all four patched
+  builds. It is also what catches an install without the patch, for instance after a lock file
+  was edited by hand to agree with a wrong patch key.
+- The patch names Next 15.5.29. Whoever changes the Next version checks whether the new Next has
+  the fix: `popHydrationStateOnInterruptedWork` present in its React DOM client builds, or its
+  React built from React's main branch after 2026-01-13. Then remove the patch and its entry in
+  `pnpm-workspace.yaml`; otherwise port it again. A React compiled upstream may be shaped
+  differently from this port, so the unit test may need adjusting either way.
+
+Not verified:
+
+- CI has not run this change (GitHub Actions did not start jobs at the time).
+- Upstream's regression tests for #35494 were not run against the patched build.
+- That the hydration code around the fix in the 2025-08-18 canary is the same as upstream's at
+  the fix. The patched builds were read around the change, not compared line by line.
+- Behaviour on CI runners: all numbers above are from laptops.
+- The pages router's React DOM (above) is unpatched; whether it can hit the same bug on
+  `/_error` was not checked.
