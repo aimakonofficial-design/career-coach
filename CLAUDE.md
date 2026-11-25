@@ -17,7 +17,7 @@ Next.js 15 (App Router) · TypeScript strict · Tailwind 4 · shadcn/ui (Base UI
 | `pnpm dev`                                            | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                                                                                                                                    |
 | `pnpm typecheck` / `pnpm lint` / `pnpm format`        | tsc, ESLint (zero warnings), Prettier                                                                                                                                                                                                            |
 | `pnpm test` / `pnpm test:coverage`                    | Vitest; coverage gate is 85% on `src/server`                                                                                                                                                                                                     |
-| `pnpm test:e2e`                                       | Playwright, desktop and mobile projects; starts its own server                                                                                                                                                                                   |
+| `pnpm test:e2e`                                       | Playwright: desktop, mobile and the fixture server's projects; builds the app and starts two servers from that production build (main on PORT, fixture on PORT+1); stop any server on those ports first                                          |
 | `pnpm db:migrate`                                     | Create and apply a migration in development (then write its `down.sql`)                                                                                                                                                                          |
 | `pnpm db:deploy`                                      | Apply migrations (CI, staging, production)                                                                                                                                                                                                       |
 | `scripts/check-migrations.sh`                         | Up, down, up on a scratch database (name must contain `_test`)                                                                                                                                                                                   |
@@ -83,7 +83,7 @@ e2e/                  Playwright journeys
 - Each phase starts with the **architect** writing `docs/plans/phase-N.md`.
 - Loop per plan item: implementer builds on a branch → **qa** and **reviewer** review in parallel →
   implementer fixes → both sign off on the final commit → squash-merge. **security** audits before
-  phases 2, 4 and 6 merge. Nothing merges on one agent's say-so.
+  phases 2, 4 and 6 merge, and any change under `patches/` (owner, 2026-11-25). Nothing merges on one agent's say-so.
 - PRs under 400 changed lines of production code; tests, fixtures, schemas, lock files,
   generated files and hash manifests are excluded (owner, 2026-11-19 and 2026-11-22). Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`). Do not
   touch unrelated files. Never force-push a pushed branch: merge `main` into it. At most two plan items are built or fixed by implementer agents at the same time, each with its reviewer, qa and (where marked) security agents (owner, 2026-11-21; `docs/decisions/0012`). Models (owner, 2026-11-23; the `model` field of each file in `.claude/agents/`): the main session, architect, security and reviewer stay on Fable; qa, implementer, designer and growth writers run on `claude-opus-5-5`; content-validator, translator, project-manager and any docs-only or plan-update work on `claude-sonnet-5-5`. If a PR from an Opus implementer gets more than two must-fix findings in one review round, the status note says so, so the owner can revisit the assignment.
@@ -117,7 +117,7 @@ metric, from Phase 6) · docs updated.
 
 ## CI gates (a PR cannot merge if any fails)
 
-Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile ·
+Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile, each with the fixture server's journeys, plus the runner journeys on Firefox and WebKit, with no pinned journey skipped ·
 Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit`, no high-severity findings ·
 migrations up/down/up on a fresh database and no schema drift · `pnpm content:validate --no-exec`,
 `pnpm content:kept-ids <base>` and `pnpm content:build` on every PR · course code
