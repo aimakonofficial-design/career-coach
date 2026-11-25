@@ -28,6 +28,6 @@ export function structureRules(tree: ContentTree, options: StructureOptions): Fi
       ...htmlRules(entry),
       ...linkRules(entry, options.hostList),
     ]),
-    ...landingRules(tree.landing, options.hostList),
+    ...landingRules(tree, options.hostList),
   ];
 }

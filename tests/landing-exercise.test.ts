@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,6 +120,36 @@ describe("landingExercise", () => {
     expect(second.title).toBe("Оставьте чётные числа");
     expect(second.instructionsHtml).toHaveLength(2);
     expect(second.testMessages).not.toHaveProperty("extra");
+  });
+
+  it("is built field by field: a key the compiled file should not have does not pass through", () => {
+    const dir = mkdtempSync(path.join(base, "extra-"));
+    const root = path.join(dir, "content");
+    cpSync(path.join(repo, "tests/fixtures/content"), root, { recursive: true });
+    rmSync(path.join(root, "e2e"), { recursive: true });
+    const out = path.join(dir, ".content");
+    expect(buildContent(root, out, dir, path.join(repo, "content/schemas")).ok).toBe(true);
+    const file = path.join(out, "ru", "landing.json");
+    const compiled = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify({ ...compiled, solution: "SECRET", contentHash: "x" }));
+    const saved = state.store;
+    state.store = createContentStore(out);
+    try {
+      expect(state.store.getLanding("ru")).toHaveProperty("solution", "SECRET");
+      const found = landingExercise("ru")!;
+      expect(Object.keys(found).sort()).toEqual([
+        "instructionsHtml",
+        "locale",
+        "sourceLocale",
+        "starter",
+        "testMessages",
+        "tests",
+        "title",
+      ]);
+      expect(JSON.stringify(found)).not.toContain("SECRET");
+    } finally {
+      state.store = saved;
+    }
   });
 
   it("returns null when the content has no landing exercise", () => {

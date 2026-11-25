@@ -204,6 +204,46 @@ describe("the landing exercise in the validator", () => {
     ]);
   });
 
+  it("L2: tests or a solution copied from a course's lesson are an error, comments aside; not with --course", async () => {
+    const copied = tree((dir) => {
+      for (const locale of ["en", "ru"]) {
+        editLanding(dir, locale, (data) => {
+          data.tests = "# copied\nassert triple(2) == 6\nassert triple(0) == 0";
+          data.solution = "def triple(n):\n    return n * 3  # the same";
+          delete data.test_messages;
+        });
+      }
+    });
+    const lesson = "courses/w01-fixture-course/screens.en.json lesson 2";
+    const why =
+      "write the landing exercise for the landing page, since its tests are public and a lesson's are not";
+    const found = (await check(copied.root)).filter((line) => line.includes(" L2 "));
+    expect(found).toEqual([
+      `error L2 landing/exercise.en.json /solution: is the solution of ${lesson}; ${why}`,
+      `error L2 landing/exercise.en.json /tests: is the tests of ${lesson}; ${why}`,
+    ]);
+    // A structure rule: --no-exec runs it and the command fails.
+    const report = await run(["--root", copied.root, "--schemas", schemas, "--no-exec"], noPython);
+    expect(report.exitCode).toBe(1);
+    expect(report.output).toContain("ERROR   · L2 · landing/exercise.en.json · /tests");
+    // --course leaves the landing exercise out, and so this rule.
+    const one = await validateContent({
+      root: copied.root,
+      schemas,
+      exec: false,
+      parse: noPython,
+      course: "w01-fixture-course",
+    });
+    expect(one.findings.filter((f) => f.rule === "L2")).toEqual([]);
+    // Only one of the two copied is still an error; the fixture's own exercise is not.
+    const tests = tree((dir) =>
+      editLanding(dir, "en", (data) => void (data.tests = "assert result == 'ok'")),
+    );
+    expect((await check(tests.root)).filter((line) => line.includes(" L2 "))).toEqual([
+      `error L2 landing/exercise.en.json /tests: is the tests of courses/w01-fixture-course/screens.en.json lesson 3; ${why}`,
+    ]);
+  });
+
   it("X10: the landing exercise's tests are parsed in every locale; a nested assert is an error", async () => {
     const { root } = tree();
     const { tree: loaded } = discover(root, loadSchemas(root, schemas));
@@ -273,6 +313,34 @@ describe("the landing exercise in the build", () => {
     expect(built.ok, built.output).toBe(true);
     expect(allFiles(out).filter((file) => file.endsWith("landing.json"))).toEqual([]);
     expect(createContentStore(out).getLanding("en")).toBeNull();
+  });
+
+  it("tests are always English's: a Russian file whose tests differ by a comment still compiles to English's", () => {
+    const { root, out } = tree((dir) =>
+      editLanding(dir, "ru", (data) => void (data.tests = `# проверки\n${data.tests}`)),
+    );
+    const built = buildContent(root, out, undefined, schemas);
+    expect(built.ok, built.output).toBe(true);
+    expect(built.output).not.toContain("not used");
+    const ru = JSON.parse(
+      readFileSync(path.join(out, "ru", "landing.json"), "utf8"),
+    ) as CompiledLanding;
+    expect(ru).toMatchObject({ sourceLocale: "ru", tests: english.tests });
+  });
+
+  it("an unknown entry under landing/ stops the build, also when it is named like a translation", () => {
+    for (const make of [
+      (dir: string) => writeFileSync(path.join(dir, "evil.ru.json"), "{}"),
+      (dir: string) =>
+        symlinkSync(path.join(dir, "exercise.en.json"), path.join(dir, "evil.uz.json")),
+    ]) {
+      const { root, out } = tree(make);
+      const result = buildContent(root, out, undefined, schemas);
+      expect(result.ok, result.output).toBe(false);
+      expect(result.output).toMatch(
+        /content:build stopped: 1 error\(s\)[\s\S]*F5 · landing\/evil\.(ru|uz)\.json/,
+      );
+    }
   });
 
   it("a Russian file with an error is left out with a note, and English is shown; an English error stops the build", () => {

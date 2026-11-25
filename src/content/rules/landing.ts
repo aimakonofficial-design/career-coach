@@ -4,8 +4,8 @@ import { checkHtml, screenProfile } from "../html-rules";
 import { checkLink, extractHrefs } from "../links";
 import { sameCodeIgnoringComments } from "../python";
 import { isAssertionMessage } from "../test-messages";
-import type { PerLocale } from "../tree";
-import type { ContentLocale, LandingSource } from "../types";
+import type { ContentTree } from "../tree";
+import type { ContentLocale } from "../types";
 import { countStrayLessThan } from "../words";
 
 /**
@@ -14,13 +14,29 @@ import { countStrayLessThan } from "../words";
  * H1 and H3 for its instructions; U1-U3 for their links; S5 for `test_messages`;
  * S2 for a translation: the same starter, solution and tests as English (comments may
  * differ), and the same number of instructions (a warning).
+ * L2 its English tests or solution are a course exercise's (comments aside): the landing
+ *    exercise is public, and a lesson's tests are not (plan section 4.1).
  */
-export function landingRules(
-  landing: PerLocale<LandingSource> | undefined,
-  hostList: HostList,
-): Finding[] {
+export function landingRules(tree: ContentTree, hostList: HostList): Finding[] {
   const findings: Finding[] = [];
+  const landing = tree.landing;
   const english = landing?.en;
+  for (const entry of english ? tree.courses : []) {
+    (entry.screens.en ?? []).forEach((screen, index) => {
+      for (const name of ["tests", "solution"] as const) {
+        const code = screen.exercise?.[name];
+        if (code === undefined || !sameCodeIgnoringComments(code, english![name])) continue;
+        findings.push({
+          level: "error",
+          rule: "L2",
+          course: null,
+          file: "landing/exercise.en.json",
+          at: `/${name}`,
+          message: `is the ${name} of courses/${entry.id}/screens.en.json lesson ${index + 1}; write the landing exercise for the landing page, since its tests are public and a lesson's are not`,
+        });
+      }
+    });
+  }
   for (const locale of Object.keys(landing ?? {}) as ContentLocale[]) {
     const exercise = landing![locale]!;
     const add = (rule: string, message: string, at?: string, level: Finding["level"] = "error") =>

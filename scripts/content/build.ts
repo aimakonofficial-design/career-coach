@@ -84,7 +84,10 @@ export function buildContent(
   const { tree, findings } = discover(root, loadSchemas(root, schemas));
   const all = [...findings, ...structureRules(tree, { hostList: loadHostList(root) })];
   const errors = all.filter((finding) => finding.level === "error");
-  const blocking = errors.filter((f) => !(f.file && translationFile.test(f.file)));
+  // Under landing/, an unknown entry (F5) stops the build whatever its name, so a link or a
+  // stray file named like a translation cannot pass as one that is merely left out.
+  const landingF5 = (f: Finding) => f.rule === "F5" && /^landing(\/|$)/.test(f.file ?? "");
+  const blocking = errors.filter((f) => landingF5(f) || !(f.file && translationFile.test(f.file)));
   if (blocking.length > 0) {
     const lines = blocking.slice(0, 20).map((f) => `  ${f.rule} · ${f.file ?? "-"} · ${f.message}`);
     const more = blocking.length > 20 ? [`  … and ${blocking.length - 20} more`] : [];
