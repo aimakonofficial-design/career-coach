@@ -70,6 +70,7 @@ function setup(overrides: Partial<SignInLimitDeps> = {}) {
     key: KEY,
     limits: { ...SIGN_IN_LIMIT_DEFAULTS },
     ipHeader: "x-client-test",
+    reportShared: false,
     now: () => at,
     report,
     ...overrides,
@@ -199,6 +200,57 @@ describe("limitSignIn", () => {
     expect(refused.scope).toBe("ip");
   });
 
+  it("a value that is not one address counts in the shared bucket, and Sentry hears of it once a window", async () => {
+    const { deps, hits, report } = setup({ reportShared: true });
+    const shared = hmac("ip\u0000");
+    // The first, the one reported, has no digit: the message must not carry the value.
+    const values = [
+      "garbage",
+      "1.2.3.4:5555",
+      "[2001:db8::1]:443",
+      "203.0.113.7, 198.51.100.1",
+      "",
+    ];
+    for (const [i, value] of values.entries()) {
+      await limitSignIn(`s${i}@example.test`, from(value), deps);
+    }
+    // The header twice reaches the server as one list.
+    const twice = new Headers([
+      ["x-client-test", "203.0.113.7"],
+      ["x-client-test", "198.51.100.1"],
+    ]);
+    await limitSignIn("s9@example.test", twice, deps);
+    await limitSignIn("s10@example.test", from(), deps);
+    const ipKeys = hits.filter((h) => h.kind === "ip").map((h) => h.keyHash);
+    expect(ipKeys).toEqual(Array<string>(7).fill(shared));
+    expect(report.mock.calls).toEqual([
+      ["Sign-in emails: a request without one client address was counted in the shared bucket"],
+    ]);
+    expect(String(report.mock.calls[0]?.[0])).not.toContain("garbage");
+
+    // A bare IPv4 or IPv6 address is a bucket of its own, and says nothing to Sentry.
+    hits.length = 0;
+    await limitSignIn("b1@example.test", from("203.0.113.7"), deps);
+    await limitSignIn("b2@example.test", from("2001:db8:1:2::9"), deps);
+    expect(hits.filter((h) => h.kind === "ip").map((h) => h.keyHash)).toEqual([
+      hmac("ip\u0000203.0.113.7"),
+      hmac("ip\u00002001:db8:1:2::/64"),
+    ]);
+    expect(report).toHaveBeenCalledTimes(1);
+
+    // The next window reports again; development and test never do.
+    let clock = at;
+    const next = setup({ reportShared: true, now: () => clock });
+    await limitSignIn("w1@example.test", from("x"), next.deps);
+    clock = new Date(at.getTime() + 3600_000);
+    await limitSignIn("w2@example.test", from("x"), next.deps);
+    await limitSignIn("w3@example.test", from("x"), next.deps);
+    expect(next.report).toHaveBeenCalledTimes(2);
+    const quiet = setup({ reportShared: false });
+    await limitSignIn("q@example.test", from("x"), quiet.deps);
+    expect(quiet.report).not.toHaveBeenCalled();
+  });
+
   it("without the header, or with no header configured, every request shares one bucket", async () => {
     for (const deps of [setup().deps, setup({ ipHeader: undefined }).deps]) {
       for (let i = 0; i < 10; i++) await limitSignIn(`n${i}@example.test`, from(), deps);
@@ -276,14 +328,38 @@ describe("clientAddress", () => {
     expect(clientAddress("::1")).toBe("0:0:0:0::/64");
     expect(clientAddress("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
     expect(clientAddress("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    // The same mapped address in hex is the same client as the dotted form.
+    expect(clientAddress("::ffff:cb00:7107")).toBe("203.0.113.7");
+    expect(clientAddress("::ffff:102:304")).toBe("1.2.3.4");
+    expect(clientAddress("::FFFF:C000:201")).toBe("192.0.2.1");
+    expect(clientAddress("0:0:0:0:0:ffff:c000:201")).toBe("192.0.2.1");
+    // ffff elsewhere is not a mapped address.
+    expect(clientAddress("::ffff:0:102:304")).toBe("0:0:0:0::/64");
+    expect(clientAddress("ffff::102:304")).toBe("ffff:0:0:0::/64");
+    expect(clientAddress("::1:ffff:102:304")).toBe("0:0:0:0::/64");
     expect(clientAddress("2001:db8:1:2:3:4:192.0.2.1")).toBe("2001:db8:1:2::/64");
   });
 
-  it("keeps anything else as it is, trimmed; nothing at all is the shared bucket", () => {
+  it("takes exactly one IPv4 or IPv6 address, trimmed; anything else is the shared bucket", () => {
     expect(clientAddress(" 203.0.113.7 ")).toBe("203.0.113.7");
-    expect(clientAddress("e2e-run-abc")).toBe("e2e-run-abc");
-    expect(clientAddress(null)).toBe("");
-    expect(clientAddress("")).toBe("");
+    expect(clientAddress("2001:db8::7")).toBe("2001:db8:0:0::/64");
+    for (const value of [
+      null,
+      "",
+      " ",
+      "203.0.113.7, 198.51.100.1", // a list: never split, no entry used
+      "203.0.113.7,198.51.100.1",
+      "2001:db8::1, 203.0.113.7",
+      "1.2.3.4:5555", // a port
+      "[2001:db8::1]:443",
+      "[2001:db8::1]", // brackets
+      "e2e-run-abc",
+      "unknown",
+      "01.2.3.4",
+      "203.0.113.256",
+    ]) {
+      expect(clientAddress(value), String(value)).toBe("");
+    }
   });
 });
 
@@ -319,6 +395,28 @@ describe("signInLimit, wired to the server", () => {
       "Sign-in emails: the site's hourly limit was reached",
       "warning",
     );
+  });
+
+  it("tells Sentry of a value that is not one address on staging and production, never on development and test", async () => {
+    for (const [APP_ENV, reports] of [
+      ["staging", 1],
+      ["production", 1],
+      ["development", 0],
+      ["test", 0],
+    ] as const) {
+      wired.env = {
+        APP_ENV,
+        SIGN_IN_LIMIT_KEY: KEY,
+        CLIENT_IP_HEADER: "x-client-test",
+        SIGN_IN_LIMITS: { ...SIGN_IN_LIMIT_DEFAULTS },
+      };
+      wired.hit.mockReset();
+      wired.hit.mockResolvedValue({ allowed: true, count: 1, retryAt: at });
+      wired.captureMessage.mockClear();
+      await signInLimit({} as never, "r@example.test", from("1.2.3.4:5555"));
+      expect(wired.captureMessage, APP_ENV).toHaveBeenCalledTimes(reports);
+    }
+    expect(wired.captureMessage).not.toHaveBeenCalled();
   });
 
   it("without SIGN_IN_LIMIT_KEY (development and test only) hashes with one random key per process", async () => {

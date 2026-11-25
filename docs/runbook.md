@@ -199,7 +199,7 @@ None is fixed into the build: all are read again when the server starts.
 | `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder, for Playwright's fixture server). Honoured when `APP_ENV` is `development` or `test`. **Never set on staging or production:** there, or with `APP_ENV` unset, the server prints `Invalid environment: CONTENT_DIR: is allowed only when APP_ENV is development or test` (or `TEST_NOW: …`), never the value, and exits with code 1. `CONTENT_DIR` is a folder name, `.content-` and lower-case letters, digits and single hyphens (`.content-fixture`), never a path |
 | `PORT`                    | When set, a whole number from 1 to 65535                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `SIGN_IN_LIMIT_KEY`       | The secret key of the sign-in limit's hashes. Required on staging and production; at least 32 characters wherever it is set; the message never repeats it                                                                                                                                                                                                                                                                                                                                                                       |
-| `CLIENT_IP_HEADER`        | The one header the host overwrites with the client's address, for the sign-in limit. Required on staging and production. A header name; never `X-Forwarded-For` or `Forwarded`. Interim: any such name is accepted there until `TRUSTED_CLIENT_IP_HEADERS` in `env.ts` lists the host's (see Deploy)                                                                                                                                                                                                                            |
+| `CLIENT_IP_HEADER`        | The one header the host overwrites with the client's address, for the sign-in limit. Required on staging and production, where it must be in `TRUSTED_CLIENT_IP_HEADERS` (`env.ts`): on Vercel exactly `x-forwarded-for` (decision 0018); any other name stops the server. On development and test any header name except `X-Forwarded-For` and `Forwarded`                                                                                                                                                                     |
 | `SIGN_IN_LIMITS`          | The sign-in limit's counts by name (below). On staging and production a count above its default stops the server                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 On development and test `AUTH_URL` is optional, and an unset `APP_ORIGIN` follows
@@ -236,9 +236,12 @@ one address across a quarter hour, 20 across UTC midnight, 400 for the site).
   clean-up also deletes rows made more than a day ago. `SIGN_IN_LIMIT_KEY` may not be the
   unit tests' placeholder on staging or production.
 - **The client's address** is the value of the header `CLIENT_IP_HEADER` names, which must be
-  one the host overwrites; an IPv6 address counts by its /64. Without the header (or the
-  variable), every request shares one count of 10 an hour, so set it wherever the site is
-  reachable. Which header this host overwrites is not verified yet: see Deploy, step 6.
+  one the host overwrites (`x-forwarded-for` on Vercel; decision 0018), and only if the value
+  is exactly one IPv4 or IPv6 address; an IPv6 address counts by its /64. Anything else (no
+  header, an empty value, a list, a port, brackets, not an address) counts in one shared count
+  of 10 an hour, and on staging and production Sentry hears of the first such request in each
+  hour ("a request without one client address"). That the host really overwrites the header
+  is checked on the deployed host: Deploy, step 6.
 - **Rotating `SIGN_IN_LIMIT_KEY`:** set a new value and restart; the day's counts start again.
 - **Locally** an unset key is replaced by a random one at each start, and `pnpm dev` keeps the
   default counts: an eleventh sign-in email in an hour from your machine is refused. To work
@@ -246,8 +249,8 @@ one address across a quarter hour, 20 across UTC midnight, 400 for the site).
   instance `SIGN_IN_LIMITS="ip-hour=1000,address-15m=100"`.
 - **Playwright:** the main server runs with counts of 100000 (the code runs, nothing bites);
   the fixture server with the default counts per address and per client, a high site count,
-  and `CLIENT_IP_HEADER=x-e2e-client`, which `e2e/fixture-test.ts` sets to a value of its own
-  for each test, repeat and run. `e2e/sign-in-limit.fixture.spec.ts` is the check. The
+  and `CLIENT_IP_HEADER=x-e2e-client`, which `e2e/fixture-test.ts` sets to an address of its
+  own for each test, repeat and run (in 2001:db8::/32, one /64 each). `e2e/sign-in-limit.fixture.spec.ts` is the check. The
   fixture server's clock is in 2099, so the main server, on the real clock, never sweeps the
   fixture's counts from the table they share.
 
@@ -599,37 +602,85 @@ dropdb career_coach_scratch_test
    and test only). Record the result with step 3's check; a different answer is a stop: the
    runner is not safe on that host (take it to the security agent). The same addresses are
    pinned on the build by `e2e/runner-probe.spec.ts`.
-6. **The sign-in limit's client header (interim; plan item SI1).** Plan 6.1 wants
-   `CLIENT_IP_HEADER` checked against a list of the headers the host overwrites, written in
-   `TRUSTED_CLIENT_IP_HEADERS` in `src/server/env.ts`. The host is not chosen yet, so the list
-   is empty and staging and production accept any valid header name (never `X-Forwarded-For`
-   or `Forwarded`); this is an interim rule, not 6.1's. When the owner names the host, write
-   its header into the list. Before real visitors, check that the host writes the header
-   itself. If it does not, one client evades the per-network limit by sending a new value each
-   time (the per-address and site limits still hold); if it strips the header or sends a
-   constant, every visitor shares one count of 10 an hour. The check passes only if **all**
-   of these hold:
-   1. From one machine, ask for sign-in emails until the eleventh in the hour is refused;
-      then a request from a second network (a phone on mobile data) is accepted.
-   2. From the first machine, a request that sends its own value for the header, and one
-      that sends the header twice, are still refused: they are counted with that machine.
-      (Two copies arrive joined as `a, b` and would otherwise count as a new client.)
-   3. It is run against every public address of the app, including the host's default
-      domain, or the origin itself if a CDN is in front.
-   4. Once over IPv4 and once over IPv6, if both are served.
-   5. It is repeated whenever the host, a proxy or the CDN changes.
-   6. It uses addresses the operator owns (it sends real email), and it uses 11 of the
-      hour's site count.
+6. **The sign-in limit's client header (plan 6.1; decision 0018).** On Vercel,
+   `CLIENT_IP_HEADER` is `x-forwarded-for`, the one name in `TRUSTED_CLIENT_IP_HEADERS`
+   (`src/server/env.ts`): Vercel documents that it overwrites this header with the client's
+   public address. That claim holds only for an app Vercel serves directly, with no proxy or
+   CDN in front and no trusted-proxy feature enabled. Whether it holds on this deployment is
+   checked here, by the owner, before real visitors. If the header is not overwritten, one
+   client evades the per-network limit by sending a new value each time (the per-address and
+   site limits still hold); if the value is not one bare address, every visitor shares one
+   count of 10 an hour.
 
-   Record the result per host with step 3's check. A failed check is a stop.
+   **How to ask for one email** (a request straight to Auth.js's endpoint, as a script would;
+   add `-H 'X-Forwarded-For: …'` where an item says so, and `-4` or `-6` to force IPv4 or
+   IPv6):
+
+   ```bash
+   H=https://<host>
+   ask() {
+     T=$(curl -s -c jar -b jar $H/api/auth/csrf | node -pe 'JSON.parse(require("fs").readFileSync(0)).csrfToken')
+     curl -s -o /dev/null -b jar -c jar -w '%{http_code} %{redirect_url}\n' "$@" \
+       --data-urlencode email=<a fresh address of yours> --data-urlencode csrfToken=$T \
+       --data-urlencode callbackUrl=/en $H/api/auth/signin/resend
+   }
+   ask -4                                   # one request over IPv4, no header of your own
+   ask -4 -H 'X-Forwarded-For: 192.0.2.1'   # the same, with a forged value
+   ```
+
+   - **Accepted** is `302 …/api/auth/verify-request?…`. **Refused** is `302 …/sign-in?error=…`.
+     Any failure to send looks the same as a refusal, so confirm the machine's refusal once
+     through the sign-in form in a browser on that machine. It shows "Too many sign-in
+     requests from your network. Try again after HH:MM."
+   - Use a **fresh email address for every request**: the fourth email to one address in 15
+     minutes is dropped without a word, and that looks accepted.
+   - Do the whole check **within one clock hour**, before the time the refusal names. The
+     windows are fixed clock hours, so after the hour turns a request is accepted whatever
+     the header holds, and the check would pass falsely.
+
+   The check passes only if **all** of these hold. Items 1 to 3 are done once over IPv4
+   (`-4`, and a second network that reaches the site over IPv4) and once over IPv6 (`-6`)
+   where the host serves both:
+   1. From one machine, ask until the eleventh request in the hour is refused, and confirm the
+      refusal through the form.
+   2. From that refused machine, send `X-Forwarded-For` with (a) another bare IPv4 address,
+      (b) a bare IPv6 address, (c) two addresses joined by a comma, and (d) the header twice
+      (`-H 'X-Forwarded-For: 192.0.2.1' -H 'X-Forwarded-For: 198.51.100.1'`). All four must
+      still be refused as that machine. For (a) and (b), an accepted request means a client
+      can set the value. For (c) and (d), it means either that or that the app receives a
+      list, which counts in the shared bucket while that bucket is not yet used up. Either
+      way it is a stop.
+   3. In the same hour, a request from a second network (a phone on mobile data) is accepted.
+      This proves the value arrives as a bare address for that address family: if it did
+      not, the second network would share the first's count and be refused too.
+   4. If the site is served over IPv6: from one IPv6 machine, a second address in the same
+      /64 counts with the first (once the first is refused, the second is refused too), **and**
+      a client in a different /64 is accepted. Without the second half, a value the app cannot
+      read would also pass: every IPv6 client would share the one bucket.
+   5. With `SENTRY_DSN` set on that stage, no "Sign-in emails: a request without one client
+      address was counted in the shared bucket" warning appeared in Sentry during the check.
+      That confirms the value arrived as one bare address every time.
+   6. Run against the custom domain **and** the `*.vercel.app` address of the deployment.
+   7. It is repeated whenever the host, a proxy or the CDN changes, or a trusted-proxy feature
+      is turned on: any of them empties the claim, and the list is rewritten first.
+   8. It uses addresses the operator owns (it sends real email), and it uses some of the
+      hour's site count of 200.
+
+   Record the result per address of the app with step 3's check. **A failed check is a
+   stop**: no switch to another header (such as `x-real-ip` or `x-vercel-forwarded-for`)
+   without a new decision.
 
    **Launch conditions for the sign-in limit** (the security agent's, L1 to L6), all needed
    before real visitors:
-   - L1. `TRUSTED_CLIENT_IP_HEADERS` lists the host's header.
-   - L2. The check above passed and is recorded for every host.
-   - L3. No route reaches the app without passing the proxy that writes the header.
-   - L4. The host writes a bare IP: `1.2.3.4:5555` and `1.2.3.4` count today as different
-     clients.
+   - L1. `TRUSTED_CLIENT_IP_HEADERS` lists the host's header: written (`x-forwarded-for`,
+     decision 0018). The check on the deployed host (L2) stays a launch condition and is the
+     owner's to run.
+   - L2. The check above passed and is recorded for every address of the app.
+   - L3. No route reaches the app without passing Vercel's edge, which writes the header; no
+     proxy or CDN sits in front.
+   - L4. A value with a port, brackets or a list is never a client of its own: the code counts
+     it in the shared count (closed in code by decision 0018). Item 3 of the check above shows
+     that Vercel sends a bare address.
    - L5. Each stage has its own generated `SIGN_IN_LIMIT_KEY` (`openssl rand -hex 32`).
    - L6. CI is green on the merge head.
 

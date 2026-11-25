@@ -22,11 +22,15 @@ export type SignInLimits = Record<keyof typeof SIGN_IN_LIMIT_DEFAULTS, number>;
 /** The placeholder key the unit tests commit: refused off development and test. */
 export const TEST_SIGN_IN_LIMIT_KEY = "placeholder-sign-in-limit-key-for-tests-only";
 
-/** Lists that a client can write into: never the source of the client's address. */
+/** Lists a client can write into: refused on development and test, where nothing overwrites them. */
 const LIST_HEADERS = ["x-forwarded-for", "forwarded"];
 
-/** INTERIM (SI1): the host's client-address headers; empty, any valid name passes. */
-export const TRUSTED_CLIENT_IP_HEADERS: readonly string[] = [];
+/**
+ * The headers the host overwrites with the client's address: the only names staging and
+ * production accept. Vercel documents exactly one (decision 0018; plan 6.1). Valid only for
+ * an app Vercel serves directly, with no proxy or CDN in front and no trusted proxy enabled.
+ */
+export const TRUSTED_CLIENT_IP_HEADERS: readonly string[] = ["x-forwarded-for"];
 
 const stage = z.enum(["development", "test", "staging", "production"]);
 
@@ -145,14 +149,17 @@ function refine(env: z.output<typeof raw>, ctx: z.RefinementCtx, trusted: readon
   }
 
   const ipHeader = env.CLIENT_IP_HEADER?.trim().toLowerCase();
-  if (ipHeader && (!/^[a-z0-9-]{1,64}$/.test(ipHeader) || LIST_HEADERS.includes(ipHeader))) {
+  if (
+    ipHeader &&
+    (!/^[a-z0-9-]{1,64}$/.test(ipHeader) || (local && LIST_HEADERS.includes(ipHeader)))
+  ) {
     issue(
       "CLIENT_IP_HEADER",
-      "must be the name of one header that the host overwrites with the client's address (letters, digits and hyphens; never X-Forwarded-For or Forwarded)",
+      "must be the name of one header that the host overwrites with the client's address (letters, digits and hyphens; on development and test never X-Forwarded-For or Forwarded)",
     );
   } else if (!ipHeader && !local) {
     issue("CLIENT_IP_HEADER", "is required on staging and production");
-  } else if (ipHeader && !local && trusted.length > 0 && !trusted.includes(ipHeader)) {
+  } else if (ipHeader && !local && !trusted.includes(ipHeader)) {
     issue(
       "CLIENT_IP_HEADER",
       `must be one of the headers this host overwrites: ${trusted.join(", ")}`,

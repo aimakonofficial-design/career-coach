@@ -91,7 +91,7 @@ test.describe("start-up off the test stage", () => {
     APP_ORIGIN: "https://promoted.example.test",
     AUTH_URL: "https://promoted.example.test",
     SIGN_IN_LIMIT_KEY: randomBytes(32).toString("hex"), // made per run, never committed
-    CLIENT_IP_HEADER: "x-test-only-client-ip",
+    CLIENT_IP_HEADER: "x-forwarded-for",
   };
   const values = { CONTENT_DIR: FIXTURE_DIR, TEST_NOW: FIXTURE_NOW };
 

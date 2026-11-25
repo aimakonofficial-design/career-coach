@@ -4,7 +4,7 @@ import { isIP } from "node:net";
 import * as Sentry from "@sentry/nextjs";
 import { AuthError } from "next-auth";
 import { now } from "./clock";
-import { getEnv, type SignInLimits } from "./env";
+import { getEnv, isLocalStage, type SignInLimits } from "./env";
 import { signInAttemptsRepo } from "./repositories/sign-in-attempts";
 
 // The sign-in limit (plan for Phase 2, section 6.1), checked where the email is sent
@@ -36,18 +36,23 @@ export type SignInLimitDeps = {
   key: string;
   limits: SignInLimits;
   ipHeader: string | undefined;
+  /** Tell Sentry, once a window, of requests in the shared bucket (staging and production). */
+  reportShared: boolean;
   now: () => Date;
   report: (message: string) => void;
 };
 
 /**
- * What the client-address header says, as the key to count: an IPv6 address by its /64,
- * an IPv4-mapped one as IPv4, anything else as it is. Empty means the shared bucket.
+ * What the client-address header says, as the key to count: exactly one IPv4 or IPv6
+ * address (an IPv6 one by its /64, an IPv4-mapped one as IPv4). Anything else, a list, a
+ * port or brackets included, is "" (the shared bucket): a list is never split.
  */
 export function clientAddress(value: string | null): string {
   const text = (value ?? "").trim();
+  const version = isIP(text);
+  if (version === 4) return text;
+  if (version !== 6) return "";
   const address = text.replace(/%.*$/, "");
-  if (isIP(address) !== 6) return text;
   let hex = address.toLowerCase();
   const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(hex);
   if (v4) {
@@ -59,7 +64,13 @@ export function clientAddress(value: string | null): string {
   const right = tail ? tail.split(":") : [];
   const groups = [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
   const words = groups.map((group) => parseInt(group, 16).toString(16));
-  if (words.slice(0, 6).join(":") === "0:0:0:0:0:ffff" && v4) return v4.slice(1).join(".");
+  // IPv4-mapped, dotted or in hex (::ffff:c000:201): the IPv4 address it carries.
+  if (words.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+    return words
+      .slice(6)
+      .flatMap((word) => [parseInt(word, 16) >> 8, parseInt(word, 16) & 255])
+      .join(".");
+  }
   return `${words.slice(0, 4).join(":")}::/64`;
 }
 
@@ -81,6 +92,11 @@ export async function limitSignIn(
 
   const ip = clientAddress(deps.ipHeader ? headers.get(deps.ipHeader) : null);
   const byIp = await deps.hit("ip", hash("ip", ip), deps.limits["ip-hour"], HOUR, at);
+  if (ip === "" && deps.reportShared && byIp.count === 1) {
+    deps.report(
+      "Sign-in emails: a request without one client address was counted in the shared bucket",
+    );
+  }
   if (!byIp.allowed) throw new SignInLimited("ip", byIp.retryAt);
 
   const limit = deps.limits["global-hour"];
@@ -129,6 +145,7 @@ export function signInLimit(
     key: env.SIGN_IN_LIMIT_KEY ?? (localKey ??= randomBytes(32).toString("hex")),
     limits: env.SIGN_IN_LIMITS,
     ipHeader: env.CLIENT_IP_HEADER,
+    reportShared: !isLocalStage(env),
     now,
     report: (message) => void Sentry.captureMessage(message, "warning"),
   });
