@@ -42,6 +42,11 @@ export function collectLinks(tree: ContentTree, hostList: HostList): LinkUse[] {
       }
     }
   }
+  for (const [locale, landing] of Object.entries(tree.landing ?? {})) {
+    for (const html of landing.instructions) {
+      for (const href of extractHrefs(html)) add(href, `landing/exercise.${locale}.json`);
+    }
+  }
   return [...uses]
     .map(([url, files]) => ({ url, files: [...files].sort() }))
     .sort((a, b) => (a.url < b.url ? -1 : 1));

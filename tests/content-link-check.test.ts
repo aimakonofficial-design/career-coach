@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseHostList } from "@/content/host-list";
 import { checkLinks, collectLinks, type Fetcher } from "@/content/link-check";
 import type { ContentTree, CourseEntry } from "@/content/tree";
-import type { CourseSource, ScreenSource } from "@/content/types";
+import type { CourseSource, LandingSource, ScreenSource } from "@/content/types";
 import { formatLinkReport, type LinkReport } from "../scripts/content/check-urls";
 
 /**
@@ -297,6 +297,31 @@ describe("collectLinks", () => {
         files: ["courses/w01-a/course.json", "courses/w01-a/lesson.en.html"],
       },
       { url: "https://docs.python.org/3/library/", files: ["courses/w01-a/screens.en.json"] },
+    ]);
+  });
+
+  it("includes the links in the landing exercise's instructions (plan item LD1)", () => {
+    const landing = (href: string): LandingSource => ({
+      title: "t",
+      instructions: [`<p><a href="${href}">x</a></p>`],
+      starter: "s",
+      solution: "s",
+      tests: "assert True",
+    });
+    const withLanding: ContentTree = {
+      ...tree,
+      courses: [],
+      landing: {
+        en: landing("https://docs.python.org/3/tutorial/"),
+        ru: landing("https://docs.python.org/3/tutorial/"),
+        uz: landing("https://unlisted.example/"),
+      },
+    };
+    expect(collectLinks(withLanding, list)).toEqual([
+      {
+        url: "https://docs.python.org/3/tutorial/",
+        files: ["landing/exercise.en.json", "landing/exercise.ru.json"],
+      },
     ]);
   });
 });
