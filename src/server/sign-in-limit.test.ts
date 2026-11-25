@@ -1,11 +1,12 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
-// The wiring's collaborators: no database and no Sentry in a unit test.
+// The wiring's collaborators: no database, no email and no Sentry in a unit test.
 const wired = vi.hoisted(() => ({
   hit: vi.fn(),
   sweep: vi.fn(),
   captureMessage: vi.fn(),
+  sendMagicLink: vi.fn(async () => undefined),
   env: {} as Record<string, unknown>,
 }));
 vi.mock("./env", async (original) => ({
@@ -16,6 +17,14 @@ vi.mock("./repositories/sign-in-attempts", () => ({
   signInAttemptsRepo: () => ({ hit: wired.hit, sweep: wired.sweep }),
 }));
 vi.mock("@sentry/nextjs", () => ({ captureMessage: wired.captureMessage }));
+// What Auth.js's Prisma adapter asks of the database on the way to an email.
+vi.mock("./db", () => ({
+  db: {
+    user: { findUnique: async () => null },
+    verificationToken: { create: async ({ data }: { data: unknown }) => data },
+  },
+}));
+vi.mock("./magic-link", () => ({ sendMagicLink: wired.sendMagicLink }));
 import { SIGN_IN_LIMIT_DEFAULTS } from "./env";
 import {
   clientAddress,
@@ -176,6 +185,20 @@ describe("limitSignIn", () => {
     expect(hits.map((h) => h.kind)).toEqual(["ip", "global", "address", "address"]);
   });
 
+  it("a silently dropped request counts against the client address exactly as a sent one", async () => {
+    // Issue #109: if a drop did not count, a client could tell a limited address from a
+    // free one by when it is itself refused.
+    const { deps } = setup();
+    for (let i = 0; i < 3; i++) await limitSignIn("held@example.test", from(`192.0.2.${i}`), deps);
+    const answers = [];
+    for (let i = 0; i < 10; i++) {
+      answers.push(await limitSignIn("held@example.test", from("203.0.113.70"), deps));
+    }
+    expect(answers).toEqual(Array<string>(10).fill("drop"));
+    const refused = await refusal(limitSignIn("fresh@example.test", from("203.0.113.70"), deps));
+    expect(refused.scope).toBe("ip");
+  });
+
   it("without the header, or with no header configured, every request shares one bucket", async () => {
     for (const deps of [setup().deps, setup({ ipHeader: undefined }).deps]) {
       for (let i = 0; i < 10; i++) await limitSignIn(`n${i}@example.test`, from(), deps);
@@ -308,5 +331,67 @@ describe("signInLimit, wired to the server", () => {
     expect(first).toMatch(/^[0-9a-f]{64}$/);
     expect(first).not.toBe(hmac("ip\u0000"));
     expect(second).toBe(first);
+  });
+});
+
+describe("Auth.js's email sign-in, in front of the limit", () => {
+  /** Asks Auth.js's own endpoint for an email to `email`, with a valid CSRF token. */
+  async function ask(email: string) {
+    const { handlers } = await import("./auth");
+    const { NextRequest } = await import("next/server");
+    const base = "http://localhost:3999/api/auth";
+    const csrf = await handlers.GET(new NextRequest(`${base}/csrf`));
+    const { csrfToken } = (await csrf.json()) as { csrfToken: string };
+    const cookie = csrf.headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0])
+      .join("; ");
+    const body = new URLSearchParams({ csrfToken, email, callbackUrl: "/en" });
+    const answer = await handlers.POST(
+      new NextRequest(`${base}/signin/resend`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          cookie,
+          "x-client-test": "192.0.2.50",
+        },
+        body,
+      }),
+    );
+    return answer.headers.get("location") ?? "";
+  }
+
+  it("a malformed address never reaches the limiter: no count and no sweep (issue #109)", async () => {
+    vi.stubEnv("AUTH_SECRET", "unit-test-secret-not-used-anywhere-else");
+    wired.env = {
+      APP_ENV: "test",
+      SIGN_IN_LIMIT_KEY: KEY,
+      CLIENT_IP_HEADER: "x-client-test",
+      SIGN_IN_LIMITS: { ...SIGN_IN_LIMIT_DEFAULTS },
+    };
+    wired.hit.mockReset();
+    wired.hit.mockResolvedValue({ allowed: true, count: 1, retryAt: at });
+    wired.sweep.mockReset();
+    wired.sendMagicLink.mockClear();
+
+    for (const bad of ["two@@example.test", "no-at-sign", '"q"@example.test', "a@", "@b"]) {
+      expect(await ask(bad), bad).toMatch(/\/sign-in\?error=/);
+    }
+    expect(wired.hit).not.toHaveBeenCalled();
+    expect(wired.sweep).not.toHaveBeenCalled();
+    expect(wired.sendMagicLink).not.toHaveBeenCalled();
+
+    // The same request with a well-formed address is counted and sent: the path is real.
+    expect(await ask("well-formed@example.test")).toMatch(/\/verify-request\?/);
+    expect(wired.sweep).toHaveBeenCalledTimes(1);
+    expect(wired.hit.mock.calls.map((call) => call[0])).toEqual([
+      "ip",
+      "global",
+      "address",
+      "address",
+    ]);
+    expect(wired.hit.mock.calls[0]?.[1]).toBe(hmac("ip\u0000192.0.2.50"));
+    expect(wired.sendMagicLink).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 });
