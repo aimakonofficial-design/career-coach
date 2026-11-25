@@ -225,13 +225,15 @@ describe("the fixture specs hold no skip, fixme, fail, only or retry in their so
 });
 
 describe("the fixture check as a command", () => {
-  const now = () => String(Math.floor(Date.now() / 1000));
+  // When "the run began": read before any report in these tests is written, so a report's
+  // start time is never earlier, even when a second boundary falls between (issue #108).
+  const started = String(Math.floor(Date.now() / 1000));
   const script = path.resolve(import.meta.dirname, "../scripts/ci/no-skipped-fixture-tests.ts");
   const dir = mkdtempSync(path.join(tmpdir(), "fixture-skipped-"));
-  const runWith = (file: string, projects: string[], started = now()) =>
+  const runWith = (file: string, projects: string[], begun = started) =>
     spawnSync(process.execPath, ["--import", "tsx", script, file, ...projects], {
       encoding: "utf8",
-      env: { ...process.env, E2E_STARTED_AT: started },
+      env: { ...process.env, E2E_STARTED_AT: begun },
     });
 
   // Each run starts a Node process that compiles the check with tsx, several in a row;
