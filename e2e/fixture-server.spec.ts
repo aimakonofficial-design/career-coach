@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -89,7 +90,7 @@ test.describe("start-up off the test stage", () => {
   const production = {
     APP_ORIGIN: "https://promoted.example.test",
     AUTH_URL: "https://promoted.example.test",
-    SIGN_IN_LIMIT_KEY: "placeholder-sign-in-limit-key-for-tests-only",
+    SIGN_IN_LIMIT_KEY: randomBytes(32).toString("hex"), // made per run, never committed
     CLIENT_IP_HEADER: "x-test-only-client-ip",
   };
   const values = { CONTENT_DIR: FIXTURE_DIR, TEST_NOW: FIXTURE_NOW };

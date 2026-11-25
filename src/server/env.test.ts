@@ -1,12 +1,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isBareOrigin,
   isLocalStage,
   parseEnv,
   SIGN_IN_LIMIT_DEFAULTS,
+  TEST_SIGN_IN_LIMIT_KEY,
   TRUSTED_CLIENT_IP_HEADERS,
 } from "./env";
 
@@ -16,7 +18,8 @@ const production = {
   APP_ENV: "production",
   APP_ORIGIN: "https://app.example.test",
   AUTH_URL: "https://app.example.test",
-  SIGN_IN_LIMIT_KEY: "placeholder-sign-in-limit-key-for-tests-only",
+  // Made at run time: no committed value can start staging or production.
+  SIGN_IN_LIMIT_KEY: randomBytes(32).toString("hex"),
   CLIENT_IP_HEADER: "x-test-only-client-ip",
 };
 
@@ -300,6 +303,16 @@ describe("SIGN_IN_LIMIT_KEY", () => {
         "Invalid environment: SIGN_IN_LIMIT_KEY: must be at least 32 characters",
       );
     }
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(() =>
+        parseEnv({ ...production, APP_ENV, SIGN_IN_LIMIT_KEY: TEST_SIGN_IN_LIMIT_KEY }),
+      ).toThrow(
+        /^Invalid environment: SIGN_IN_LIMIT_KEY: is the tests' placeholder; generate a key for this stage$/,
+      );
+    }
+    expect(
+      parseEnv({ ...local, SIGN_IN_LIMIT_KEY: TEST_SIGN_IN_LIMIT_KEY }).SIGN_IN_LIMIT_KEY,
+    ).toBe(TEST_SIGN_IN_LIMIT_KEY);
     expect(parseEnv({ ...local, SIGN_IN_LIMIT_KEY: "y".repeat(32) }).SIGN_IN_LIMIT_KEY).toBe(
       "y".repeat(32),
     );

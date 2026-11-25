@@ -10,11 +10,7 @@ const optional = z
 export const FLAGS = ["landing-exercise", "course-locks"] as const;
 export type Flag = (typeof FLAGS)[number];
 
-/**
- * The sign-in limit's counts (plan for Phase 2, section 6.1); the windows are fixed in
- * sign-in-limit.ts. SIGN_IN_LIMITS may set any of them, never above these on staging and
- * production.
- */
+/** The sign-in limit's counts (plan 6.1); never raised on staging and production. */
 export const SIGN_IN_LIMIT_DEFAULTS = {
   "address-15m": 3,
   "address-day": 10,
@@ -23,15 +19,13 @@ export const SIGN_IN_LIMIT_DEFAULTS = {
 } as const;
 export type SignInLimits = Record<keyof typeof SIGN_IN_LIMIT_DEFAULTS, number>;
 
+/** The placeholder key the unit tests commit: refused off development and test. */
+export const TEST_SIGN_IN_LIMIT_KEY = "placeholder-sign-in-limit-key-for-tests-only";
+
 /** Lists that a client can write into: never the source of the client's address. */
 const LIST_HEADERS = ["x-forwarded-for", "forwarded"];
 
-/**
- * The headers the host is known to overwrite with the client's address. INTERIM (decided
- * by the coordinator for SI1; plan 6.1 wants the list): empty until the owner names the
- * host, and while empty, staging and production accept any valid CLIENT_IP_HEADER. Write
- * the host's header here, and verify it on the host (docs/runbook.md, "Deploy").
- */
+/** INTERIM (SI1): the host's client-address headers; empty, any valid name passes. */
 export const TRUSTED_CLIENT_IP_HEADERS: readonly string[] = [];
 
 const stage = z.enum(["development", "test", "staging", "production"]);
@@ -59,8 +53,7 @@ const raw = z.object({
     z.iso.datetime({ offset: true, error: "must be an ISO instant with a time zone" }).optional(),
   ),
   CONTENT_DIR: optional,
-  // The sign-in limit (sign-in-limit.ts): the HMAC key of its stored hashes, the header the
-  // host overwrites with the client's address, and the counts.
+  // The sign-in limit (sign-in-limit.ts).
   SIGN_IN_LIMIT_KEY: optional,
   CLIENT_IP_HEADER: optional,
   SIGN_IN_LIMITS: optional,
@@ -147,6 +140,8 @@ function refine(env: z.output<typeof raw>, ctx: z.RefinementCtx, trusted: readon
     issue("SIGN_IN_LIMIT_KEY", "is required on staging and production");
   } else if (env.SIGN_IN_LIMIT_KEY && env.SIGN_IN_LIMIT_KEY.length < 32) {
     issue("SIGN_IN_LIMIT_KEY", "must be at least 32 characters");
+  } else if (!local && env.SIGN_IN_LIMIT_KEY === TEST_SIGN_IN_LIMIT_KEY) {
+    issue("SIGN_IN_LIMIT_KEY", "is the tests' placeholder; generate a key for this stage");
   }
 
   const ipHeader = env.CLIENT_IP_HEADER?.trim().toLowerCase();
