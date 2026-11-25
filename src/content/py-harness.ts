@@ -28,7 +28,8 @@ export type SnippetJob = {
   /**
    * Stream mode (the browser's worker, R3; never the validator): with a function as
    * `__run_job`'s second argument, what the code writes is sent to it while it runs, as
-   * `(stream, text, cut)`, and each stream is kept up to `STREAM_CAP` characters.
+   * `(stream, text, cut)`, and each stream is kept up to `STREAM_CAP` characters. Reading
+   * `sys.stdin` raises `NO_INPUT` while the job runs.
    */
   stream?: boolean;
 };
@@ -46,8 +47,9 @@ export const STREAM_EVERY_MS = 50;
 export type SnippetError = {
   part: string;
   /**
-   * Python exception class, e.g. "AssertionError". Two values come from the harness
-   * itself: "HostImport" (the code imports a host module) and "InvalidJob".
+   * Python exception class, e.g. "AssertionError". Three values come from the harness
+   * itself: "HostImport" (the code imports a host module), "InvalidJob" and, in stream
+   * mode, "NoInput" (the code read the keyboard).
    */
   type: string;
   message: string;
@@ -129,6 +131,14 @@ export type SnippetResult = {
 export const HOST_IMPORT = "HostImport";
 
 /**
+ * `SnippetError.type` (and a failed check's `type`) when code in stream mode reads the keyboard:
+ * `input()`, or `read`, `readline`, `readlines` or iteration of `sys.stdin`. An `OSError` with
+ * errno EIO, as before; the page explains it. Code may raise a class of that name itself: the
+ * page then shows the same explanation, which is all it can lead to.
+ */
+export const NO_INPUT = "NoInput";
+
+/**
  * Defines `__run_job(job_json) -> result_json`. The built-ins and functions the
  * harness calls by name (compile, exec, eval, getattr, repr, json.dumps, the
  * redirects, ...) are bound when this source runs, before any content code, so
@@ -137,7 +147,7 @@ export const HOST_IMPORT = "HostImport";
  */
 export const PY_HARNESS = `
 def __make_run_job():
-    import ast, contextlib, io, json, linecache, sys, time, types
+    import ast, contextlib, errno, io, json, linecache, os, sys, time, types
 
     dumps, loads = json.dumps, json.loads
     compile_, exec_, walk, ONLY_AST = compile, exec, ast.walk, ast.PyCF_ONLY_AST
@@ -202,6 +212,22 @@ def __make_run_job():
                 self.emit(self.stream, join(self.pending), bool_(self.dropped))
                 self.pending, self.size, self.at = [], 0, now
                 self.open = not self.dropped
+
+    class NoInput(OSError):
+        # Stream mode (the browser), issue #106: there is no keyboard to read. The errno and
+        # text are those of the error Pyodide gives, so code that catches OSError is unchanged;
+        # the type, NO_INPUT in py-harness.ts, lets the page say what to do instead.
+        pass
+
+    EIO, EIO_TEXT = errno.EIO, os.strerror(errno.EIO)  # bound now, as the names above are
+
+    def no_input(*args):
+        raise NoInput(EIO, EIO_TEXT)
+
+    class NoKeyboard(io.TextIOBase):
+        # sys.stdin while a streamed job runs: input(), read(), readline(), readlines() and
+        # iteration all raise NoInput. A program may still put its own object in sys.stdin.
+        read = readline = readlines = no_input
 
     def parse(code, filename="<unknown>"):
         # Not ast.parse, which looks compile up in the built-ins each time it is called.
@@ -375,7 +401,10 @@ def __make_run_job():
                     break
             close_host_routes()
 
+        stdin = sys.stdin
         if error is None:
+            if streamed:
+                sys.stdin = NoKeyboard()
             main = ModuleType("__main__")
             modules["__main__"] = main
             namespace = main.__dict__
@@ -402,6 +431,7 @@ def __make_run_job():
                     error = error_of(part["name"], exc, filename)
                 if error is not None:
                     break
+        sys.stdin = stdin
         result = {"stdout": getvalue(out), "stderr": getvalue(err), "error": error}
         if has_checks:
             result["checks"] = checks

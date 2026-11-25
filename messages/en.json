@@ -116,6 +116,7 @@
     "errors": "Error output",
     "cut": "… the rest was cut: only the first 500 lines or 64,000 characters are shown.",
     "errorLine": "line {line}",
+    "noInput": "Your program asked for keyboard input (input() or sys.stdin) and stopped: nothing can be typed in while code runs here. Put the value in a variable instead, for example name = \"Ada\" in place of name = input().",
     "ended": {
       "timeout": "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.",
       "flood": "Your code printed more than this page can take and was stopped. Print less, or look for a loop that never ends.",
