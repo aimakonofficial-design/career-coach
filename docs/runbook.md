@@ -224,13 +224,17 @@ each email asked for in fixed windows (the server's clock):
 
 `SIGN_IN_LIMITS` is `name=count` pairs separated by commas (`ip-hour=5,global-hour=100`);
 unnamed counts keep their defaults. The time is shown in the device's time zone. The client
-is counted before the address and the address before the site, so a refusal costs no other
-allowance and a silent drop does not count against the site.
+is counted first, then the site, then the address: a refusal is the same answer for every
+address and counts nothing further, and a silently dropped email has used the site's
+allowance. Fixed windows let up to twice a count through across a window's boundary (6 to
+one address across a quarter hour, 20 across UTC midnight, 400 for the site).
 
 - **Stored:** the table `sign_in_attempts` holds HMAC-SHA-256 hashes under
   `SIGN_IN_LIMIT_KEY` (never an address or an IP; a CHECK allows only 64 hex characters),
-  with a count per window. Rows whose window started more than a day earlier are deleted on
-  each hit; the e2e clean-up also deletes rows made more than a day ago.
+  with a count per window. Rows whose window started more than a day earlier are deleted by
+  the next sign-in request, not by a timer: with no traffic they stay until then. The e2e
+  clean-up also deletes rows made more than a day ago. `SIGN_IN_LIMIT_KEY` may not be the
+  unit tests' placeholder on staging or production.
 - **The client's address** is the value of the header `CLIENT_IP_HEADER` names, which must be
   one the host overwrites; an IPv6 address counts by its /64. Without the header (or the
   variable), every request shares one count of 10 an hour, so set it wherever the site is
@@ -243,7 +247,9 @@ allowance and a silent drop does not count against the site.
 - **Playwright:** the main server runs with counts of 100000 (the code runs, nothing bites);
   the fixture server with the default counts per address and per client, a high site count,
   and `CLIENT_IP_HEADER=x-e2e-client`, which `e2e/fixture-test.ts` sets to a value of its own
-  for each test and run. `e2e/sign-in-limit.fixture.spec.ts` is the check.
+  for each test, repeat and run. `e2e/sign-in-limit.fixture.spec.ts` is the check. The
+  fixture server's clock is in 2099, so the main server, on the real clock, never sweeps the
+  fixture's counts from the table they share.
 
 ### The fixture server (Playwright only; plan item FX1)
 
@@ -598,12 +604,34 @@ dropdb career_coach_scratch_test
    `TRUSTED_CLIENT_IP_HEADERS` in `src/server/env.ts`. The host is not chosen yet, so the list
    is empty and staging and production accept any valid header name (never `X-Forwarded-For`
    or `Forwarded`); this is an interim rule, not 6.1's. When the owner names the host, write
-   its header into the list. Before real visitors, on each deployed host, verify that the host
-   overwrites the header: a request that sends its own value for that header must not change
-   the counted address (ask for sign-in emails from one machine with two different values of
-   the header: the eleventh in the hour must be refused whatever value it sent). Without that,
-   one client can evade the per-network limit by sending a new value each time; the
-   per-address and site limits still hold. A failed check is a stop.
+   its header into the list. Before real visitors, check that the host writes the header
+   itself. If it does not, one client evades the per-network limit by sending a new value each
+   time (the per-address and site limits still hold); if it strips the header or sends a
+   constant, every visitor shares one count of 10 an hour. The check passes only if **all**
+   of these hold:
+   1. From one machine, ask for sign-in emails until the eleventh in the hour is refused;
+      then a request from a second network (a phone on mobile data) is accepted.
+   2. From the first machine, a request that sends its own value for the header, and one
+      that sends the header twice, are still refused: they are counted with that machine.
+      (Two copies arrive joined as `a, b` and would otherwise count as a new client.)
+   3. It is run against every public address of the app, including the host's default
+      domain, or the origin itself if a CDN is in front.
+   4. Once over IPv4 and once over IPv6, if both are served.
+   5. It is repeated whenever the host, a proxy or the CDN changes.
+   6. It uses addresses the operator owns (it sends real email), and it uses 11 of the
+      hour's site count.
+
+   Record the result per host with step 3's check. A failed check is a stop.
+
+   **Launch conditions for the sign-in limit** (the security agent's, L1 to L6), all needed
+   before real visitors:
+   - L1. `TRUSTED_CLIENT_IP_HEADERS` lists the host's header.
+   - L2. The check above passed and is recorded for every host.
+   - L3. No route reaches the app without passing the proxy that writes the header.
+   - L4. The host writes a bare IP: `1.2.3.4:5555` and `1.2.3.4` count today as different
+     clients.
+   - L5. Each stage has its own generated `SIGN_IN_LIMIT_KEY` (`openssl rand -hex 32`).
+   - L6. CI is green on the merge head.
 
 ## Rollback (not yet set up)
 
