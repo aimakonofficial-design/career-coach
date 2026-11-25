@@ -139,7 +139,9 @@ test("an address Auth.js refuses (two @) is answered with the alert, not the che
 }, testInfo) => {
   // The form's own check would stop it; the action is reached as a script would reach it.
   await page.goto("/en/sign-in");
-  await page.locator("#email").evaluate((input) => input.setAttribute("type", "text"));
+  await page.locator("form:has(#email)").evaluate((form: HTMLFormElement) => {
+    form.noValidate = true;
+  });
   const bad = address(testInfo, "limit-bad").replace("@", "@@");
   await page.locator("#email").fill(bad);
   await page.locator('form:has(#email) button[type="submit"]').click();
