@@ -364,6 +364,24 @@ describe("CLIENT_IP_HEADER on staging and production (plan 6.1; decision 0018)",
     }
   });
 
+  it("a name that is not a valid header name stops the server there too, listed or not", () => {
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      for (const bad of [
+        "x forwarded for",
+        "x-forwarded-for:",
+        "x_forwarded_for",
+        "x".repeat(65),
+      ]) {
+        expect(
+          () => parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: bad }, [bad]),
+          bad,
+        ).toThrow(
+          /^Invalid environment: CLIENT_IP_HEADER: must be the name of one header that the host overwrites/,
+        );
+      }
+    }
+  });
+
   it("development and test take any valid name but never X-Forwarded-For or Forwarded, listed or not", () => {
     for (const APP_ENV of ["development", "test"]) {
       expect(

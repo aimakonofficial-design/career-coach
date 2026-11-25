@@ -203,7 +203,14 @@ describe("limitSignIn", () => {
   it("a value that is not one address counts in the shared bucket, and Sentry hears of it once a window", async () => {
     const { deps, hits, report } = setup({ reportShared: true });
     const shared = hmac("ip\u0000");
-    const values = ["1.2.3.4:5555", "[2001:db8::1]:443", "203.0.113.7, 198.51.100.1", "x", ""];
+    // The first, the one reported, has no digit: the message must not carry the value.
+    const values = [
+      "garbage",
+      "1.2.3.4:5555",
+      "[2001:db8::1]:443",
+      "203.0.113.7, 198.51.100.1",
+      "",
+    ];
     for (const [i, value] of values.entries()) {
       await limitSignIn(`s${i}@example.test`, from(value), deps);
     }
@@ -216,8 +223,10 @@ describe("limitSignIn", () => {
     await limitSignIn("s10@example.test", from(), deps);
     const ipKeys = hits.filter((h) => h.kind === "ip").map((h) => h.keyHash);
     expect(ipKeys).toEqual(Array<string>(7).fill(shared));
-    expect(report).toHaveBeenCalledTimes(1);
-    expect(String(report.mock.calls[0]?.[0])).not.toMatch(/\d|@/);
+    expect(report.mock.calls).toEqual([
+      ["Sign-in emails: a request without one client address was counted in the shared bucket"],
+    ]);
+    expect(String(report.mock.calls[0]?.[0])).not.toContain("garbage");
 
     // A bare IPv4 or IPv6 address is a bucket of its own, and says nothing to Sentry.
     hits.length = 0;
@@ -319,6 +328,15 @@ describe("clientAddress", () => {
     expect(clientAddress("::1")).toBe("0:0:0:0::/64");
     expect(clientAddress("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
     expect(clientAddress("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    // The same mapped address in hex is the same client as the dotted form.
+    expect(clientAddress("::ffff:cb00:7107")).toBe("203.0.113.7");
+    expect(clientAddress("::ffff:102:304")).toBe("1.2.3.4");
+    expect(clientAddress("::FFFF:C000:201")).toBe("192.0.2.1");
+    expect(clientAddress("0:0:0:0:0:ffff:c000:201")).toBe("192.0.2.1");
+    // ffff elsewhere is not a mapped address.
+    expect(clientAddress("::ffff:0:102:304")).toBe("0:0:0:0::/64");
+    expect(clientAddress("ffff::102:304")).toBe("ffff:0:0:0::/64");
+    expect(clientAddress("::1:ffff:102:304")).toBe("0:0:0:0::/64");
     expect(clientAddress("2001:db8:1:2:3:4:192.0.2.1")).toBe("2001:db8:1:2::/64");
   });
 
