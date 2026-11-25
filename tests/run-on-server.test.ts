@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -274,6 +276,36 @@ describe("runOnServer (plan item A2)", () => {
       { tags: { action: "runOnServer" } },
       { tags: { action: "runOnServer" } },
     ]);
+  });
+});
+
+describe("the action's source (A2's review)", () => {
+  const file = path.join(import.meta.dirname, "../src/server/actions/run-on-server.ts");
+  const source = readFileSync(file, "utf8");
+  const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  /** The code after its import lines, whose paths are not code. */
+  const body = code.replace(/^import\b.*$/gm, "");
+
+  it("imports the guard, the schema and the runner, and nothing else", () => {
+    const imports = [
+      ...[...code.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((match) => match[1]),
+      ...[...code.matchAll(/^\s*import\s*["']([^"']+)["']/gm)].map((match) => match[1]),
+    ];
+    expect(imports.sort()).toEqual(["../guard", "../lesson-input", "../runner"]);
+    expect(code).not.toMatch(/\b(require|import)\s*\(/);
+  });
+
+  it("the code is named once, as what is handed to the runner, and the input is read for nothing else", () => {
+    expect(body.match(/\binput\.code\b/g)).toEqual(["input.code"]);
+    expect(body).toMatch(/return runInContainer\(\{ code: input\.code \}\);/);
+    expect(body.match(/\bcode\b/g)).toHaveLength(2);
+    // `input` appears only as the handler's parameter, and as input.courseId, .n and .code.
+    expect(body.match(/\binput\b(?!\.(?:courseId|n|code)\b)/g)).toHaveLength(2);
+    expect(code).toMatch(/courseId: \(input\) => input\.courseId/);
+    expect(code).toMatch(/async \(\{ access, input \}\) =>/);
+    expect(code).not.toMatch(
+      /\b(globalThis|global|window|fetch|process|console|Sentry|eval|Function|throw|fs|Buffer)\b|\bError\(/,
+    );
   });
 });
 

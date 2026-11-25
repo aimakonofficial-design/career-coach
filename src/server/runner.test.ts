@@ -31,14 +31,14 @@ describe("runInContainer (the stub)", () => {
     expect(reads).toBe(1);
   });
 
-  it("is server-only, imports nothing else, and has no way to run, log, store or send anything", () => {
+  it("is server-only, imports nothing else, throws nothing, and has no way to run, log, store or send anything", () => {
     const source = readFileSync(path.join(import.meta.dirname, "runner.ts"), "utf8");
     const imports = source.match(/^import .*$/gm) ?? [];
     expect(imports).toEqual(['import "server-only";']);
     const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     expect(code).toContain("not_configured");
     expect(code).not.toMatch(
-      /\b(console|Sentry|fetch|process|require|eval|Function|db|prisma|writeFile|appendFile)\b|import\(/,
+      /\b(console|Sentry|fetch|process|require|eval|Function|db|prisma|writeFile|appendFile|throw|globalThis)\b|\bError\(|import\(/,
     );
   });
 });
