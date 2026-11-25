@@ -1,0 +1,43 @@
+[
+  {
+    "title": "Утроение: идея",
+    "concept": "<p>Утроить число — значит умножить его на три.</p>",
+    "example": null,
+    "exercise": null
+  },
+  {
+    "title": "Утроение числа",
+    "concept": "<p>Функция принимает значение и возвращает новое через <code>return</code>.</p>",
+    "hook": "Дальше: утроить целый список.",
+    "example": {
+      "code": "def double(n):\n    return n * 2\n\nprint(double(4))",
+      "explain": ["<code>def</code> даёт функции имя.", "Выводится 8."],
+      "output": "8",
+      "runnable": true
+    },
+    "exercise": {
+      "instructions": ["Напиши <code>triple(n)</code>, которая возвращает n, умноженное на 3."],
+      "starter": "def triple(n):\n    ...",
+      "solution": "def triple(n):\n    return n * 3",
+      "tests": "assert triple(2) == 6, 'triple(2) should be 6'\nassert triple(0) == 0",
+      "checks": "triple(2) is 6 and triple(0) is 0."
+    }
+  },
+  {
+    "title": "Утроение списка",
+    "concept": "<p>Примени одну и ту же функцию к каждому элементу списка.</p>",
+    "example": {
+      "code": "print([x * 2 for x in [1, 2]])",
+      "explain": ["Генератор списка строит новый список."],
+      "output": "[2, 4]",
+      "runnable": true
+    },
+    "exercise": {
+      "instructions": ["Напиши <code>triple_all(xs)</code>, которая возвращает новый список."],
+      "starter": "def triple_all(xs):\n    ...",
+      "solution": "def triple_all(xs):\n    return [x * 3 for x in xs]",
+      "tests": "assert triple_all([1, 2]) == [3, 6]\nassert triple_all([]) == []",
+      "checks": "triple_all([1, 2]) is [3, 6] and an empty list gives an empty list."
+    }
+  }
+]

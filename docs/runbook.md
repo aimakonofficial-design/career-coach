@@ -191,13 +191,13 @@ database module), so a build needs `DATABASE_URL` (any non-empty value; nothing 
 and, when `APP_ENV` is staging, production or unset, a valid `APP_ORIGIN` and `AUTH_URL`.
 None is fixed into the build: all are read again when the server starts.
 
-| Variable                  | Rule                                                                                                                                                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `APP_ORIGIN`              | The site's own origin, exactly: scheme, host, port; no slash, path or anything else. Required on staging and production, and https there. A request to a server action whose `Origin` header is not this value, character for character, is refused, so a wrong value refuses every action |
-| `AUTH_URL`                | Required on staging and production (without it sign-in links are built from the request's `Host` header). An http(s) URL with the same origin as `APP_ORIGIN`; it may carry a path                                                                                                         |
-| `FEATURE_FLAGS`           | Comma-separated. The flags are `landing-exercise` and `course-locks`; a flag is on when listed. Any other name stops the server, so a typo cannot silently switch a flag off. The message lists the flags and does not repeat what was typed                                               |
-| `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder). Honoured when `APP_ENV` is `development` or `test`. Set on staging or production, or with `APP_ENV` unset, they stop the server                                                                                                |
-| `PORT`                    | When set, a whole number from 1 to 65535                                                                                                                                                                                                                                                   |
+| Variable                  | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ORIGIN`              | The site's own origin, exactly: scheme, host, port; no slash, path or anything else. Required on staging and production, and https there. A request to a server action whose `Origin` header is not this value, character for character, is refused, so a wrong value refuses every action                                                                                                                                                                                                                                      |
+| `AUTH_URL`                | Required on staging and production (without it sign-in links are built from the request's `Host` header). An http(s) URL with the same origin as `APP_ORIGIN`; it may carry a path                                                                                                                                                                                                                                                                                                                                              |
+| `FEATURE_FLAGS`           | Comma-separated. The flags are `landing-exercise` and `course-locks`; a flag is on when listed. Any other name stops the server, so a typo cannot silently switch a flag off. The message lists the flags and does not repeat what was typed                                                                                                                                                                                                                                                                                    |
+| `TEST_NOW`, `CONTENT_DIR` | Test only (a fixed clock; another compiled-content folder, for Playwright's fixture server). Honoured when `APP_ENV` is `development` or `test`. **Never set on staging or production:** there, or with `APP_ENV` unset, the server prints `Invalid environment: CONTENT_DIR: is allowed only when APP_ENV is development or test` (or `TEST_NOW: …`), never the value, and exits with code 1. `CONTENT_DIR` is a folder name, `.content-` and lower-case letters, digits and single hyphens (`.content-fixture`), never a path |
+| `PORT`                    | When set, a whole number from 1 to 65535                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 On development and test `AUTH_URL` is optional, and an unset `APP_ORIGIN` follows
 `AUTH_URL`'s origin, or else `http://localhost:<PORT or 3000>`. If you open the site under
@@ -206,6 +206,25 @@ another address than that (another port, `127.0.0.1` instead of `localhost`), se
 
 Promoting a build from staging to production: each stage has its own `APP_ORIGIN` and
 `AUTH_URL`; they are read when the server starts, never fixed at build time.
+
+### The fixture server (Playwright only; plan item FX1)
+
+`pnpm test:e2e` starts two servers from one production build, locally too (a dev server
+cannot share `.next` with a second one): the main server on `PORT` (3000) with the real
+content, and the fixture server on the next port with `CONTENT_DIR=.content-fixture`,
+`TEST_NOW` fixed and the flags `course-locks,landing-exercise`. The first web server runs
+`pnpm content:build-fixture` (which compiles `tests/fixtures/content/e2e` with the real
+schemas into the git-ignored `.content-fixture/`), then `pnpm build`, then starts; the second
+only starts. Journeys for it are `e2e/*.fixture.spec.ts`, run by the projects
+`fixture-desktop` and `fixture-mobile`. Both servers use the same test database.
+
+- **Never set `CONTENT_DIR` or `TEST_NOW` on staging or production**; the server refuses to
+  start with either (above). `.content-fixture/` is excluded from the build's file trace
+  (`next.config.ts`), and `e2e/fixture-server.spec.ts` fails if a trace lists it.
+- **A dev server already on port 3000** is reused by a local run, and the fixture server then
+  fails to start (`next start` finds no production build). Stop the dev server first.
+- To check the fixture content by hand:
+  `pnpm content:validate --root tests/fixtures/content/e2e --schemas content/schemas`.
 
 ### Sentry: what is sent and what is not
 
@@ -442,7 +461,8 @@ available"). With the flag off nothing is locked and the passes are not read.
   is sent back to the course page with no word of why.
 - **Turn it off** by removing the name and restarting: every course of an enrolled track
   opens again; nothing in the database changes.
-- **The end-to-end suite runs with the flag on** (`playwright.config.ts`).
+- **The end-to-end suite runs with the flag on** (`playwright.config.ts`), on both servers;
+  the fixture server's two courses with lessons show a locked course with lessons.
 
 ## Database tests
 

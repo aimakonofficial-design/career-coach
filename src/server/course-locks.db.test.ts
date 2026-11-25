@@ -151,6 +151,12 @@ describe("the course lock against a real database (plan item T1)", () => {
     expect(await read("w02-l")).toEqual({ ok: false, error: "not_found" });
     expect(await read("w03-l")).toEqual({ ok: false, error: "not_found" });
     expect(await save("w02-l")).toBe(404);
+    // A passing Run reported for a locked course's exercise (issue #103, owed with FX1).
+    for (const courseId of ["w02-l", "w03-l"]) {
+      wired.headers = { origin: ORIGIN };
+      const run = { courseId, n: 2, passed: true, total: 1, failedCheck: null };
+      expect(await recordRun(run), courseId).toEqual({ ok: false, error: "not_found" });
+    }
     expect(await progress("w02-l")).toBe(0);
     expect(await progress("w03-l")).toBe(0);
     expect(wired.captured).toEqual([]);

@@ -63,6 +63,11 @@ jobs:
         run: pnpm content:validate --no-exec
       - name: Build content
         run: pnpm content:build
+      # The fixture server's content (plan item FX1) is held to the same rules and build.
+      - name: Validate and build the fixture server's content (no code execution)
+        run: |
+          pnpm content:validate --root tests/fixtures/content/e2e --schemas content/schemas --no-exec
+          pnpm content:build-fixture
       - name: Published deliverable ids are kept or retired (plan item DK1)
         if: github.event_name == 'pull_request'
         env:
@@ -161,7 +166,9 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # The check below refuses a report written before this moment (a stale one).
       - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
-      - run: pnpm test:e2e --project=desktop --project=mobile
+      # The main server's projects and the fixture server's (plan item FX1); the web servers
+      # build the fixture content and the app once, then start the build twice.
+      - run: pnpm test:e2e --project=desktop --project=mobile --project=fixture-desktop --project=fixture-mobile
       - name: No runner test skipped (desktop, mobile)
         run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json desktop mobile
       - uses: actions/upload-artifact@v4

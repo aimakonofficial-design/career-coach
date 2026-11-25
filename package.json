@@ -25,6 +25,7 @@
     "postinstall": "prisma generate",
     "content:validate": "tsx scripts/content/validate.ts",
     "content:build": "tsx scripts/content/build.ts",
+    "content:build-fixture": "tsx scripts/content/build.ts --root tests/fixtures/content/e2e --schemas content/schemas --out .content-fixture",
     "content:verify-wheels": "tsx scripts/content/verify-wheels.ts",
     "content:check-urls": "tsx scripts/content/check-urls.ts",
     "content:kept-ids": "tsx scripts/content/kept-ids.ts",

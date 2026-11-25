@@ -269,13 +269,13 @@ describe("FEATURE_FLAGS", () => {
 });
 
 describe("test-only variables", () => {
-  const only = { TEST_NOW: "2026-11-21T10:00:00Z", CONTENT_DIR: "tests/fixtures/content" };
+  const only = { TEST_NOW: "2026-11-21T10:00:00Z", CONTENT_DIR: ".content-fixture" };
 
   it("are honoured on development and test", () => {
     for (const APP_ENV of ["development", "test"]) {
       const env = parseEnv({ ...local, APP_ENV, ...only });
       expect(env.TEST_NOW?.toISOString()).toBe("2026-11-21T10:00:00.000Z");
-      expect(env.CONTENT_DIR).toBe("tests/fixtures/content");
+      expect(env.CONTENT_DIR).toBe(".content-fixture");
     }
     expect(
       parseEnv({ ...local, TEST_NOW: "2026-11-21T15:00:00+05:00" }).TEST_NOW?.toISOString(),
@@ -289,6 +289,38 @@ describe("test-only variables", () => {
           new RegExp(`${name}: is allowed only when APP_ENV is development or test`),
         );
       }
+    }
+  });
+
+  it("CONTENT_DIR is only the name of a .content-<name> folder in the project: never a path, never .content itself", () => {
+    for (const good of [".content-fixture", ".content-e2e-2"]) {
+      expect(parseEnv({ ...local, CONTENT_DIR: good }).CONTENT_DIR).toBe(good);
+    }
+    const RULE =
+      "CONTENT_DIR: must name a folder in the project's root: .content- followed by lower-case letters, digits and single hyphens (like .content-fixture)";
+    for (const bad of [
+      ".content",
+      ".content-",
+      ".content-fixture/",
+      ".content-fixture/../..",
+      "../.content-fixture",
+      "/tmp/.content-fixture",
+      "tests/fixtures/content",
+      ".content-Fixture",
+      ".content--x",
+      ".content-x\\..",
+      " .content-x",
+      ".content-x\n",
+      "sk_live_PASTED_SECRET",
+    ]) {
+      let message = "";
+      try {
+        parseEnv({ ...local, APP_ENV: "test", CONTENT_DIR: bad });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      // The value itself is never repeated: only the rule.
+      expect(message, JSON.stringify(bad)).toBe(`Invalid environment: ${RULE}`);
     }
   });
 
