@@ -17,7 +17,7 @@ accepted any other valid name on staging and production, because the list of tru
 
 The owner named Vercel. Vercel's documentation, as read on 2026-11-25:
 
-- https://vercel.com/docs/headers/request-headers (the page states `last_updated: 2025-12-13`):
+- https://vercel.com/docs/headers/request-headers (the page shows "Last updated December 13, 2025"):
   - `x-forwarded-for`: "The public IP address of the client that made the request."
   - "If you are trying to use Vercel behind a proxy, we currently overwrite the
     [`X-Forwarded-For`] header and **do not forward external IPs**. This restriction is in
@@ -46,7 +46,7 @@ client sends in them. (For contrast, it does say that "Vercel removes any
    trimmed value). A list is never split and no entry of it is used. A value that is absent,
    empty, a list (a header sent twice arrives as one), carries a port, has brackets or is not an
    address is counted in the one shared bucket. On staging and production, Sentry is told of the
-   first such request in each hour's window. IPv6 counts by its /64, IPv4-mapped IPv6 as IPv4.
+   first such request in each hour's window. IPv6 counts by its /64, IPv4-mapped IPv6 (dotted or in hex) as IPv4. An IPv6 zone id (`fe80::1%eth0`), which `isIP` accepts, is taken and counted by the address's /64, so every zone of an address maps to the same /64.
    The rule runs on every stage, so the fixture journeys send bare addresses in documentation
    ranges.
 3. `x-real-ip` and `x-vercel-forwarded-for` are not listed: the documentation gives no
