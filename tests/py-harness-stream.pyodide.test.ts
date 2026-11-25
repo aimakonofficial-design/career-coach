@@ -12,6 +12,7 @@ import path from "node:path";
 import { loadPyodide, type PyodideAPI } from "pyodide";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  NO_INPUT,
   PY_HARNESS,
   parseSnippetResult,
   STREAM_CAP,
@@ -26,6 +27,9 @@ let run: (job: string, emit?: (stream: string, text: string, cut: boolean) => vo
 beforeAll(async () => {
   const quiet = () => {};
   pyodide = await loadPyodide({ stdout: quiet, stderr: quiet });
+  // As in the browser's worker, which has no keyboard: reading stdin fails at once. Under
+  // Node it would read this process's stdin, and could wait for it forever.
+  pyodide.setStdin({ error: true });
   pyodide.runPython(PY_HARNESS);
   run = pyodide.globals.get("__run_job") as typeof run;
 });
@@ -208,6 +212,90 @@ describe("the cap: 64 KB of each stream, then nothing more", () => {
       "import builtins, time\ntime.sleep(0.06)\nbuiltins.__kept.write('late')\nbuiltins.__kept.flush()\ndel builtins.__kept",
     );
     expect(pieces).toEqual([]);
+  });
+});
+
+describe("keyboard input: stream mode only (issue #106)", () => {
+  // The browser's worker has no keyboard: reading sys.stdin failed with a bare
+  // "OSError: [Errno 29] I/O error". In stream mode it raises NO_INPUT, an OSError with the
+  // same errno and text, so the page can say what to do instead.
+  const readers = [
+    "input()",
+    "input('Your name: ')",
+    "sys.stdin.read()",
+    "sys.stdin.readline()",
+    "sys.stdin.readlines()",
+    "next(iter(sys.stdin))",
+    "[line for line in sys.stdin]",
+  ];
+
+  it.each(readers)("%s stops the program with NoInput at its line", (reader) => {
+    const { result } = judge(program(lines("import sys", "print('before')", `x = ${reader}`)));
+    expect(result.error).toEqual({
+      part: "program",
+      type: NO_INPUT,
+      message: "[Errno 29] I/O error",
+      line: 3,
+      module: null,
+    });
+    expect(result.stdout).toBe(reader.includes("Your name") ? "before\nYour name: " : "before\n");
+  });
+
+  it("is still an OSError with errno EIO: a program that catches it behaves as before", () => {
+    const code = lines(
+      "import errno, sys",
+      "try:",
+      "    input()",
+      "except OSError as e:",
+      "    print(type(e).__name__, isinstance(e, OSError), e.errno == errno.EIO, e)",
+    );
+    const { result } = judge(program(code));
+    expect(result.error).toBeNull();
+    expect(result.stdout).toBe("NoInput True True [Errno 29] I/O error\n");
+  });
+
+  it("a program that gives sys.stdin its own text reads that", () => {
+    const code = lines(
+      "import io, sys",
+      "sys.stdin = io.StringIO('5\\n')",
+      "print(int(input()) * 2)",
+    );
+    const { result } = judge(program(code));
+    expect(result).toMatchObject({ error: null, stdout: "10\n" });
+  });
+
+  it("sys.stdin is given back after the job, whatever the program did with it", () => {
+    judge(program(lines("import io, sys", "sys.stdin = io.StringIO('')", "raise SystemExit")));
+    judge(program("input()"));
+    const probe = "import sys\nprint(type(sys.stdin).__name__)";
+    expect(judge(program(probe, false), false).result.stdout).toBe("TextIOWrapper\n");
+  });
+
+  it("without stream mode (the validator) sys.stdin is not replaced", () => {
+    expect(judge(program("x = 1\ninput()", false), false).result.error).toEqual({
+      part: "program",
+      type: "OSError",
+      message: "[Errno 29] I/O error",
+      line: 2,
+      module: null,
+    });
+    const probe = "import sys\nprint(type(sys.stdin).__name__)";
+    expect(judge(program(probe, false), false).result.stdout).toBe("TextIOWrapper\n");
+    expect(judge({ parts: program(probe).parts }).result.stdout).toBe("TextIOWrapper\n");
+    expect(judge(program(probe)).result.stdout).not.toBe("TextIOWrapper\n");
+  });
+
+  it("a checks part that reads input fails as it did, with the new type", () => {
+    const parts: SnippetJob["parts"] = [
+      { name: "code", code: "def ask():\n    return input('n? ')", mode: "run" },
+      { name: "tests", code: "assert ask() == '1'", mode: "checks" },
+    ];
+    const { result } = judge({ parts, stream: true });
+    expect(result.checks).toMatchObject({
+      total: 1,
+      passed: 0,
+      failed: { check: 1, type: NO_INPUT, message: "[Errno 29] I/O error", learnerLine: 2 },
+    });
   });
 });
 

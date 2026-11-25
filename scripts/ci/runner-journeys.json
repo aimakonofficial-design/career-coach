@@ -15,6 +15,7 @@
   "runner.spec.ts › /dev/runner › its strings are translated (ru)",
   "runner.spec.ts › /dev/runner › its strings are translated (uz)",
   "runner.spec.ts › running code on /dev/runner › an exception shows its type, message and line; what was printed before it stays",
+  "runner.spec.ts › running code on /dev/runner › input() and sys.stdin stop the program with a message saying what to do instead, in en, ru and uz",
   "runner.spec.ts › running code on /dev/runner › Run pressed while Python is still loading waits for it, then runs",
   "runner.spec.ts › running code on /dev/runner › the progress line shows the download rising before 'ready', and never as a size",
   "runner.spec.ts › running code on /dev/runner › the status line is announced once while Python loads: the changing percentage is not in it",

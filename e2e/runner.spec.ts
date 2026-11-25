@@ -311,6 +311,59 @@ test.describe("running code on /dev/runner", () => {
     await expect(error.locator('[lang="en"]')).toHaveText("ValueError: boom");
   });
 
+  // Issue #106: there is no keyboard in the worker. Python's line stays; below it, in the
+  // page's language, what happened and what to write instead.
+  test("input() and sys.stdin stop the program with a message saying what to do instead, in en, ru and uz", async ({
+    page,
+  }) => {
+    type Strings = { code: string; run: string; noInput: string };
+    const strings = (locale: string) =>
+      (
+        JSON.parse(readFileSync(path.join(root, "messages", `${locale}.json`), "utf8")) as {
+          devRunner: Strings;
+        }
+      ).devRunner;
+    expect(strings("en").noInput).toContain("Put the value in a variable instead");
+    const error = page.locator("[data-python-error]");
+    const advice = page.locator("[data-no-input]");
+    // The page's own label and button, in its language: `run` above finds the English ones.
+    const runIn = async (locale: string, code: string) => {
+      await page.getByLabel(strings(locale).code).fill(code);
+      await page.getByRole("button", { name: strings(locale).run, exact: true }).click();
+    };
+    for (const [locale, line] of [
+      ["en", "line 2"],
+      ["ru", "строка 2"],
+      ["uz", "2-qator"],
+    ] as const) {
+      await page.goto(`/${locale}/dev/runner`);
+      await whenReady(page);
+      await runIn(locale, 'print("before")\nname = input("Your name: ")\nprint("after")');
+      await expect(stdout(page), locale).toHaveText("before\nYour name: ");
+      await expect(error, locale).toHaveAttribute("data-python-error", "NoInput");
+      await expect(error, locale).toHaveText(`NoInput: [Errno 29] I/O error (${line})`);
+      await expect(advice, locale).toHaveText(strings(locale).noInput);
+      await expect(advice, locale).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, locale).toBeLessThanOrEqual(0);
+    }
+    // Each on another line than the run before, so the line shown is this run's.
+    for (const [code, line] of [
+      ["import sys\nx = 1\nsys.stdin.read()", 3],
+      ["import sys\nx = 1\ny = 2\nfor line in sys.stdin: pass", 4],
+    ] as const) {
+      await runIn("uz", code);
+      await expect(error, code).toHaveText(`NoInput: [Errno 29] I/O error (${line}-qator)`);
+      await expect(advice, code).toHaveText(strings("uz").noInput);
+    }
+    // Any other error has no such advice.
+    await runIn("uz", 'raise OSError(5, "other")');
+    await expect(error).toHaveAttribute("data-python-error", "OSError");
+    await expect(advice).toHaveCount(0);
+  });
+
   test("Run pressed while Python is still loading waits for it, then runs", async ({ page }) => {
     await page.goto("/en/dev/runner");
     await expect(status(page)).toHaveAttribute("data-state", "loading");
