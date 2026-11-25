@@ -1,6 +1,7 @@
 import type {
   ContentLocale,
   CourseSource,
+  LandingSource,
   PracticeSource,
   QuizSource,
   ScreensSource,
@@ -41,4 +42,6 @@ export type ContentTree = {
   courses: CourseEntry[];
   /** Every course folder name, even when only one course is being checked. */
   courseIds: string[];
+  /** content/landing/: absent when the folder is, or when one course is being checked. */
+  landing?: PerLocale<LandingSource>;
 };

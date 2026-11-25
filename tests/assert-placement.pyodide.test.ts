@@ -106,6 +106,23 @@ describe("each form of nesting is found, with what encloses the assert", () => {
         ],
       ],
     ],
+    // Lines are counted as Python counts them: \r\n and \r end a line, and a form feed,
+    // vertical tab or line separator inside a string does not.
+    [
+      "elif, lines ending in \\r\\n",
+      "if a:\r\n    pass\r\nelif b:\r\n    assert b",
+      [[4, [["elif", null, 3]]]],
+    ],
+    [
+      "elif, lines ending in \\r",
+      "if a:\r    pass\relif b:\r    assert b",
+      [[4, [["elif", null, 3]]]],
+    ],
+    [
+      "elif, after a string holding a form feed, a vertical tab and a line separator",
+      lines('s = "\f\v\u2028"', "if a:", "    pass", "elif b:", "    assert b"),
+      [[5, [["elif", null, 4]]]],
+    ],
     ["with", lines('with open("f") as h:', "    assert h"), [[2, [["with", null, 1]]]]],
     ["def", lines("def helper():", "    assert 1"), [[2, [["def helper", null, 1]]]]],
     [
@@ -336,8 +353,9 @@ describe("hostile tests: each is an answer for its own text, and the texts after
   });
 
   it("a text slower than the per-text limit is an error for it, and a fresh worker scans the next", async () => {
-    // 6000 such lines take about 9 seconds to parse here; the small text, milliseconds.
-    const slow = "x = 0\n" + "if x:0\n".repeat(6000);
+    // Slow by its size alone (2 MB): 300,000 such lines took about 7 seconds to parse here
+    // at a load average of 20 on 10 cores; the small text, milliseconds.
+    const slow = "x = 0\n" + "if x:0\n".repeat(300_000);
     const answers = await parseTestsWithPython([slow, "if a: assert b"], { textMs: 1000 });
     expect(answers).toEqual([
       { error: { type: "Python stopped", message: "no answer within 1 seconds", line: null } },

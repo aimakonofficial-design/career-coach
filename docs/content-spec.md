@@ -23,6 +23,9 @@ One folder per course under `content/courses/<id>/` [SPEC 6]:
 | `practice.<locale>.json` | Extra coding tasks                                                                                                                                               | content-lesson-writer, per section 4 | en and ru for all 62                                           |
 | `screens.<locale>.json`  | The short two-pane lessons                                                                                                                                       | content-lesson-writer, per section 5 | English only, course 1 only (11 screens); no `tests` field yet |
 
+The landing page's exercise is not part of a course: `content/landing/exercise.<locale>.json`,
+section 5.1.
+
 Locales are en, ru and uz [OD]. No Uzbek content file exists yet.
 
 ### 1.1 Deliverable ids (`course.json`) [owner decision of 2026-11-23, `docs/decisions/0014` item 6]
@@ -252,6 +255,50 @@ Nothing reads the fingerprint yet; the later Phase 2 items store it with a learn
 - **A quiz that was passed stays passed**, whatever changes. A changed quiz item (as defined above) only drops that question from the learner's spaced review. Rewording a question or its explanation changes nothing.
 - **A practice task** whose `title` or `starter` changed offers the learner's saved code back against the new starter. Its `task` text and `checks` do not count.
 - **Inserting, removing or reordering** lessons, practice tasks or quiz items moves every later piece to a new position, where the fingerprints will not match: every completed lesson after the change shows "needs re-check", and the earlier code offered there belongs to another lesson. The fingerprint does not follow a lesson that moved. Add new lessons at the end of a course where you can.
+
+### 5.1 The landing exercise (`content/landing/exercise.<locale>.json`) [SPEC 13; phase 2 plan, sections 7.8 and 10.2 N6]
+
+The landing page opens with one short exercise that a visitor can run before signing up. It is
+its own content, not a lesson of a course, because every course is open only to the learners
+enrolled in it [SPEC 6]. **Write it for the landing page; never copy a lesson's exercise into
+it**: its tests are public, and a lesson's tests are not (rule L2 below). One file per locale in
+`content/landing/`, English first:
+
+```json
+{
+  "title": "Keep the even numbers",
+  "instructions": ["Write <code>evens(numbers)</code> that returns the even numbers, in order."],
+  "starter": "def evens(numbers):\n    ...",
+  "solution": "def evens(numbers):\n    return [n for n in numbers if n % 2 == 0]",
+  "tests": "assert evens([1, 2, 3, 4]) == [2, 4], 'evens([1, 2, 3, 4]) should be [2, 4]'"
+}
+```
+
+- All five fields are required (rule F2, schema `content/schemas/landing.schema.json`). There is
+  no `runtime` (it runs in the visitor's browser only) and no `checks` (there is no tutor on the
+  landing page). A translation repeats all five fields (the code may differ from English only in
+  its comments) and may add `test_messages`, as a screen's exercise does.
+- **The tests are public**: the page sends them to every visitor's browser. Write them as a
+  lesson's tests (section 5, "How `tests` are run and counted"): every `assert` at the top level
+  (rule X10).
+- **The solution never leaves the build**: `pnpm content:build` writes `<locale>/landing.json`
+  with the title, instructions, starter, tests and test messages only. The validator runs the
+  solution against the tests (X4), the tests against the starter (X6), and compiles the starter
+  (X5), exactly as for a lesson.
+- The rules of a screen's exercise apply under the same ids: H1 and H3 to the instructions, U1 to
+  U3 to their links, S5 to `test_messages`, and S2 to a translation (the same starter, solution
+  and tests as English, comments aside; the same number of instructions, a warning). A missing
+  translation is F6; any other entry in `content/landing/` is F5, and an F5 there stops the build
+  whatever the entry's name. A translation with any other error is left out of the build and
+  English is shown; an English file with an error stops the build.
+- **L1** (warning): `content/landing/exercise.en.json` does not exist ("landing exercise
+  pending"). The page then has no exercise; nothing else fails. `--course` leaves the landing
+  exercise out.
+- **L2** (error): the English `tests` or `solution` is the same code as a course exercise's
+  `tests` or `solution` (compared as S2 compares code: comments aside). A structure rule: it runs
+  with `--no-exec`, and not with `--course`.
+- Uzbek falls back to English until `exercise.uz.json` exists; a valid one is then used. A change to this file touches no learner's progress: nothing is
+  stored about it.
 
 ## 6. Tone and style [LS]
 

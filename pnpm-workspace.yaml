@@ -12,3 +12,9 @@ overrides:
   # Prisma 7.10.1 (@prisma/config) pins effect 3.20.0, which has a high-severity advisory
   # (GHSA-7589-6fvf-x4pw, fixed in 3.22.1). Remove when Prisma updates it.
   effect: ">=3.22.1 <4"
+
+# Backports facebook/react#35494 (hydration error #418, issue #111) to the stable React DOM
+# that Next 15.5.29 bundles; not its experimental builds. Remove when the installed Next's
+# React has the fix (decision 0016). Any change here or under patches/ gets a security audit.
+patchedDependencies:
+  next@15.5.29: patches/next@15.5.29.patch
