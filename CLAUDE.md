@@ -17,7 +17,7 @@ Next.js 15 (App Router) · TypeScript strict · Tailwind 4 · shadcn/ui (Base UI
 | `pnpm dev`                                            | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                                                                                                                                    |
 | `pnpm typecheck` / `pnpm lint` / `pnpm format`        | tsc, ESLint (zero warnings), Prettier                                                                                                                                                                                                            |
 | `pnpm test` / `pnpm test:coverage`                    | Vitest; coverage gate is 85% on `src/server`                                                                                                                                                                                                     |
-| `pnpm test:e2e`                                       | Playwright: desktop, mobile and the fixture server's projects; builds the app and starts two servers from that production build (main on PORT, fixture on PORT+1); stop any server on those ports first                                          |
+| `pnpm test:e2e`                                       | Playwright, desktop and mobile projects; starts its own two servers (main and fixture) from one build; `--project=<name>` runs one project. CI runs it in three jobs (plan 11.8)                                                                 |
 | `pnpm db:migrate`                                     | Create and apply a migration in development (then write its `down.sql`)                                                                                                                                                                          |
 | `pnpm db:deploy`                                      | Apply migrations (CI, staging, production)                                                                                                                                                                                                       |
 | `scripts/check-migrations.sh`                         | Up, down, up on a scratch database (name must contain `_test`)                                                                                                                                                                                   |
@@ -117,7 +117,7 @@ metric, from Phase 6) · docs updated.
 
 ## CI gates (a PR cannot merge if any fails)
 
-Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile, each with the fixture server's journeys, plus the runner journeys on Firefox and WebKit, with no pinned journey skipped ·
+Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile, in three parallel jobs (desktop with the fixture server and Lighthouse; mobile with the fixture server; the runner in Firefox and WebKit), each followed by its no-skipped-test checks ·
 Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit`, no high-severity findings ·
 migrations up/down/up on a fresh database and no schema drift · `pnpm content:validate --no-exec`,
 `pnpm content:kept-ids <base>` and `pnpm content:build` on every PR · course code
