@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isBareOrigin, isLocalStage, parseEnv, SIGN_IN_LIMIT_DEFAULTS } from "./env";
+import {
+  isBareOrigin,
+  isLocalStage,
+  parseEnv,
+  SIGN_IN_LIMIT_DEFAULTS,
+  TRUSTED_CLIENT_IP_HEADERS,
+} from "./env";
 
 const local = { DATABASE_URL: "postgresql://x", APP_ENV: "development" };
 const production = {
@@ -8,6 +14,7 @@ const production = {
   APP_ORIGIN: "https://app.example.test",
   AUTH_URL: "https://app.example.test",
   SIGN_IN_LIMIT_KEY: "placeholder-sign-in-limit-key-for-tests-only",
+  CLIENT_IP_HEADER: "x-test-only-client-ip",
 };
 
 describe("parseEnv", () => {
@@ -307,6 +314,46 @@ describe("CLIENT_IP_HEADER", () => {
         /^Invalid environment: CLIENT_IP_HEADER: /,
       );
     }
+  });
+});
+
+describe("CLIENT_IP_HEADER on staging and production (interim rule, plan 6.1's As built)", () => {
+  it("is required there, and only there", () => {
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(() => parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: "" })).toThrow(
+        /^Invalid environment: CLIENT_IP_HEADER: is required on staging and production$/,
+      );
+    }
+    expect(parseEnv({ ...local, APP_ENV: "test" }).CLIENT_IP_HEADER).toBeUndefined();
+  });
+
+  it("while the host's list is empty, takes any valid name but never a list a client writes into", () => {
+    expect(TRUSTED_CLIENT_IP_HEADERS).toEqual([]);
+    expect(parseEnv({ ...production, CLIENT_IP_HEADER: "X-Some-Host-IP" }).CLIENT_IP_HEADER).toBe(
+      "x-some-host-ip",
+    );
+    for (const name of ["X-Forwarded-For", "forwarded"]) {
+      expect(() => parseEnv({ ...production, CLIENT_IP_HEADER: name }), name).toThrow(
+        /^Invalid environment: CLIENT_IP_HEADER: must be the name of one header that the host overwrites/,
+      );
+    }
+  });
+
+  it("once the host's list is written, takes only its names there; development and test any", () => {
+    const listed = ["x-host-client-ip", "x-other-host-ip"];
+    expect(
+      parseEnv({ ...production, CLIENT_IP_HEADER: "X-Host-Client-IP" }, listed).CLIENT_IP_HEADER,
+    ).toBe("x-host-client-ip");
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(() =>
+        parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: "x-test-only-client-ip" }, listed),
+      ).toThrow(
+        /^Invalid environment: CLIENT_IP_HEADER: must be one of the headers this host overwrites: x-host-client-ip, x-other-host-ip$/,
+      );
+    }
+    expect(parseEnv({ ...local, CLIENT_IP_HEADER: "x-e2e-client" }, listed).CLIENT_IP_HEADER).toBe(
+      "x-e2e-client",
+    );
   });
 });
 

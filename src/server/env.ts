@@ -26,6 +26,14 @@ export type SignInLimits = Record<keyof typeof SIGN_IN_LIMIT_DEFAULTS, number>;
 /** Lists that a client can write into: never the source of the client's address. */
 const LIST_HEADERS = ["x-forwarded-for", "forwarded"];
 
+/**
+ * The headers the host is known to overwrite with the client's address. INTERIM (decided
+ * by the coordinator for SI1; plan 6.1 wants the list): empty until the owner names the
+ * host, and while empty, staging and production accept any valid CLIENT_IP_HEADER. Write
+ * the host's header here, and verify it on the host (docs/runbook.md, "Deploy").
+ */
+export const TRUSTED_CLIENT_IP_HEADERS: readonly string[] = [];
+
 const stage = z.enum(["development", "test", "staging", "production"]);
 
 const raw = z.object({
@@ -82,7 +90,10 @@ function httpOrigin(value: string): string | null {
   }
 }
 
-const schema = raw.transform((env, ctx) => {
+const envSchema = (trusted: readonly string[]) =>
+  raw.transform((env, ctx) => refine(env, ctx, trusted));
+
+function refine(env: z.output<typeof raw>, ctx: z.RefinementCtx, trusted: readonly string[]) {
   const issue = (name: string, message: string) =>
     ctx.addIssue({ code: "custom", path: [name], message });
   const local = isLocalStage(env);
@@ -144,6 +155,13 @@ const schema = raw.transform((env, ctx) => {
       "CLIENT_IP_HEADER",
       "must be the name of one header that the host overwrites with the client's address (letters, digits and hyphens; never X-Forwarded-For or Forwarded)",
     );
+  } else if (!ipHeader && !local) {
+    issue("CLIENT_IP_HEADER", "is required on staging and production");
+  } else if (ipHeader && !local && trusted.length > 0 && !trusted.includes(ipHeader)) {
+    issue(
+      "CLIENT_IP_HEADER",
+      `must be one of the headers this host overwrites: ${trusted.join(", ")}`,
+    );
   }
 
   const limits = signInLimits(env.SIGN_IN_LIMITS);
@@ -169,7 +187,7 @@ const schema = raw.transform((env, ctx) => {
     FEATURE_FLAGS: flags as readonly Flag[],
     TEST_NOW: env.TEST_NOW ? new Date(env.TEST_NOW) : undefined,
   };
-});
+}
 
 /** The counts named in `value` over the defaults, or null when `value` is not valid. */
 function signInLimits(value: string | undefined): SignInLimits | null {
@@ -186,10 +204,14 @@ function signInLimits(value: string | undefined): SignInLimits | null {
   return limits;
 }
 
-export type Env = z.output<typeof schema>;
+export type Env = z.output<ReturnType<typeof envSchema>>;
 
-export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = schema.safeParse(source);
+/** `trusted` is TRUSTED_CLIENT_IP_HEADERS; tests pass another list to try the rule. */
+export function parseEnv(
+  source: Record<string, string | undefined>,
+  trusted: readonly string[] = TRUSTED_CLIENT_IP_HEADERS,
+): Env {
+  const result = envSchema(trusted).safeParse(source);
   if (!result.success) {
     const issues = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Invalid environment: ${issues}`);
