@@ -1,0 +1,9 @@
+[
+  "fixture-server.spec.ts › the build › its file trace lists no file of the fixture content (or any other CONTENT_DIR folder), and does list the real content",
+  "fixture-server.spec.ts › start-up off the test stage › with CONTENT_DIR or TEST_NOW set, a staging, production or stage-less start exits with code 1, naming the variable and never its value",
+  "fixture-server.spec.ts › start-up on the test stage › with CONTENT_DIR naming a folder that has no manifest, the start exits with code 1 naming the variable and the folder; with the fixture's folder it serves",
+  "fixture-server.fixture.spec.ts › an enrolled learner gets the fixture course's tests from the fixture server and Course 1's from the main server",
+  "course-locks.fixture.spec.ts › the second course's tests route answers the not-found body until the first course's quiz is passed, then the tests",
+  "course-locks.fixture.spec.ts › test-out: a pass of the second course's own quiz opens its tests route, with the first course untouched",
+  "course-locks.fixture.spec.ts › a locked lesson address redirects to the course page, and neither its HTML nor its RSC answer holds anything of the lesson, in English and Russian"
+]

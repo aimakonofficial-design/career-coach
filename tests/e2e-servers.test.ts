@@ -42,6 +42,19 @@ describe("the two e2e servers", () => {
     expect(fixture?.command).toBe("pnpm start");
   });
 
+  // Follow-up 5 of #104: a process already on the fixture port (a foreign one, or a fixture
+  // server left from an older build) was reused in silence, and journeys timed out. Never
+  // reused, anything there fails the run at once with Playwright's "is already used".
+  it("the fixture server is never reused, in CI or locally", () => {
+    const [, fixture] = servers;
+    expect(fixture?.reuseExistingServer).toBe(false);
+    const source = readFileSync(
+      path.resolve(import.meta.dirname, "../playwright.config.ts"),
+      "utf8",
+    );
+    expect(source.match(/reuseExistingServer: false,/g)).toHaveLength(1);
+  });
+
   it("are reached by separate projects: fixture specs only in the fixture projects, at the fixture address", () => {
     expect(projects.map((project) => project.name)).toEqual([
       "desktop",

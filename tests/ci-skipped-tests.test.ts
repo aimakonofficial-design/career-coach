@@ -156,7 +156,30 @@ describe("no runner test is skipped", () => {
   });
 
   it("passes when every runner test ran in all four projects (skips in other files are not its business)", () => {
-    expect(skippedRunnerTests(report([everywhere(), everywhere("flaky")]))).toEqual([]);
+    expect(skippedRunnerTests(report([everywhere(), everywhere()]))).toEqual([]);
+  });
+
+  // Security on #105: a pass is a pass at the first and only attempt, expected to pass. CI
+  // has no retries, so "flaky" there means a retry configured in a spec; `test.fail()`
+  // reports a failure as "expected"; an interrupted attempt is not a pass.
+  it("refuses a retried, expected-to-fail or interrupted runner test", () => {
+    for (const [entry, label] of [
+      [test("mobile", "flaky", { results: [{ status: "failed" }, { status: "passed" }] }), "flaky"],
+      [
+        test("mobile", "expected", { expectedStatus: "failed", results: [{ status: "failed" }] }),
+        "test.fail()",
+      ],
+      [test("mobile", "unexpected", { results: [{ status: "interrupted" }] }), "interrupted"],
+      [
+        test("mobile", "expected", { results: [{ status: "interrupted" }] }),
+        "interrupted, as expected",
+      ],
+    ] as const) {
+      const tests = everywhere().map((one) => (one.projectName === "mobile" ? entry : one));
+      expect(skippedRunnerTests(report([everywhere(), tests])), label).toEqual([
+        "mobile › runner.spec.ts › /dev/runner › case 1: retried or not passed at the first attempt",
+      ]);
+    }
   });
 
   it("names a runner test that was skipped, in which project", () => {
@@ -259,6 +282,8 @@ describe("the report it reads is this run's", () => {
     }
   });
 
+  // Each run starts a Node process that compiles the check with tsx, several in a row;
+  // under load that passed Vitest's 5-second default once (security on #105).
   it("as a command: exit 0 when clean, 1 with the list when not, 1 when the report is missing", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "skipped-"));
     const script = path.resolve(import.meta.dirname, "../scripts/ci/no-skipped-runner-tests.ts");
@@ -304,7 +329,7 @@ describe("the report it reads is this run's", () => {
     expect(linked.status).toBe(1);
     expect(linked.stderr).toContain("skipped");
     expect(readFileSync(script, "utf8")).not.toMatch(/import\.meta\.(url|main)|process\.argv\[1\]/);
-  });
+  }, 30_000);
 });
 
 /** The text of a job of a workflow: from its key to the next job's. */
@@ -316,50 +341,154 @@ function jobOf(text: string, id: string): string {
 }
 
 /**
- * What would quietly switch the Playwright gate off, or let a flaky journey pass on a
- * second try. Empty when the two jobs and the configuration are as they must be.
+ * The steps of a job, each from its `- ` line to the next one at the same indentation, with
+ * comment and blank lines left out (as tests/ci-workflows.test.ts reads them).
  */
-function playwrightGateProblems(ci: string, config: string): string[] {
+const stepsOf = (body: string) =>
+  body
+    .split(/\n(?= {6}- )/)
+    .slice(1)
+    .map((step) =>
+      step
+        .split("\n")
+        .filter((line) => line.trim() !== "" && !line.trim().startsWith("#"))
+        .join("\n"),
+    );
+
+/** A step as the workflow writes it: its first line after `- `, the rest indented under it. */
+const stepText = (...lines: string[]) =>
+  lines.map((line, i) => (i === 0 ? `      - ${line}` : `        ${line}`)).join("\n");
+
+const packageJson = readFileSync(path.resolve(import.meta.dirname, "../package.json"), "utf8");
+
+/**
+ * What would quietly switch the Playwright gate off, or let a flaky journey pass on a
+ * second try. Empty when the three jobs and the configuration are as they must be.
+ */
+function playwrightGateProblems(ci: string, config: string, pkg = packageJson): string[] {
   const problems: string[] = [];
-  const check = (projects: string) =>
+  const runnerCheck = (projects: string) =>
     `run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json ${projects}\n`;
+  const fixtureCheck = (projects: string) =>
+    `run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json ${projects}\n`;
+  const upload = (name: string) =>
+    stepText(
+      "uses: actions/upload-artifact@v4",
+      "if: failure()",
+      `with: { name: ${name}, path: playwright-report, retention-days: 7 }`,
+    );
+  const checkStep = (name: string, check: string) => stepText(`name: ${name}`, check.trim());
+  const lighthouse = stepText(
+    "name: Lighthouse (performance and accessibility >= 90)",
+    "run: pnpm dlx @lhci/cli@0.16.1 autorun",
+  );
+  // Plan 11.8: the journeys are split into jobs, never trimmed. Each job runs exactly its
+  // projects and checks them after the run: the runner's check for the projects that run
+  // the runner's specs, the fixture check for those that run the fixture server's.
   const jobs = [
-    [
-      "e2e",
-      "chromium",
-      "--project=desktop --project=mobile --project=fixture-desktop --project=fixture-mobile",
-      "desktop mobile",
-    ],
-    [
-      "e2e-engines",
-      "firefox webkit",
-      "--project=runner-firefox --project=runner-webkit",
-      "runner-firefox runner-webkit",
-    ],
+    {
+      id: "e2e-desktop",
+      engines: "chromium",
+      projects: ["desktop", "fixture-desktop"],
+      checks: [runnerCheck("desktop"), fixtureCheck("desktop fixture-desktop")],
+      // Every step from the start time on, exactly: nothing between the run and its checks,
+      // no env:, shell: or working-directory: on them, the upload the only step with an if:.
+      after: [
+        checkStep("No runner test skipped (desktop)", runnerCheck("desktop")),
+        checkStep(
+          "No fixture journey skipped or retried (desktop, fixture-desktop)",
+          fixtureCheck("desktop fixture-desktop"),
+        ),
+        upload("playwright-report-desktop"),
+        lighthouse,
+      ],
+    },
+    {
+      id: "e2e-mobile",
+      engines: "chromium",
+      projects: ["mobile", "fixture-mobile"],
+      checks: [runnerCheck("mobile"), fixtureCheck("mobile fixture-mobile")],
+      after: [
+        checkStep("No runner test skipped (mobile)", runnerCheck("mobile")),
+        checkStep(
+          "No fixture journey skipped or retried (mobile, fixture-mobile)",
+          fixtureCheck("mobile fixture-mobile"),
+        ),
+        upload("playwright-report-mobile"),
+      ],
+    },
+    {
+      id: "e2e-engines",
+      engines: "firefox webkit",
+      projects: ["runner-firefox", "runner-webkit"],
+      checks: [runnerCheck("runner-firefox runner-webkit")],
+      after: [
+        checkStep(
+          "No runner test skipped (Firefox, WebKit)",
+          runnerCheck("runner-firefox runner-webkit"),
+        ),
+        upload("playwright-report-engines"),
+      ],
+    },
   ] as const;
-  for (const [id, engines, selection, projects] of jobs) {
+  const startStep = stepText('run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"');
+  // Exactly these jobs run Playwright: another one, or one more run, is not part of the gate.
+  const jobIds = [...ci.slice(ci.search(/^jobs:$/m)).matchAll(/^ {2}([\w-]+):\n/gm)].map(
+    (match) => match[1] ?? "",
+  );
+  const playwrightJobs = jobIds.filter((id) => jobOf(ci, id).includes("pnpm test:e2e")).sort();
+  const expectedJobs = jobs.map((job) => job.id).sort();
+  if (JSON.stringify(playwrightJobs) !== JSON.stringify(expectedJobs))
+    problems.push(
+      `the Playwright jobs are ${playwrightJobs.join(", ")}, not ${expectedJobs.join(", ")}`,
+    );
+  for (const { id, engines, projects, checks, after } of jobs) {
     const body = jobOf(ci, id);
     if (!body) {
       problems.push(`${id}: no such job`);
       continue;
     }
+    const selection = projects.map((project) => `--project=${project}`).join(" ");
     // Waiting on another job would let that job's failure or skip skip this one.
     if (/^ {4}needs:/m.test(body)) problems.push(`${id}: has needs:`);
-    // Neither the job nor any step may be made conditional or allowed to fail.
-    if (/^\s+(?:- )?if:/m.test(body)) {
-      // The upload of the report on failure is the one allowed condition.
-      const ifs = body.match(/^\s+(?:- )?if:.*$/gm) ?? [];
-      if (ifs.some((line) => line.trim() !== "if: failure()")) problems.push(`${id}: has an if:`);
+    // Neither the job nor any step may be made conditional or allowed to fail. The upload of
+    // the report on failure is the one allowed condition, and only on the upload step.
+    const steps = stepsOf(body);
+    const conditional = steps.filter((step) => /^\s+(?:- )?if:/m.test(step));
+    if (
+      /^ {4}if:/m.test(body) ||
+      conditional.some(
+        (step) =>
+          !/^ {8}if: failure\(\)$/m.test(step) ||
+          !step.startsWith("      - uses: actions/upload-artifact@"),
+      )
+    )
+      problems.push(`${id}: has an if:`);
+    // Nothing at the job's level that changes what its steps see or may do.
+    for (const key of ["permissions", "env", "defaults", "container"]) {
+      if (new RegExp(`^ {4}${key}:`, "m").test(body)) problems.push(`${id}: has its own ${key}:`);
     }
+    const from = steps.indexOf(startStep);
+    const tail = [
+      startStep,
+      stepText(`run: pnpm test:e2e ${projects.map((p) => `--project=${p}`).join(" ")}`),
+      ...after,
+    ];
+    if (from < 0 || JSON.stringify(steps.slice(from)) !== JSON.stringify(tail))
+      problems.push(`${id}: the steps from the start time on are not exactly the pinned ones`);
     if (/continue-on-error/.test(body)) problems.push(`${id}: has continue-on-error`);
     if (!body.includes(`- run: pnpm exec playwright install --with-deps ${engines}\n`))
       problems.push(`${id}: does not install ${engines}`);
     const started = body.indexOf('- run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"\n');
     const run = body.indexOf(`- run: pnpm test:e2e ${selection}\n`);
-    const checked = body.indexOf(check(projects));
     if (started < 0 || run < started) problems.push(`${id}: does not record when the run began`);
     if (run < 0) problems.push(`${id}: does not run ${selection}`);
-    if (checked < run) problems.push(`${id}: does not check ${projects} after the run`);
+    const named = [...body.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
+    if (JSON.stringify(named) !== JSON.stringify([...projects].sort()))
+      problems.push(`${id}: names ${named.join(", ")}, not exactly ${projects.join(", ")}`);
+    for (const check of checks) {
+      if (body.indexOf(check) < run) problems.push(`${id}: does not ${check.trim()} after the run`);
+    }
   }
   // Every pull request runs the gate: a filter on the trigger would skip it for some.
   const trigger = ci.slice(ci.search(/^on:/m), ci.search(/^concurrency:/m));
@@ -367,11 +496,35 @@ function playwrightGateProblems(ci: string, config: string): string[] {
   if (!pullRequest) problems.push("the workflow does not run on pull_request");
   else if (/^ {4}(paths|paths-ignore|branches|branches-ignore|types):/m.test(pullRequest[1] ?? ""))
     problems.push("the pull_request trigger is filtered");
-  if (!jobOf(ci, "e2e").includes("run: pnpm dlx @lhci/cli@0.16.1 autorun\n"))
-    problems.push("e2e: Lighthouse does not run");
+  if (!jobOf(ci, "e2e-desktop").includes("run: pnpm dlx @lhci/cli@0.16.1 autorun\n"))
+    problems.push("e2e-desktop: Lighthouse does not run");
   const named = [...ci.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
-  // The runner's four projects, and the fixture server's two (plan item FX1), which run no
-  // runner spec and so are not the skip check's business.
+  const byJob = jobIds.map((id) => ({
+    id,
+    names: [...jobOf(ci, id).matchAll(/--project=([\w-]+)/g)].map((match) => match[1]),
+  }));
+  for (const project of new Set(named)) {
+    const where = byJob.filter(({ names }) => names.includes(project));
+    if (where.length > 1)
+      problems.push(`${project}: in more than one job (${where.map(({ id }) => id).join(", ")})`);
+    for (const { id, names } of where) {
+      const times = names.filter((name) => name === project).length;
+      if (times > 1) problems.push(`${project}: named ${times} times in ${id}`);
+    }
+  }
+  // No job of the workflow gets more than the workflow's read-only token.
+  if (!/^permissions:\n {2}contents: read\n\n/m.test(ci))
+    problems.push("the workflow's permissions are not contents: read");
+  for (const { id } of byJob) {
+    const own = /^ {4}permissions:.*\n((?: {6}.*\n)*)/m.exec(jobOf(ci, id));
+    if (own && (own[0] !== "    permissions:\n      contents: read\n" || id.startsWith("e2e")))
+      problems.push(`${id}: has its own permissions:`);
+  }
+  // The command the jobs run is Playwright itself, with nothing added or filtered.
+  const scripts = (JSON.parse(pkg) as { scripts?: Record<string, string> }).scripts ?? {};
+  if (scripts["test:e2e"] !== "playwright test")
+    problems.push("package.json's test:e2e is not exactly `playwright test`");
+  // The runner's four projects, and the fixture server's two (plan item FX1).
   const every = [...RUNNER_PROJECTS, "fixture-desktop", "fixture-mobile"].sort();
   if (JSON.stringify(named) !== JSON.stringify(every))
     problems.push(`the jobs run ${named.join(", ")}, not the six projects`);
@@ -396,12 +549,13 @@ function playwrightGateProblems(ci: string, config: string): string[] {
 }
 
 // Plan 11.8: past 15 minutes the journeys are split into parallel jobs, never trimmed.
-// With Firefox and WebKit the one job took 21.5 minutes, so it is two.
+// With Firefox and WebKit the one job took 21.5 minutes, so it became two; Chromium's then
+// passed 15 minutes with the fixture server's projects (#102), so it is two as well.
 describe("the Playwright jobs", () => {
   const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
   const config = readFileSync(path.resolve(import.meta.dirname, "../playwright.config.ts"), "utf8");
 
-  it("run, check and gate all six projects (the runner's four in both jobs' checks), with Lighthouse, no retries and one worker", () => {
+  it("run, check and gate all six projects in three jobs (each checked after its run), with Lighthouse, no retries and one worker", () => {
     expect(playwrightGateProblems(ci, config)).toEqual([]);
   });
 
@@ -421,18 +575,18 @@ describe("the Playwright jobs", () => {
     [
       "a step's if: changed to always()",
       () => [ci.replace("if: failure()", "if: always() && false"), config],
-      "e2e: has an if:",
+      "e2e-desktop: has an if:",
     ],
     [
       "the check step allowed to fail",
       () => [
         ci.replace(
-          "      - name: No runner test skipped (desktop, mobile)\n",
-          "      - name: No runner test skipped (desktop, mobile)\n        continue-on-error: true\n",
+          "      - name: No runner test skipped (desktop)\n",
+          "      - name: No runner test skipped (desktop)\n        continue-on-error: true\n",
         ),
         config,
       ],
-      "e2e: has continue-on-error",
+      "e2e-desktop: has continue-on-error",
     ],
     [
       "retries in CI",
@@ -450,7 +604,7 @@ describe("the Playwright jobs", () => {
     [
       "Lighthouse replaced by true",
       () => [ci.replace("run: pnpm dlx @lhci/cli@0.16.1 autorun", "run: true"), config],
-      "e2e: Lighthouse does not run",
+      "e2e-desktop: Lighthouse does not run",
     ],
     [
       "the engines' run trimmed to one project",
@@ -464,14 +618,14 @@ describe("the Playwright jobs", () => {
       "e2e-engines: does not run --project=runner-firefox --project=runner-webkit",
     ],
     [
-      "the fixture server's projects dropped from the Chromium job",
-      () => [ci.replace(" --project=fixture-desktop --project=fixture-mobile\n", "\n"), config],
-      "the jobs run desktop, mobile, runner-firefox, runner-webkit, not the six projects",
+      "the fixture server's project dropped from the desktop job",
+      () => [ci.replace(" --project=fixture-desktop\n", "\n"), config],
+      "the jobs run desktop, fixture-mobile, mobile, runner-firefox, runner-webkit, not the six projects",
     ],
     [
       "the run's start time not recorded",
       () => [ci.replace('- run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"\n', ""), config],
-      "e2e: does not record when the run began",
+      "e2e-desktop: does not record when the run began",
     ],
     [
       "the engines' job waiting on another",
@@ -498,11 +652,231 @@ describe("the Playwright jobs", () => {
       "the pull_request trigger is filtered",
     ]),
   ];
+  // The split of Chromium's journeys (plan 11.8): nothing it moved may fall out of the gate.
+  const mobileRun = "- run: pnpm test:e2e --project=mobile --project=fixture-mobile\n";
+  const desktopRun = "- run: pnpm test:e2e --project=desktop --project=fixture-desktop\n";
+  const check = (script: string, projects: string) =>
+    `        run: pnpm exec tsx scripts/ci/${script}.ts .tmp/e2e-results.json ${projects}\n`;
+  const lighthouse =
+    "      # Reuses the production build made by the Playwright web server.\n      - name: Lighthouse (performance and accessibility >= 90)\n        run: pnpm dlx @lhci/cli@0.16.1 autorun\n";
+  const jobHead = (id: string) => `  ${id}:\n    name: `;
+  mutations.push(
+    [
+      "a project dropped from the mobile job",
+      () => [ci.replace(mobileRun, "- run: pnpm test:e2e --project=mobile\n"), config],
+      "e2e-mobile: does not run --project=mobile --project=fixture-mobile",
+    ],
+    [
+      "the mobile job's run made to run everything (no projects named)",
+      () => [ci.replace(mobileRun, "- run: pnpm test:e2e\n"), config],
+      "e2e-mobile: names , not exactly mobile, fixture-mobile",
+    ],
+    [
+      "a project listed in two jobs",
+      () => [ci.replace(desktopRun, desktopRun.replace("\n", " --project=mobile\n")), config],
+      "mobile: in more than one job (e2e-desktop, e2e-mobile)",
+    ],
+    [
+      "a project run again in a second step of the same job",
+      () => [ci.replace(desktopRun, `${desktopRun}      ${desktopRun}`), config],
+      "desktop: named 2 times in e2e-desktop",
+    ],
+    [
+      "Lighthouse removed",
+      () => [ci.replace(lighthouse, ""), config],
+      "e2e-desktop: Lighthouse does not run",
+    ],
+    [
+      "Lighthouse moved to the mobile job",
+      () => [
+        ci
+          .replace(lighthouse, "")
+          .replace(
+            "with: { name: playwright-report-mobile, path: playwright-report, retention-days: 7 }\n",
+            `with: { name: playwright-report-mobile, path: playwright-report, retention-days: 7 }\n${lighthouse}`,
+          ),
+        config,
+      ],
+      "e2e-desktop: Lighthouse does not run",
+    ],
+    [
+      "the runner check missing after the mobile job",
+      () => [ci.replace(check("no-skipped-runner-tests", "mobile"), ""), config],
+      "e2e-mobile: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json mobile after the run",
+    ],
+    [
+      "the runner check missing after the desktop job",
+      () => [ci.replace(check("no-skipped-runner-tests", "desktop"), ""), config],
+      "e2e-desktop: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json desktop after the run",
+    ],
+    [
+      "the fixture check missing after the desktop job",
+      () => [ci.replace(check("no-skipped-fixture-tests", "desktop fixture-desktop"), ""), config],
+      "e2e-desktop: does not run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json desktop fixture-desktop after the run",
+    ],
+    [
+      "the fixture check missing after the mobile job",
+      () => [ci.replace(check("no-skipped-fixture-tests", "mobile fixture-mobile"), ""), config],
+      "e2e-mobile: does not run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json mobile fixture-mobile after the run",
+    ],
+    [
+      "the fixture check narrowed to one of the job's projects",
+      () => [
+        ci.replace(
+          check("no-skipped-fixture-tests", "mobile fixture-mobile"),
+          check("no-skipped-fixture-tests", "mobile"),
+        ),
+        config,
+      ],
+      "e2e-mobile: does not run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json mobile fixture-mobile after the run",
+    ],
+    [
+      "a check moved before the run",
+      () => {
+        const line = check("no-skipped-runner-tests", "mobile");
+        return [
+          ci.replace(line, "").replace(mobileRun, `- name: early\n${line}      ${mobileRun}`),
+          config,
+        ];
+      },
+      "e2e-mobile: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json mobile after the run",
+    ],
+    ...(["e2e-desktop", "e2e-mobile"] as const).flatMap(
+      (id): [string, () => [string, string], string][] => [
+        [
+          `the job ${id} made conditional`,
+          () => [
+            ci.replace(jobHead(id), `  ${id}:\n    if: github.event_name == 'push'\n    name: `),
+            config,
+          ],
+          `${id}: has an if:`,
+        ],
+        [
+          `the job ${id} waiting on another`,
+          () => [ci.replace(jobHead(id), `  ${id}:\n    needs: [static]\n    name: `), config],
+          `${id}: has needs:`,
+        ],
+        [
+          `the job ${id} removed`,
+          () => [ci.replace(jobHead(id), `  ${id}-gone:\n    name: `), config],
+          `${id}: no such job`,
+        ],
+      ],
+    ),
+    [
+      "a fourth job running Playwright",
+      () => [
+        ci.replace(
+          "  security:\n",
+          "  e2e-more:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm test:e2e --project=other\n\n  security:\n",
+        ),
+        config,
+      ],
+      "the Playwright jobs are e2e-desktop, e2e-engines, e2e-mobile, e2e-more, not e2e-desktop, e2e-engines, e2e-mobile",
+    ],
+  );
+  // Security on #105: a check is matched as a whole step, not as a piece of text.
+  const pinned = (id: string) =>
+    `${id}: the steps from the start time on are not exactly the pinned ones`;
+  const fixtureMobile = check("no-skipped-fixture-tests", "mobile fixture-mobile");
+  const runnerDesktop = check("no-skipped-runner-tests", "desktop");
+  mutations.push(
+    [
+      "if: failure() on a fixture check step",
+      () => [ci.replace(fixtureMobile, `${fixtureMobile}        if: failure()\n`), config],
+      "e2e-mobile: has an if:",
+    ],
+    [
+      "if: failure() on a runner check step",
+      () => [ci.replace(runnerDesktop, `        if: failure()\n${runnerDesktop}`), config],
+      "e2e-desktop: has an if:",
+    ],
+    [
+      "a check commented out, with run: 'true' beside it",
+      () => [
+        ci.replace(
+          fixtureMobile,
+          `${fixtureMobile.replace("run:", "# run:")}        run: 'true'\n`,
+        ),
+        config,
+      ],
+      pinned("e2e-mobile"),
+    ],
+    [
+      "the start time overridden on a check step",
+      () => [
+        ci.replace(runnerDesktop, `        env: { E2E_STARTED_AT: 1 }\n${runnerDesktop}`),
+        config,
+      ],
+      pinned("e2e-desktop"),
+    ],
+    [
+      "a step between the run and its checks that overwrites the report",
+      () => [
+        ci.replace(
+          mobileRun,
+          `${mobileRun}      - run: cp old-report.json .tmp/e2e-results.json\n`,
+        ),
+        config,
+      ],
+      pinned("e2e-mobile"),
+    ],
+    [
+      "a working-directory on the engines' check",
+      () => [
+        ci.replace(
+          check("no-skipped-runner-tests", "runner-firefox runner-webkit"),
+          `        working-directory: elsewhere\n${check("no-skipped-runner-tests", "runner-firefox runner-webkit")}`,
+        ),
+        config,
+      ],
+      pinned("e2e-engines"),
+    ],
+    [
+      "permissions: write-all on e2e-mobile",
+      () => [
+        ci.replace(jobHead("e2e-mobile"), "  e2e-mobile:\n    permissions: write-all\n    name: "),
+        config,
+      ],
+      "e2e-mobile: has its own permissions:",
+    ],
+    [
+      "the workflow's token widened",
+      () => [
+        ci.replace("permissions:\n  contents: read\n\n", "permissions: write-all\n\n"),
+        config,
+      ],
+      "the workflow's permissions are not contents: read",
+    ],
+    [
+      "a job-level env: on e2e-desktop",
+      () => [
+        ci.replace(jobHead("e2e-desktop"), "  e2e-desktop:\n    env: { CI: '' }\n    name: "),
+        config,
+      ],
+      "e2e-desktop: has its own env:",
+    ],
+  );
   mutations.push([
     "the engines' projects limited to runner.spec.ts again (the probe's files would not run there)",
     () => [ci, config.replaceAll('testMatch: "runner*.spec.ts"', 'testMatch: "runner.spec.ts"')],
     "runner-firefox: not a Desktop Firefox project limited to the runner's specs",
   ]);
+  it.each([
+    "playwright test --grep-invert fixture",
+    "playwright test --pass-with-no-tests",
+    "true",
+  ])("notices package.json's test:e2e changed to %s", (command) => {
+    const mutated = packageJson.replace(
+      '"test:e2e": "playwright test"',
+      `"test:e2e": "${command}"`,
+    );
+    expect(mutated).not.toBe(packageJson);
+    expect(playwrightGateProblems(ci, config, mutated)).toContain(
+      "package.json's test:e2e is not exactly `playwright test`",
+    );
+  });
+
   it.each(mutations)("notices %s", (_, mutate, problem) => {
     const [mutatedCi, mutatedConfig] = mutate();
     expect(mutatedCi + mutatedConfig, "the mutation changed something").not.toBe(ci + config);

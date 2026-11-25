@@ -140,3 +140,44 @@ test.describe("start-up off the test stage", () => {
     }
   });
 });
+
+// Follow-up 7 of #104: a CONTENT_DIR folder that was never compiled stops a test start,
+// with the variable and the folder named, instead of a server that answers "not found".
+test.describe("start-up on the test stage", () => {
+  test("with CONTENT_DIR naming a folder that has no manifest, the start exits with code 1 naming the variable and the folder; with the fixture's folder it serves", async ({
+    baseURL,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const port = Number(new URL(baseURL ?? "").port) + 70 + testInfo.parallelIndex;
+    const folder = ".content-never-built";
+    expect(existsSync(path.join(root, folder))).toBe(false);
+    const run = start(port, { APP_ENV: "test", CONTENT_DIR: folder });
+    const code = await Promise.race([
+      run.ended,
+      new Promise<"running">((resolve) => setTimeout(() => resolve("running"), 30_000)),
+    ]);
+    if (code === "running") run.server.kill("SIGKILL");
+    expect(code).toBe(1);
+    expect(run.output().split("\n")).toContain(
+      `Invalid environment: CONTENT_DIR: the folder ${folder} has no manifest.json; compile it first (pnpm content:build-fixture compiles .content-fixture)`,
+    );
+
+    // The control: the same start with the compiled fixture folder serves.
+    const control = start(port, { APP_ENV: "test", CONTENT_DIR: FIXTURE_DIR });
+    try {
+      await expect
+        .poll(
+          () =>
+            fetch(`http://localhost:${port}/api/health`).then(
+              (r) => r.status,
+              () => 0,
+            ),
+          { timeout: 60_000 },
+        )
+        .toBe(200);
+    } finally {
+      control.server.kill("SIGTERM");
+      await control.ended;
+    }
+  });
+});

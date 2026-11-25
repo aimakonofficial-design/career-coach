@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isBareOrigin,
@@ -456,6 +459,11 @@ describe("test-only variables", () => {
       ".content-Fixture",
       ".content--x",
       ".content-x\\..",
+      // Dotted names: a pattern loosened to allow dots would accept these (follow-up 3 of
+      // #104); the build's temporary folders are named `.content-fixture.tmp-<n>`.
+      ".content-fixture.tmp-1",
+      ".content-x.y",
+      ".content-x.",
       " .content-x",
       ".content-x\n",
       "sk_live_PASTED_SECRET",
@@ -546,5 +554,37 @@ describe("start-up", () => {
     const { register } = await instrumentation({ ...local, FEATURE_FLAGS: "no-such-flag" });
     vi.stubEnv("NEXT_RUNTIME", "edge");
     await expect(register()).resolves.toBeUndefined();
+  });
+  // Follow-up 7 of #104: a CONTENT_DIR folder that was never compiled stops the start with
+  // one line naming the variable and the folder, not a server answering 404 to every course.
+  it("register() stops a development or test start whose CONTENT_DIR folder has no manifest, and not one that has it or none", async () => {
+    const project = mkdtempSync(path.join(tmpdir(), "content-dir-start-"));
+    mkdirSync(path.join(project, ".content-ready"));
+    writeFileSync(path.join(project, ".content-ready", "manifest.json"), "{}");
+    mkdirSync(path.join(project, ".content-empty"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(project);
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const printed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      for (const APP_ENV of ["development", "test"]) {
+        for (const folder of [".content-missing", ".content-empty"]) {
+          const message = `Invalid environment: CONTENT_DIR: the folder ${folder} has no manifest.json; compile it first (pnpm content:build-fixture compiles .content-fixture)`;
+          const { register } = await instrumentation({ ...local, APP_ENV, CONTENT_DIR: folder });
+          await expect(register()).rejects.toThrow(message);
+          expect(printed.mock.calls.at(-1)).toEqual([message]);
+        }
+      }
+      expect(exit.mock.calls).toEqual([[1], [1], [1], [1]]);
+      for (const env of [{ CONTENT_DIR: ".content-ready" }, {}] as Record<string, string>[]) {
+        const { register } = await instrumentation({ ...local, APP_ENV: "test", ...env });
+        await expect(register()).resolves.toBeUndefined();
+      }
+      expect(exit.mock.calls).toHaveLength(4);
+    } finally {
+      cwd.mockRestore();
+      exit.mockRestore();
+      printed.mockRestore();
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 });

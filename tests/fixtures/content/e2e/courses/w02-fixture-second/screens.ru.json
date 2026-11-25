@@ -7,7 +7,7 @@
   },
   {
     "title": "Квадрат числа",
-    "concept": "<p>Умножь значение само на себя и верни его через <code>return</code>.</p>",
+    "concept": "<p>Умножь значение само на себя и верни его через <code>return</code>.</p><p>Это называют \"n в квадрате\" &amp; пишут n &lt; n * n при n &gt; 1.</p>",
     "hook": "Дальше: сумма квадратов.",
     "example": {
       "code": "def square(n):\n    return n * n\n\nprint(square(3))",

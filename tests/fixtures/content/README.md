@@ -12,3 +12,8 @@ practice and deliverables in English and Russian. It is held to every content ru
 code is run by the validator like the real content:
 `pnpm content:validate --root tests/fixtures/content/e2e --schemas content/schemas`. The unit
 tests do not read it; journeys added later grow it (plan section 11.5).
+
+Its course and deliverable ids are deliberately outside `pnpm content:kept-ids`, which
+compares only `content/courses/` with the base commit: these are not published ids, no
+learner holds progress under them, and they may be renamed or removed with the journeys
+that use them.

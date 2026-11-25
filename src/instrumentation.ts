@@ -9,8 +9,11 @@ export async function register() {
   // process.env: Next replaces it when it compiles, which drops this branch on the edge.
   if (process.env.NEXT_RUNTIME !== "edge") {
     const { getEnv } = await import("./server/env");
+    const { contentDirProblem } = await import("./server/content-dir");
     try {
-      getEnv();
+      // The other content folder a test server reads must have been compiled.
+      const problem = contentDirProblem(getEnv().CONTENT_DIR, process.cwd());
+      if (problem) throw new Error(problem);
     } catch (error) {
       // Next 15.5 only logs an error thrown here and keeps listening, answering 500 to
       // every request. A server that cannot serve must not look started: say why and exit.
