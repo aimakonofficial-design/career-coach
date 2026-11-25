@@ -1128,6 +1128,7 @@ test.describe("one build, promoted", () => {
           APP_ENV: "production",
           APP_ORIGIN: promoted,
           AUTH_URL: promoted,
+          SIGN_IN_LIMIT_KEY: "placeholder-sign-in-limit-key-for-tests-only",
           PORT: String(port),
           MAGIC_LINK_DIR: "",
           TEST_NOW: "",

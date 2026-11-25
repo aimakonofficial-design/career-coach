@@ -16,6 +16,17 @@ export const FIXTURE_SPECS = "**/*.fixture.spec.ts";
 /** The fixture server's fixed clock (TEST_NOW). */
 export const FIXTURE_NOW = "2026-11-24T09:00:00Z";
 
+/**
+ * The sign-in limit (plan for Phase 2, section 6.1). The fixture server reads the client's
+ * address from this test header, and every fixture journey sends its own value (see
+ * e2e/fixture-test.ts), so journeys and runs never use up one another's allowance. It
+ * keeps the default counts per address and per client address; the site's count is high
+ * there (the unit and database tests cover it). The main server has high counts for all.
+ */
+export const CLIENT_HEADER = "x-e2e-client";
+const MAIN_SIGN_IN_LIMITS =
+  "address-15m=100000,address-day=100000,ip-hour=100000,global-hour=100000";
+
 export const MAGIC_LINK_DIR = ".tmp/magic-links";
 export const E2E_RESULTS = ".tmp/e2e-results.json";
 
@@ -101,6 +112,9 @@ export default defineConfig({
         FEATURE_FLAGS: "course-locks",
         CONTENT_DIR: "",
         TEST_NOW: "",
+        SIGN_IN_LIMITS: MAIN_SIGN_IN_LIMITS,
+        CLIENT_IP_HEADER: "",
+        SIGN_IN_LIMIT_KEY: "",
       },
     },
     {
@@ -119,6 +133,9 @@ export default defineConfig({
         FEATURE_FLAGS: "course-locks,landing-exercise",
         CONTENT_DIR: ".content-fixture",
         TEST_NOW: FIXTURE_NOW,
+        SIGN_IN_LIMITS: "global-hour=100000",
+        CLIENT_IP_HEADER: CLIENT_HEADER,
+        SIGN_IN_LIMIT_KEY: "",
       },
     },
   ],

@@ -89,6 +89,7 @@ test.describe("start-up off the test stage", () => {
   const production = {
     APP_ORIGIN: "https://promoted.example.test",
     AUTH_URL: "https://promoted.example.test",
+    SIGN_IN_LIMIT_KEY: "placeholder-sign-in-limit-key-for-tests-only",
   };
   const values = { CONTENT_DIR: FIXTURE_DIR, TEST_NOW: FIXTURE_NOW };
 
