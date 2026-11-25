@@ -23,7 +23,9 @@
     "submit": "Email me a sign-in link",
     "google": "Continue with Google",
     "or": "or",
-    "error": "We could not sign you in. Check the address and try again."
+    "error": "We could not sign you in. Check the address and try again.",
+    "limitedNetwork": "Too many sign-in requests from your network. Try again after {time}.",
+    "limitedAll": "Too many sign-in requests. Try again after {time}."
   },
   "checkEmail": {
     "title": "Check your email",

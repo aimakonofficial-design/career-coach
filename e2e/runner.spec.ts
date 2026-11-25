@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -1126,6 +1126,8 @@ test.describe("one build, promoted", () => {
           APP_ENV: "production",
           APP_ORIGIN: promoted,
           AUTH_URL: promoted,
+          SIGN_IN_LIMIT_KEY: randomBytes(32).toString("hex"), // made per run, never committed
+          CLIENT_IP_HEADER: "x-test-only-client-ip",
           PORT: String(port),
           MAGIC_LINK_DIR: "",
           TEST_NOW: "",

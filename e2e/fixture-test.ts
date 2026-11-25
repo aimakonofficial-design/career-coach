@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test as base } from "@playwright/test";
-import { FIXTURE_URL, MAIN_URL } from "../playwright.config";
+import { expect, test as base, type TestInfo } from "@playwright/test";
+import { CLIENT_HEADER, FIXTURE_URL, MAIN_URL, RUN_ID } from "../playwright.config";
 
 /**
  * `test` for the fixture server's journeys (`*.fixture.spec.ts`, plan item FX1). Before
@@ -11,6 +11,12 @@ import { FIXTURE_URL, MAIN_URL } from "../playwright.config";
  * main server names it explicitly, with `MAIN_URL`.
  */
 export const test = base.extend<{ fixtureServer: void }>({
+  // The fixture server counts sign-in emails per client address, read from CLIENT_HEADER:
+  // each test is its own client, named after the run, so no test and no other run can use
+  // up its allowance (plan for Phase 2, section 6.1).
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, provide, testInfo) => {
+    await provide({ ...extraHTTPHeaders, [CLIENT_HEADER]: clientOf(testRun(testInfo)) });
+  },
   fixtureServer: [
     async ({ baseURL }, use) => {
       expect(baseURL, "a fixture journey runs only against the fixture server").toBe(FIXTURE_URL);
@@ -21,6 +27,12 @@ export const test = base.extend<{ fixtureServer: void }>({
   ],
 });
 export { expect, FIXTURE_URL, MAIN_URL };
+
+/** A client address for the fixture server's sign-in limit, unique to this run and `name`. */
+export const clientOf = (name: string) => `e2e-${RUN_ID}-${name}`;
+
+/** This test in this run, also when it is repeated (`--repeat-each`): a name of its own. */
+export const testRun = (testInfo: TestInfo) => `${testInfo.testId}-${testInfo.repeatEachIndex}`;
 
 type Screen = {
   title: string;

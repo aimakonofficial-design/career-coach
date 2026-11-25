@@ -7,6 +7,7 @@ import { db } from "./db";
 import { getEnv, isLocalStage } from "./env";
 import { sendMagicLink } from "./magic-link";
 import { subscriptionsRepo } from "./repositories/subscriptions";
+import { signInLimit } from "./sign-in-limit";
 
 export function isGoogleEnabled(): boolean {
   const env = getEnv();
@@ -21,8 +22,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       // The provider insists on a key; real delivery is decided in sendMagicLink.
       apiKey: env.AUTH_RESEND_KEY ?? "unset",
       from: env.EMAIL_FROM,
-      sendVerificationRequest: ({ identifier, url }) =>
-        sendMagicLink(
+      // The sign-in limit sits here, where the email is sent, so a request straight to
+      // Auth.js's endpoint is limited too. `identifier` is already normalised by Auth.js.
+      sendVerificationRequest: async ({ identifier, url, request }) => {
+        if ((await signInLimit(db, identifier, request.headers)) === "drop") return;
+        await sendMagicLink(
           { identifier, url },
           {
             allowLocalDelivery: isLocalStage(env),
@@ -30,7 +34,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
             from: env.EMAIL_FROM,
             magicLinkDir: env.MAGIC_LINK_DIR,
           },
-        ),
+        );
+      },
     }),
   ];
   if (isGoogleEnabled()) {

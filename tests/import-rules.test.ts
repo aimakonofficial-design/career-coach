@@ -42,6 +42,9 @@ describe("what code outside src/server may import", () => {
     'import { contentFingerprints } from "@/server/fingerprints";',
     'import { contentFingerprints } from "../../../server/fingerprints.ts";',
     'export const x = async () => import("@/server/fingerprints");',
+    'import { signInAttemptsRepo } from "@/server/repositories/sign-in-attempts";',
+    'import { signInAttemptsRepo } from "../../../server/repositories/sign-in-attempts.ts";',
+    'export const x = async () => import("@/server/repositories/sign-in-attempts");',
   ];
 
   it("forbids the content store, its fingerprints, the operator repository and the Prisma client, by any spelling", async () => {
@@ -88,6 +91,18 @@ describe("what code outside src/server may import", () => {
       "server/fingerprints.ts",
     ]);
     expect(importing(/repositories\/admin|from "\.\/admin"/)).toEqual([]);
+  });
+
+  it("only the sign-in limit imports its repository (plan for Phase 2, section 5.2)", () => {
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter(
+      (name) => /\.(ts|tsx)$/.test(name) && !name.startsWith("generated"),
+    );
+    const importers = files.filter((name) =>
+      /sign-in-attempts["'.]/.test(readFileSync(path.join(root, "src", name), "utf8")),
+    );
+    expect(importers.filter((name) => !/\.test\.ts$/.test(name))).toEqual([
+      "server/sign-in-limit.ts",
+    ]);
   });
 
   it("fingerprints stay in the build, the store's types and the repositories that compare them", () => {

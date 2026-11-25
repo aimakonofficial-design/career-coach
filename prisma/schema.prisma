@@ -140,6 +140,31 @@ model RateLimit {
   @@map("rate_limits")
 }
 
+enum SignInAttemptKind {
+  address
+  ip
+  global
+}
+
+// The sign-in limit (src/server/sign-in-limit.ts, plan for Phase 2, section 6.1): emails
+// asked for, counted per address, per client address and for the whole site in fixed
+// windows. It holds no address and no IP: `key_hash` is an HMAC under SIGN_IN_LIMIT_KEY.
+// Rows are deleted a day after their window started. Written only through
+// src/server/repositories/sign-in-attempts.ts; the CHECK constraints are in the migration.
+model SignInAttempt {
+  id          String            @id @default(cuid())
+  keyHash     String            @map("key_hash")
+  kind        SignInAttemptKind
+  windowStart DateTime          @map("window_start")
+  count       Int
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  @@unique([keyHash, kind, windowStart])
+  @@index([windowStart])
+  @@map("sign_in_attempts")
+}
+
 enum LessonStatus {
   started
   completed

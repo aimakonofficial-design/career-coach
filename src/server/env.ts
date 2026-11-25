@@ -10,6 +10,24 @@ const optional = z
 export const FLAGS = ["landing-exercise", "course-locks"] as const;
 export type Flag = (typeof FLAGS)[number];
 
+/** The sign-in limit's counts (plan 6.1); never raised on staging and production. */
+export const SIGN_IN_LIMIT_DEFAULTS = {
+  "address-15m": 3,
+  "address-day": 10,
+  "ip-hour": 10,
+  "global-hour": 200,
+} as const;
+export type SignInLimits = Record<keyof typeof SIGN_IN_LIMIT_DEFAULTS, number>;
+
+/** The placeholder key the unit tests commit: refused off development and test. */
+export const TEST_SIGN_IN_LIMIT_KEY = "placeholder-sign-in-limit-key-for-tests-only";
+
+/** Lists that a client can write into: never the source of the client's address. */
+const LIST_HEADERS = ["x-forwarded-for", "forwarded"];
+
+/** INTERIM (SI1): the host's client-address headers; empty, any valid name passes. */
+export const TRUSTED_CLIENT_IP_HEADERS: readonly string[] = [];
+
 const stage = z.enum(["development", "test", "staging", "production"]);
 
 const raw = z.object({
@@ -35,6 +53,10 @@ const raw = z.object({
     z.iso.datetime({ offset: true, error: "must be an ISO instant with a time zone" }).optional(),
   ),
   CONTENT_DIR: optional,
+  // The sign-in limit (sign-in-limit.ts).
+  SIGN_IN_LIMIT_KEY: optional,
+  CLIENT_IP_HEADER: optional,
+  SIGN_IN_LIMITS: optional,
   PORT: optional.refine(
     (v) => v === undefined || (/^\d{1,5}$/.test(v) && Number(v) >= 1 && Number(v) <= 65535),
     "must be a whole number from 1 to 65535",
@@ -61,7 +83,10 @@ function httpOrigin(value: string): string | null {
   }
 }
 
-const schema = raw.transform((env, ctx) => {
+const envSchema = (trusted: readonly string[]) =>
+  raw.transform((env, ctx) => refine(env, ctx, trusted));
+
+function refine(env: z.output<typeof raw>, ctx: z.RefinementCtx, trusted: readonly string[]) {
   const issue = (name: string, message: string) =>
     ctx.addIssue({ code: "custom", path: [name], message });
   const local = isLocalStage(env);
@@ -111,18 +136,77 @@ const schema = raw.transform((env, ctx) => {
     issue("FEATURE_FLAGS", `has an unknown flag; the flags are ${FLAGS.join(", ")}`);
   }
 
+  if (!env.SIGN_IN_LIMIT_KEY && !local) {
+    issue("SIGN_IN_LIMIT_KEY", "is required on staging and production");
+  } else if (env.SIGN_IN_LIMIT_KEY && env.SIGN_IN_LIMIT_KEY.length < 32) {
+    issue("SIGN_IN_LIMIT_KEY", "must be at least 32 characters");
+  } else if (!local && env.SIGN_IN_LIMIT_KEY === TEST_SIGN_IN_LIMIT_KEY) {
+    issue("SIGN_IN_LIMIT_KEY", "is the tests' placeholder; generate a key for this stage");
+  }
+
+  const ipHeader = env.CLIENT_IP_HEADER?.trim().toLowerCase();
+  if (ipHeader && (!/^[a-z0-9-]{1,64}$/.test(ipHeader) || LIST_HEADERS.includes(ipHeader))) {
+    issue(
+      "CLIENT_IP_HEADER",
+      "must be the name of one header that the host overwrites with the client's address (letters, digits and hyphens; never X-Forwarded-For or Forwarded)",
+    );
+  } else if (!ipHeader && !local) {
+    issue("CLIENT_IP_HEADER", "is required on staging and production");
+  } else if (ipHeader && !local && trusted.length > 0 && !trusted.includes(ipHeader)) {
+    issue(
+      "CLIENT_IP_HEADER",
+      `must be one of the headers this host overwrites: ${trusted.join(", ")}`,
+    );
+  }
+
+  const limits = signInLimits(env.SIGN_IN_LIMITS);
+  if (!limits) {
+    issue(
+      "SIGN_IN_LIMITS",
+      `must be name=count pairs, separated by commas, each name once (${Object.keys(SIGN_IN_LIMIT_DEFAULTS).join(", ")}), each count a whole number of at least 1`,
+    );
+  } else if (
+    !local &&
+    Object.entries(SIGN_IN_LIMIT_DEFAULTS).some(
+      ([name, max]) => limits[name as keyof SignInLimits] > max,
+    )
+  ) {
+    issue("SIGN_IN_LIMITS", "may not raise a count above its default on staging and production");
+  }
+
   return {
     ...env,
+    CLIENT_IP_HEADER: ipHeader,
+    SIGN_IN_LIMITS: limits ?? { ...SIGN_IN_LIMIT_DEFAULTS },
     APP_ORIGIN: origin ?? "",
     FEATURE_FLAGS: flags as readonly Flag[],
     TEST_NOW: env.TEST_NOW ? new Date(env.TEST_NOW) : undefined,
   };
-});
+}
 
-export type Env = z.output<typeof schema>;
+/** The counts named in `value` over the defaults, or null when `value` is not valid. */
+function signInLimits(value: string | undefined): SignInLimits | null {
+  const limits: SignInLimits = { ...SIGN_IN_LIMIT_DEFAULTS };
+  if (value === undefined) return limits;
+  const seen = new Set<string>();
+  for (const pair of value.split(",")) {
+    const match = /^\s*([a-z0-9-]+)=([1-9]\d{0,8})\s*$/.exec(pair);
+    const name = match?.[1] ?? "";
+    if (!match || !Object.hasOwn(SIGN_IN_LIMIT_DEFAULTS, name) || seen.has(name)) return null;
+    seen.add(name);
+    limits[name as keyof SignInLimits] = Number(match[2]);
+  }
+  return limits;
+}
 
-export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = schema.safeParse(source);
+export type Env = z.output<ReturnType<typeof envSchema>>;
+
+/** `trusted` is TRUSTED_CLIENT_IP_HEADERS; tests pass another list to try the rule. */
+export function parseEnv(
+  source: Record<string, string | undefined>,
+  trusted: readonly string[] = TRUSTED_CLIENT_IP_HEADERS,
+): Env {
+  const result = envSchema(trusted).safeParse(source);
   if (!result.success) {
     const issues = result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Invalid environment: ${issues}`);

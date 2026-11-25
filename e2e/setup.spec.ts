@@ -5,7 +5,7 @@ import { testDatabaseUrl } from "./helpers";
 
 // The clean-up that runs before and after every run of the suite, tried on rows made
 // for this test only. It uses run ids of its own, never the id of the run it is part of.
-test("a run's clean-up removes its own users and day-old leftovers, and nobody else's", async ({}, testInfo) => {
+test("a run's clean-up removes its own users, day-old leftovers and day-old sign-in counts, and nobody else's", async ({}, testInfo) => {
   const tag = `${testInfo.project.name}${Date.now()}`;
   const mine = `selfa${tag}`;
   const theirs = `selfb${tag}`;
@@ -20,6 +20,7 @@ test("a run's clean-up removes its own users and day-old leftovers, and nobody e
     { email: `e2e-selfXY\\${tag}-one@example.test`, age: "0 days", stays: true },
     { email: `someone-${tag}@example.test`, age: "30 days", stays: true },
   ];
+  const attempts: string[] = [];
   const client = new Client({ connectionString: testDatabaseUrl() });
   await client.connect();
   try {
@@ -40,8 +41,33 @@ test("a run's clean-up removes its own users and day-old leftovers, and nobody e
         [row.email, row.age],
       );
     }
+    // Sign-in limit rows, by age only (they name no run); their keys are this test's own.
+    const keys = { old: "", recent: "" };
+    for (const [name, age] of [
+      ["old", "25 hours"],
+      ["recent", "23 hours"],
+    ] as const) {
+      const made = await client.query(
+        `INSERT INTO sign_in_attempts (id, key_hash, kind, window_start, count, created_at, updated_at)
+         VALUES ('self-' || md5(random()::text), md5(random()::text) || md5(random()::text), 'ip',
+                 now(), 1, (now() AT TIME ZONE 'utc') - $1::interval, now())
+         RETURNING key_hash`,
+        [age],
+      );
+      keys[name] = String((made.rows[0] as { key_hash: string }).key_hash);
+    }
+    attempts.push(keys.old, keys.recent);
+
     await removeTestUsers(client, wild);
     await removeTestUsers(client, mine);
+
+    const attemptsLeft = await client.query(
+      "SELECT key_hash FROM sign_in_attempts WHERE key_hash = ANY($1)",
+      [[keys.old, keys.recent]],
+    );
+    expect(attemptsLeft.rows.map((row: { key_hash: string }) => row.key_hash)).toEqual([
+      keys.recent,
+    ]);
 
     const left = async (table: string, column: string) =>
       (
@@ -62,6 +88,7 @@ test("a run's clean-up removes its own users and day-old leftovers, and nobody e
       const all = rows.map((row) => row.email);
       await client.query("DELETE FROM users WHERE email = ANY($1)", [all]);
       await client.query("DELETE FROM verification_tokens WHERE identifier = ANY($1)", [all]);
+      await client.query("DELETE FROM sign_in_attempts WHERE key_hash = ANY($1)", [attempts]);
     } finally {
       await client.end();
     }

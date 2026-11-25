@@ -1,8 +1,16 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isBareOrigin, isLocalStage, parseEnv } from "./env";
+import {
+  isBareOrigin,
+  isLocalStage,
+  parseEnv,
+  SIGN_IN_LIMIT_DEFAULTS,
+  TEST_SIGN_IN_LIMIT_KEY,
+  TRUSTED_CLIENT_IP_HEADERS,
+} from "./env";
 
 const local = { DATABASE_URL: "postgresql://x", APP_ENV: "development" };
 const production = {
@@ -10,6 +18,9 @@ const production = {
   APP_ENV: "production",
   APP_ORIGIN: "https://app.example.test",
   AUTH_URL: "https://app.example.test",
+  // Made at run time: no committed value can start staging or production.
+  SIGN_IN_LIMIT_KEY: randomBytes(32).toString("hex"),
+  CLIENT_IP_HEADER: "x-test-only-client-ip",
 };
 
 describe("parseEnv", () => {
@@ -271,6 +282,155 @@ describe("FEATURE_FLAGS", () => {
   });
 });
 
+describe("SIGN_IN_LIMIT_KEY", () => {
+  it("is required on staging and production, and at least 32 characters wherever it is set", () => {
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(() => parseEnv({ ...production, APP_ENV, SIGN_IN_LIMIT_KEY: " " })).toThrow(
+        /^Invalid environment: SIGN_IN_LIMIT_KEY: is required on staging and production$/,
+      );
+    }
+    expect(parseEnv({ ...local }).SIGN_IN_LIMIT_KEY).toBeUndefined();
+    const short = "x".repeat(31);
+    for (const source of [local, production]) {
+      let message = "";
+      try {
+        parseEnv({ ...source, SIGN_IN_LIMIT_KEY: short });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      // The key is a secret: the message never repeats it.
+      expect(message).toBe(
+        "Invalid environment: SIGN_IN_LIMIT_KEY: must be at least 32 characters",
+      );
+    }
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(() =>
+        parseEnv({ ...production, APP_ENV, SIGN_IN_LIMIT_KEY: TEST_SIGN_IN_LIMIT_KEY }),
+      ).toThrow(
+        /^Invalid environment: SIGN_IN_LIMIT_KEY: is the tests' placeholder; generate a key for this stage$/,
+      );
+    }
+    expect(
+      parseEnv({ ...local, SIGN_IN_LIMIT_KEY: TEST_SIGN_IN_LIMIT_KEY }).SIGN_IN_LIMIT_KEY,
+    ).toBe(TEST_SIGN_IN_LIMIT_KEY);
+    expect(parseEnv({ ...local, SIGN_IN_LIMIT_KEY: "y".repeat(32) }).SIGN_IN_LIMIT_KEY).toBe(
+      "y".repeat(32),
+    );
+  });
+});
+
+describe("CLIENT_IP_HEADER", () => {
+  it("is a header name, kept in lower case; unset means none", () => {
+    expect(parseEnv({ ...local }).CLIENT_IP_HEADER).toBeUndefined();
+    expect(parseEnv({ ...local, CLIENT_IP_HEADER: "X-E2E-Client" }).CLIENT_IP_HEADER).toBe(
+      "x-e2e-client",
+    );
+    for (const bad of ["x client", "x:y", "x".repeat(65), "x-forwarded-for", "Forwarded"]) {
+      expect(() => parseEnv({ ...local, CLIENT_IP_HEADER: bad }), bad).toThrow(
+        /^Invalid environment: CLIENT_IP_HEADER: /,
+      );
+    }
+  });
+});
+
+describe("CLIENT_IP_HEADER on staging and production (interim rule, plan 6.1's As built)", () => {
+  it("is required there, and only there", () => {
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(() => parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: "" })).toThrow(
+        /^Invalid environment: CLIENT_IP_HEADER: is required on staging and production$/,
+      );
+    }
+    expect(parseEnv({ ...local, APP_ENV: "test" }).CLIENT_IP_HEADER).toBeUndefined();
+  });
+
+  it("while the host's list is empty, takes any valid name but never a list a client writes into", () => {
+    expect(TRUSTED_CLIENT_IP_HEADERS).toEqual([]);
+    expect(parseEnv({ ...production, CLIENT_IP_HEADER: "X-Some-Host-IP" }).CLIENT_IP_HEADER).toBe(
+      "x-some-host-ip",
+    );
+    for (const name of ["X-Forwarded-For", "forwarded"]) {
+      expect(() => parseEnv({ ...production, CLIENT_IP_HEADER: name }), name).toThrow(
+        /^Invalid environment: CLIENT_IP_HEADER: must be the name of one header that the host overwrites/,
+      );
+    }
+  });
+
+  it("once the host's list is written, takes only its names there; development and test any", () => {
+    const listed = ["x-host-client-ip", "x-other-host-ip"];
+    expect(
+      parseEnv({ ...production, CLIENT_IP_HEADER: "X-Host-Client-IP" }, listed).CLIENT_IP_HEADER,
+    ).toBe("x-host-client-ip");
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      expect(() =>
+        parseEnv({ ...production, APP_ENV, CLIENT_IP_HEADER: "x-test-only-client-ip" }, listed),
+      ).toThrow(
+        /^Invalid environment: CLIENT_IP_HEADER: must be one of the headers this host overwrites: x-host-client-ip, x-other-host-ip$/,
+      );
+    }
+    expect(parseEnv({ ...local, CLIENT_IP_HEADER: "x-e2e-client" }, listed).CLIENT_IP_HEADER).toBe(
+      "x-e2e-client",
+    );
+  });
+});
+
+describe("SIGN_IN_LIMITS", () => {
+  it("defaults to the plan's numbers (section 6.1)", () => {
+    expect(SIGN_IN_LIMIT_DEFAULTS).toEqual({
+      "address-15m": 3,
+      "address-day": 10,
+      "ip-hour": 10,
+      "global-hour": 200,
+    });
+    expect(parseEnv({ ...local }).SIGN_IN_LIMITS).toEqual(SIGN_IN_LIMIT_DEFAULTS);
+    expect(parseEnv({ ...local, SIGN_IN_LIMITS: "" }).SIGN_IN_LIMITS).toEqual(
+      SIGN_IN_LIMIT_DEFAULTS,
+    );
+  });
+
+  it("takes some or all counts by name; the rest keep their defaults", () => {
+    expect(
+      parseEnv({ ...local, SIGN_IN_LIMITS: " ip-hour=1000 , global-hour=100000" }).SIGN_IN_LIMITS,
+    ).toEqual({ ...SIGN_IN_LIMIT_DEFAULTS, "ip-hour": 1000, "global-hour": 100000 });
+    expect(parseEnv({ ...production, SIGN_IN_LIMITS: "address-15m=1" }).SIGN_IN_LIMITS).toEqual({
+      ...SIGN_IN_LIMIT_DEFAULTS,
+      "address-15m": 1,
+    });
+  });
+
+  it("refuses an unknown name, a repeat, or a count that is not a whole number of at least 1, without repeating the text", () => {
+    const RULE =
+      "Invalid environment: SIGN_IN_LIMITS: must be name=count pairs, separated by commas, each name once (address-15m, address-day, ip-hour, global-hour), each count a whole number of at least 1";
+    for (const bad of [
+      "ip=10",
+      "ip-hour=0",
+      "ip-hour=-1",
+      "ip-hour=1.5",
+      "ip-hour=",
+      "ip-hour",
+      "ip-hour=10,ip-hour=11",
+      "ip-hour=1e3",
+      "ip-hour=99999999999",
+      "secret_PASTED",
+    ]) {
+      expect(() => parseEnv({ ...local, SIGN_IN_LIMITS: bad }), bad).toThrow(
+        new RegExp(`^${RULE.replace(/[()]/g, "\\$&")}$`),
+      );
+    }
+  });
+
+  it("can never be raised above the defaults on staging and production: the limit is never off", () => {
+    for (const APP_ENV of ["staging", "production", undefined]) {
+      for (const name of Object.keys(SIGN_IN_LIMIT_DEFAULTS)) {
+        expect(() =>
+          parseEnv({ ...production, APP_ENV, SIGN_IN_LIMITS: `${name}=100000` }),
+        ).toThrow(
+          /^Invalid environment: SIGN_IN_LIMITS: may not raise a count above its default on staging and production$/,
+        );
+      }
+    }
+  });
+});
+
 describe("test-only variables", () => {
   const only = { TEST_NOW: "2026-11-21T10:00:00Z", CONTENT_DIR: ".content-fixture" };
 
@@ -356,6 +516,9 @@ describe("start-up", () => {
       "CONTENT_DIR",
       "PORT",
       "SENTRY_DSN",
+      "SIGN_IN_LIMIT_KEY",
+      "CLIENT_IP_HEADER",
+      "SIGN_IN_LIMITS",
     ]) {
       vi.stubEnv(name, "");
     }
