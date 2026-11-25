@@ -463,59 +463,72 @@ function withLanding(change?: (landing: Landing) => void): string {
 
 describe("the landing exercise (plan item LD1)", () => {
   const at = (field: string) => `landing/exercise.en.json /${field}`;
+  /** Runs the landing exercise alone: the course is dropped from the tree, so each case is short. */
+  async function executeLanding(change?: (landing: Landing) => void) {
+    const { tree: loaded } = discover(withLanding(change), schemas);
+    const findings = await executionRules({ ...loaded, courses: [] }, [], pool, {
+      complete: true,
+    });
+    const brief = (f: Finding) =>
+      `${f.level} ${f.rule} ${f.file}${f.at ? ` ${f.at}` : ""}: ${f.message}`;
+    return {
+      lines: findings.findings.map(brief).sort(),
+      courses: findings.findings.map((f) => f.course),
+      summary: findings.summary,
+    };
+  }
 
   it("runs like a lesson's exercise: its solution passes its tests, which fail against its starter", async () => {
-    const { lines, summary } = await execute(withLanding());
-    expect(lines).toEqual([]);
-    // The course's 8 and the landing exercise, once: translations carry the same code (S2).
-    expect(summary).toEqual({ executed: 9, notExecuted: 1, failed: 0 });
+    // Translations carry the same code (S2), so the exercise is run once.
+    expect(await executeLanding()).toEqual({
+      lines: [],
+      courses: [],
+      summary: { executed: 1, notExecuted: 0, failed: 0 },
+    });
+  });
+
+  it("the command runs it with the course: 9 executed, 4 tests checked by X10", async () => {
     const result = await run(["--root", withLanding()]);
     expect(result.exitCode, result.output).toBe(0);
     expect(result.output).toContain("Top-level asserts (X10): 4 exercise tests checked.");
     expect(result.output).toContain("Code execution: 9 executed");
   });
 
-  it("X4, X5, X6 and X9 are reported against the landing file, with no course", async () => {
-    const wrong = await execute(
-      withLanding((landing) => {
-        landing.solution = "def evens(numbers):\n    return numbers";
-      }),
-    );
+  it("X4: a solution that fails the tests, reported against the landing file with no course", async () => {
+    const wrong = await executeLanding((landing) => {
+      landing.solution = "def evens(numbers):\n    return numbers";
+    });
     expect(wrong.lines).toEqual([
       `error X4 ${at("solution")}: check 1 of 2 failed (tests line 1): "assert evens([1, 2, 3, 4]) == [2, 4], 'evens([1, 2, 3, 4]) should be [2, 4]'" raised AssertionError: evens([1, 2, 3, 4]) should be [2, 4]; got [1, 2, 3, 4], expected [2, 4]`,
     ]);
-    expect(wrong.summary.failed).toBe(1);
-    const { lines } = await execute(
-      withLanding((landing) => {
-        landing.starter = "def evens(numbers:\n    ...";
-      }),
-    );
+    expect(wrong.courses).toEqual([null]);
+    expect(wrong.summary).toEqual({ executed: 0, notExecuted: 0, failed: 1 });
+  });
+
+  it("X5: a starter that does not compile", async () => {
+    const { lines } = await executeLanding((landing) => {
+      landing.starter = "def evens(numbers:\n    ...";
+    });
     expect(lines).toEqual([
       `error X5 ${at("starter")}: does not compile: '(' was never closed (<starter>, line 1) (line 1)`,
     ]);
-    const passing = await execute(
-      withLanding((landing) => {
-        landing.starter = landing.solution;
-      }),
-    );
-    expect(passing.lines).toEqual([
+  });
+
+  it("X6: tests that pass against the starter", async () => {
+    const { lines } = await executeLanding((landing) => {
+      landing.starter = landing.solution;
+    });
+    expect(lines).toEqual([
       `warning X6 ${at("tests")}: the tests pass against the starter code, so they do not check the exercise`,
     ]);
-    const host = await execute(
-      withLanding((landing) => {
-        landing.tests = `import js\n${landing.tests}`;
-      }),
-    );
-    expect(host.lines).toEqual([
+  });
+
+  it("X9: tests that import the host environment", async () => {
+    const { lines } = await executeLanding((landing) => {
+      landing.tests = `import js\n${landing.tests}`;
+    });
+    expect(lines).toEqual([
       `error X9 ${at("solution")}: imports "js", which reaches the host environment; content code must not (in tests)`,
-    ]);
-    const { tree: loaded } = discover(
-      withLanding((l) => void (l.solution = "x = (")),
-      schemas,
-    );
-    const { findings } = await executionRules(loaded, [], pool, { complete: true });
-    expect(findings.map((f) => [f.rule, f.course, f.file])).toEqual([
-      ["X4", null, "landing/exercise.en.json"],
     ]);
   });
 
