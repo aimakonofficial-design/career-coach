@@ -1,0 +1,136 @@
+diff --git a/dist/compiled/react-dom/cjs/react-dom-client.development.js b/dist/compiled/react-dom/cjs/react-dom-client.development.js
+index 4376913076151ad78dcc4059ad4152fad25478da..32e2f160ea885d3dfac106acc53774a12de8a7eb 100644
+--- a/dist/compiled/react-dom/cjs/react-dom-client.development.js
++++ b/dist/compiled/react-dom/cjs/react-dom-client.development.js
+@@ -4616,6 +4616,21 @@
+             hydrationParentFiber = hydrationParentFiber.return;
+         }
+     }
++    function popHydrationStateOnInterruptedWork(fiber) {
++      // Backported from facebook/react#35494 ("[Fiber] Correctly handle replaying when
++      // hydrating"); patch of this project, issue #111. Restores the hydration cursor to the
++      // DOM node a HostComponent already claimed before that component is replayed.
++      if (fiber !== hydrationParentFiber) return;
++      if (!isHydrating) {
++        popToNextHostParent(fiber);
++        isHydrating = !0;
++        return;
++      }
++      popToNextHostParent(fiber);
++      5 === fiber.tag &&
++        null != fiber.stateNode &&
++        (nextHydratableInstance = fiber.stateNode);
++    }
+     function popHydrationState(fiber) {
+       if (fiber !== hydrationParentFiber) return !1;
+       if (!isHydrating)
+@@ -15776,6 +15791,7 @@
+           break;
+         case 5:
+           resetHooksOnUnwind(unitOfWork);
++          popHydrationStateOnInterruptedWork(unitOfWork);
+         default:
+           unwindInterruptedWork(current, unitOfWork),
+             (unitOfWork = workInProgress =
+diff --git a/dist/compiled/react-dom/cjs/react-dom-client.production.js b/dist/compiled/react-dom/cjs/react-dom-client.production.js
+index 755076a5cf15273f024c18fdc6a8805f1e36860b..b8b92293dac77e5d5943810dde7125f50539cfde 100644
+--- a/dist/compiled/react-dom/cjs/react-dom-client.production.js
++++ b/dist/compiled/react-dom/cjs/react-dom-client.production.js
+@@ -2836,6 +2836,21 @@ function popToNextHostParent(fiber) {
+         hydrationParentFiber = hydrationParentFiber.return;
+     }
+ }
++function popHydrationStateOnInterruptedWork(fiber) {
++  // Backported from facebook/react#35494 ("[Fiber] Correctly handle replaying when
++  // hydrating"); patch of this project, issue #111. Restores the hydration cursor to the
++  // DOM node a HostComponent already claimed before that component is replayed.
++  if (fiber !== hydrationParentFiber) return;
++  if (!isHydrating) {
++    popToNextHostParent(fiber);
++    isHydrating = !0;
++    return;
++  }
++  popToNextHostParent(fiber);
++  5 === fiber.tag &&
++    null != fiber.stateNode &&
++    (nextHydratableInstance = fiber.stateNode);
++}
+ function popHydrationState(fiber) {
+   if (fiber !== hydrationParentFiber) return !1;
+   if (!isHydrating) return popToNextHostParent(fiber), (isHydrating = !0), !1;
+@@ -11210,6 +11225,7 @@ function replaySuspendedUnitOfWork(unitOfWork) {
+       break;
+     case 5:
+       resetHooksOnUnwind(next);
++      popHydrationStateOnInterruptedWork(next);
+     default:
+       unwindInterruptedWork(current, next),
+         (next = workInProgress =
+diff --git a/dist/compiled/react-dom/cjs/react-dom-profiling.development.js b/dist/compiled/react-dom/cjs/react-dom-profiling.development.js
+index 43d0363849598f796873fffaf33117d54b76de19..51b7189eb211b10d67d326d8e575cbbf7da37924 100644
+--- a/dist/compiled/react-dom/cjs/react-dom-profiling.development.js
++++ b/dist/compiled/react-dom/cjs/react-dom-profiling.development.js
+@@ -4624,6 +4624,21 @@
+             hydrationParentFiber = hydrationParentFiber.return;
+         }
+     }
++    function popHydrationStateOnInterruptedWork(fiber) {
++      // Backported from facebook/react#35494 ("[Fiber] Correctly handle replaying when
++      // hydrating"); patch of this project, issue #111. Restores the hydration cursor to the
++      // DOM node a HostComponent already claimed before that component is replayed.
++      if (fiber !== hydrationParentFiber) return;
++      if (!isHydrating) {
++        popToNextHostParent(fiber);
++        isHydrating = !0;
++        return;
++      }
++      popToNextHostParent(fiber);
++      5 === fiber.tag &&
++        null != fiber.stateNode &&
++        (nextHydratableInstance = fiber.stateNode);
++    }
+     function popHydrationState(fiber) {
+       if (fiber !== hydrationParentFiber) return !1;
+       if (!isHydrating)
+@@ -15784,6 +15799,7 @@
+           break;
+         case 5:
+           resetHooksOnUnwind(unitOfWork);
++          popHydrationStateOnInterruptedWork(unitOfWork);
+         default:
+           unwindInterruptedWork(current, unitOfWork),
+             (unitOfWork = workInProgress =
+diff --git a/dist/compiled/react-dom/cjs/react-dom-profiling.profiling.js b/dist/compiled/react-dom/cjs/react-dom-profiling.profiling.js
+index 85185b07d38d122ada8ed308523b181da102ccad..3bfdf755e62e518fa5acc57094732a3b4d9d0b42 100644
+--- a/dist/compiled/react-dom/cjs/react-dom-profiling.profiling.js
++++ b/dist/compiled/react-dom/cjs/react-dom-profiling.profiling.js
+@@ -2930,6 +2930,21 @@ function popToNextHostParent(fiber) {
+         hydrationParentFiber = hydrationParentFiber.return;
+     }
+ }
++function popHydrationStateOnInterruptedWork(fiber) {
++  // Backported from facebook/react#35494 ("[Fiber] Correctly handle replaying when
++  // hydrating"); patch of this project, issue #111. Restores the hydration cursor to the
++  // DOM node a HostComponent already claimed before that component is replayed.
++  if (fiber !== hydrationParentFiber) return;
++  if (!isHydrating) {
++    popToNextHostParent(fiber);
++    isHydrating = !0;
++    return;
++  }
++  popToNextHostParent(fiber);
++  5 === fiber.tag &&
++    null != fiber.stateNode &&
++    (nextHydratableInstance = fiber.stateNode);
++}
+ function popHydrationState(fiber) {
+   if (fiber !== hydrationParentFiber) return !1;
+   if (!isHydrating) return popToNextHostParent(fiber), (isHydrating = !0), !1;
+@@ -11814,6 +11829,7 @@ function replaySuspendedUnitOfWork(unitOfWork) {
+       break;
+     case 5:
+       resetHooksOnUnwind(next);
++      popHydrationStateOnInterruptedWork(next);
+     default:
+       unwindInterruptedWork(current, next),
+         (next = workInProgress =
