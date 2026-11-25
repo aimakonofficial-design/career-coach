@@ -22,8 +22,10 @@ export const FIXTURE_NOW = "2099-11-24T09:00:00Z";
 
 /**
  * The sign-in limit (plan for Phase 2, section 6.1). The fixture server reads the client's
- * address from this test header, and every fixture journey sends its own value (see
- * e2e/fixture-test.ts), so journeys and runs never use up one another's allowance. It
+ * address from this test header, and every fixture journey sends its own value, a bare
+ * address in a documentation range (see e2e/fixture-test.ts; the limit takes nothing else),
+ * so journeys and runs never use up one another's allowance. Not X-Forwarded-For: the test
+ * stage refuses it (decision 0018), and `next start` keeps a value a client sends. It
  * keeps the default counts per address and per client address; the site's count is high
  * there (the unit and database tests cover it). The main server has high counts for all.
  */

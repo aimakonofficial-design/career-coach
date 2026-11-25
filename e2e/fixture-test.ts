@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test as base, type TestInfo } from "@playwright/test";
@@ -28,8 +29,15 @@ export const test = base.extend<{ fixtureServer: void }>({
 });
 export { expect, FIXTURE_URL, MAIN_URL };
 
-/** A client address for the fixture server's sign-in limit, unique to this run and `name`. */
-export const clientOf = (name: string) => `e2e-${RUN_ID}-${name}`;
+/**
+ * A client address for the fixture server's sign-in limit, unique to this run and `name`:
+ * an IPv6 address in the documentation range 2001:db8::/32 whose /64 (what the limit
+ * counts) comes from a hash of both, since the limit takes only a bare address.
+ */
+export const clientOf = (name: string) => {
+  const hex = createHash("sha256").update(`${RUN_ID}\u0000${name}`).digest("hex");
+  return `2001:db8:${hex.slice(0, 4)}:${hex.slice(4, 8)}::1`;
+};
 
 /** This test in this run, also when it is repeated (`--repeat-each`): a name of its own. */
 export const testRun = (testInfo: TestInfo) => `${testInfo.testId}-${testInfo.repeatEachIndex}`;
