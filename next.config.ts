@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // The fixture server's content (.content-fixture, plan item FX1) and any other folder
   // CONTENT_DIR may name is never part of what is deployed: not in any route's file trace,
-  // nor the server's. e2e/build-trace.spec.ts reads the traces of the build to prove it.
+  // nor the server's. e2e/fixture-server.spec.ts reads the traces of the build to prove it.
   outputFileTracingExcludes: { "*": [".content-*/**"] },
   // Next's own redirect that drops a final slash is switched off and replaced by the rule
   // below, which leaves /pyodide/ and /runner/ out: a content security policy stops

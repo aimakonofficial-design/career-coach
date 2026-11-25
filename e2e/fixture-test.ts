@@ -26,7 +26,7 @@ type Screen = {
   title: string;
   concept: string;
   hook?: string;
-  example: { code: string } | null;
+  example: { code: string; explain: string[] } | null;
   exercise: {
     instructions: string[];
     starter: string;

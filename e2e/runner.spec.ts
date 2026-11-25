@@ -1108,9 +1108,7 @@ test.describe("what the server sends", () => {
 });
 
 test.describe("one build, promoted", () => {
-  // Needs the production build: the dev server has none to start a second server from.
-  test.skip(!process.env.CI, "runs against the production build only (CI=1)");
-
+  // Local runs use the production build too (playwright.config.ts), so this runs everywhere.
   test("started as production with another origin: the policy names that origin, and /dev/runner is 404", async ({
     baseURL,
   }, testInfo) => {

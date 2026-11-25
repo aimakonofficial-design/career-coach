@@ -7,7 +7,7 @@
   },
   {
     "title": "Squaring a number",
-    "concept": "<p>Multiply the value by itself and hand it back with <code>return</code>.</p>",
+    "concept": "<p>Multiply the value by itself and hand it back with <code>return</code>.</p><p>Some call it \"n squared\" &amp; write it as n &lt; n * n for n &gt; 1.</p>",
     "hook": "Next: the sum of squares.",
     "example": {
       "code": "def square(n):\n    return n * n\n\nprint(square(3))",

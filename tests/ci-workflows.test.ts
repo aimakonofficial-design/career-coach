@@ -153,3 +153,103 @@ describe("the secrets scan (issue #61)", () => {
     expect(allow.status, allow.stdout + allow.stderr).toBe(1);
   });
 });
+
+/** The steps of a job, each from its `- ` line to the next one at the same indentation. */
+const stepsOf = (body: string) => body.split(/\n(?= {6}- )/).slice(1);
+
+/**
+ * Follow-up 9 of #104: the fixture server's content (plan item FX1) is held to the content
+ * rules in CI. The content job validates (no code execution) and builds the fixture tree on
+ * every pull request; the course-code job runs its code. Empty when both steps are there and
+ * neither can be skipped or allowed to fail.
+ */
+function fixtureContentProblems(ci: string, exec: string): string[] {
+  const problems: string[] = [];
+  const fixture =
+    "pnpm content:validate --root tests/fixtures/content/e2e --schemas content/schemas";
+  const step = (text: string, job: string, command: string) =>
+    stepsOf(jobs(text).find((entry) => entry.id === job)?.body ?? "").find((entry) =>
+      runBlocks(entry).some((block) => block.split("\n").some((line) => line.trim() === command)),
+    );
+  const content = jobs(ci).find((entry) => entry.id === "content")?.body ?? "";
+  if (/^ {4}(if|needs):/m.test(content)) problems.push("ci.yml › content: made conditional");
+  for (const command of [`${fixture} --no-exec`, "pnpm content:build-fixture"]) {
+    const found = step(ci, "content", command);
+    if (!found) problems.push(`ci.yml › content: no step runs ${command}`);
+    else if (/^\s+(if|continue-on-error):/m.test(found))
+      problems.push(`ci.yml › content: the step that runs ${command} is conditional or may fail`);
+  }
+  const execJob = jobs(exec).find((entry) => entry.id === "exec")?.body ?? "";
+  if (/^ {4}(if|needs):/m.test(execJob)) problems.push("content-exec.yml › exec: made conditional");
+  const run = step(exec, "exec", fixture);
+  if (!run) problems.push(`content-exec.yml › exec: no step runs ${fixture}`);
+  else if (/^\s+(if|continue-on-error):/m.test(run))
+    problems.push("content-exec.yml › exec: the fixture's code run is conditional or may fail");
+  // The caller still calls it.
+  if (!/^ {4}uses: \.\/\.github\/workflows\/content-exec\.yml$/m.test(ci))
+    problems.push("ci.yml does not call content-exec.yml");
+  return problems;
+}
+
+describe("the fixture server's content in CI (plan item FX1)", () => {
+  const ci = workflows.find(({ name }) => name === "ci.yml")!.text;
+  const exec = workflows.find(({ name }) => name === "content-exec.yml")!.text;
+
+  it("is validated and built by the content job, and its code is run by the course-code job", () => {
+    expect(fixtureContentProblems(ci, exec)).toEqual([]);
+  });
+
+  const validate =
+    "pnpm content:validate --root tests/fixtures/content/e2e --schemas content/schemas";
+  const mutations: [string, string, string, string][] = [
+    [
+      "the fixture's validation dropped from the content job",
+      `          ${validate} --no-exec\n`,
+      "",
+      `ci.yml › content: no step runs ${validate} --no-exec`,
+    ],
+    [
+      "the fixture's build dropped from the content job",
+      "          pnpm content:build-fixture\n",
+      "",
+      "ci.yml › content: no step runs pnpm content:build-fixture",
+    ],
+    [
+      "the content job's fixture step made conditional",
+      "      - name: Validate and build the fixture server's content (no code execution)\n",
+      "      - name: Validate and build the fixture server's content (no code execution)\n        if: false\n",
+      "ci.yml › content: the step that runs pnpm content:build-fixture is conditional or may fail",
+    ],
+  ];
+  it.each(mutations)("notices %s", (_, from, to, problem) => {
+    const mutated = ci.replace(from, to);
+    expect(mutated).not.toBe(ci);
+    expect(fixtureContentProblems(mutated, exec)).toContain(problem);
+  });
+
+  const execMutations: [string, string, string, string][] = [
+    [
+      "the fixture's code run dropped from content-exec.yml",
+      `        run: ${validate}\n`,
+      "        run: true\n",
+      `content-exec.yml › exec: no step runs ${validate}`,
+    ],
+    [
+      "the fixture's code run given --no-exec",
+      `        run: ${validate}\n`,
+      `        run: ${validate} --no-exec\n`,
+      `content-exec.yml › exec: no step runs ${validate}`,
+    ],
+    [
+      "the fixture's code run allowed to fail",
+      "      - name: Validate the fixture server's content (runs its course code)\n",
+      "      - name: Validate the fixture server's content (runs its course code)\n        continue-on-error: true\n",
+      "content-exec.yml › exec: the fixture's code run is conditional or may fail",
+    ],
+  ];
+  it.each(execMutations)("notices %s", (_, from, to, problem) => {
+    const mutated = exec.replace(from, to);
+    expect(mutated).not.toBe(exec);
+    expect(fixtureContentProblems(ci, mutated)).toContain(problem);
+  });
+});

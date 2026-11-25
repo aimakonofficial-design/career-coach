@@ -62,6 +62,6 @@ next-env.d.ts
 /public/pyodide/
 /.content.lock/
 /.content.tmp-*/
-# the fixture server's compiled content (pnpm content:build-fixture; plan item FX1)
-/.content-fixture/
-/.content-fixture.*/
+# any other compiled-content folder CONTENT_DIR may name: the fixture server's
+# (pnpm content:build-fixture; plan item FX1), its temporary folders, and any later one
+/.content-*/
