@@ -253,3 +253,199 @@ describe("the fixture server's content in CI (plan item FX1)", () => {
     expect(fixtureContentProblems(ci, mutated)).toContain(problem);
   });
 });
+
+/**
+ * Plan item LK1 (plan phase 2, section 6.3): the weekly link check saves its results to
+ * the Actions cache from `main`; the always-on content job restores them after the build,
+ * outside the workspace, copies one checked file into `.content/`, then validates. The
+ * content job never saves to the cache, and no workflow that runs for a pull request saves
+ * a link-status entry (the course-code job's Pyodide cache is another key, and stays).
+ * Empty when all of that holds.
+ */
+function linkStatusProblems(ci: string, links: string, exec: string): string[] {
+  const problems: string[] = [];
+  const restorePath = "path: ${{ runner.temp }}/link-status";
+  const content = stepsOf(jobs(ci).find((entry) => entry.id === "content")?.body ?? "");
+  const runs = (step: string, command: string) =>
+    runBlocks(step).some((block) => block.split("\n").some((line) => line.trim() === command));
+  const at = (found: (step: string) => boolean) => content.findIndex(found);
+  const build = at((step) => runs(step, "pnpm content:build"));
+  const restore = at((step) => /^\s+uses: actions\/cache\/restore@v4$/m.test(step));
+  const copy = at((step) =>
+    runBlocks(step).some((block) => block.includes("scripts/content/link-status.ts")),
+  );
+  const validate = at((step) => runs(step, "pnpm content:validate --no-exec"));
+  if (build < 0 || validate < 0)
+    problems.push("ci.yml › content: the build or the validation is gone");
+  if (restore < 0) problems.push("ci.yml › content: no restore step");
+  else {
+    if (!(build < restore)) problems.push("ci.yml › content: the restore comes before the build");
+    if (!(restore < copy && copy < validate))
+      problems.push("ci.yml › content: restore, copy and validate are not in that order");
+    const step = content[restore]!;
+    if (!step.includes(restorePath) || !/^\s+restore-keys: link-status-$/m.test(step))
+      problems.push(
+        "ci.yml › content: the restore is not from link-status- into the runner's temp",
+      );
+  }
+  const validateStep = content[validate] ?? "";
+  if (
+    /^\s+continue-on-error:/m.test(validateStep) ||
+    /^\s+if:(?! "!cancelled\(\)"$)/m.test(validateStep)
+  )
+    problems.push("ci.yml › content: the validation may be skipped or may fail");
+  // Restore only: the content job never saves (actions/cache saves in its post step), and
+  // no step of a pull request's workflows but a restore names a link-status- key.
+  if (content.some((step) => /uses: actions\/cache(\/save)?@/.test(step)))
+    problems.push("ci.yml › content: saves to the cache");
+  for (const [name, text] of [
+    ["ci.yml", ci],
+    ["content-exec.yml", exec],
+  ] as const) {
+    const saving = jobs(text)
+      .flatMap((job) => stepsOf(job.body))
+      .filter((step) => !/^\s+uses: actions\/cache\/restore@v4$/m.test(step));
+    if (saving.some((step) => /link-status-/.test(step) && /actions\/cache/.test(step)))
+      problems.push(`${name} saves a link-status entry`);
+  }
+  if (
+    /secrets\.|^\s+permissions:/m.test(jobs(ci).find((entry) => entry.id === "content")?.body ?? "")
+  )
+    problems.push("ci.yml › content: given secrets or permissions");
+  // The weekly workflow: the same path, a new key each run, from main only, no new permission.
+  if (!/^permissions:\n {2}contents: read\n {2}issues: write\n\n/m.test(links))
+    problems.push("content-links.yml: its permissions changed");
+  const linkSteps = stepsOf(jobs(links).find((entry) => entry.id === "check")?.body ?? "");
+  const save = linkSteps.find((step) => /^\s+uses: actions\/cache\/save@v4$/m.test(step));
+  const stage = linkSteps.find((step) => /^\s+id: stage$/m.test(step));
+  if (!save) problems.push("content-links.yml: the link status is not saved to the cache");
+  else {
+    if (!save.includes(restorePath)) problems.push("content-links.yml: saved under another path");
+    if (!save.includes("key: link-status-${{ github.run_id }}-${{ github.run_attempt }}"))
+      problems.push("content-links.yml: not saved under a new link-status- key");
+    if (!save.includes("steps.stage.outputs.staged == 'true'"))
+      problems.push("content-links.yml: saved without the staging step");
+  }
+  if (!stage?.includes("github.ref == 'refs/heads/main'"))
+    problems.push("content-links.yml: the link status may be saved from a branch other than main");
+  return problems;
+}
+
+describe("the link status in CI (plan item LK1)", () => {
+  const ci = workflows.find(({ name }) => name === "ci.yml")!.text;
+  const links = workflows.find(({ name }) => name === "content-links.yml")!.text;
+  const exec = workflows.find(({ name }) => name === "content-exec.yml")!.text;
+
+  it("the restore step exists, comes after the build and never saves; the weekly run saves from main", () => {
+    expect(linkStatusProblems(ci, links, exec)).toEqual([]);
+  });
+
+  const restoreStep = (text: string) =>
+    /\n {6}- name: Restore the last link status[^\n]*\n(?: {8}.*\n)+/.exec(text)![0];
+  const mutations: [string, (text: string) => string, string][] = [
+    [
+      "the restore moved before the build",
+      (text) => {
+        const step = restoreStep(text);
+        return text
+          .replace(step, "\n")
+          .replace("\n      - name: Build content\n", `${step}      - name: Build content\n`);
+      },
+      "ci.yml › content: the restore comes before the build",
+    ],
+    [
+      "the restore replaced by actions/cache, which also saves",
+      (text) => text.replace("uses: actions/cache/restore@v4", "uses: actions/cache@v4"),
+      "ci.yml › content: saves to the cache",
+    ],
+    [
+      "a save step added to the content job",
+      (text) =>
+        text.replace(
+          "uses: actions/cache/restore@v4",
+          "uses: actions/cache/restore@v4\n      - uses: actions/cache/save@v4",
+        ),
+      "ci.yml › content: saves to the cache",
+    ],
+    [
+      "a link-status save added to another CI job",
+      (text) =>
+        text.replace(
+          "      # Fails below 85% on src/server",
+          "      - uses: actions/cache/save@v4\n        with: { path: x, key: link-status-x }\n      # Fails below 85% on src/server",
+        ),
+      "ci.yml saves a link-status entry",
+    ],
+    [
+      "the restore unpacked into the workspace",
+      (text) => text.replace("path: ${{ runner.temp }}/link-status", "path: .content"),
+      "ci.yml › content: the restore is not from link-status- into the runner's temp",
+    ],
+    [
+      "the validation allowed to fail",
+      (text) =>
+        text.replace(
+          '        if: "!cancelled()"\n        run: pnpm content:validate --no-exec\n',
+          "        continue-on-error: true\n        run: pnpm content:validate --no-exec\n",
+        ),
+      "ci.yml › content: the validation may be skipped or may fail",
+    ],
+    [
+      "a secret given to the content job",
+      (text) =>
+        text.replace(
+          "restore-keys: link-status-\n",
+          "restore-keys: link-status-\n        env: { T: ${{ secrets.T }} }\n",
+        ),
+      "ci.yml › content: given secrets or permissions",
+    ],
+  ];
+  it.each(mutations)("notices %s", (_, change, problem) => {
+    const mutated = change(ci);
+    expect(mutated).not.toBe(ci);
+    expect(linkStatusProblems(mutated, links, exec)).toContain(problem);
+  });
+
+  const weekly: [string, string, string, string][] = [
+    [
+      "a permission added to the weekly workflow",
+      "  issues: write\n",
+      "  issues: write\n  actions: write\n",
+      "content-links.yml: its permissions changed",
+    ],
+    [
+      "the save allowed from any branch",
+      " && github.ref == 'refs/heads/main'",
+      "",
+      "content-links.yml: the link status may be saved from a branch other than main",
+    ],
+    [
+      "the save dropped",
+      "uses: actions/cache/save@v4",
+      "uses: actions/upload-artifact@v4",
+      "content-links.yml: the link status is not saved to the cache",
+    ],
+    [
+      "a fixed key",
+      "key: link-status-${{ github.run_id }}-${{ github.run_attempt }}",
+      "key: link-status-latest",
+      "content-links.yml: not saved under a new link-status- key",
+    ],
+  ];
+  it.each(weekly)("notices %s", (_, from, to, problem) => {
+    const mutated = links.replace(from, to);
+    expect(mutated).not.toBe(links);
+    expect(linkStatusProblems(ci, mutated, exec)).toContain(problem);
+  });
+
+  it("notices a save in the course-code workflow", () => {
+    const mutated = exec.replace(
+      "    steps:\n",
+      "    steps:\n      - uses: actions/cache/save@v4\n        with: { path: x, key: link-status-x }\n",
+    );
+    expect(mutated).not.toBe(exec);
+    expect(linkStatusProblems(ci, links, mutated)).toContain(
+      "content-exec.yml saves a link-status entry",
+    );
+  });
+});
