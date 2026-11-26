@@ -164,6 +164,11 @@ reach the database you mean.
   failed and there is no artifact, in the run's log. To run it by hand:
   `pnpm content:build && pnpm content:check-urls` (it requests some 330 external pages; the
   one measured run took 13 seconds on a laptop, and a slow site can add up to a minute).
+  Runs on `main` also save the results to the Actions cache (`link-status-<run id>-<attempt>`),
+  which pull requests' "Content rules and build" job restores for rule U4, a warning. When
+  every pull request says "no recent link status", the entry is missing (evicted after 7 days
+  unused, or the weekly run failed before writing the file): run "Content links" on `main`
+  by hand. A run on another branch saves nothing.
 
 ## Environments
 
