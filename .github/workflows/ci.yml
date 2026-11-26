@@ -59,10 +59,27 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - name: Validate all content (structure rules, no code execution)
-        run: pnpm content:validate --no-exec
+      # The build comes first (plan item LK1): it refuses an output folder that holds files
+      # but not its own marker, so the link status below can only go into a built .content/.
       - name: Build content
         run: pnpm content:build
+      # The weekly link check's results, for rule U4 (warnings only). Restore only: this job
+      # never saves to the cache, so a pull request cannot change what later runs read. The
+      # entry is unpacked outside the workspace and one checked file is copied into the build.
+      - name: Restore the last link status (restore only)
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/link-status
+          key: link-status-${{ github.run_id }}
+          restore-keys: link-status-
+      - name: Copy the link status into the build (size cap and schema check)
+        continue-on-error: true
+        run: pnpm -s exec tsx scripts/content/link-status.ts "$RUNNER_TEMP/link-status/link-status.json" .content/link-status.json
+      # Also after a failed build, so the validator's full report is always shown.
+      - name: Validate all content (structure rules, no code execution)
+        if: "!cancelled()"
+        run: pnpm content:validate --no-exec
       # The fixture server's content (plan item FX1) is held to the same rules and build.
       - name: Validate and build the fixture server's content (no code execution)
         run: |

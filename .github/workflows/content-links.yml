@@ -61,6 +61,25 @@ jobs:
             link-errors.txt
           include-hidden-files: true
           retention-days: 30
+      # Rule U4 on pull requests reads these results from the cache (plan item LK1). Saved
+      # from main only, under a new key each run; the pull-request job only restores.
+      - name: Stage the link status for the cache
+        id: stage
+        if: "!cancelled() && github.ref == 'refs/heads/main'"
+        shell: bash
+        run: |
+          if [ -f .content/link-status.json ] && [ ! -L .content/link-status.json ]; then
+            mkdir -p "$RUNNER_TEMP/link-status"
+            cp .content/link-status.json "$RUNNER_TEMP/link-status/link-status.json"
+            echo "staged=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save the link status to the cache
+        if: "!cancelled() && steps.stage.outputs.staged == 'true'"
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/link-status
+          key: link-status-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Open or update the content issue for dead links
         if: failure() && steps.links.outputs.code == '1'
         env:
