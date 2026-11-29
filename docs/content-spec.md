@@ -395,7 +395,8 @@ From the platform spec [SPEC 6, SPEC 15]:
   last check's results (rule U4): a link that was dead is a **warning** on pull requests, never
   an error, so replace it or wait for the next check. Without a recent result (missing,
   damaged or older than 14 days) the report says "no recent link status" and nothing else
-  changes. "Is free" is not checked by a machine: the host must be on the reviewed list
+  changes. `--link-status <file>` names the file; its default, `.content/link-status.json`, is
+  relative to the folder the command runs in. "Is free" is not checked by a machine: the host must be on the reviewed list
   `content/validation/hosts.json`.
 
 ## 9. Gaps: what the sources do not settle

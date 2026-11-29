@@ -168,7 +168,12 @@ reach the database you mean.
   which pull requests' "Content rules and build" job restores for rule U4, a warning. When
   every pull request says "no recent link status", the entry is missing (evicted after 7 days
   unused, or the weekly run failed before writing the file): run "Content links" on `main`
-  by hand. A run on another branch saves nothing.
+  by hand. A run on another branch saves nothing. The validator reads the file at
+  `.content/link-status.json` relative to the folder it runs in (`--link-status` names
+  another). A file over 1 MiB is refused: today's 327 links make about 117 kB, so that is about
+  2,900 links. If the copy step in CI says "not copied" while a weekly run did save an entry,
+  look at the size of `link-status.json` in that run's artifact; past the cap, raise
+  `maxLinkStatusBytes` in `src/content/link-status.ts` in a pull request.
 
 ## Environments
 
