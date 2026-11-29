@@ -615,22 +615,30 @@ dropdb career_coach_scratch_test
    **How to ask for one email** (a request straight to Auth.js's endpoint, as a script would).
    The first argument is the email address; the rest go to `curl`: add
    `-H 'X-Forwarded-For: …'` where an item says so, and `-4` or `-6` to force IPv4 or IPv6.
-   It needs `curl` and `node` on your machine (`node` reads the CSRF token). Edit the first
-   line to your host, paste the block, and give every call an address you have not used
-   before (the examples use `+1`, `+2` after the name; write your own, at a mailbox you
-   own):
+   It needs `curl` and `node` on your machine (`node` reads the CSRF token). It writes a
+   cookie file named `jar` in the current folder: run it in an empty scratch folder and
+   delete the file afterwards. Edit the first line to your host, then paste the block. It
+   only defines the function and sends nothing:
 
    ```bash
    H=https://<host>
    ask() {
-     E=$1; shift
+     E=${1:?give the email address first}; shift
      T=$(curl -s -c jar -b jar $H/api/auth/csrf | node -pe 'JSON.parse(require("fs").readFileSync(0)).csrfToken')
      curl -s -o /dev/null -b jar -c jar -w '%{http_code} %{redirect_url}\n' "$@" \
        --data-urlencode email="$E" --data-urlencode csrfToken=$T \
        --data-urlencode callbackUrl=/en $H/api/auth/signin/resend
    }
-   ask you+1@example.com -4                                   # one request over IPv4, no header of your own
-   ask you+2@example.com -4 -H 'X-Forwarded-For: 192.0.2.1'   # the same, with a forged value
+   ```
+
+   Each call sends a real email, so type them one at a time, never paste them together, and
+   give every call an address you have not used before at a mailbox you own (the first
+   shows a request over IPv4 with no header of your own, the second the same with a forged
+   value):
+
+   ```bash
+   ask <your-mailbox>+1@<your-domain> -4
+   ask <your-mailbox>+2@<your-domain> -4 -H 'X-Forwarded-For: 192.0.2.1'
    ```
 
    A host that cannot be reached prints `000` (and `node` may print a stack trace, because
@@ -639,27 +647,35 @@ dropdb career_coach_scratch_test
    `*.vercel.app` address. If `ask` gets anything there other than the two 302s below, stop
    and record what it returned.
 
-   - **Accepted** is `302 …/api/auth/verify-request?…`. **Refused** is `302 …/sign-in?error=…`.
-     Any failure to send looks the same as a refusal, so confirm the machine's refusal once
-     through the sign-in form in a browser on that machine. It shows "Too many sign-in
-     requests from your network. Try again after HH:MM."
+   - **Accepted** is `302 …/api/auth/verify-request?…`. **Refused** is
+     `302 …/sign-in?error=Configuration`, which is what the limit gives through this endpoint.
+     Any other `error=` value (for example `MissingCSRF`, when the token request failed) is
+     not a refusal: fix what failed and repeat that request. A failure to send gives the
+     same `Configuration`, so confirm the machine's refusal once through the sign-in form in
+     a browser on that machine. It shows "Too many sign-in requests from your network. Try
+     again after HH:MM."
+   - The counts assume the default limits: check that `SIGN_IN_LIMITS` is unset on that
+     stage (or use its `ip-hour` value plus one in place of eleven), and start in an hour in
+     which this machine has made no earlier sign-in requests.
    - Use a **fresh email address for every request**: a reused address is dropped silently
      after the third email in 15 minutes. That still looks accepted and still counts for the
      client, so it does not falsify the check, but no email arrives; fresh addresses keep what
      you see honest.
    - Do the whole check **within one clock hour**, before the time the refusal names. The
-     windows are fixed clock hours, so after the hour turns a request is accepted whatever
-     the header holds, and the check would pass falsely.
+     windows are fixed clock hours as UTC counts them, and the time the refusal names is
+     the end of the window, so after the hour turns a request is accepted whatever the
+     header holds, and the check would pass falsely.
 
    The check passes only if **all** of these hold. Items 1 to 3 are done once over IPv4
    (`-4`, and a second network that reaches the site over IPv4) and once over IPv6 (`-6`)
    where the host serves both:
    1. From one machine, ask until the eleventh request in the hour is refused, and confirm the
-      refusal through the form. On a machine with both IPv4 and IPv6 the browser may reach the
-      site over the other family, where this machine is not yet refused, and show the
-      check-email page: that is not a failure. "Ten accepted, the eleventh refused" from `ask`
-      is itself the signature of the limit, because a send failure would not begin at exactly
-      the eleventh.
+      refusal through the form. On a machine with both IPv4 and IPv6 the browser may connect
+      over the other address family, where this machine is not yet refused, and show the
+      check-email page. That submission counts as one request in that family's count, so that
+      family's pass will see one fewer accepted before its refusal. Confirm through the form
+      after that family's pass has also been refused in the same clock hour: then the form
+      must show the refusal whichever family the browser uses.
    2. From that refused machine, send `X-Forwarded-For` with (a) another bare IPv4 address,
       (b) a bare IPv6 address, (c) two addresses joined by a comma, and (d) the header twice
       (`-H 'X-Forwarded-For: 192.0.2.1' -H 'X-Forwarded-For: 198.51.100.1'`). All four must
@@ -679,6 +695,8 @@ dropdb career_coach_scratch_test
    5. `SENTRY_DSN` must be set on that stage for the check (required, not optional), and no
       "Sign-in emails: a request without one client address was counted in the shared
       bucket" warning appears in Sentry in that clock hour, including before the check began.
+      Look at the stage's own environment in Sentry (its `SENTRY_ENVIRONMENT`), since stages
+      may share a project.
       The warning is sent only for the first such request in each clock hour, so one that
       appeared earlier in the hour hides the check's own: if one did, wait for the next clock
       hour and start again. With none, the value arrived as one bare address every time.
