@@ -10,6 +10,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  lstatSync,
   openSync,
   readSync,
   realpathSync,
@@ -22,16 +23,22 @@ import {
   type LinkStatus,
 } from "../../src/content/link-status";
 
-/** The text of a regular file of at most the cap, never through a symlink; else null. */
+/**
+ * The text of a regular file of at most the cap, in valid UTF-8, never through a symlink;
+ * else null. Opened without waiting, so a named pipe is refused at once, not read.
+ */
 function readCapped(file: string): string | null {
   let fd: number | undefined;
   try {
-    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > maxLinkStatusBytes) return null;
     const buffer = Buffer.alloc(maxLinkStatusBytes + 1);
     const length = readSync(fd, buffer, 0, buffer.length, 0);
-    return length > maxLinkStatusBytes ? null : buffer.subarray(0, length).toString("utf8");
+    if (length > maxLinkStatusBytes) return null;
+    // A byte-order mark is kept, so JSON.parse refuses it and what is copied is the bytes read.
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    return decoder.decode(buffer.subarray(0, length));
   } catch {
     return null;
   } finally {
@@ -47,7 +54,13 @@ export function readLinkStatus(file: string, now: Date): LinkStatus | null {
 
 /** Copies the restored file when it passes; says what happened in one line. Never throws. */
 export function copyLinkStatus(from: string, to: string, now: Date): string {
-  if (!existsSync(from)) return "no restored link status (no cache entry): nothing copied";
+  let restored = true;
+  try {
+    restored = lstatSync(from, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    // Not a missing file: the checks below refuse it.
+  }
+  if (!restored) return "no restored link status (no cache entry): nothing copied";
   const text = readCapped(from);
   const status = text === null ? null : parseLinkStatus(text, now);
   if (text === null || status === null)

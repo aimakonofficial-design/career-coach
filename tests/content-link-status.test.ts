@@ -4,6 +4,7 @@
  * gate: missing, damaged, oversized or old, it gives one information line and no
  * warning, and nothing in it can add an error or change the exit code.
  */
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
   mkdirSync,
@@ -40,6 +41,48 @@ const tempDir = () => {
 afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+/** A named pipe: opening it to read waits for a writer, so a reader that does would hang. */
+function fifo(): string {
+  const file = path.join(tempDir(), "link-status.json");
+  execFileSync("mkfifo", [file]);
+  return file;
+}
+
+/**
+ * Runs `code` (an ES module body with `m`, the module at `modulePath`) in its own Node
+ * process, killed after 15 seconds: a read that blocks fails the test instead of hanging it.
+ */
+function inChild(modulePath: string, code: string): string {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--input-type=module",
+      "-e",
+      `const m = await import(${JSON.stringify(modulePath)});\n${code}`,
+    ],
+    { cwd: repo, encoding: "utf8", timeout: 15_000 },
+  );
+  expect(result.signal, "the child was stopped: it hung").toBeNull();
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout.trim();
+}
+const statusModule = path.join(repo, "scripts/content/link-status.ts");
+const validateModule = path.join(repo, "scripts/content/validate.ts");
+/**
+ * A valid report with one byte that is not UTF-8 inside a string (a result's `detail`):
+ * decoded leniently it would still parse, with U+FFFD in place of the byte.
+ */
+const notUtf8 = (content: string) => {
+  const at = content.indexOf('"404"') + 2;
+  return Buffer.concat([
+    Buffer.from(content.slice(0, at)),
+    Buffer.from([0xff]),
+    Buffer.from(content.slice(at)),
+  ]);
+};
 
 /** A private copy of the fixture tree, as tests/content-discover.test.ts makes one. */
 function tree(): string {
@@ -145,6 +188,27 @@ describe("readLinkStatus", () => {
     writeFileSync(big, text(padded));
     expect(readLinkStatus(big, now)).toBeNull();
   });
+
+  it("is null for bytes that are not UTF-8", () => {
+    const file = path.join(tempDir(), "link-status.json");
+    const content = text(report(now, [{ url, state: "dead" }]));
+    writeFileSync(file, notUtf8(content));
+    // Decoded leniently, it is a valid report: only the strict decoding refuses it.
+    expect(parseLinkStatus(readFileSync(file, "utf8"), now)).not.toBeNull();
+    expect(readLinkStatus(file, now)).toBeNull();
+    // A byte-order mark is not dropped silently either, so a copy is always the bytes read.
+    writeFileSync(file, `﻿${content}`);
+    expect(readLinkStatus(file, now)).toBeNull();
+  });
+
+  it("is null for a named pipe, at once", { timeout: 30_000 }, () => {
+    const file = fifo();
+    const out = inChild(
+      statusModule,
+      `console.log(JSON.stringify(m.readLinkStatus(${JSON.stringify(file)}, new Date())));`,
+    );
+    expect(out).toBe("null");
+  });
 });
 
 describe("rule U4", () => {
@@ -242,6 +306,24 @@ describe("the validator with a link status", () => {
     );
   });
 
+  it(
+    "a named pipe as --link-status gives the information line, at once",
+    { timeout: 30_000 },
+    () => {
+      const file = fifo();
+      const root = tree();
+      const out = inChild(
+        validateModule,
+        [
+          "const parse = async (texts) => texts.map(() => ({ asserts: 1, nested: [] }));",
+          `const r = await m.run(["--root", ${JSON.stringify(root)}, "--no-exec", "--link-status", ${JSON.stringify(file)}], parse);`,
+          "console.log(r.exitCode, r.output.includes('no recent link status'));",
+        ].join("\n"),
+      );
+      expect(out).toBe("0 true");
+    },
+  );
+
   it("refuses an empty --link-status", async () => {
     const result = await run(["--root", tree(), "--no-exec", "--link-status", ""], noPython);
     expect(result).toMatchObject({ exitCode: 2 });
@@ -282,10 +364,27 @@ describe("copyLinkStatus (the pull-request job's copy from the restored cache)",
       },
       "not copied",
     ],
+    ["a symlink to nothing", (from: string) => symlinkSync(`${from}.gone`, from), "not copied"],
+    [
+      "bytes that are not UTF-8",
+      (from: string) => writeFileSync(from, notUtf8(text(report(now, [{ url, state: "dead" }])))),
+      "not copied",
+    ],
   ])("does not copy %s, and does not throw", (_, make, said) => {
     const { from, to } = setUp();
     make(from);
     expect(copyLinkStatus(from, to, now)).toContain(said);
+    expect(() => readFileSync(to)).toThrow();
+  });
+
+  it("does not copy a named pipe, at once", { timeout: 30_000 }, () => {
+    const from = fifo();
+    const to = path.join(tempDir(), "link-status.json");
+    const out = inChild(
+      statusModule,
+      `console.log(m.copyLinkStatus(${JSON.stringify(from)}, ${JSON.stringify(to)}, new Date()));`,
+    );
+    expect(out).toContain("not copied");
     expect(() => readFileSync(to)).toThrow();
   });
 

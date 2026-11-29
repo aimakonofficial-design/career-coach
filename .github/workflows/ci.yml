@@ -50,6 +50,8 @@ jobs:
   content:
     name: Content rules and build
     runs-on: ubuntu-latest
+    # About a minute normally; a step that hangs must not run for six hours.
+    timeout-minutes: 15
     # Every structure rule on every pull request, and the build. No course code runs here.
     steps:
       - uses: actions/checkout@v4
@@ -62,10 +64,14 @@ jobs:
       # The build comes first (plan item LK1): it refuses an output folder that holds files
       # but not its own marker, so the link status below can only go into a built .content/.
       - name: Build content
+        id: build
         run: pnpm content:build
       # The weekly link check's results, for rule U4 (warnings only). Restore only: this job
-      # never saves to the cache, so a pull request cannot change what later runs read. The
-      # entry is unpacked outside the workspace and one checked file is copied into the build.
+      # never saves to the cache. What contains the risk is that only a job on main can write
+      # an entry a pull request reads, this job holds no secret and only contents: read, and
+      # what passes the copy's checks can only add or remove warnings. Restoring into the
+      # runner's temp folder keeps an honest archive out of the workspace; a crafted archive
+      # may be able to write elsewhere in the job (not verified).
       - name: Restore the last link status (restore only)
         uses: actions/cache/restore@v4
         continue-on-error: true
@@ -76,9 +82,10 @@ jobs:
       - name: Copy the link status into the build (size cap and schema check)
         continue-on-error: true
         run: pnpm -s exec tsx scripts/content/link-status.ts "$RUNNER_TEMP/link-status/link-status.json" .content/link-status.json
-      # Also after a failed build, so the validator's full report is always shown.
+      # When everything before it passed, or when the build itself failed (so the full report
+      # is still shown, as when validation ran first); at no other time.
       - name: Validate all content (structure rules, no code execution)
-        if: "!cancelled()"
+        if: "!cancelled() && (success() || steps.build.outcome == 'failure')"
         run: pnpm content:validate --no-exec
       # The fixture server's content (plan item FX1) is held to the same rules and build.
       - name: Validate and build the fixture server's content (no code execution)
