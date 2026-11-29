@@ -10,9 +10,11 @@ import { parseArgs } from "node:util";
 import { assertPlacementRules, type ParseTests } from "../../src/content/assert-placement";
 import { findDuplicateKeys } from "../../src/content/json";
 import { parseHostList, type HostList } from "../../src/content/host-list";
+import { linkStatusRule } from "../../src/content/link-status";
 import { structureRules } from "../../src/content/rules";
 import { discover, loadSchemas } from "./discover";
 import { executionRules, loadNotExecuted } from "./execute";
+import { readLinkStatus } from "./link-status";
 import { PyodidePool } from "./pyodide-pool";
 import { parseTestsWithPython } from "./python-parse";
 import { buildReport, formatReport, type Execution, type Report } from "./report";
@@ -25,18 +27,31 @@ export type ValidateOptions = {
   exec: boolean;
   /** Rule X10's parser; Python's own unless a test replaces it. */
   parse?: ParseTests;
+  /** The weekly link check's results (rule U4); not read when unset. */
+  linkStatus?: string;
 };
 
 export async function validateContent(options: ValidateOptions): Promise<Report> {
   const { tree, findings } = discover(options.root, loadSchemas(options.root, options.schemas), {
     course: options.course,
   });
-  const all = [...findings, ...structureRules(tree, { hostList: loadHostList(options.root) })];
+  const hostList = loadHostList(options.root);
+  const all = [...findings, ...structureRules(tree, { hostList })];
+  // Rule U4: warnings only. A missing, damaged or old file adds none (plan phase 2, 6.3).
+  const status =
+    options.linkStatus === undefined ? undefined : readLinkStatus(options.linkStatus, new Date());
+  all.push(...linkStatusRule(tree, hostList, status ?? null));
   // X10 parses the tests with Python and runs none of them, so --no-exec keeps it.
   const placement = await assertPlacementRules(tree, options.parse ?? parseTestsWithPython);
   all.push(...placement.findings);
   const report = (execution: Execution) =>
-    buildReport(tree.courses.length, all, execution, placement.checked);
+    buildReport(
+      tree.courses.length,
+      all,
+      execution,
+      placement.checked,
+      status === undefined ? undefined : (status?.checkedAt ?? null),
+    );
   if (!options.exec) return report({ status: "skipped" });
 
   const notExecuted = loadNotExecuted(options.root);
@@ -58,6 +73,8 @@ const usage = `Usage: pnpm content:validate [options]
   --json          print the report as JSON
   --root <dir>    content folder to check (default: content)
   --schemas <dir> schemas folder (default: the content folder's own schemas)
+  --link-status <file>  the last link check's results, for rule U4 (warnings only;
+                  default: .content/link-status.json)
   --help          show this text
 Exit codes: 0 no errors · 1 content has errors · 2 the validator could not run`;
 
@@ -91,6 +108,7 @@ export async function run(argv: string[], parse?: ParseTests): Promise<RunResult
         course: { type: "string" },
         root: { type: "string", default: "content" },
         schemas: { type: "string" },
+        "link-status": { type: "string", default: ".content/link-status.json" },
         "no-exec": { type: "boolean", default: false },
         json: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
@@ -109,8 +127,11 @@ export async function run(argv: string[], parse?: ParseTests): Promise<RunResult
       );
     }
     if (values.course === "") throw new Error("--course needs a course id");
+    if (values["link-status"] === "") throw new Error("--link-status needs a file");
+    const linkStatus = path.resolve(values["link-status"]);
     const exec = !values["no-exec"];
-    const report = await validateContent({ root, schemas, course: values.course, exec, parse });
+    const { course } = values;
+    const report = await validateContent({ root, schemas, course, exec, parse, linkStatus });
     return {
       output: values.json ? JSON.stringify(report, null, 2) : formatReport(report),
       exitCode: report.ok ? 0 : 1,

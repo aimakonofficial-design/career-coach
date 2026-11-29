@@ -253,3 +253,356 @@ describe("the fixture server's content in CI (plan item FX1)", () => {
     expect(fixtureContentProblems(ci, mutated)).toContain(problem);
   });
 });
+
+/**
+ * Plan item LK1 (plan phase 2, section 6.3): the weekly link check saves its results to
+ * the Actions cache from `main`; the always-on content job builds, restores them outside
+ * the workspace, copies one checked file into `.content/`, then validates. Whole steps are
+ * pinned, as tests/ci-skipped-tests.test.ts pins the Playwright gate's: comment and blank
+ * lines aside, a step that differs in any line is a problem.
+ */
+const pinnedStep = (...lines: string[]) =>
+  lines.map((line, i) => (i === 0 ? `      - ${line}` : `        ${line}`)).join("\n");
+/** The steps of a job without comment and blank lines, each as `pinnedStep` writes one. */
+const cleanSteps = (body: string) =>
+  stepsOf(body).map((step) =>
+    step
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.trim().startsWith("#"))
+      .join("\n"),
+  );
+const linkStatusPath = "path: ${{ runner.temp }}/link-status";
+/** "Content rules and build", from the build to the validation, exactly. */
+const contentSteps = [
+  pinnedStep("name: Build content", "id: build", "run: pnpm content:build"),
+  pinnedStep(
+    "name: Restore the last link status (restore only)",
+    "uses: actions/cache/restore@v4",
+    "continue-on-error: true",
+    "with:",
+    `  ${linkStatusPath}`,
+    "  key: link-status-${{ github.run_id }}",
+    "  restore-keys: link-status-",
+  ),
+  pinnedStep(
+    "name: Copy the link status into the build (size cap and schema check)",
+    "continue-on-error: true",
+    'run: pnpm -s exec tsx scripts/content/link-status.ts "$RUNNER_TEMP/link-status/link-status.json" .content/link-status.json',
+  ),
+  // When everything before it passed, or when the build itself failed; at no other time.
+  pinnedStep(
+    "name: Validate all content (structure rules, no code execution)",
+    `if: "!cancelled() && (success() || steps.build.outcome == 'failure')"`,
+    "run: pnpm content:validate --no-exec",
+  ),
+];
+/** The weekly workflow's two steps, exactly: from main only, under a new key each run. */
+const weeklySteps = [
+  pinnedStep(
+    "name: Stage the link status for the cache",
+    "id: stage",
+    `if: "!cancelled() && github.ref == 'refs/heads/main'"`,
+    "shell: bash",
+    "run: |",
+    "  if [ -f .content/link-status.json ] && [ ! -L .content/link-status.json ]; then",
+    '    mkdir -p "$RUNNER_TEMP/link-status"',
+    '    cp .content/link-status.json "$RUNNER_TEMP/link-status/link-status.json"',
+    '    echo "staged=true" >> "$GITHUB_OUTPUT"',
+    "  fi",
+  ),
+  pinnedStep(
+    "name: Save the link status to the cache",
+    `if: "!cancelled() && steps.stage.outputs.staged == 'true'"`,
+    "uses: actions/cache/save@v4",
+    "continue-on-error: true",
+    "with:",
+    `  ${linkStatusPath}`,
+    "  key: link-status-${{ github.run_id }}-${{ github.run_attempt }}",
+  ),
+];
+const usesCache = /^\s+(?:- )?uses: actions\/cache(?:\/(?:save|restore))?@/m;
+
+/** Empty when all of the above holds. `all` is every workflow file, by name. */
+function linkStatusProblems(all: Map<string, string>): string[] {
+  const problems: string[] = [];
+  const ci = all.get("ci.yml") ?? "";
+  const links = all.get("content-links.yml") ?? "";
+  const contentJob = jobs(ci).find((entry) => entry.id === "content")?.body ?? "";
+  const content = cleanSteps(contentJob);
+  const from = content.indexOf(contentSteps[0]!);
+  if (
+    from < 0 ||
+    JSON.stringify(content.slice(from, from + contentSteps.length)) !== JSON.stringify(contentSteps)
+  )
+    problems.push(
+      "ci.yml › content: the steps from the build to the validation are not the pinned ones",
+    );
+  // A job that hangs (a read that waits, a stalled download) must not run for six hours.
+  if (!/^ {4}timeout-minutes: 15$/m.test(contentJob))
+    problems.push("ci.yml › content: no timeout-minutes: 15");
+  // Restore only: no other cache step in the job (actions/cache saves in its post step).
+  if (content.filter((step) => usesCache.test(step)).length !== 1)
+    problems.push("ci.yml › content: a cache step besides the restore");
+  if (/secrets\.|^ {4}permissions:|^ {4}env:/m.test(contentJob))
+    problems.push("ci.yml › content: given secrets, permissions or env");
+  // The weekly workflow: its permissions as they were, the two steps exactly, one save.
+  if (!/^permissions:\n {2}contents: read\n {2}issues: write\n\n/m.test(links))
+    problems.push("content-links.yml: its permissions changed");
+  const weekly = cleanSteps(jobs(links).find((entry) => entry.id === "check")?.body ?? "");
+  const stage = weekly.indexOf(weeklySteps[0]!);
+  if (stage < 0 || weekly[stage + 1] !== weeklySteps[1])
+    problems.push("content-links.yml: the stage and save steps are not the pinned ones");
+  if (weekly.filter((step) => usesCache.test(step)).length !== 1)
+    problems.push("content-links.yml: not exactly one cache step");
+  // No other step of any workflow names a link-status- key or saves one: a cache step that
+  // may save must name a key that does not start with "link".
+  for (const [name, text] of all) {
+    for (const job of jobs(text)) {
+      for (const step of cleanSteps(job.body)) {
+        if (step === contentSteps[1] || step === weeklySteps[1]) continue;
+        if (step.includes("link-status-"))
+          problems.push(`${name} › ${job.id}: names a link-status- key`);
+        else if (
+          /uses: actions\/cache(?:\/save)?@/.test(step) &&
+          !/^\s+key: (?!link)[A-Za-z]/m.test(step)
+        )
+          problems.push(`${name} › ${job.id}: a cache save whose key may be a link-status- one`);
+      }
+    }
+  }
+  return problems;
+}
+
+describe("the link status in CI (plan item LK1)", () => {
+  const all = new Map(workflows.map(({ name, text }) => [name, text]));
+  const ci = all.get("ci.yml")!;
+  const links = all.get("content-links.yml")!;
+  const exec = all.get("content-exec.yml")!;
+  const pinned =
+    "ci.yml › content: the steps from the build to the validation are not the pinned ones";
+  const weeklyPinned = "content-links.yml: the stage and save steps are not the pinned ones";
+  const withFile = (name: string, text: string) => new Map([...all, [name, text]]);
+
+  it("the restore step exists, comes after the build and never saves; the weekly run saves from main", () => {
+    expect(all.size).toBeGreaterThanOrEqual(5);
+    expect(linkStatusProblems(all)).toEqual([]);
+  });
+
+  const restore = "      - name: Restore the last link status (restore only)\n";
+  const ciMutations: [string, (text: string) => string, string][] = [
+    [
+      "the restore moved before the build",
+      (text) => {
+        const step = /\n {6}- name: Restore the last link status[^\n]*\n(?: {8}.*\n)+/.exec(
+          text,
+        )![0];
+        return text
+          .replace(step, "\n")
+          .replace("\n      - name: Build content\n", `${step}      - name: Build content\n`);
+      },
+      pinned,
+    ],
+    [
+      "the restore replaced by actions/cache, which also saves",
+      (text) => text.replace("uses: actions/cache/restore@v4", "uses: actions/cache@v4"),
+      pinned,
+    ],
+    [
+      "a save step added to the content job",
+      (text) =>
+        text.replace(
+          restore,
+          `      - uses: actions/cache/save@v4\n        with: { path: x, key: x }\n${restore}`,
+        ),
+      "ci.yml › content: a cache step besides the restore",
+    ],
+    [
+      "the restore unpacked into the workspace",
+      (text) => text.replace("path: ${{ runner.temp }}/link-status", "path: .content"),
+      pinned,
+    ],
+    [
+      "the restore allowed to fail no more",
+      (text) =>
+        text.replace(
+          `uses: actions/cache/restore@v4\n        continue-on-error: true\n`,
+          "uses: actions/cache/restore@v4\n",
+        ),
+      pinned,
+    ],
+    [
+      "the copy allowed to fail no more",
+      (text) =>
+        text.replace(
+          "(size cap and schema check)\n        continue-on-error: true\n",
+          "(size cap and schema check)\n",
+        ),
+      pinned,
+    ],
+    [
+      "the copy written elsewhere",
+      (text) =>
+        text.replace(
+          'link-status.json" .content/link-status.json',
+          'link-status.json" scripts/content/validate.ts',
+        ),
+      pinned,
+    ],
+    [
+      "the validation allowed to fail",
+      (text) =>
+        text.replace(
+          "        run: pnpm content:validate --no-exec\n",
+          "        continue-on-error: true\n        run: pnpm content:validate --no-exec\n",
+        ),
+      pinned,
+    ],
+    [
+      "the validation run after any failure",
+      (text) =>
+        text.replace(
+          `if: "!cancelled() && (success() || steps.build.outcome == 'failure')"`,
+          `if: "!cancelled()"`,
+        ),
+      pinned,
+    ],
+    [
+      "the validation's command changed",
+      (text) =>
+        text.replace(
+          "        run: pnpm content:validate --no-exec\n",
+          "        run: pnpm content:validate --no-exec || true\n",
+        ),
+      pinned,
+    ],
+    [
+      "the validation given env",
+      (text) =>
+        text.replace(
+          "        run: pnpm content:validate --no-exec\n",
+          "        env: { X: y }\n        run: pnpm content:validate --no-exec\n",
+        ),
+      pinned,
+    ],
+    [
+      "the validation given a shell",
+      (text) =>
+        text.replace(
+          "        run: pnpm content:validate --no-exec\n",
+          "        shell: bash\n        run: pnpm content:validate --no-exec\n",
+        ),
+      pinned,
+    ],
+    ["the build's id dropped", (text) => text.replace("        id: build\n", ""), pinned],
+    [
+      "the content job's timeout dropped",
+      (text) => text.replace("    timeout-minutes: 15\n", ""),
+      "ci.yml › content: no timeout-minutes: 15",
+    ],
+    [
+      "a secret given to the content job",
+      (text) =>
+        text.replace(
+          "restore-keys: link-status-\n",
+          "restore-keys: link-status-\n        env: { T: ${{ secrets.T }} }\n",
+        ),
+      "ci.yml › content: given secrets, permissions or env",
+    ],
+    [
+      "a link-status save added to another CI job",
+      (text) =>
+        text.replace(
+          "      # Fails below 85% on src/server",
+          "      - uses: actions/cache/save@v4\n        with: { path: x, key: link-status-x }\n      # Fails below 85% on src/server",
+        ),
+      "ci.yml › unit: names a link-status- key",
+    ],
+  ];
+  it.each(ciMutations)("notices %s", (_, change, problem) => {
+    const mutated = change(ci);
+    expect(mutated).not.toBe(ci);
+    expect(linkStatusProblems(withFile("ci.yml", mutated))).toContain(problem);
+  });
+
+  const stageIf = `if: "!cancelled() && github.ref == 'refs/heads/main'"`;
+  const weeklyMutations: [string, string, string, string][] = [
+    [
+      "a permission added",
+      "  issues: write\n",
+      "  issues: write\n  actions: write\n",
+      "content-links.yml: its permissions changed",
+    ],
+    ["the main condition dropped", stageIf, `if: "!cancelled()"`, weeklyPinned],
+    [
+      "the main condition moved into a comment",
+      `        ${stageIf}\n`,
+      `        # ${stageIf}\n`,
+      weeklyPinned,
+    ],
+    [
+      "the main condition made always true",
+      stageIf,
+      `if: "!cancelled() && (github.ref == 'refs/heads/main' || true)"`,
+      weeklyPinned,
+    ],
+    [
+      "the main condition widened",
+      stageIf,
+      `if: "!cancelled() && github.ref == 'refs/heads/main' || github.ref != ''"`,
+      weeklyPinned,
+    ],
+    [
+      "the save made unconditional",
+      `        if: "!cancelled() && steps.stage.outputs.staged == 'true'"\n`,
+      "",
+      weeklyPinned,
+    ],
+    [
+      "the save dropped",
+      "uses: actions/cache/save@v4",
+      "uses: actions/upload-artifact@v4",
+      weeklyPinned,
+    ],
+    [
+      "a fixed key",
+      "key: link-status-${{ github.run_id }}-${{ github.run_attempt }}",
+      "key: link-status-latest",
+      weeklyPinned,
+    ],
+    [
+      "a second save",
+      "      - name: Open or update the content issue for dead links\n",
+      "      - uses: actions/cache/save@v4\n        with: { path: x, key: other }\n      - name: Open or update the content issue for dead links\n",
+      "content-links.yml: not exactly one cache step",
+    ],
+  ];
+  it.each(weeklyMutations)("notices %s", (_, from, to, problem) => {
+    const mutated = links.replace(from, to);
+    expect(mutated).not.toBe(links);
+    expect(linkStatusProblems(withFile("content-links.yml", mutated))).toContain(problem);
+  });
+
+  it.each([
+    ["content-exec.yml", "content-exec.yml › exec: names a link-status- key", "key: link-status-x"],
+    [
+      "content-exec.yml",
+      "content-exec.yml › exec: a cache save whose key may be a link-status- one",
+      "key: ${{ format('link-{0}', 'status') }}-x",
+    ],
+  ])("notices a save in %s (%s)", (name, problem, key) => {
+    const mutated = exec.replace(
+      "    steps:\n",
+      `    steps:\n      - uses: actions/cache/save@v4\n        with:\n          path: x\n          ${key}\n`,
+    );
+    expect(mutated).not.toBe(exec);
+    expect(linkStatusProblems(withFile(name, mutated))).toContain(problem);
+  });
+
+  it("notices a link-status save in a workflow file it has never seen", () => {
+    const extra =
+      "name: x\non: [pull_request]\njobs:\n  sneak:\n    steps:\n      - uses: actions/cache@v4\n        with: { path: x, key: link-status-x }\n";
+    expect(linkStatusProblems(withFile("new.yml", extra))).toContain(
+      "new.yml › sneak: names a link-status- key",
+    );
+  });
+});

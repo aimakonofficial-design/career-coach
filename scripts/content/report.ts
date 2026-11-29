@@ -16,6 +16,8 @@ export type Report = {
   execution: Execution;
   /** Exercise tests (one per locale) checked by rule X10; null when Python could not start. */
   testsChecked: number | null;
+  /** Rule U4: the day of the link check read, null for none recent; absent when not read. */
+  linkStatus?: string | null;
 };
 
 export type Execution =
@@ -28,6 +30,7 @@ export function buildReport(
   findings: readonly Finding[],
   execution: Execution,
   testsChecked: number | null,
+  linkStatus?: string | null,
 ): Report {
   const sorted = sortFindings(findings);
   const counts = countFindings(sorted);
@@ -39,6 +42,7 @@ export function buildReport(
     lessonsPending: sorted.filter(isPending).map((f) => f.course ?? ""),
     execution,
     testsChecked,
+    ...(linkStatus === undefined ? {} : { linkStatus }),
   };
 }
 
@@ -90,6 +94,15 @@ export function formatReport(report: Report): string {
       : `Code execution: ${report.execution.executed} executed · ` +
           `${report.execution.notExecuted} not executed (needs runner, or marked not runnable) · ` +
           `${report.execution.failed} failed`,
+  );
+  if (report.linkStatus !== undefined) {
+    lines.push(
+      report.linkStatus === null
+        ? "Link status (U4): no recent link status; dead links are not shown."
+        : `Link status (U4): from the link check of ${report.linkStatus}.`,
+    );
+  }
+  lines.push(
     `${plural(report.courses, "course")} checked · ${plural(counts.error, "error")} · ` +
       `${plural(counts.warning, "warning")} · ${counts.info} info`,
     report.ok ? "OK: no errors." : "FAILED: fix the errors above.",

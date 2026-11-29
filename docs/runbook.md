@@ -164,6 +164,16 @@ reach the database you mean.
   failed and there is no artifact, in the run's log. To run it by hand:
   `pnpm content:build && pnpm content:check-urls` (it requests some 330 external pages; the
   one measured run took 13 seconds on a laptop, and a slow site can add up to a minute).
+  Runs on `main` also save the results to the Actions cache (`link-status-<run id>-<attempt>`),
+  which pull requests' "Content rules and build" job restores for rule U4, a warning. When
+  every pull request says "no recent link status", the entry is missing (evicted after 7 days
+  unused, or the weekly run failed before writing the file): run "Content links" on `main`
+  by hand. A run on another branch saves nothing. The validator reads the file at
+  `.content/link-status.json` relative to the folder it runs in (`--link-status` names
+  another). A file over 1 MiB is refused: today's 327 links make about 117 kB, so that is about
+  2,900 links. If the copy step in CI says "not copied" while a weekly run did save an entry,
+  look at the size of `link-status.json` in that run's artifact; past the cap, raise
+  `maxLinkStatusBytes` in `src/content/link-status.ts` in a pull request.
 
 ## Environments
 

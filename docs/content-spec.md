@@ -391,7 +391,12 @@ From the platform spec [SPEC 6, SPEC 15]:
 - "Every URL responds" is checked by `pnpm content:check-urls`, which the "Content links"
   workflow runs every Monday and when content changes on `main`, never on a pull request.
   A link is dead when its page answers 404 or 410 or its host does not exist; a site that
-  refuses an automated request is reported as unverified, not dead. "Is free" is not checked by a machine: the host must be on the reviewed list
+  refuses an automated request is reported as unverified, not dead. The validator reads the
+  last check's results (rule U4): a link that was dead is a **warning** on pull requests, never
+  an error, so replace it or wait for the next check. Without a recent result (missing,
+  damaged or older than 14 days) the report says "no recent link status" and nothing else
+  changes. `--link-status <file>` names the file; its default, `.content/link-status.json`, is
+  relative to the folder the command runs in. "Is free" is not checked by a machine: the host must be on the reviewed list
   `content/validation/hosts.json`.
 
 ## 9. Gaps: what the sources do not settle
