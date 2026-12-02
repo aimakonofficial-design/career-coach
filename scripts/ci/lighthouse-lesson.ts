@@ -7,7 +7,8 @@ import "dotenv/config";
 import { type ChildProcess, spawn } from "node:child_process";
 import { connect } from "node:net";
 import { withTestDatabase } from "../../e2e/database";
-import { CONFIG, lessonLighthouse, LHCI, SESSION_DATABASE } from "./lighthouse-session";
+import { SESSION_DATABASE } from "./lighthouse-session";
+import { CONFIG, lessonLighthouse, LHCI } from "./lighthouse-step";
 
 // Anything that answers on the port, or does not say in two seconds, counts as taken.
 const portTaken = (port: number) =>
