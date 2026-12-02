@@ -355,6 +355,36 @@ test.describe("the verdict is the browser's and immediate; Next and the done car
     await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
   });
 
+  test("a report that never answers: the verdict and a free Run at once, the not-saved sentence at 8 seconds, and a second Run works (qa on #131)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `never-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, WRONG); // Python and the tests are loaded
+    // Every server action's request is held and never answered.
+    await page.route("**/*", (route) =>
+      route.request().method() === "POST" && route.request().headers()["next-action"]
+        ? undefined
+        : route.fallback(),
+    );
+    const pressed = Date.now();
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await expect(runButton(page)).toBeEnabled();
+    expect(Date.now() - pressed).toBeLessThan(8_000);
+    await expect(page.locator("[data-notes]")).toHaveText(
+      "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
+      { timeout: 12_000 },
+    );
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
+    // A second Run, its report as stuck as the first: the verdict again, and Run free again.
+    await run(page, WRONG);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    await expect(runButton(page)).toBeEnabled();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("a failed check: its lines at once, while the report is still on its way", async ({
     page,
   }, testInfo) => {
