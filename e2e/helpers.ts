@@ -1,11 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { Client } from "pg";
 import { MAGIC_LINK_DIR, RUN_ID } from "../playwright.config";
-
-/** The name a test database must have; checked on the address and again once connected. */
-export const TEST_DATABASE_NAME = /_(dev|test|ci)$/;
+import { withTestDatabase } from "./database";
 
 /**
  * A new address for a test user of this run. Every spec builds its addresses here, so
@@ -39,27 +36,10 @@ export async function signIn(page: Page, email: string, locale = "en") {
   await page.goto(await readMagicLink(email));
 }
 
-/**
- * The journeys create and delete users and enrolments straight in the database, so they
- * refuse any database that is not named as a development, test or CI one.
- */
-export function testDatabaseUrl(): string {
-  const url = process.env.DATABASE_URL ?? "";
-  let name = "";
-  try {
-    const parsed = new URL(url);
-    // A `host=` parameter, or an address that is not a plain postgres one (a socket, for
-    // instance), can send the connection somewhere else than the address says.
-    const plain = /^postgres(ql)?:$/.test(parsed.protocol) && !parsed.searchParams.has("host");
-    if (plain) name = parsed.pathname.replace(/^\//, "");
-  } catch {
-    // Reported below.
-  }
-  if (!TEST_DATABASE_NAME.test(name)) {
-    throw new Error("e2e runs only against a database whose name ends in _dev, _test or _ci");
-  }
-  return url;
-}
+// The journeys create and delete users and enrolments straight in the database, so they
+// open it only through the shared helper, which refuses any database that is not named as a
+// development, test or CI one, before connecting and again once connected.
+export { testDatabaseUrl } from "./database";
 
 /**
  * Test setup, straight in the test database: enrols an e2e user in a track or makes them
@@ -67,9 +47,7 @@ export function testDatabaseUrl(): string {
  */
 export async function grant(email: string, access: { track?: string; admin?: boolean }) {
   if (!/^e2e-[^@]+@example\.test$/.test(email)) throw new Error("grant() is for e2e users only");
-  const client = new Client({ connectionString: testDatabaseUrl() });
-  await client.connect();
-  try {
+  await withTestDatabase(async (client) => {
     if (access.admin) {
       const done = await client.query("UPDATE users SET role = 'admin' WHERE email = $1", [email]);
       expect(done.rowCount).toBe(1);
@@ -82,9 +60,7 @@ export async function grant(email: string, access: { track?: string; admin?: boo
       );
       expect(done.rowCount).toBe(1);
     }
-  } finally {
-    await client.end();
-  }
+  });
 }
 
 /**
@@ -94,9 +70,7 @@ export async function grant(email: string, access: { track?: string; admin?: boo
  */
 export async function passQuiz(email: string, courseId: string) {
   if (!/^e2e-[^@]+@example\.test$/.test(email)) throw new Error("passQuiz() is for e2e users only");
-  const client = new Client({ connectionString: testDatabaseUrl() });
-  await client.connect();
-  try {
+  await withTestDatabase(async (client) => {
     const done = await client.query(
       `INSERT INTO quiz_attempts (id, user_id, course_id, answers, score, passed, taken_at, updated_at)
        SELECT 'e2e-' || md5(random()::text), id, $2, '[0,0,0,0,0,0,null,null,null,null]'::jsonb, 10, true, now(), now()
@@ -104,7 +78,5 @@ export async function passQuiz(email: string, courseId: string) {
       [email, courseId],
     );
     expect(done.rowCount).toBe(1);
-  } finally {
-    await client.end();
-  }
+  });
 }
