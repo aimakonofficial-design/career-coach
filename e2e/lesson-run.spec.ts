@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Client } from "pg";
-import { grant, signIn, testDatabaseUrl, testEmail } from "./helpers";
+import { withTestDatabase } from "./database";
+import { grant, signIn, testEmail } from "./helpers";
 
 // Plan for Phase 2, item L1 (sections 7.1, 7.2 and 8): the lesson's editor, Run, console,
 // verdict and completion, on Course 1 as it is, on a desktop and on a phone.
@@ -51,18 +51,14 @@ function filled(page: Page) {
 }
 
 async function progressRow(email: string, n: number) {
-  const client = new Client({ connectionString: testDatabaseUrl() });
-  await client.connect();
-  try {
-    const { rows } = await client.query<{ status: string; attempts: number; last_code: string }>(
-      `SELECT p.status, p.attempts, p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id
+  return withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ status: string; attempts: number }>(
+      `SELECT p.status, p.attempts FROM lesson_progress p JOIN users u ON u.id = p.user_id
        WHERE u.email = $1 AND p.course_id = $2 AND p.screen_index = $3`,
       [email, course, n],
     );
     return rows[0] ?? null;
-  } finally {
-    await client.end();
-  }
+  });
 }
 
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
