@@ -205,6 +205,10 @@ jobs:
       # Reuses the production build made by the Playwright web server.
       - name: Lighthouse (performance and accessibility >= 90)
         run: pnpm dlx @lhci/cli@0.16.1 autorun
+      # Plan item LH0: Course 1's lesson 2, signed in, in English and Russian; also fails when
+      # the audited page is not the lesson. Its session is made in career_coach_ci and removed.
+      - name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)
+        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts
 
   e2e-mobile:
     name: Playwright mobile (with the fixture server)
