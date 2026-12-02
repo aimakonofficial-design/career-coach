@@ -8,7 +8,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { connect } from "node:net";
 import { withTestDatabase } from "../../e2e/database";
 import { SESSION_DATABASE } from "./lighthouse-session";
-import { CONFIG, lessonLighthouse, LHCI } from "./lighthouse-step";
+import { CONFIG, finish, lessonLighthouse, LHCI } from "./lighthouse-step";
 
 // Anything that answers on the port, or does not say in two seconds, counts as taken.
 const portTaken = (port: number) =>
@@ -21,6 +21,11 @@ const portTaken = (port: number) =>
     socket.once("connect", () => end(true)).once("error", () => end(false));
     socket.setTimeout(2_000, () => end(true));
   });
+
+const write = {
+  out: (text: string) => void process.stdout.write(text),
+  err: (text: string) => void process.stderr.write(text),
+};
 
 void lessonLighthouse({
   root: process.cwd(),
@@ -41,15 +46,10 @@ void lessonLighthouse({
   signals: process,
   env: process.env,
   now: Date.now,
-  write: { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
+  write,
 })
   .then((problems) => {
-    if (problems.length === 0) {
-      console.log("Lighthouse ran signed in on the lesson pages; the session is removed.");
-      return;
-    }
-    console.error(`Lighthouse on the lesson page failed:\n${problems.join("\n")}`);
-    process.exitCode = 1;
+    process.exitCode = finish(problems, write);
   })
   .catch((error: Error) => {
     // Our messages, the database's or the file system's: none of them holds the token.

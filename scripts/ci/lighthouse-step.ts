@@ -214,14 +214,35 @@ export async function lessonLighthouse(deps: Deps): Promise<string[]> {
       return [`port ${port} is in use: stop what listens there; the step starts its own server`];
     clearReports(reports);
     const since = deps.now();
-    const problems = await withSession(deps.open, async (token) => {
+    let token = "";
+    const problems = await withSession(deps.open, async (given) => {
+      token = given;
       if (stopped) return [];
       child = deps.spawn({ ...deps.env, [TOKEN_VARIABLE]: token });
       const outcome = await watch(child, token, deps.write);
       return verdict(outcome, filesHolding(reports, token), readReports(reports), expected, since);
     });
-    return stopped ? [`stopped by ${stopped}`, ...problems] : problems;
+    return redact(stopped ? [`stopped by ${stopped}`, ...problems] : problems, token);
   } finally {
     for (const signal of SIGNALS) deps.signals.off(signal, onSignal);
   }
+}
+
+/** The step's own messages through the output's guard: a token in them is replaced, and fails. */
+export function redact(problems: string[], token: string): string[] {
+  if (!token) return problems;
+  const clean: string[] = [];
+  const guard = guardOutput(token, (text) => clean.push(...text.split("\n").filter(Boolean)));
+  for (const problem of problems) guard.push(`${problem}\n`);
+  return guard.leaked ? [...clean, "the session token was in the step's own messages"] : clean;
+}
+
+/** Prints what the step found; the exit code is 0 only when it found nothing at all. */
+export function finish(problems: string[], write: Write): number {
+  if (problems.length === 0) {
+    write.out("Lighthouse ran signed in on the lesson pages; the session is removed.\n");
+    return 0;
+  }
+  write.err(`Lighthouse on the lesson page failed:\n${problems.join("\n")}\n`);
+  return 1;
 }

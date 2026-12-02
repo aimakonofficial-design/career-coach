@@ -15,6 +15,8 @@ import {
   guardOutput,
   LHCI,
   lessonLighthouse,
+  finish,
+  redact,
   MIN_SCORE,
   readReports,
   clearReports,
@@ -385,6 +387,8 @@ describe("the step", () => {
       taken?: boolean;
       dir?: string;
       whileChecking?: (signals: EventEmitter) => void;
+      /** Makes starting Lighthouse CI throw this message, with the token in place of TOKEN. */
+      spawnThrows?: string;
     } = {},
   ) {
     const dir = options.dir ?? workspace();
@@ -400,6 +404,7 @@ describe("the step", () => {
       spawn: (env) => {
         envs.push(env);
         token = env[TOKEN_VARIABLE] ?? "";
+        if (options.spawnThrows) throw new Error(options.spawnThrows.replace("TOKEN", token));
         const child = fakeChild();
         setImmediate(() => script(child, env, dir, signals));
         return child as unknown as Child;
@@ -502,6 +507,36 @@ describe("the step", () => {
     expect(result.problems).toEqual(["stopped by SIGTERM"]);
     expect(result.envs).toEqual([]);
     expect(removed(result.statements)).toBe(2);
+  });
+
+  it("a token in the step's own messages is replaced, and fails the step", async () => {
+    const result = await step(() => undefined, { spawnThrows: "spawn failed for TOKEN here" });
+    expect(result.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.problems).toEqual([
+      "the run failed: spawn failed for [session token] here",
+      "the session token was in the step's own messages",
+    ]);
+    expect(JSON.stringify(result.problems)).not.toContain(result.token);
+    expect(removed(result.statements)).toBe(2);
+    // Without the token the messages pass unchanged.
+    expect(redact(["a", "b"], "s3cr3t")).toEqual(["a", "b"]);
+    expect(redact(["x s3cr3t"], "")).toEqual(["x s3cr3t"]);
+  });
+
+  it("exits 0 only when nothing at all was found, a clean-up problem included", () => {
+    const printed: string[] = [];
+    const write = {
+      out: (t: string) => void printed.push(`out:${t}`),
+      err: (t: string) => void printed.push(`err:${t}`),
+    };
+    expect(finish([], write)).toBe(0);
+    expect(finish(["clean-up: the session row was gone before the clean-up"], write)).toBe(1);
+    expect(finish(["stopped by SIGINT", "x"], write)).toBe(1);
+    expect(printed).toEqual([
+      "out:Lighthouse ran signed in on the lesson pages; the session is removed.\n",
+      "err:Lighthouse on the lesson page failed:\nclean-up: the session row was gone before the clean-up\n",
+      "err:Lighthouse on the lesson page failed:\nstopped by SIGINT\nx\n",
+    ]);
   });
 
   it("refuses a taken port before making a session or starting anything", async () => {

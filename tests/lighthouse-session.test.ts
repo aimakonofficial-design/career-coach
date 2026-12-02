@@ -73,20 +73,21 @@ describe("the session the lesson page is audited with", () => {
   });
 
   it("removes the learner even when the session row is gone or its delete fails", async () => {
-    for (const sessions of [
-      async () => ({ rows: [], rowCount: 0 }),
-      async () => {
-        throw new Error("connection lost");
-      },
-    ]) {
+    for (const [sessions, why] of [
+      [async () => ({ rows: [], rowCount: 0 }), "the session row was gone before the clean-up"],
+      [
+        async () => {
+          throw new Error("connection lost");
+        },
+        "connection lost",
+      ],
+    ] as const) {
       const users: unknown[] = [];
       const db = {
         query: async (text: string, values: unknown[]) =>
           text.startsWith("DELETE FROM sessions") ? sessions() : users.push(values),
       } as unknown as Db;
-      await expect(removeSession(db, { userId: "u", token: "t" })).rejects.toThrow(
-        /gone before the clean-up|connection lost/,
-      );
+      await expect(removeSession(db, { userId: "u", token: "t" })).rejects.toThrow(why);
       expect(users).toEqual([["u"]]);
     }
   });

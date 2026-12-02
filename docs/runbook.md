@@ -589,8 +589,8 @@ accessibility.
   would be audited instead of the build), removes earlier reports from `.lighthouseci/`, and
   makes a learner (`e2e-lighthouse…@example.test`, enrolled in `frontier`) with a session in
   the database, only one named `_test` or `_ci`. The session is written to expire in an
-  hour, but Auth.js moves `expires` to 30 days ahead when the session is used, so treat a
-  left-over session as live. Lighthouse CI then starts the server (without the token in its
+  hour, but Auth.js extends a database session to its maxAge (30 days) on first use, so
+  treat a left-over session as live. Lighthouse CI then starts the server (without the token in its
   environment) and the browser; the browser gets the session cookie from
   `scripts/ci/lighthouse-lesson-cookie.cjs`, which takes the token from Lighthouse CI's
   environment and removes it from there. Chrome, started just before, still has it.
@@ -599,7 +599,9 @@ accessibility.
   an audited page's final address or `<title>` is not the lesson's (a session the server does
   not know ends on sign-in, whose scores alone would pass); a report is missing, extra or
   older than the run; the token appears in the output or under `.lighthouseci/`; the step is
-  stopped by a signal.
+  stopped by a signal; the clean-up fails. Any of these exits non-zero. The step's own
+  messages pass through the same guard as Lighthouse CI's output before they are printed:
+  a token in them is replaced, and fails the step.
 - **Clean-up.** The session and the learner are removed whatever the run did, and after
   SIGINT, SIGTERM or SIGHUP (the step sends SIGINT to Lighthouse CI's whole process
   group, on which puppeteer and Lighthouse close the Chrome each started in a group of its

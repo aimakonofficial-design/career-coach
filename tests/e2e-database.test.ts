@@ -125,14 +125,15 @@ describe("the shared test-database helper (plan 11.2, item LH0)", () => {
 
   it("is the only way code in e2e/ and scripts/ci/ reaches the database", () => {
     const root = path.resolve(import.meta.dirname, "..");
+    const kinds = /\.([mc]?ts|tsx|[mc]?js)$/;
     const files = ["e2e", "scripts/ci"].flatMap((dir) =>
       readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
-        .filter((name) => /\.(ts|tsx|js|mjs|cjs)$/.test(name))
+        .filter((name) => kinds.test(name))
         .map((name) => path.join(dir, name)),
     );
     expect(files.length).toBeGreaterThan(20);
     const reaching = [
-      /(from|require\(|import\()\s*["']pg["']/,
+      /(from|require\(|import\()\s*["']pg(\/[^"']*)?["']/,
       /new (Client|Pool)\(/,
       /adapter-pg|generated\/prisma|@prisma\/client|server\/db\b/,
     ];
@@ -141,12 +142,18 @@ describe("the shared test-database helper (plan 11.2, item LH0)", () => {
       return reaching.some((pattern) => pattern.test(text));
     });
     expect(opening).toEqual(["e2e/database.ts"]);
+    // Every kind of script file is looked at.
+    for (const name of ["a.ts", "a.mts", "a.cts", "a.tsx", "a.js", "a.mjs", "a.cjs"]) {
+      expect(kinds.test(name), name).toBe(true);
+    }
     // The patterns see each way in.
     for (const line of [
       'import { Client } from "pg";',
       "const pg = require('pg');",
       'const { Pool } = await import("pg");',
       "new Pool({})",
+      'import Client from "pg/lib/client";',
+      'const pg = require("pg/lib/index.js");',
       'import { PrismaPg } from "@prisma/adapter-pg";',
       'import { db } from "../../src/server/db";',
       'import { PrismaClient } from "@/generated/prisma/client";',
