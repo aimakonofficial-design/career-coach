@@ -595,7 +595,9 @@ accessibility.
   `scripts/ci/lighthouse-lesson-cookie.cjs`, which takes the token from Lighthouse CI's
   environment and removes it from there. Chrome, started just before, still has it.
 - **When it fails.** Lighthouse CI fails (its own assertions, or a page it could not load);
-  any run scores under 90 in performance or accessibility (checked in each report as well);
+  for an address, the best run scores under 90 in performance or accessibility, or a run has
+  no such category (the public step's rule, Lighthouse CI's default "optimistic" one; the
+  step checks it itself from the reports, so it does not rest on Lighthouse CI's exit code);
   an audited page's final address or `<title>` is not the lesson's (a session the server does
   not know ends on sign-in, whose scores alone would pass); a report is missing, extra or
   older than the run; the token appears in the output or under `.lighthouseci/`; the step is

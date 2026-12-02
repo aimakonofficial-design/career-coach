@@ -98,11 +98,15 @@ export function auditProblems(reports: Report[], expected: Expected[], since: nu
       const found = report.audits?.[TITLE_AUDIT]?.details?.title;
       const text = typeof found === "string" ? unescape(found) : null;
       if (text !== title) problems.push(`${url}: the page's title was ${JSON.stringify(text)}`);
-      for (const category of ["performance", "accessibility"]) {
-        const score = report.categories?.[category]?.score;
-        if (!(typeof score === "number" && score >= MIN_SCORE))
-          problems.push(`${url}: ${category} ${score ?? "missing"}, under ${MIN_SCORE}`);
-      }
+    }
+    // Lighthouse CI's rule for a category's minScore when the rc sets no aggregationMethod
+    // ("optimistic": @lhci/utils 0.16.1 src/assertions.js:169, :86-98): the best finite score
+    // of the runs; a run without the category fails. The step checks it itself.
+    for (const category of ["performance", "accessibility"]) {
+      const scores = own.map((report) => report.categories?.[category]?.score);
+      const best = Math.max(...scores.filter((score): score is number => Number.isFinite(score)));
+      if (own.length > 0 && (scores.includes(undefined) || !(best >= MIN_SCORE)))
+        problems.push(`${url}: ${category} ${scores.map((x) => x ?? "-")}, best < ${MIN_SCORE}`);
     }
   }
   const known = new Set(expected.map(({ url }) => url));

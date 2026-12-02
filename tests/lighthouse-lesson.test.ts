@@ -201,17 +201,43 @@ describe("which page was audited", () => {
     ]);
   });
 
-  it("fails on any run under 90 in performance or accessibility, whatever Lighthouse CI said", () => {
-    const [en, ru] = expected as [(typeof expected)[0], (typeof expected)[0]];
-    const slow: Parameters<typeof auditProblems>[0] = good();
-    slow[0]!.categories = { performance: { score: 0.89 }, accessibility: { score: 1 } };
-    slow[3]!.categories = { performance: { score: 0.9 }, accessibility: { score: null } };
-    slow[2]!.categories = {};
-    expect(auditProblems(slow, expected, SINCE)).toEqual([
-      `${en.url}: performance 0.89, under 0.9`,
-      `${ru.url}: performance missing, under 0.9`,
-      `${ru.url}: accessibility missing, under 0.9`,
-      `${ru.url}: accessibility missing, under 0.9`,
+  // Lighthouse CI's rule with no aggregationMethod (@lhci/utils 0.16.1, src/assertions.js:169
+  // and :86-98): the best of the runs' finite scores; a run without the category fails.
+  it("judges each address's scores as Lighthouse CI does: the best run must reach 0.9", () => {
+    const url = expected[0]!.url;
+    const page = { ...expected[0]!, runs: 2 };
+    const runs = (...performance: (number | null | undefined)[]) =>
+      performance.map((score) => ({
+        ...report(url, page.title),
+        categories: {
+          accessibility: { score: 1 },
+          ...(score === undefined ? {} : { performance: { score } }),
+        },
+      }));
+    expect(auditProblems(runs(0.88, 0.93), [page], SINCE)).toEqual([]);
+    expect(auditProblems(runs(0.93, 0.88), [page], SINCE)).toEqual([]);
+    expect(auditProblems(runs(0.9, 0.9), [page], SINCE)).toEqual([]);
+    expect(auditProblems(runs(0.88, 0.89), [page], SINCE)).toEqual([
+      `${url}: performance 0.88,0.89, best < 0.9`,
+    ]);
+    // A run with no score is left out, as Lighthouse CI leaves it out; none at all fails.
+    expect(auditProblems(runs(null, 0.95), [page], SINCE)).toEqual([]);
+    expect(auditProblems(runs(null, null), [page], SINCE)).toEqual([
+      `${url}: performance -,-, best < 0.9`,
+    ]);
+    // A run without the category fails, as it fails Lighthouse CI's assertion.
+    expect(auditProblems(runs(undefined, 0.99), [page], SINCE)).toEqual([
+      `${url}: performance -,0.99, best < 0.9`,
+    ]);
+    // One run missing fails on the count, whatever the other scored.
+    expect(auditProblems(runs(0.99), [page], SINCE)).toEqual([`${url}: 1 reports, not 2`]);
+    // Accessibility is judged the same way.
+    const blind = runs(0.99, 0.99).map((run) => ({
+      ...run,
+      categories: { ...run.categories, accessibility: { score: 0.85 } },
+    }));
+    expect(auditProblems(blind, [page], SINCE)).toEqual([
+      `${url}: accessibility 0.85,0.85, best < 0.9`,
     ]);
   });
 
@@ -299,6 +325,9 @@ describe("lighthouserc.lesson.json", () => {
       "categories:performance": ["error", { minScore: 0.9 }],
       "categories:accessibility": ["error", { minScore: 0.9 }],
     });
+    // The step's own check applies Lighthouse CI's default aggregation; the rc must not set
+    // another, here or on an assertion, or the two would judge differently.
+    expect(JSON.stringify(lesson)).not.toMatch(/aggregationMethod|assertMatrix|preset/);
   });
 
   it("audits like the public pages' run: the same server, form factor and number of runs", () => {
@@ -361,7 +390,7 @@ describe("the step", () => {
   }
 
   /** Writes the four reports a good run leaves. */
-  function goodReports(dir: string, at = "2026-12-02T10:05:00.000Z") {
+  function goodReports(dir: string, at = "2026-12-02T10:05:00.000Z", performance = 0.99) {
     expectedPages(dir, lesson).forEach(({ url, title }, i) => {
       for (const run of [0, 1]) {
         writeFileSync(
@@ -371,7 +400,7 @@ describe("the step", () => {
             finalDisplayedUrl: url,
             mainDocumentUrl: url,
             fetchTime: at,
-            categories: { performance: { score: 0.99 }, accessibility: { score: 1 } },
+            categories: { performance: { score: performance }, accessibility: { score: 1 } },
             audits: { [TITLE_AUDIT]: { details: { title } } },
           }),
         );
@@ -441,6 +470,16 @@ describe("the step", () => {
     expect(result.written).toBe("Done running autorun.\n");
     expect(removed(result.statements)).toBe(2);
     expect(result.signals.listenerCount("SIGINT")).toBe(0);
+  });
+
+  it("fails on the scores itself when Lighthouse CI passes (its assertions matching no address)", async () => {
+    const result = await step((child, _env, dir) => {
+      goodReports(dir, undefined, 0.62);
+      child.emit("close", 0, null);
+    });
+    expect(result.problems).toEqual(
+      expectedPages(root, lesson).map(({ url }) => `${url}: performance 0.62,0.62, best < 0.9`),
+    );
   });
 
   it("fails when Lighthouse CI exits 1, even with good reports", async () => {
