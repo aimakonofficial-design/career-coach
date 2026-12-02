@@ -103,7 +103,7 @@
       "checkFailed": "✗ {total} ta tekshiruvdan {n}-tekshiruv o‘tmadi",
       "checkRaised": "✗ {total} ta tekshiruvdan {n}-tekshiruv xato bilan to‘xtadi",
       "setupFailed": "✗ Tekshiruvlarni boshlab bo‘lmadi",
-      "checksRan": "Bajarilgan tekshiruvlar: {total} tadan {ran} ta",
+      "checksRan": "Bajarilgan tekshiruvlar: {total, plural, other {#}} tadan {ran} ta",
       "codeError": "✗ Kodingizda xato bor",
       "codeErrorAt": "✗ Kodingizning {line}-qatorida xato bor",
       "expected": "kutilgan",
