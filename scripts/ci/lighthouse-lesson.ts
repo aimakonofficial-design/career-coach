@@ -48,7 +48,10 @@ async function lighthouse(token: string): Promise<string[]> {
   out.end();
   err.end();
   const found: string[] = [];
-  if (code !== 0) found.push(`Lighthouse CI ended with ${code} (a score under 90 is shown above)`);
+  if (code !== 0)
+    found.push(
+      `Lighthouse CI ended with ${code} (why is shown above: a score under 90, or a page it could not load)`,
+    );
   if (out.leaked || err.leaked) found.push("the session token was in Lighthouse CI's output");
   for (const file of filesHolding(REPORTS, token)) found.push(`the session token is in ${file}`);
   return [...found, ...auditProblems(readReports(REPORTS), expected)];

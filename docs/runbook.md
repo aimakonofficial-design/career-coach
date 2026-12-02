@@ -572,6 +572,27 @@ pnpm test:db
 dropdb career_coach_scratch_test
 ```
 
+Test code outside `pnpm test:db` (the Playwright journeys' set-up and clean-up, and the
+Lighthouse step below) opens the database only through `e2e/database.ts`: it checks the
+name in the address, connects, and asks the database its own name (`current_database()`)
+before anything runs. The journeys accept `_dev`, `_test` or `_ci`.
+
+## Lighthouse on the lesson page (plan item LH0)
+
+After the public pages' run (`lighthouserc.json`), the desktop Playwright job runs
+`pnpm exec tsx scripts/ci/lighthouse-lesson.ts`: Lighthouse on Course 1's lesson 2, signed
+in, in English and Russian (`lighthouserc.lesson.json`), held to 90 for performance and
+accessibility. It makes a learner (`e2e-lighthouse…@example.test`, enrolled in `frontier`)
+and a one-hour session in the database, only one named `_test` or `_ci`; the browser gets
+the session cookie from `scripts/ci/lighthouse-lesson-cookie.cjs`. It fails when a score is
+under 90, when an audited page's final address or `<title>` is not the lesson's (a
+session the server does not know ends on sign-in, whose scores alone would pass), or when the
+token appears in the output or under `.lighthouseci/`. The session and the learner are
+removed however the run ends; a learner left by a killed run is removed a day later by any
+Playwright run's clean-up. Locally, after `pnpm build`, with port 3000 free and
+`DATABASE_URL` and `AUTH_URL` (`http://localhost:3000`) set for a `_test` database, run the
+same command; the server it starts reads the same database.
+
 ## First-time setup (not yet set up)
 
 `docs/setup-checklist.md` lists every account and credential with its exact variable name.
