@@ -137,7 +137,7 @@ test("each of the nine untouched starters shows a line naming what failed and wh
   expect(seen[7]).toContain("each test needs an assert");
   expect(seen[8]![0]).toBe("✗ The checks could not start");
   expect(seen[8]).toContain("SystemExit: 2");
-  expect(seen[8]).toContain("Checks run: 0 of 3");
+  expect(seen[8]).toContain("0 of 3 checks ran");
 
   // Lesson 7, the learner's own test function failing: stopped with an error, in their code.
   await page.goto(lessonPath(7));
@@ -175,7 +175,7 @@ test("reading the keyboard stops the program with advice, both when the code is 
   await expect(consoleBox(page)).toContainText(advice);
 });
 
-test("stored code is text: a closing textarea tag and a script are saved and come back as typed (journey 7)", async ({
+test("stored code is text: a closing textarea tag and a script are saved and come back as typed, and what a run says is text (journey 7)", async ({
   page,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -191,6 +191,26 @@ test("stored code is text: a closing textarea tag and a script are saved and com
   await page.reload();
   await expect(editor(page)).toHaveValue(code);
   await expect(page.locator("textarea")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as { __l1?: number }).__l1)).toBeUndefined();
+  // The page is the learner's own and never cached.
+  const lesson = await page.goto(lessonPath(3));
+  expect(lesson!.headers()["cache-control"]).toMatch(/no-store/);
+  expect(lesson!.headers()["cache-control"]).not.toMatch(/public|s-maxage/);
+
+  // What a run says is text too: printed output, an exception's message when the code is
+  // loaded and an assertion's message from the learner's code in a check, each holding
+  // markup and an ICU pattern, are shown as written, and neither is parsed.
+  const evil = '<img src=x onerror="window.__l1 = 3"> {x, plural, one {a} other {b}}';
+  const literal = `EVIL = '${evil}'\n`;
+  await run(page, `${literal}print(EVIL)\nraise ValueError(EVIL)\n`);
+  await expect(verdict(page)).toHaveText("✗ Your code has an error on line 3");
+  await expect(consoleBox(page).locator('[role="log"]')).toHaveText(evil);
+  await expect(consoleBox(page)).toContainText(`ValueError: ${evil}`);
+  await page.goto(lessonPath(2));
+  await run(page, `${literal}def countdown(n):\n    assert False, EVIL\n    yield n\n`);
+  await expect(verdict(page)).toHaveText("✗ Check 1 of 5 stopped with an error");
+  await expect(consoleBox(page)).toContainText(`AssertionError: ${evil}`);
+  await expect(consoleBox(page).locator("img")).toHaveCount(0);
   expect(await page.evaluate(() => (window as { __l1?: number }).__l1)).toBeUndefined();
 });
 

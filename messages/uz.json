@@ -111,7 +111,7 @@
       "notRun": "Birinchi o‘tmagan tekshiruvda to‘xtatildi; {count} tasi bajarilmadi",
       "noChecks": "Hech bir tekshiruv bajarilmadi",
       "learnerLine": "Kodingizning {line}-qatori",
-      "noInput": "Dastur klaviaturadan kiritishni so‘radi (input() yoki sys.stdin) va to‘xtadi: bu yerda kod ishlayotganda hech narsa kiritib bo‘lmaydi. Buning o‘rniga qiymatni o‘zgaruvchiga yozing, masalan name = input() o‘rniga name = \"Ada\".",
+      "noInput": "Kodingiz klaviaturadan kiritishni so‘radi (<code>input()</code> yoki <code>sys.stdin</code>) va to‘xtadi: bu yerda kod ishlayotganda hech narsa kiritib bo‘lmaydi. Buning o‘rniga qiymatni o‘zgaruvchiga yozing, masalan <code>name = input()</code> o‘rniga <code>name = \"Ada\"</code>.",
       "loadFailed": "Python yuklanmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
       "unsafe": "Python bu brauzerda xavfsiz ishlay olmaydi. Sahifani qayta yuklang; bu takrorlansa, Chrome, Edge, Firefox yoki Safari’ning yangi versiyasidan foydalaning.",
       "ended": {

@@ -111,7 +111,7 @@
       "notRun": "Stopped at the first failing check; {count} not run",
       "noChecks": "No checks ran",
       "learnerLine": "Line {line} of your code",
-      "noInput": "Your program asked for keyboard input (input() or sys.stdin) and stopped: nothing can be typed in while code runs here. Put the value in a variable instead, for example name = \"Ada\" in place of name = input().",
+      "noInput": "Your code asked for keyboard input (<code>input()</code> or <code>sys.stdin</code>) and stopped: nothing can be typed in while code runs here. Put the value in a variable instead, for example <code>name = \"Ada\"</code> in place of <code>name = input()</code>.",
       "loadFailed": "Python could not be loaded. Check your connection and press Run again.",
       "unsafe": "Python cannot run safely in this browser. Reload the page; if this stays, use a current Chrome, Edge, Firefox or Safari.",
       "ended": {

@@ -10,8 +10,6 @@ import { browserWorker, createRunner, type Runner, type RunnerState } from "@/ru
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
 import { outcomeOf, type Outcome } from "@/runner/outcome";
 import type { LiveOutput } from "@/runner/stream";
-import { recordRun } from "@/server/actions/lesson";
-import { runOnServer } from "@/server/actions/run-on-server";
 import { usePassed } from "./lesson-pass";
 
 type Props = {
@@ -27,8 +25,22 @@ type Props = {
   done: number;
   total: number;
   lang?: string;
+  actions: LessonActions;
 };
 type Tests = { tests: string; testMessages: Record<string, string> };
+/** A server action's answer, as `guard` gives it. */
+type Answer<T> = { ok: true; data: T } | { ok: false; error: string };
+type Run = { courseId: string; n: number };
+/**
+ * The two server actions, handed over by the page (no client component imports src/server):
+ * `recordRun` takes what the run reported and no code; `runOnServer`, for torch only, the code.
+ */
+export type LessonActions = {
+  recordRun(
+    input: Run & { passed: boolean; total: number; failedCheck: number | null },
+  ): Promise<Answer<{ status: string }>>;
+  runOnServer(input: Run & { code: string }): Promise<Answer<unknown>>;
+};
 
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
 
@@ -138,7 +150,13 @@ export function LessonWorkspace(props: Props) {
     const ok = checks.failed === null;
     if (ok) pass();
     const failedCheck = checks.failed?.check ?? null;
-    const answer = await recordRun({ courseId, n, passed: ok, total: checks.total, failedCheck });
+    const answer = await props.actions.recordRun({
+      courseId,
+      n,
+      passed: ok,
+      total: checks.total,
+      failedCheck,
+    });
     if (!answer.ok) return note(answer.error);
     if (ok && answer.data.status === "completed") setDone(props.done + (props.completed ? 0 : 1));
   }
@@ -153,7 +171,7 @@ export function LessonWorkspace(props: Props) {
     setNotes([]);
     void save(code);
     if (torch) {
-      const answer = await runOnServer({ courseId, n, code });
+      const answer = await props.actions.runOnServer({ courseId, n, code });
       setLines([{ text: answer.ok ? t("notConfigured") : said(answer.error), code: false }]);
     } else {
       const found = tests.current ?? (await loadTests());
@@ -186,7 +204,9 @@ export function LessonWorkspace(props: Props) {
   const line = (item: ConsoleLine, index: number) =>
     "key" in item ? (
       <p key={index} className={TONE[item.tone]}>
-        {t(`console.${item.key}`, item.values)}
+        {item.key === "noInput"
+          ? t.rich("console.noInput", { code: (chunks) => <code lang="en">{chunks}</code> })
+          : t(`console.${item.key}`, item.values)}
       </p>
     ) : "label" in item ? (
       <p key={index} className="flex gap-2 pl-4">

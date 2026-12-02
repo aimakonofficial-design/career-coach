@@ -10,6 +10,8 @@ import { LessonWorkspace } from "@/components/lesson/lesson-workspace";
 import { fieldLang } from "@/content/fallback";
 import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
+import { recordRun } from "@/server/actions/lesson";
+import { runOnServer } from "@/server/actions/run-on-server";
 import { auth } from "@/server/auth";
 import { courseAccess } from "@/server/course-access";
 
@@ -118,6 +120,7 @@ export default async function LessonPage({ params }: Props) {
               done={state?.done ?? 0}
               total={found.total}
               lang={state?.code ? undefined : lang}
+              actions={{ recordRun, runOnServer }}
             />
           </div>
         ) : (
