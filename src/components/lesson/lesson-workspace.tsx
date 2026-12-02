@@ -62,7 +62,8 @@ export function LessonWorkspace(props: Props) {
   const [waiting, setWaiting] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [lines, setLines] = useState<ConsoleLine[]>([]);
-  const [shown, setShown] = useState<Outcome | LiveOutput>();
+  // What the program printed: streamed while it runs, then the result's (section 4.2).
+  const [shown, setShown] = useState<LiveOutput>();
   const [notes, setNotes] = useState<string[]>([]);
   const [done, setDone] = useState<number>();
   const [runs, setRuns] = useState(0);
@@ -120,6 +121,12 @@ export function LessonWorkspace(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // With Run withdrawn, Next is the one filled button (plan 8).
+  const withdrawn = unsupported || phase === "unsupported";
+  useEffect(() => {
+    if (withdrawn) pass();
+  }, [withdrawn, pass]);
+
   useEffect(() => {
     if (!waiting) return;
     setSeconds(0);
@@ -142,23 +149,25 @@ export function LessonWorkspace(props: Props) {
     }
   }
 
-  /** What the browser saw, for the learner's own record: not proof (section 4.5). */
+  /**
+   * What the browser saw, for the learner's own record: not proof (section 4.5). Next
+   * becomes the filled button only once the server has recorded the pass; until then Run
+   * stays the learner's next action.
+   */
   async function report(outcome: Outcome) {
     const checks = outcome.kind === "result" ? outcome.checks : null;
     // A run that stopped before the checks were counted has nothing the server can take.
     if (!checks || checks.total < 1 || checks.total > 200) return;
     const ok = checks.failed === null;
-    if (ok) pass();
     const failedCheck = checks.failed?.check ?? null;
-    const answer = await props.actions.recordRun({
-      courseId,
-      n,
-      passed: ok,
-      total: checks.total,
-      failedCheck,
-    });
+    const report = { courseId, n, passed: ok, total: checks.total, failedCheck };
+    const answer = await props.actions.recordRun(report).catch(() => null);
+    if (!answer) return setNotes((all) => [...all, t("unreached")]);
     if (!answer.ok) return note(answer.error);
-    if (ok && answer.data.status === "completed") setDone(props.done + (props.completed ? 0 : 1));
+    if (ok && answer.data.status === "completed") {
+      pass();
+      setDone(props.done + (props.completed ? 0 : 1));
+    }
   }
 
   // Only a press of Run starts a run (section 4.3).
@@ -169,10 +178,22 @@ export function LessonWorkspace(props: Props) {
     setLines([]);
     setShown(undefined);
     setNotes([]);
+    setDone(undefined);
     void save(code);
+    try {
+      await runOnce();
+    } finally {
+      busy.current = false;
+      setWaiting(false);
+      setRuns((count) => count + 1);
+    }
+  }
+
+  async function runOnce() {
     if (torch) {
-      const answer = await props.actions.runOnServer({ courseId, n, code });
-      setLines([{ text: answer.ok ? t("notConfigured") : said(answer.error), code: false }]);
+      const answer = await props.actions.runOnServer({ courseId, n, code }).catch(() => null);
+      const text = !answer ? t("unreached") : answer.ok ? t("notConfigured") : said(answer.error);
+      setLines([{ text, code: false }]);
     } else {
       const found = tests.current ?? (await loadTests());
       if (typeof found === "string") setLines([{ text: found, code: false }]);
@@ -184,7 +205,9 @@ export function LessonWorkspace(props: Props) {
           { name: "tests", code: found.tests, mode: "checks" as const },
         ];
         const outcome = outcomeOf(await python.run(parts, setShown));
-        setShown(outcome);
+        // A stopped run keeps what it printed with its sentence; after a crash there is none.
+        if (outcome.kind === "result") setShown(outcome);
+        else if (outcome.kind !== "timeout" && outcome.kind !== "flood") setShown(undefined);
         // Nothing ran because Python cannot run here: which of the two, from the runner.
         const lost =
           final.current === "unsafe" ? "unsafe" : final.current === "failed" && "loadFailed";
@@ -193,14 +216,15 @@ export function LessonWorkspace(props: Props) {
         await report(outcome);
       }
     }
-    busy.current = false;
-    setWaiting(false);
-    setRuns((count) => count + 1);
   }
 
-  const output = shown && (!("kind" in shown) || shown.kind === "result") ? shown : undefined;
+  const output = shown;
   const [head, ...rest] = lines;
-  const heading = "text-muted-foreground text-sm font-semibold tracking-wide uppercase";
+  // On the pane's --muted surface: --subtle-foreground, since --muted-foreground fails AA.
+  const heading = "text-subtle-foreground text-sm font-semibold tracking-wide uppercase";
+  // tokens.md 2.5: a 2px --foreground outline, 2px away.
+  const focus =
+    "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid";
   const line = (item: ConsoleLine, index: number) =>
     "key" in item ? (
       <p key={index} className={TONE[item.tone]}>
@@ -227,14 +251,20 @@ export function LessonWorkspace(props: Props) {
   const loading = waiting && !torch && phase === "loading";
 
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-testid="workspace">
+    <div
+      className="bg-muted -mx-4 flex min-w-0 flex-col gap-3 px-4 py-6 lg:mx-0 lg:rounded-lg"
+      data-testid="workspace"
+    >
       <h2 id="code-title" className={heading}>
         {t("code")}
       </h2>
       <textarea
         aria-labelledby="code-title"
         lang={props.lang}
-        className="border-border-strong min-h-44 w-full rounded-lg border bg-transparent p-3 font-mono text-base"
+        className={cn(
+          "border-border-strong bg-background min-h-44 w-full rounded-lg border p-3 font-mono text-base",
+          focus,
+        )}
         rows={Math.min(24, code.split("\n").length + 2)}
         wrap="off"
         value={code}
@@ -246,14 +276,19 @@ export function LessonWorkspace(props: Props) {
         spellCheck={false}
       />
       {/* An unsupported browser gets a notice and no Run (decision 0013 item 6). */}
-      {unsupported || phase === "unsupported" ? (
+      {withdrawn ? (
         <p role="alert" className="border-danger bg-danger-soft text-danger rounded-lg border p-3">
           {refusal("no_fetch_metadata")}
         </p>
       ) : (
         <Button
           variant={passed ? "outline" : "default"}
-          className="h-11 self-start px-6 font-semibold aria-disabled:opacity-50"
+          // After a pass Run is the prototype's .btn-run: a 2px --foreground outline.
+          className={cn(
+            "h-11 self-start px-6 font-semibold aria-disabled:opacity-50",
+            passed && "border-foreground border-2",
+            focus,
+          )}
           onClick={run}
           disabled={waiting}
           focusableWhenDisabled
@@ -261,13 +296,6 @@ export function LessonWorkspace(props: Props) {
           {t("run")}
         </Button>
       )}
-      <div aria-live="polite">
-        {notes.map((text, index) => (
-          <p key={index} className="text-danger text-sm">
-            {text}
-          </p>
-        ))}
-      </div>
       <h2 id="console-title" className={heading}>
         {t("console.title")}
       </h2>
@@ -282,6 +310,9 @@ export function LessonWorkspace(props: Props) {
           {output?.stdout.text}
           {output?.stderr.text && <span className="text-console-dim">{output.stderr.text}</span>}
         </div>
+        {(output?.stdout.cut || output?.stderr.cut) && (
+          <p className="text-console-dim">{t("console.cut")}</p>
+        )}
         {/* The verdict, announced once. */}
         <div role="status" data-verdict>
           {loading ? (
@@ -291,6 +322,8 @@ export function LessonWorkspace(props: Props) {
                 count: (chunks) => <span aria-hidden="true">{chunks}</span>,
               })}
             </p>
+          ) : waiting ? (
+            <p className="text-console-dim">{t("console.running")}</p>
           ) : head ? (
             line(head, 0)
           ) : (
@@ -299,14 +332,19 @@ export function LessonWorkspace(props: Props) {
         </div>
         {rest.map((item, index) => line(item, index + 1))}
       </section>
-      {done !== undefined && (
-        <p
-          role="status"
-          className="border-success bg-success-soft text-success rounded-lg border p-3 font-semibold"
-        >
-          ✓ {t("done", { n, done, total: props.total })}
-        </p>
-      )}
+      {/* Refusals and the done card: one polite region, there from the start. */}
+      <div aria-live="polite" className="flex flex-col gap-3" data-notes>
+        {done !== undefined && (
+          <p className="border-success bg-success-soft text-success rounded-lg border p-3 font-semibold">
+            {t("done", { n, done, total: props.total })}
+          </p>
+        )}
+        {notes.map((text, index) => (
+          <p key={index} className="text-danger text-sm">
+            {text}
+          </p>
+        ))}
+      </div>
     </div>
   );
 }

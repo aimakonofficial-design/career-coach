@@ -93,7 +93,7 @@
     "exampleCode": "Example code",
     "code": "Your code",
     "run": "Run",
-    "done": "Lesson {n} done. That is {done} of {total, plural, one {# lesson} other {# lessons}} in this course.",
+    "done": "✓ Lesson {n} done. That is {done} of {total, plural, one {# lesson} other {# lessons}} in this course.",
     "notConfigured": "Exercises that use PyTorch cannot run on this site yet, so this lesson cannot be marked done for now. Read it, then go on with the course; you can come back and run this exercise once it is available.",
     "console": {
       "title": "Console",
@@ -119,8 +119,11 @@
         "flood": "Your code printed more than this page can take and was stopped. Print less, or look for a loop that never ends.",
         "failed": "Python stopped unexpectedly. Press Run to start it again.",
         "unavailable": "Python is not available here, so nothing was run. Reload the page and press Run again."
-      }
-    }
+      },
+      "running": "Running…",
+      "cut": "… the rest was cut: only the first 500 lines or 64,000 characters are shown."
+    },
+    "unreached": "The site could not be reached, so this Run was not recorded. Check your connection, then press Run again."
   },
   "devRunner": {
     "title": "Runner check",

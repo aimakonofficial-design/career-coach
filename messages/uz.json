@@ -93,7 +93,7 @@
     "exampleCode": "Misol kodi",
     "code": "Sizning kodingiz",
     "run": "Ishga tushirish",
-    "done": "{n}-dars bajarildi. Bu kursdagi {total, plural, other {# ta}} darsdan {done} tasi.",
+    "done": "✓ {n}-dars bajarildi. Bu kursdagi {total, plural, other {# ta}} darsdan {done} tasi.",
     "notConfigured": "PyTorch ishlatiladigan mashqlarni hozircha bu saytda ishga tushirib bo‘lmaydi, shuning uchun bu darsni hozircha bajarilgan deb belgilab bo‘lmaydi. Uni o‘qing va kursni davom ettiring; bu imkoniyat paydo bo‘lgach, mashqqa qaytib, uni ishga tushirishingiz mumkin.",
     "console": {
       "title": "Konsol",
@@ -119,8 +119,11 @@
         "flood": "Kodingiz bu sahifa qabul qila oladiganidan ko‘p matn chiqardi va to‘xtatildi. Kamroq chiqaring yoki tugamaydigan siklni qidiring.",
         "failed": "Python kutilmaganda to‘xtadi. Uni qayta ishga tushirish uchun «Ishga tushirish»ni bosing.",
         "unavailable": "Python bu yerda mavjud emas, shuning uchun hech narsa ishga tushirilmadi. Sahifani qayta yuklang va «Ishga tushirish»ni qayta bosing."
-      }
-    }
+      },
+      "running": "Bajarilmoqda…",
+      "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi."
+    },
+    "unreached": "Saytga ulanib bo‘lmadi, shuning uchun bu ishga tushirish yozib olinmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",
