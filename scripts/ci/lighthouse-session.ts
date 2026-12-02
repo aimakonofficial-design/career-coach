@@ -251,8 +251,8 @@ export type Deps = {
 };
 
 /**
- * The step. Refuses a taken port; any signal stops Lighthouse CI's group (SIGKILL ten seconds
- * later) and fails it. Clears old reports, makes the session, runs, judges, removes it.
+ * The step. Refuses a taken port; any signal stops Lighthouse CI's whole group and fails it.
+ * Clears old reports, makes the session, runs, judges, removes the session.
  */
 export async function lessonLighthouse(deps: Deps): Promise<string[]> {
   const config = JSON.parse(readFileSync(path.join(deps.root, CONFIG), "utf8")) as Config;
@@ -260,10 +260,12 @@ export async function lessonLighthouse(deps: Deps): Promise<string[]> {
   const reports = path.join(deps.root, REPORTS);
   let stopped: string | null = null;
   let child: Child | null = null;
+  // SIGINT to the whole group: puppeteer and Lighthouse then close the Chrome each started (in
+  // a group of its own, which a group kill does not reach). SIGKILL ten seconds later.
   const onSignal = (signal: NodeJS.Signals) => {
     stopped ??= signal;
     if (!child) return;
-    deps.stop(child, "SIGTERM");
+    deps.stop(child, "SIGINT");
     const running = child;
     setTimeout(() => deps.stop(running, "SIGKILL"), 10_000).unref();
   };

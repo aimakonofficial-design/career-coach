@@ -600,8 +600,9 @@ accessibility.
   older than the run; the token appears in the output or under `.lighthouseci/`; the step is
   stopped by a signal.
 - **Clean-up.** The session and the learner are removed whatever the run did, and after
-  SIGINT, SIGTERM or SIGHUP (the step stops Lighthouse CI's whole process group, and
-  SIGKILLs it ten seconds later). A failed clean-up is reported after the run's own problems.
+  SIGINT, SIGTERM or SIGHUP (the step sends SIGINT to Lighthouse CI's whole process
+  group, on which puppeteer and Lighthouse close the Chrome each started in a group of its
+  own, and SIGKILLs the group ten seconds later). A failed clean-up is reported after the run's own problems.
   After a SIGKILL of the step itself nothing is removed: the session row stays (live, see
   above) and Lighthouse CI's processes may keep running; any Playwright run's clean-up removes
   the learner, and with it the session, a day later.

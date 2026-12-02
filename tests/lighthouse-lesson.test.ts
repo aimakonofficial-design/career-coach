@@ -612,18 +612,18 @@ describe("the step", () => {
     expect(result.written).not.toContain(result.token);
   });
 
-  it("fails when stopped by a signal: stops the whole group, then SIGKILLs it, then removes the session", async () => {
+  it("fails when stopped by a signal: SIGINT to the whole group, SIGKILL later, then removes the session", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {
       const result = await step((child, _env, _dir, signals) => {
-        signals.emit("SIGINT", "SIGINT");
-        child.emit("close", null, "SIGTERM");
+        signals.emit("SIGTERM", "SIGTERM");
+        child.emit("close", 130, null);
       });
-      expect(result.problems[0]).toBe("stopped by SIGINT");
-      expect(result.problems).toContain("Lighthouse CI ended with SIGTERM");
-      expect(result.stops).toEqual(["SIGTERM"]);
+      expect(result.problems[0]).toBe("stopped by SIGTERM");
+      expect(result.problems).toContain("Lighthouse CI ended with 130");
+      expect(result.stops).toEqual(["SIGINT"]);
       vi.advanceTimersByTime(10_000);
-      expect(result.stops).toEqual(["SIGTERM", "SIGKILL"]);
+      expect(result.stops).toEqual(["SIGINT", "SIGKILL"]);
       expect(removed(result.statements)).toBe(2);
     } finally {
       vi.useRealTimers();
