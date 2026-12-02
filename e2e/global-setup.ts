@@ -1,9 +1,6 @@
 import { rm } from "node:fs/promises";
-import { Client } from "pg";
 import { MAGIC_LINK_DIR, RUN_ID } from "../playwright.config";
-import { TEST_DATABASE_NAME, testDatabaseUrl } from "./helpers";
-
-type Db = Pick<Client, "query">;
+import { checkTestDatabase, type Db, withTestDatabase } from "./database";
 
 /** `%`, `_` and `\\` in a run id would otherwise act as wildcards in LIKE. */
 const literal = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${character}`);
@@ -16,11 +13,7 @@ const literal = (text: string) => text.replace(/[\\%_]/g, (character) => `\\${ch
 export async function removeTestUsers(db: Db, runId: string): Promise<void> {
   // The address was checked before connecting; this asks the database itself, so that the
   // delete below is refused wherever it is called from and whatever the address said.
-  const connected = await db.query("SELECT current_database() AS name");
-  const name = String((connected.rows[0] as { name?: unknown } | undefined)?.name ?? "");
-  if (!TEST_DATABASE_NAME.test(name)) {
-    throw new Error("test users are removed only from a database named _dev, _test or _ci");
-  }
+  await checkTestDatabase(db);
   const own = `e2e-${literal(runId)}-%@example.test`;
   for (const [table, column] of [
     ["users", "email"],
@@ -45,17 +38,7 @@ export async function removeTestUsers(db: Db, runId: string): Promise<void> {
   );
 }
 
-async function withDatabase(action: (client: Client) => Promise<void>) {
-  const client = new Client({ connectionString: testDatabaseUrl() });
-  await client.connect();
-  try {
-    await action(client);
-  } finally {
-    await client.end();
-  }
-}
-
-export const cleanUp = () => withDatabase((client) => removeTestUsers(client, RUN_ID));
+export const cleanUp = () => withTestDatabase((client) => removeTestUsers(client, RUN_ID));
 
 export default async function globalSetup() {
   await rm(MAGIC_LINK_DIR, { recursive: true, force: true });
