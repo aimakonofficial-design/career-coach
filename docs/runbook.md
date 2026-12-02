@@ -573,9 +573,10 @@ dropdb career_coach_scratch_test
 ```
 
 Test code outside `pnpm test:db` (the Playwright journeys' set-up and clean-up, and the
-Lighthouse step below) opens the database only through `e2e/database.ts`: it checks the
-name in the address, connects, and asks the database its own name (`current_database()`)
-before anything runs. The journeys accept `_dev`, `_test` or `_ci`.
+learner and session that Lighthouse signs in with, `scripts/ci/lighthouse-session.ts`)
+opens the database only through `e2e/database.ts`: it checks the name in the address,
+connects, and asks the database its own name (`current_database()`) before anything runs.
+The journeys accept `_dev`, `_test` or `_ci`; the Lighthouse session only `_test` or `_ci`.
 
 ## Lighthouse on the lesson page (plan item LH0)
 

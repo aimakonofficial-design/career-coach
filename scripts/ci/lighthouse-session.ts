@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { DatabaseRule, Db } from "../../e2e/database";
 
-// The Lighthouse step's learner and session (plan for Phase 2, item LH0): made in a test
-// database only, and removed however the run ends. The step is ./lighthouse-step.ts.
+// The learner and session that Lighthouse signs in with on the lesson page (plan for Phase 2,
+// item LH0): made in a test database only, and removed however the run ends.
 export const TRACK = "frontier"; // opens Course 1, as the lesson journeys enrol their learners
 
 /** A test or CI database only: unlike the journeys, never the development one. */
