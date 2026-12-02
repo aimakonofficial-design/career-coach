@@ -121,7 +121,7 @@
       },
       "running": "Running…"
     },
-    "unreached": "The site could not be reached, so this Run was not recorded. Check your connection, then press Run again."
+    "unreached": "Your result was not saved because the site could not be reached. Check your connection, then press Run again."
   },
   "devRunner": {
     "title": "Runner check",

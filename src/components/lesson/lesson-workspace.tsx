@@ -39,6 +39,8 @@ export type LessonActions = {
   ): Promise<Answer<{ status: string }>>;
 };
 
+/** How long a report may take before the learner is told it was not saved. */
+const REPORT_WAIT_MS = 8_000;
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
 
 /**
@@ -62,15 +64,16 @@ export function LessonWorkspace(props: Props) {
   const [shown, setShown] = useState<LiveOutput>();
   const [notes, setNotes] = useState<string[]>([]);
   const [done, setDone] = useState<number>();
-  const [runs, setRuns] = useState(0);
+  const [runCount, setRunCount] = useState(0);
   const runner = useRef<Runner | null>(null);
   const tests = useRef<Tests | null>(null);
   const busy = useRef(false);
+  /** The number of the latest Run. */
+  const runs = useRef(0);
   const final = useRef<RunnerState["phase"]>("loading");
 
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
-  const note = (code: unknown) => setNotes((all) => [...all, said(code)]);
   const ensure = () =>
     (runner.current ??= createRunner({
       harness: PY_HARNESS,
@@ -125,47 +128,59 @@ export function LessonWorkspace(props: Props) {
   }, [waiting]);
 
   /**
-   * What the browser saw, for the learner's own record: not proof (section 4.5). Next
-   * becomes the filled button only once the server has recorded the pass; until then Run
-   * stays the learner's next action.
+   * What the browser saw, for the learner's own record: not proof (section 4.5). Sent after
+   * the verdict is shown and Run is free again; only Next and the done card wait for the
+   * server. A recorded pass fills Next whatever has run since (a later fail never undoes
+   * it); notes and the done card are shown only for the latest Run. If no answer has come
+   * after `REPORT_WAIT_MS`, the learner is told it was not saved; a late `completed` still
+   * counts. A report still on its way when the page goes is simply not answered.
    */
-  async function report(outcome: Outcome) {
+  async function report(outcome: Outcome, run: number) {
     const checks = outcome.kind === "result" ? outcome.checks : null;
     // A run that stopped before the checks were counted has nothing the server can take.
     if (!checks || checks.total < 1 || checks.total > 200) return;
     const ok = checks.failed === null;
     const failedCheck = checks.failed?.check ?? null;
-    const report = { courseId, n, passed: ok, total: checks.total, failedCheck };
-    const answer = await props.actions.recordRun(report).catch(() => null);
-    if (!answer) return setNotes((all) => [...all, t("unreached")]);
-    if (!answer.ok) return note(answer.error);
-    if (ok && answer.data.status === "completed") {
-      pass();
-      setDone(props.done + (props.completed ? 0 : 1));
-    }
+    const latest = () => run === runs.current;
+    const slow = setTimeout(() => latest() && setNotes([t("unreached")]), REPORT_WAIT_MS);
+    const answer = await props.actions
+      .recordRun({ courseId, n, passed: ok, total: checks.total, failedCheck })
+      .catch(() => null);
+    clearTimeout(slow);
+    const completed = ok && answer?.ok === true && answer.data.status === "completed";
+    if (completed) pass();
+    if (!latest()) return;
+    if (!answer) return setNotes([t("unreached")]);
+    if (!answer.ok) return setNotes([said(answer.error)]);
+    setNotes([]);
+    if (completed) setDone(props.done + (props.completed ? 0 : 1));
   }
 
-  // Only a press of Run starts a run (section 4.3).
+  // Only a press of Run starts a run (section 4.3). Run is free again as soon as the
+  // browser has the verdict; the report to the server follows on its own.
   async function run() {
     if (busy.current) return;
     busy.current = true;
+    const id = ++runs.current;
     setWaiting(true);
     setLines([]);
     setShown(undefined);
     setNotes([]);
     setDone(undefined);
+    let outcome: Outcome | undefined;
     try {
-      await runOnce();
+      outcome = await runOnce();
     } finally {
       busy.current = false;
       setWaiting(false);
-      setRuns((count) => count + 1);
+      setRunCount(id);
     }
+    if (outcome) void report(outcome, id);
   }
 
   async function runOnce() {
     const found = tests.current ?? (await loadTests());
-    if (typeof found === "string") return setLines([{ text: found, code: false }]);
+    if (typeof found === "string") return void setLines([{ text: found, code: false }]);
     const python = ensure();
     python.retry(); // after "Python could not be loaded" only; otherwise nothing
     const parts = [
@@ -180,8 +195,7 @@ export function LessonWorkspace(props: Props) {
     const lost = final.current === "unsafe" ? "unsafe" : final.current === "failed" && "loadFailed";
     const why = outcome.kind === "unavailable" && lost;
     setLines(why ? [{ key: why, tone: "bad" }] : consoleLines(outcome, found.testMessages));
-    // Until the server has answered, the console still says "Running…".
-    await report(outcome);
+    return outcome;
   }
 
   const [head, ...rest] = lines;
@@ -268,7 +282,7 @@ export function LessonWorkspace(props: Props) {
         aria-labelledby="console-title"
         className="bg-console text-console-foreground min-h-24 rounded-lg p-3 font-mono text-sm"
         data-testid="console"
-        data-runs={runs}
+        data-runs={runCount}
       >
         {/* What the program printed: a log that is not read out line by line. */}
         <div role="log" aria-live="off" className="wrap-anywhere whitespace-pre-wrap">

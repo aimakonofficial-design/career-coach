@@ -246,7 +246,7 @@ test("a run stopped at 10 seconds keeps what it printed with the sentence, and R
 
 test.describe("a pass whose report does not reach the server is not shown as recorded (qa on #131)", () => {
   const unreached =
-    "The site could not be reached, so this Run was not recorded. Check your connection, then press Run again.";
+    "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
   for (const how of ["offline", "action-aborted"] as const) {
     test(`${how}: the ✓ stays the browser's, Run is free again and says what to do; back online, Run records the pass`, async ({
       page,
@@ -316,4 +316,63 @@ test("one status region: a Run that passes is announced once, with no idle sente
   expect(seen.filter((text) => /^[✓✗]/.test(text))).toHaveLength(1);
   // The done card is not a second status region.
   await expect(page.locator('[role="status"]')).toHaveCount(1);
+});
+
+test.describe("the verdict is the browser's and immediate; Next and the done card wait for the server (review of #131)", () => {
+  /** Holds every server action's request for `ms` before letting it through. */
+  const slowActions = (page: Page, ms: number) =>
+    page.route("**/*", async (route) => {
+      if (route.request().method() !== "POST" || !route.request().headers()["next-action"])
+        return route.fallback();
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.fallback();
+    });
+
+  test("a pass: the verdict and a free Run at once; after 8 seconds without an answer the not-saved sentence; the late answer fills Next and shows the done card", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `slow-pass-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, WRONG); // Python and the tests are loaded before the clock matters
+    await slowActions(page, 14_000);
+    const pressed = Date.now();
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await expect(runButton(page)).toBeEnabled();
+    expect(Date.now() - pressed).toBeLessThan(8_000);
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
+    await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+    await expect(page.locator("[data-notes]")).toHaveText(
+      "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
+      { timeout: 12_000 },
+    );
+    await expect(
+      page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("[data-notes]")).not.toContainText("not saved");
+    await expect.poll(() => filled(page)).toEqual(["Next"]);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+  });
+
+  test("a failed check: its lines at once, while the report is still on its way", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `slow-fail-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, RIGHT.replace("n > 0", "n > 1")); // loads Python; check 1 fails
+    await slowActions(page, 6_000);
+    const pressed = Date.now();
+    await run(page, WRONG);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    await expect(consoleBox(page)).toContainText("got[5, 4, 3, 2, 1, 0]");
+    await expect(runButton(page)).toBeEnabled();
+    expect(Date.now() - pressed).toBeLessThan(6_000);
+    // Both Runs are counted once the delayed report arrives.
+    await expect
+      .poll(async () => (await progressRow(email, 2))?.attempts, { timeout: 20_000 })
+      .toBe(2);
+    await expect(page.locator("[data-notes]")).toHaveText("");
+  });
 });

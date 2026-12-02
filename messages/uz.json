@@ -121,7 +121,7 @@
       },
       "running": "Bajarilmoqda…"
     },
-    "unreached": "Saytga ulanib bo‘lmadi, shuning uchun bu ishga tushirish yozib olinmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
+    "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",
