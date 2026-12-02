@@ -90,11 +90,11 @@
     "example": "Example",
     "expectedOutput": "Expected output",
     "yourTask": "Your task",
-    "starterCode": "Starter code",
     "exampleCode": "Example code",
     "code": "Your code",
     "run": "Run",
     "done": "Lesson {n} done. That is {done} of {total, plural, one {# lesson} other {# lessons}} in this course.",
+    "notConfigured": "Exercises that use PyTorch cannot run on this site yet, so this lesson cannot be marked done for now. Read it, then go on with the course; you can come back and run this exercise once it is available.",
     "console": {
       "title": "Console",
       "nothingRun": "Nothing has run yet. Press Run to check your code.",
@@ -200,7 +200,6 @@
     "no_fetch_metadata": "This browser is too old for the exercises. Update it, or open the site in a current Chrome, Edge, Firefox or Safari.",
     "too_large": "This code is too long to save: the limit is 50,000 characters. Shorten it and try again.",
     "bad_characters": "This code holds a character that cannot be saved (a null character or a broken symbol). Delete it and try again.",
-    "conflict": "Newer code was saved from another device.",
-    "not_configured": "Exercises that use PyTorch cannot run on this site yet. Read this lesson, then go on to the next one; you can come back and run this exercise once it is available."
+    "conflict": "Newer code was saved from another device."
   }
 }

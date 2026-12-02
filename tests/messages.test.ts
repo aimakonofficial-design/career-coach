@@ -41,11 +41,11 @@ describe.each([
 // act on, in each language. The record's type makes this list fail to compile when the
 // guard gains a code, and the two helper types name the codes the code route adds.
 // "not_configured" is not a refusal: it is the status `runOnServer` answers while the torch
-// runner is not configured (plan item A2), shown like a refusal. It sits in `refusal` until
-// L1 moves it to the lesson's strings.
+// runner is not configured (plan item A2), shown like a refusal. L1 moved it from `refusal`
+// to the lesson's strings, `lesson.notConfigured`, and it is held to the same rules there.
 describe("every refusal an action or a route can answer, and the torch runner's status, has a message", () => {
   type RouteCode = NonNullable<ReturnType<typeof codeProblem>> | "conflict";
-  const codes: Record<GuardError | RouteCode | "not_configured", true> = {
+  const codes: Record<GuardError | RouteCode, true> = {
     forbidden_origin: true,
     signed_out: true,
     invalid: true,
@@ -56,8 +56,11 @@ describe("every refusal an action or a route can answer, and the torch runner's 
     too_large: true,
     bad_characters: true,
     conflict: true,
-    not_configured: true,
   };
+  const status = (messages: typeof en) => ({
+    ...messages.refusal,
+    not_configured: messages.lesson.notConfigured,
+  });
 
   it.each([
     ["en", en],
@@ -68,7 +71,7 @@ describe("every refusal an action or a route can answer, and the torch runner's 
     (_name, messages) => {
       const refusal: Record<string, string> = messages.refusal;
       expect(Object.keys(refusal).sort()).toEqual(Object.keys(codes).sort());
-      for (const [code, text] of Object.entries(refusal)) {
+      for (const [code, text] of Object.entries(status(messages))) {
         expect(text.length, code).toBeGreaterThan(20);
         expect(text, code).toMatch(/\.$/);
         expect(text, code).not.toMatch(/[{}]/);
@@ -79,8 +82,9 @@ describe("every refusal an action or a route can answer, and the torch runner's 
   );
 
   it("the languages do not repeat one another", () => {
-    for (const code of Object.keys(codes) as (keyof typeof codes)[]) {
-      expect(new Set([en.refusal[code], ru.refusal[code], uz.refusal[code]]).size, code).toBe(3);
+    for (const code of [...Object.keys(codes), "not_configured"] as const) {
+      const texts = [en, ru, uz].map((messages) => status(messages)[code as keyof typeof codes]);
+      expect(new Set(texts).size, code).toBe(3);
     }
   });
 });

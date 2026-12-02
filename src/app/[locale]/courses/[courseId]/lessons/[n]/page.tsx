@@ -5,6 +5,8 @@ import { CodeBlock } from "@/components/content/code-block";
 import { ContentHtml, ContentList } from "@/components/content/content-html";
 import { FallbackNotice } from "@/components/content/fallback-notice";
 import { LessonNav } from "@/components/content/lesson-nav";
+import { LessonPass } from "@/components/lesson/lesson-pass";
+import { LessonWorkspace } from "@/components/lesson/lesson-workspace";
 import { fieldLang } from "@/content/fallback";
 import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
@@ -49,6 +51,8 @@ export default async function LessonPage({ params }: Props) {
   // handed to components below, never `screen` or `screen.exercise` as a whole, so that
   // nothing else can end up in what the server sends.
   const { screen, sourceLocale } = found;
+  // The learner's own row: whether the lesson is done, and the code they saved last.
+  const state = screen.exercise ? await access.lessonState(courseId, screen.n) : null;
   const t = await getTranslations("lesson");
   const lang = sourceLocale === locale ? undefined : sourceLocale;
   const heading = "text-muted-foreground text-sm font-semibold tracking-wide uppercase";
@@ -84,7 +88,7 @@ export default async function LessonPage({ params }: Props) {
     </div>
   );
 
-  return (
+  const page = (
     <div className="flex min-h-dvh flex-col">
       <header className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 pt-4">
         <Link
@@ -103,11 +107,18 @@ export default async function LessonPage({ params }: Props) {
         {screen.exercise ? (
           <div className="grid gap-8 lg:grid-cols-[46fr_54fr]" data-testid="lesson-panes">
             {explanation}
-            {/* The code block below is the region named "Starter code"; the wrapper has no name. */}
-            <div className="flex min-w-0 flex-col gap-3">
-              <h2 className={heading}>{t("starterCode")}</h2>
-              <CodeBlock code={screen.exercise.starter} label={t("starterCode")} lang={lang} />
-            </div>
+            <LessonWorkspace
+              courseId={courseId}
+              n={screen.n}
+              locale={locale}
+              code={state?.code ?? screen.exercise.starter}
+              version={state?.version ?? 0}
+              torch={screen.exercise.runtime === "torch"}
+              completed={Boolean(state?.completed)}
+              done={state?.done ?? 0}
+              total={found.total}
+              lang={state?.code ? undefined : lang}
+            />
           </div>
         ) : (
           <div className="mx-auto max-w-2xl" data-testid="lesson-single">
@@ -119,4 +130,6 @@ export default async function LessonPage({ params }: Props) {
       <LessonNav courseId={courseId} current={screen.n} lessons={course.lessons} />
     </div>
   );
+  // Run is the one filled button until a pass, then Next (decision 0011 Q2).
+  return <LessonPass initial={!screen.exercise || Boolean(state?.completed)}>{page}</LessonPass>;
 }

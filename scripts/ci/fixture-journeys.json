@@ -8,5 +8,6 @@
   "course-locks.fixture.spec.ts › a locked lesson address redirects to the course page, and neither its HTML nor its RSC answer holds anything of the lesson, in English and Russian",
   "sign-in-limit.fixture.spec.ts › the fourth email to one address in 15 minutes is not sent, and the visitor still sees the check-email page",
   "sign-in-limit.fixture.spec.ts › per client address › the eleventh from one client address in an hour is refused with the sentence; another client address is accepted",
-  "sign-in-limit.fixture.spec.ts › an address Auth.js refuses (two @) is answered with the alert, not the check-email page"
+  "sign-in-limit.fixture.spec.ts › an address Auth.js refuses (two @) is answered with the alert, not the check-email page",
+  "lesson-torch.fixture.spec.ts › a torch lesson's Run shows the stub runner's message, starts no Python, asks for no tests and leaves the lesson not done, in English and Russian"
 ]

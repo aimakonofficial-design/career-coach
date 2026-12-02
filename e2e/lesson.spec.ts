@@ -124,7 +124,11 @@ test("a lesson shows the concept, example, expected output, instructions and sta
   });
   expect(fonts[0]).toMatch(/mono/i);
   expect(fonts[0]).not.toBe(fonts[1]);
-  await expect(page.getByRole("heading", { level: 2, name: "Starter code" })).toBeVisible();
+  // The starter is in the editor (plan item L1; section 11.7 of the Phase 2 plan).
+  await expect(page.getByRole("heading", { level: 2, name: "Your code" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Your code" })).toHaveValue(
+    source[1]!.exercise!.starter,
+  );
   await expect(page).toHaveTitle("Generators: one item at a time · Python that runs unattended");
 
   // What the server sent (the HTML and the data inside it) and what the page shows.
@@ -134,16 +138,16 @@ test("a lesson shows the concept, example, expected output, instructions and sta
   expect(html).not.toContain("while n &gt; 0");
   expect(html).not.toContain("while n > 0");
   expect(html).not.toContain("n -= 1");
-  // The hidden tests run in the browser from Phase 2; this read-only page does not send them.
+  // The hidden tests run in the browser and come from the tests route; the page does not send them.
   expect(html).not.toContain("assert list(countdown");
   expect(html).not.toContain("types.GeneratorType");
   expect(html).not.toContain("inspect.getsource");
   // The tutor's notes.
   expect(html).not.toContain("does not call list()");
 
-  // No control that does nothing: the editor and Run arrive in Phase 2.
-  await expect(page.getByRole("button", { name: /run/i })).toHaveCount(0);
-  await expect(page.locator("textarea")).toHaveCount(0);
+  // The editor and Run (plan item L1).
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(1);
+  await expect(page.locator("textarea")).toHaveCount(1);
 });
 
 test("no lesson sends its hidden tests, its solution or the tutor's notes", async ({
@@ -319,11 +323,9 @@ test("layout: one column on a phone, two panes on a wide screen; long code scrol
   await signedIn(page, `layout-${testInfo.project.name}`);
   await page.goto(lessonPath("en", 2));
   const concept = (await page.locator(".content-html").first().boundingBox())!;
-  const starter = (await page
-    .getByRole("heading", { level: 2, name: "Starter code" })
-    .boundingBox())!;
+  const starter = (await page.getByRole("heading", { level: 2, name: "Your code" }).boundingBox())!;
   if (testInfo.project.name === "mobile") {
-    // Explanation first, starter code below it; position shown as text, not dots.
+    // Explanation first, the editor below it; position shown as text, not dots.
     expect(concept.y).toBeLessThan(starter.y);
     expect(Math.abs(concept.x - starter.x)).toBeLessThan(40);
     await expect(page.getByTestId("lesson-position")).toHaveText("2 / 11");
@@ -368,11 +370,11 @@ test("Russian lessons are in Russian; Uzbek falls back to English with a notice"
     "Bu dars hali tarjima qilinmagan; u ingliz tilida ko‘rsatilmoqda.",
   );
   await expect(page.getByRole("heading", { level: 1 })).toHaveAttribute("lang", "en");
-  // The course title and the starter code are English too, and marked.
+  // The course title and the starter code in the editor are English too, and marked.
   await expect(
     page.getByRole("link", { name: "Python that runs unattended" }).locator("span"),
   ).toHaveAttribute("lang", "en");
-  await expect(page.getByRole("region", { name: "Boshlang‘ich kod" })).toHaveAttribute(
+  await expect(page.getByRole("textbox", { name: "Sizning kodingiz" })).toHaveAttribute(
     "lang",
     "en",
   );
