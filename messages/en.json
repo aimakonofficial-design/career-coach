@@ -91,7 +91,36 @@
     "expectedOutput": "Expected output",
     "yourTask": "Your task",
     "starterCode": "Starter code",
-    "exampleCode": "Example code"
+    "exampleCode": "Example code",
+    "code": "Your code",
+    "run": "Run",
+    "done": "Lesson {n} done. That is {done} of {total, plural, one {# lesson} other {# lessons}} in this course.",
+    "console": {
+      "title": "Console",
+      "nothingRun": "Nothing has run yet. Press Run to check your code.",
+      "loading": "Loading Python (about 6 MB, the first time on this device)… <count>{seconds} s</count>",
+      "passed": "✓ {total} of {total, plural, one {# check} other {# checks}} passed",
+      "checkFailed": "✗ Check {n} of {total} failed",
+      "checkRaised": "✗ Check {n} of {total} stopped with an error",
+      "setupFailed": "✗ The checks could not start",
+      "checksRan": "{ran} of {total, plural, one {# check} other {# checks}} ran",
+      "codeError": "✗ Your code has an error",
+      "codeErrorAt": "✗ Your code has an error on line {line}",
+      "expected": "expected",
+      "got": "got",
+      "notRun": "Stopped at the first failing check; {count} not run",
+      "noChecks": "No checks ran",
+      "learnerLine": "Line {line} of your code",
+      "noInput": "Your program asked for keyboard input (input() or sys.stdin) and stopped: nothing can be typed in while code runs here. Put the value in a variable instead, for example name = \"Ada\" in place of name = input().",
+      "loadFailed": "Python could not be loaded. Check your connection and press Run again.",
+      "unsafe": "Python cannot run safely in this browser. Reload the page; if this stays, use a current Chrome, Edge, Firefox or Safari.",
+      "ended": {
+        "timeout": "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.",
+        "flood": "Your code printed more than this page can take and was stopped. Print less, or look for a loop that never ends.",
+        "failed": "Python stopped unexpectedly. Press Run to start it again.",
+        "unavailable": "Python is not available here, so nothing was run. Reload the page and press Run again."
+      }
+    }
   },
   "devRunner": {
     "title": "Runner check",
