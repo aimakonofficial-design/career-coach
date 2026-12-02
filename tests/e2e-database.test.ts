@@ -29,10 +29,10 @@ function fakeClient(name: string) {
 }
 
 describe("the shared test-database helper (plan 11.2, item LH0)", () => {
-  it("lets the journeys use a _dev, _test or _ci database, read from DATABASE_URL", () => {
+  it("lets the journeys use a _dev, _test or _ci database", () => {
     for (const name of ["career_coach_dev", "career_coach_lh0_test", "career_coach_ci"]) {
-      vi.stubEnv("DATABASE_URL", `postgresql://u@localhost:5433/${name}`);
-      expect(testDatabaseUrl()).toBe(`postgresql://u@localhost:5433/${name}`);
+      const url = `postgresql://u@localhost:5433/${name}`;
+      expect(testDatabaseUrl(url)).toBe(url);
     }
   });
 
@@ -48,7 +48,7 @@ describe("the shared test-database helper (plan 11.2, item LH0)", () => {
     ]) {
       let message = "";
       try {
-        testDatabaseUrl(E2E_DATABASE, url);
+        testDatabaseUrl(url);
       } catch (error) {
         message = (error as Error).message;
       }
@@ -57,11 +57,26 @@ describe("the shared test-database helper (plan 11.2, item LH0)", () => {
     }
   });
 
+  it("never reads the environment by itself: an address not passed is refused", () => {
+    vi.stubEnv("DATABASE_URL", "postgresql://u@localhost:5433/career_coach_ci");
+    expect(() => testDatabaseUrl(undefined)).toThrow(E2E_DATABASE.refusal);
+  });
+
+  it("withTestDatabase refuses when DATABASE_URL is unset, before connecting", async () => {
+    vi.stubEnv("DATABASE_URL", undefined);
+    expect(process.env.DATABASE_URL).toBeUndefined();
+    const connect = vi.fn(() => fakeClient("x_test").client);
+    await expect(withTestDatabase(async () => 1, E2E_DATABASE, connect)).rejects.toThrow(
+      E2E_DATABASE.refusal,
+    );
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it("a stricter rule refuses the development database", () => {
-    expect(() => testDatabaseUrl(STRICT, "postgresql://u@localhost:5433/career_coach_dev")).toThrow(
+    expect(() => testDatabaseUrl("postgresql://u@localhost:5433/career_coach_dev", STRICT)).toThrow(
       "test or ci only",
     );
-    expect(testDatabaseUrl(STRICT, "postgresql://u@localhost:5433/x_ci")).toContain("x_ci");
+    expect(testDatabaseUrl("postgresql://u@localhost:5433/x_ci", STRICT)).toContain("x_ci");
   });
 
   it("asks the connected database its name and refuses one the rule does not allow", async () => {
@@ -108,16 +123,38 @@ describe("the shared test-database helper (plan 11.2, item LH0)", () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
-  it("is the only place e2e and CI scripts open a pg client", () => {
+  it("is the only way code in e2e/ and scripts/ci/ reaches the database", () => {
     const root = path.resolve(import.meta.dirname, "..");
     const files = ["e2e", "scripts/ci"].flatMap((dir) =>
-      readdirSync(path.join(root, dir))
-        .filter((name) => /\.(ts|mjs|cjs)$/.test(name))
+      readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
+        .filter((name) => /\.(ts|tsx|js|mjs|cjs)$/.test(name))
         .map((name) => path.join(dir, name)),
     );
-    const opening = files.filter((file) =>
-      /new Client\(|from "pg"/.test(readFileSync(path.join(root, file), "utf8")),
-    );
+    expect(files.length).toBeGreaterThan(20);
+    const reaching = [
+      /(from|require\(|import\()\s*["']pg["']/,
+      /new (Client|Pool)\(/,
+      /adapter-pg|generated\/prisma|@prisma\/client|server\/db\b/,
+    ];
+    const opening = files.filter((file) => {
+      const text = readFileSync(path.join(root, file), "utf8");
+      return reaching.some((pattern) => pattern.test(text));
+    });
     expect(opening).toEqual(["e2e/database.ts"]);
+    // The patterns see each way in.
+    for (const line of [
+      'import { Client } from "pg";',
+      "const pg = require('pg');",
+      'const { Pool } = await import("pg");',
+      "new Pool({})",
+      'import { PrismaPg } from "@prisma/adapter-pg";',
+      'import { db } from "../../src/server/db";',
+      'import { PrismaClient } from "@/generated/prisma/client";',
+    ]) {
+      expect(
+        reaching.some((pattern) => pattern.test(line)),
+        line,
+      ).toBe(true);
+    }
   });
 });

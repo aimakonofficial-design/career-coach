@@ -1,7 +1,7 @@
 {
   "ci": {
     "collect": {
-      "startServerCommand": "pnpm start",
+      "startServerCommand": "env -u LIGHTHOUSE_SESSION_TOKEN pnpm start",
       "startServerReadyPattern": "Ready in",
       "url": [
         "http://localhost:3000/en/courses/w01-python-that-runs-unattended/lessons/2",

@@ -39,7 +39,7 @@ describe("the Lighthouse session against a real database (plan item LH0)", () =>
 
   it("makes a live, enrolled session for the run, and removes every row after it", async () => {
     let userId = "";
-    await withSession(open, async (token) => {
+    const found = await withSession(open, async (token) => {
       const rows = await rowsOf(token);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ live: true, short: true, track_id: TRACK });
@@ -47,18 +47,45 @@ describe("the Lighthouse session against a real database (plan item LH0)", () =>
       userId = rows[0]!.user_id;
       return [];
     });
+    expect(found).toEqual([]);
     expect(await leftOf(userId)).toEqual({ users: 0, enrollments: 0, sessions: 0 });
   });
 
   it("removes every row when the run fails", async () => {
     let userId = "";
-    await expect(
-      withSession(open, async (token) => {
+    expect(
+      await withSession(open, async (token) => {
         userId = (await rowsOf(token))[0]!.user_id;
         throw new Error("Lighthouse failed");
       }),
-    ).rejects.toThrow("Lighthouse failed");
+    ).toEqual(["the run failed: Lighthouse failed"]);
     expect(userId).not.toBe("");
     expect(await leftOf(userId)).toEqual({ users: 0, enrollments: 0, sessions: 0 });
+  });
+});
+
+// The clean-up when the server has already deleted the session (Auth.js does, for an expired
+// one): the learner still goes, and the step is told.
+describe("the clean-up after the session row is gone", () => {
+  it("removes the learner and reports it", async () => {
+    const open = <T>(action: (db: Db) => Promise<T>) => withTestDatabase(action, SESSION_DATABASE);
+    let userId = "";
+    const found = await withSession(open, (token) =>
+      open(async (db) => {
+        userId = String(
+          (await db.query("SELECT user_id FROM sessions WHERE session_token = $1", [token])).rows[0]
+            ?.user_id,
+        );
+        await db.query("DELETE FROM sessions WHERE session_token = $1", [token]);
+        return ["the audited page was sign-in"];
+      }),
+    );
+    expect(found).toEqual([
+      "the audited page was sign-in",
+      "clean-up: the session row was gone before the clean-up",
+    ]);
+    const left = await open((db) => db.query("SELECT 1 FROM users WHERE id = $1", [userId]));
+    expect(userId).toMatch(/^e2e-lighthouse-/);
+    expect(left.rowCount).toBe(0);
   });
 });

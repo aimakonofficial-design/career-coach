@@ -15,8 +15,11 @@ export const E2E_DATABASE: DatabaseRule = {
   refusal: "e2e runs only against a database whose name ends in _dev, _test or _ci",
 };
 
-/** The address, when it names a database the rule allows; an error that never shows it. */
-export function testDatabaseUrl(rule = E2E_DATABASE, url = process.env.DATABASE_URL): string {
+/**
+ * The address, when it names a database the rule allows; an error that never shows it. The
+ * address is always passed in, so the answer never depends on the shell a test runs in.
+ */
+export function testDatabaseUrl(url: string | undefined, rule = E2E_DATABASE): string {
   let name = "";
   try {
     const parsed = new URL(url ?? "");
@@ -44,7 +47,7 @@ export async function withTestDatabase<T>(
   rule = E2E_DATABASE,
   connect = (connectionString: string) => new Client({ connectionString }),
 ): Promise<T> {
-  const client = connect(testDatabaseUrl(rule));
+  const client = connect(testDatabaseUrl(process.env.DATABASE_URL, rule));
   await client.connect();
   try {
     await checkTestDatabase(client, rule);

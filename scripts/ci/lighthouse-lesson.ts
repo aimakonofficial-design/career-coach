@@ -1,67 +1,50 @@
 /**
- * Lighthouse on a signed-in lesson page, in English and Russian (plan for Phase 2, item
- * LH0). Makes a learner and a session in the test database, runs Lighthouse CI with
- * lighthouserc.lesson.json (the browser gets the session from lighthouse-lesson-cookie.cjs),
- * and fails when a score is under 90, when an audited page is not the lesson (its final
- * address or its title), or when the token shows up in the output or the reports. The
- * session and the learner are removed however the run ends. The token is never printed.
- * The judging is in ./lighthouse-session.ts; this file is the command and nothing else.
- *
- *   tsx scripts/ci/lighthouse-lesson.ts   # after a production build; port 3000 free
+ * Lighthouse on a signed-in lesson page, in English and Russian (plan for Phase 2, item LH0).
+ * The step and its checks are in ./lighthouse-session.ts (see docs/runbook.md); this gives
+ * them the real process, database and network.  tsx scripts/ci/lighthouse-lesson.ts
  */
 import "dotenv/config";
-import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { chromium } from "@playwright/test";
+import { type ChildProcess, spawn } from "node:child_process";
+import { connect } from "node:net";
 import { withTestDatabase } from "../../e2e/database";
-import {
-  auditProblems,
-  CONFIG,
-  expectedPages,
-  filesHolding,
-  guardOutput,
-  LHCI,
-  readReports,
-  REPORTS,
-  SESSION_DATABASE,
-  TOKEN_VARIABLE,
-  withSession,
-} from "./lighthouse-session";
+import { CONFIG, lessonLighthouse, LHCI, SESSION_DATABASE } from "./lighthouse-session";
 
-const expected = expectedPages(process.cwd(), JSON.parse(readFileSync(CONFIG, "utf8")));
-
-async function lighthouse(token: string): Promise<string[]> {
-  const chrome = `--collect.chromePath=${chromium.executablePath()}`;
-  const child = spawn("pnpm", ["dlx", LHCI, "autorun", `--config=${CONFIG}`, chrome], {
-    env: { ...process.env, [TOKEN_VARIABLE]: token },
-    stdio: ["ignore", "pipe", "pipe"],
+// Anything that answers on the port, or does not say in two seconds, counts as taken.
+const portTaken = (port: number) =>
+  new Promise<boolean>((done) => {
+    const socket = connect({ port, host: "localhost" });
+    const end = (taken: boolean) => {
+      socket.destroy();
+      done(taken);
+    };
+    socket.once("connect", () => end(true)).once("error", () => end(false));
+    socket.setTimeout(2_000, () => end(true));
   });
-  const out = guardOutput(token, (text) => process.stdout.write(text));
-  const err = guardOutput(token, (text) => process.stderr.write(text));
-  child.stdout.setEncoding("utf8").on("data", out.push);
-  child.stderr.setEncoding("utf8").on("data", err.push);
-  // A stop by hand or by CI reaches Lighthouse CI; the session is still removed after it.
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => child.kill(signal));
-  }
-  const code = await new Promise<number | null>((done) => child.on("close", done));
-  out.end();
-  err.end();
-  const found: string[] = [];
-  if (code !== 0)
-    found.push(
-      `Lighthouse CI ended with ${code} (why is shown above: a score under 90, or a page it could not load)`,
-    );
-  if (out.leaked || err.leaked) found.push("the session token was in Lighthouse CI's output");
-  for (const file of filesHolding(REPORTS, token)) found.push(`the session token is in ${file}`);
-  return [...found, ...auditProblems(readReports(REPORTS), expected)];
-}
 
-void withSession((action) => withTestDatabase(action, SESSION_DATABASE), lighthouse)
+void lessonLighthouse({
+  root: process.cwd(),
+  open: (action) => withTestDatabase(action, SESSION_DATABASE),
+  // Its own process group, so that a stop reaches pnpm, Lighthouse CI, the server and Chrome.
+  spawn: (env) =>
+    spawn("pnpm", ["dlx", LHCI, "autorun", `--config=${CONFIG}`], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    }),
+  stop: ({ pid }: Partial<ChildProcess>, signal) => {
+    try {
+      if (pid) process.kill(-pid, signal);
+    } catch {} // the group has already ended
+  },
+  portTaken,
+  signals: process,
+  env: process.env,
+  now: Date.now,
+  write: { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
+})
   .then((problems) => {
     if (problems.length === 0) {
-      const urls = expected.map(({ url }) => url).join(" and ");
-      console.log(`Lighthouse ran signed in on ${urls}; the session is removed.`);
+      console.log("Lighthouse ran signed in on the lesson pages; the session is removed.");
       return;
     }
     console.error(`Lighthouse on the lesson page failed:\n${problems.join("\n")}`);

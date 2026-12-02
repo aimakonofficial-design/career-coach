@@ -1,21 +1,19 @@
+import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseRule, Db } from "../../e2e/database";
 
-/**
- * Lighthouse on a signed-in lesson page (plan for Phase 2, item LH0): the judging, and the
- * session it signs in with. The command is ./lighthouse-lesson.ts.
- */
+// Lighthouse on a signed-in lesson page (plan for Phase 2, item LH0): the run, the judging and
+// the session. ./lighthouse-lesson.ts only wires it up. LHCI is the public pages' version.
 export const CONFIG = "lighthouserc.lesson.json";
-/** The same Lighthouse CI as the public pages' step in .github/workflows/ci.yml. */
 export const LHCI = "@lhci/cli@0.16.1";
-/** Where Lighthouse CI keeps its reports. */
 export const REPORTS = ".lighthouseci";
 export const TOKEN_VARIABLE = "LIGHTHOUSE_SESSION_TOKEN";
 export const TITLE_AUDIT = "lesson-document-title";
-/** The track that opens Course 1, as the lesson journeys enrol their learners. */
-export const TRACK = "frontier";
+export const MIN_SCORE = 0.9; // in performance and accessibility, every run of every address
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+export const TRACK = "frontier"; // opens Course 1, as the lesson journeys enrol their learners
 
 /** A test or CI database only: unlike the journeys, never the development one. */
 export const SESSION_DATABASE: DatabaseRule = {
@@ -45,27 +43,39 @@ export async function createSession(db: Db): Promise<Session> {
   return session;
 }
 
-/** Removes the session row, then the learner (their enrolment goes with them). */
+/** Removes the session row and the learner (their enrolment goes with them), in any case. */
 export async function removeSession(db: Db, { userId, token }: Session): Promise<void> {
-  const removed = await db.query("DELETE FROM sessions WHERE session_token = $1", [token]);
+  const removed = db.query("DELETE FROM sessions WHERE session_token = $1", [token]);
+  await Promise.allSettled([removed]);
   await db.query("DELETE FROM users WHERE id = $1", [userId]);
-  if (removed.rowCount !== 1) throw new Error("The Lighthouse session row was not there to remove");
+  // Auth.js deletes a session it finds expired; then the audited page was sign-in.
+  if ((await removed).rowCount !== 1)
+    throw new Error("the session row was gone before the clean-up");
 }
 
-/** Runs `run` with a new session's token; the session is removed however `run` ends. */
-export async function withSession<T>(open: Open, run: (token: string) => Promise<T>): Promise<T> {
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Runs `run` with a new session, then removes it; a failed clean-up is added, never put first. */
+export async function withSession(
+  open: Open,
+  run: (token: string) => Promise<string[]>,
+): Promise<string[]> {
   const session = await open(createSession);
+  const problems: string[] = [];
   try {
-    return await run(session.token);
-  } finally {
-    await open((db) => removeSession(db, session));
+    problems.push(...(await run(session.token)));
+  } catch (error) {
+    problems.push(`the run failed: ${message(error)}`);
   }
+  try {
+    await open((db) => removeSession(db, session));
+  } catch (error) {
+    problems.push(`clean-up: ${message(error)}`);
+  }
+  return problems;
 }
 
-/**
- * Passes output on line by line; a line holding the token is passed on with the token
- * replaced, and `leaked` turns true so that the run fails.
- */
+/** Passes output on line by line, the token replaced; `leaked` says whether it was there. */
 export function guardOutput(secret: string, write: (text: string) => void) {
   let pending = "";
   const state = { leaked: false };
@@ -119,31 +129,29 @@ export function expectedPages(root: string, config: Config): Expected[] {
   });
 }
 
-/** The title as the server escaped it (React escapes & < > " and '), as the browser shows it. */
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const unescape = (text: string) =>
-  text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos);/gi, (all, raw: string) => {
-    const name = raw.toLowerCase();
-    if (!name.startsWith("#")) return NAMED[name] ?? all;
-    const code = name[1] === "x" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
-  });
+/** The title as the browser shows it: React escapes exactly these five in text. */
+const ESCAPES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'" };
+const unescape = (text: string) => text.replace(/&(amp|lt|gt|quot|#x27);/g, (_, e) => ESCAPES[e]!);
 
 type Report = {
   requestedUrl?: string;
   finalDisplayedUrl?: string;
   mainDocumentUrl?: string;
+  fetchTime?: string;
   runtimeError?: { code?: string };
+  categories?: Record<string, { score?: number | null }>;
   audits?: Record<string, { details?: { title?: unknown } }>;
 };
 
-/** Why the reports are not of the lesson pages, each run of each address; empty when they are. */
-export function auditProblems(reports: Report[], expected: Expected[]): string[] {
+/** Why the reports are not this run's audits of the lesson pages at 90 or more; [] if they are. */
+export function auditProblems(reports: Report[], expected: Expected[], since: number): string[] {
   const problems: string[] = [];
   for (const { url, title, runs } of expected) {
     const own = reports.filter((report) => report.requestedUrl === url);
     if (own.length !== runs) problems.push(`${url}: ${own.length} reports, not ${runs}`);
     for (const report of own) {
+      if (!(Date.parse(report.fetchTime ?? "") >= since))
+        problems.push(`${url}: a report from before this run (${report.fetchTime})`);
       if (report.runtimeError)
         problems.push(`${url}: Lighthouse error ${report.runtimeError.code}`);
       for (const key of ["finalDisplayedUrl", "mainDocumentUrl"] as const) {
@@ -152,6 +160,11 @@ export function auditProblems(reports: Report[], expected: Expected[]): string[]
       const found = report.audits?.[TITLE_AUDIT]?.details?.title;
       const text = typeof found === "string" ? unescape(found) : null;
       if (text !== title) problems.push(`${url}: the page's title was ${JSON.stringify(text)}`);
+      for (const category of ["performance", "accessibility"]) {
+        const score = report.categories?.[category]?.score;
+        if (!(typeof score === "number" && score >= MIN_SCORE))
+          problems.push(`${url}: ${category} ${score ?? "missing"}, under ${MIN_SCORE}`);
+      }
     }
   }
   const known = new Set(expected.map(({ url }) => url));
@@ -167,3 +180,108 @@ export const readReports = (dir: string): Report[] =>
   (existsSync(dir) ? readdirSync(dir) : [])
     .filter((name) => /^lhr-.*\.json$/.test(name))
     .map((name) => JSON.parse(readFileSync(path.join(dir, name), "utf8")) as Report);
+
+/** Removes the reports of earlier runs, so that only this run's can be judged. */
+export function clearReports(dir: string): void {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    if (/^lhr-/.test(name) || name === "lesson-reports")
+      rmSync(path.join(dir, name), { recursive: true });
+  }
+}
+
+/** What Lighthouse CI did: its exit, or why it never ran; and whether it printed the token. */
+export type Outcome = {
+  code?: number | null;
+  signal?: string | null;
+  error?: string;
+  leaked: boolean;
+};
+
+/** Every reason the step fails, given what Lighthouse CI did and what it left. */
+export function verdict(
+  outcome: Outcome,
+  holding: string[],
+  reports: Report[],
+  expected: Expected[],
+  since: number,
+): string[] {
+  const problems: string[] = [];
+  if (outcome.error !== undefined) problems.push(`Lighthouse CI did not start: ${outcome.error}`);
+  else if (outcome.code !== 0)
+    problems.push(`Lighthouse CI ended with ${outcome.code ?? outcome.signal}`);
+  if (outcome.leaked) problems.push("the session token was in Lighthouse CI's output");
+  for (const file of holding) problems.push(`the session token is in ${file}`);
+  return [...problems, ...auditProblems(reports, expected, since)];
+}
+
+export type Child = Pick<ChildProcess, "stdout" | "stderr" | "on">;
+
+/** Passes the child's output on through the guard and waits for it to end or fail to start. */
+export function watch(child: Child, token: string, write: Write): Promise<Outcome> {
+  const out = guardOutput(token, write.out);
+  const err = guardOutput(token, write.err);
+  child.stdout?.on("data", (chunk) => out.push(String(chunk)));
+  child.stderr?.on("data", (chunk) => err.push(String(chunk)));
+  return new Promise((done) => {
+    let ended = false;
+    const end = (outcome: Omit<Outcome, "leaked">) => {
+      if (ended) return;
+      ended = true;
+      out.end();
+      err.end();
+      done({ ...outcome, leaked: out.leaked || err.leaked });
+    };
+    child.on("error", (error) => end({ error: error.message }));
+    child.on("close", (code, signal) => end({ code, signal }));
+  });
+}
+
+type Write = { out: (text: string) => void; err: (text: string) => void };
+export type Deps = {
+  root: string;
+  open: Open;
+  spawn: (env: NodeJS.ProcessEnv) => Child; // Lighthouse CI, in a process group of its own
+  stop: (child: Child, signal: NodeJS.Signals) => void; // that whole group
+  portTaken: (port: number) => Promise<boolean>;
+  signals: Pick<NodeJS.Process, "on" | "off">;
+  env: NodeJS.ProcessEnv;
+  now: () => number;
+  write: Write;
+};
+
+/**
+ * The step. Refuses a taken port; any signal stops Lighthouse CI's group (SIGKILL ten seconds
+ * later) and fails it. Clears old reports, makes the session, runs, judges, removes it.
+ */
+export async function lessonLighthouse(deps: Deps): Promise<string[]> {
+  const config = JSON.parse(readFileSync(path.join(deps.root, CONFIG), "utf8")) as Config;
+  const expected = expectedPages(deps.root, config);
+  const reports = path.join(deps.root, REPORTS);
+  let stopped: string | null = null;
+  let child: Child | null = null;
+  const onSignal = (signal: NodeJS.Signals) => {
+    stopped ??= signal;
+    if (!child) return;
+    deps.stop(child, "SIGTERM");
+    const running = child;
+    setTimeout(() => deps.stop(running, "SIGKILL"), 10_000).unref();
+  };
+  for (const signal of SIGNALS) deps.signals.on(signal, onSignal);
+  try {
+    const port = Number(new URL(expected[0]?.url ?? "http://localhost:3000").port);
+    if (await deps.portTaken(port))
+      return [`port ${port} is in use: stop what listens there; the step starts its own server`];
+    clearReports(reports);
+    const since = deps.now();
+    const problems = await withSession(deps.open, async (token) => {
+      if (stopped) return [];
+      child = deps.spawn({ ...deps.env, [TOKEN_VARIABLE]: token });
+      const outcome = await watch(child, token, deps.write);
+      return verdict(outcome, filesHolding(reports, token), readReports(reports), expected, since);
+    });
+    return stopped ? [`stopped by ${stopped}`, ...problems] : problems;
+  } finally {
+    for (const signal of SIGNALS) deps.signals.off(signal, onSignal);
+  }
+}
