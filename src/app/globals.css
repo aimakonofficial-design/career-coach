@@ -41,6 +41,17 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border-strong: var(--border-strong);
+  --color-console: var(--console);
+  --color-console-foreground: var(--console-foreground);
+  --color-console-ok: var(--console-ok);
+  --color-console-bad: var(--console-bad);
+  --color-console-dim: var(--console-dim);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -83,6 +94,19 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* The designer's tokens (docs/business/design/tokens.md, section 2.1; decision 0011 Q22).
+     Light only: the dark palette waits for the brand decision. */
+  --success: oklch(0.45 0.12 150);
+  --success-soft: oklch(0.95 0.04 150);
+  --danger: oklch(0.5 0.19 27);
+  --danger-soft: oklch(0.96 0.02 27);
+  --subtle-foreground: oklch(0.45 0 0);
+  --border-strong: oklch(0.556 0 0);
+  --console: oklch(0.205 0 0);
+  --console-foreground: oklch(0.985 0 0);
+  --console-ok: oklch(0.8 0.15 150);
+  --console-bad: oklch(0.8 0.11 27);
+  --console-dim: oklch(0.708 0 0);
 }
 
 .dark {

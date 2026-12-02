@@ -30,7 +30,11 @@ import { databaseTarget, runAccess, usage } from "../scripts/admin/access";
 type Store = Parameters<typeof buildCourseAccess>[0]["store"];
 
 /** The lock's inputs for the tests that are not about locks: the flag off, nothing passed. */
-const noLocks = { passedCourseIds: async () => [], locksOn: () => false };
+const noLocks = {
+  passedCourseIds: async () => [],
+  locksOn: () => false,
+  progress: () => ({ get: async () => null, completedCounts: async () => ({}) }),
+};
 
 /** Two tracks: an internal one with two courses and a public one that shares a course. */
 function store() {
@@ -876,6 +880,7 @@ describe("lockOf in the access layer (plan item T1)", () => {
       store: s,
       passedCourseIds,
       locksOn: () => locksOn,
+      progress: noLocks.progress,
     });
   const previous = (courseId: string) => ({ kind: "previous-course", courseId });
 
@@ -972,5 +977,54 @@ describe("lockOf in the access layer (plan item T1)", () => {
   it("a lock tells nothing about the course's content: only its kind and the previous course's id", async () => {
     const lock = await (await locks("learner", ["frontier"])).lockOf("w02-b");
     expect(Object.keys(lock ?? {}).sort()).toEqual(["courseId", "kind"]);
+  });
+});
+
+describe("lessonState: the learner's own state on a lesson, for the lesson page (plan item L1)", () => {
+  const row = { status: "completed", code: "print(1)", codeVersion: 4, needsRecheck: false };
+  const progress = (found: typeof row | null, counts: Record<string, number>) => {
+    const repo = {
+      get: vi.fn<(courseId: string, n: number) => Promise<typeof row | null>>(async () => found),
+      completedCounts: vi.fn<(ids: readonly string[]) => Promise<Record<string, number>>>(
+        async () => counts,
+      ),
+    };
+    return repo;
+  };
+  type Progress = Parameters<typeof buildCourseAccess>[0]["progress"];
+  const withProgress = async (repo: ReturnType<typeof progress>, trackIds = ["frontier"]) =>
+    buildCourseAccess({
+      ...noLocks,
+      role: async () => "learner",
+      trackIds: async () => trackIds,
+      store: store(),
+      progress: (() => repo) as unknown as Progress,
+    });
+
+  it("answers the row's status, code and version and the course's count of completed lessons, and nothing else", async () => {
+    const repo = progress(row, { "w01-a": 3 });
+    const state = await (await withProgress(repo)).lessonState("w01-a", 2);
+    expect(state).toEqual({ completed: true, code: "print(1)", version: 4, done: 3 });
+    expect(repo.get).toHaveBeenCalledWith("w01-a", 2);
+    expect(repo.completedCounts).toHaveBeenCalledWith(["w01-a"]);
+  });
+
+  it("before any row: not completed, no code, version 0", async () => {
+    const state = await (await withProgress(progress(null, {}))).lessonState("w01-a", 2);
+    expect(state).toEqual({ completed: false, code: null, version: 0, done: 0 });
+    const started = await (
+      await withProgress(progress({ ...row, status: "started" }, { "w01-a": 0 }))
+    ).lessonState("w01-a", 2);
+    expect(started?.completed).toBe(false);
+  });
+
+  it("is null, reading nothing, for a course the user may not open or that does not exist", async () => {
+    const repo = progress(row, { "w03-c": 1 });
+    const a = await withProgress(repo);
+    expect(await a.lessonState("w03-c", 1)).toBeNull();
+    expect(await a.lessonState("w99-none", 1)).toBeNull();
+    expect(await (await withProgress(repo, [])).lessonState("w01-a", 1)).toBeNull();
+    expect(repo.get).not.toHaveBeenCalled();
+    expect(repo.completedCounts).not.toHaveBeenCalled();
   });
 });

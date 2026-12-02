@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { NextLink } from "@/components/lesson/lesson-pass";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -10,8 +11,9 @@ type Props = {
 };
 
 /**
- * The bar at the bottom of a lesson: Previous, position, Next. Next is the
- * only primary button; on the last lesson it leads back to the course.
+ * The bar at the bottom of a lesson: Previous, position, Next. Next is filled, as the one
+ * primary button, except while a lesson's Run is (`NextLink`); on the last lesson it leads
+ * back to the course.
  */
 export async function LessonNav({ courseId, current, lessons }: Props) {
   const t = await getTranslations("lesson");
@@ -57,13 +59,12 @@ export async function LessonNav({ courseId, current, lessons }: Props) {
           ))}
         </ol>
 
-        <Link
+        <NextLink
           href={current < total ? href(current + 1) : `/courses/${courseId}`}
           rel={current < total ? "next" : undefined}
-          className={cn(buttonVariants({ size: "lg" }), control)}
         >
           {current < total ? t("next") : t("backToCourse")}
-        </Link>
+        </NextLink>
       </div>
     </nav>
   );

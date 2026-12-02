@@ -11,6 +11,7 @@ import { isEnabled } from "./flags";
 import { lockOf, type Lock } from "./progress";
 import { gradeQuiz, quizQuestion, type GradedQuiz, type QuizQuestion } from "./quiz";
 import { enrollmentsRepo } from "./repositories/enrollments";
+import { lessonProgressRepo } from "./repositories/lesson-progress";
 import { quizAttemptsRepo } from "./repositories/quiz-attempts";
 import { usersRepo } from "./repositories/users";
 
@@ -73,6 +74,20 @@ export type CourseAccess = {
    * is `getCourse`'s null. With the `course-locks` flag off, null without reading anything.
    */
   lockOf(courseId: string): Promise<Lock | null>;
+  /**
+   * This user's own state on a lesson, for the lesson page (plan section 7.1): whether it is
+   * completed, the code saved last and its version (0 before the first save), and how many
+   * lessons of the course are completed. Never a fingerprint. Null for a course the user
+   * may not open; the page asks `lockOf` first.
+   */
+  lessonState(courseId: string, n: number): Promise<LessonState | null>;
+};
+
+export type LessonState = {
+  completed: boolean;
+  code: string | null;
+  version: number;
+  done: number;
 };
 
 /**
@@ -106,6 +121,8 @@ type Deps = {
   passedCourseIds(): Promise<string[]>;
   /** The `course-locks` flag. */
   locksOn(): boolean;
+  /** This user's lesson rows; read only when a page asks for a lesson's state. */
+  progress(): Pick<ReturnType<typeof lessonProgressRepo>, "get" | "completedCounts">;
 };
 
 /**
@@ -204,6 +221,21 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
         done: admin || !locksOn ? new Set() : await doneSet(),
       });
     },
+    async lessonState(courseId, n) {
+      if (!may(courseId) || !exists(courseId)) return null;
+      const progress = deps.progress();
+      const [row, counts] = await Promise.all([
+        progress.get(courseId, n),
+        progress.completedCounts([courseId]),
+      ]);
+      const completed = row?.status === "completed";
+      return {
+        completed,
+        code: row?.code ?? null,
+        version: row?.codeVersion ?? 0,
+        done: counts[courseId] ?? 0,
+      };
+    },
   };
 }
 
@@ -218,6 +250,7 @@ export const courseAccess = cache((userId: string): Promise<CourseAccess> => {
     store: content(),
     passedCourseIds: () => quizAttemptsRepo(db, userId, contentFingerprints()).passedCourseIds(),
     locksOn: () => isEnabled("course-locks"),
+    progress: () => lessonProgressRepo(db, userId, contentFingerprints()),
   });
 });
 
