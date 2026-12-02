@@ -119,13 +119,14 @@ export function expectedPages(root: string, config: Config): Expected[] {
   });
 }
 
+/** The title as the server escaped it (React escapes & < > " and '), as the browser shows it. */
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const unescape = (text: string) =>
-  text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, name: string) => {
-    const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-    if (!name.startsWith("#")) return named[name.toLowerCase()] ?? "";
-    return String.fromCodePoint(
-      parseInt(name.slice(name[1] === "x" ? 2 : 1), name[1] === "x" ? 16 : 10),
-    );
+  text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos);/gi, (all, raw: string) => {
+    const name = raw.toLowerCase();
+    if (!name.startsWith("#")) return NAMED[name] ?? all;
+    const code = name[1] === "x" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
   });
 
 type Report = {

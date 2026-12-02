@@ -257,6 +257,13 @@ describe("which page was audited", () => {
     const page = { url, title, runs: 2 };
     expect(auditProblems([report(url, sent), report(url, sent)], [page])).toEqual([]);
     expect(auditProblems([report(url, sent), report(url, title)], [page])).toEqual([]);
+    const upper = "&QUOT;Rock&#X22; &AMP; &#X27;roll&#0039; &LT;1&GT; · &#252;";
+    expect(auditProblems([report(url, upper), report(url, upper)], [page])).toEqual([]);
+    // Anything else stays as it was sent, and so does not match.
+    expect(auditProblems([report(url, "&nbsp;"), report(url, "&#x110000;")], [page])).toEqual([
+      `${url}: the page's title was "&nbsp;"`,
+      `${url}: the page's title was "&#x110000;"`,
+    ]);
     expect(auditProblems([report(url, "&quot;Rock&quot;"), report(url, sent)], [page])).toEqual([
       `${url}: the page's title was "\\"Rock\\""`,
     ]);
