@@ -103,7 +103,7 @@
       "checkFailed": "✗ Check {n} of {total} failed",
       "checkRaised": "✗ Check {n} of {total} stopped with an error",
       "setupFailed": "✗ The checks could not start",
-      "checksRan": "Checks run: {ran} of {total}",
+      "checksRan": "{ran} of {total, plural, one {# check} other {# checks}} ran",
       "codeError": "✗ Your code has an error",
       "codeErrorAt": "✗ Your code has an error on line {line}",
       "expected": "expected",

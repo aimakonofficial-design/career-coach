@@ -10,8 +10,15 @@ import { localizeTestMessage } from "@/content/test-messages";
 import type { Outcome } from "./outcome";
 
 type Tone = "ok" | "bad" | "dim" | "plain";
+/** Every key a line may name; tests/runner-console.test.ts checks each against the messages. */
+export const CONSOLE_KEYS = [
+  ...["passed", "checkFailed", "checkRaised", "setupFailed", "checksRan", "notRun"],
+  ...["codeError", "codeErrorAt", "noChecks", "learnerLine", "noInput", "loadFailed", "unsafe"],
+  ...["ended.timeout", "ended.flood", "ended.failed", "ended.unavailable"],
+] as const;
+export type ConsoleKey = (typeof CONSOLE_KEYS)[number];
 export type ConsoleLine =
-  | { key: string; values?: Record<string, number>; tone: Tone }
+  | { key: ConsoleKey; values?: Record<string, number>; tone: Tone }
   | { label: "expected" | "got"; text: string }
   | { text: string; code: boolean };
 
@@ -37,8 +44,14 @@ export function consoleLines(
       return [{ key: "setupFailed", tone: "bad" }, statement, ...python(type, message), ran];
     }
     const head = { values: { n: check, total }, tone: "bad" } as const;
-    // A false `assert` failed; anything else that raised in a check stopped with an error.
-    if (type !== "AssertionError" || !/^assert\b/.test(source)) {
+    // A false `assert` failed: the harness gives a comparison's operator, and the assert of
+    // anything else raises outside the learner's code. Anything else that raised, an
+    // AssertionError from inside the learner's code included, stopped with an error.
+    const falseAssert =
+      type === "AssertionError" &&
+      /^assert\b/.test(source) &&
+      (operator !== undefined || learnerLine === null);
+    if (!falseAssert) {
       const where =
         learnerLine === null
           ? []
@@ -64,8 +77,8 @@ export function consoleLines(
   if (!error) return [{ key: "ended.failed", tone: "bad" }];
   const at =
     error.line === null
-      ? { key: "codeError" }
-      : { key: "codeErrorAt", values: { line: error.line } };
+      ? ({ key: "codeError" } as const)
+      : ({ key: "codeErrorAt", values: { line: error.line } } as const);
   return [
     { ...at, tone: "bad" },
     ...python(error.type, error.message),

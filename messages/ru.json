@@ -103,7 +103,7 @@
       "checkFailed": "✗ Проверка {n} из {total} не пройдена",
       "checkRaised": "✗ Проверка {n} из {total} остановилась с ошибкой",
       "setupFailed": "✗ Проверки не удалось начать",
-      "checksRan": "Выполнено проверок: {ran} из {total}",
+      "checksRan": "Выполнено проверок: {ran} из {total, plural, other {#}}",
       "codeError": "✗ В вашем коде ошибка",
       "codeErrorAt": "✗ В вашем коде ошибка в строке {line}",
       "expected": "ожидалось",

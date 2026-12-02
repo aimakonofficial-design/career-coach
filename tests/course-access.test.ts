@@ -992,21 +992,34 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
     return repo;
   };
   type Progress = Parameters<typeof buildCourseAccess>[0]["progress"];
-  const withProgress = async (repo: ReturnType<typeof progress>, trackIds = ["frontier"]) =>
+  const withProgress = async (
+    repo: ReturnType<typeof progress>,
+    {
+      role = "learner" as "learner" | "admin",
+      trackIds = ["frontier"],
+      locksOn = false,
+      passed = [] as string[],
+    } = {},
+  ) =>
     buildCourseAccess({
-      ...noLocks,
-      role: async () => "learner",
+      passedCourseIds: async () => passed,
+      locksOn: () => locksOn,
+      role: async () => role,
       trackIds: async () => trackIds,
       store: store(),
       progress: (() => repo) as unknown as Progress,
     });
 
-  it("answers the row's status, code and version and the course's count of completed lessons, and nothing else", async () => {
-    const repo = progress(row, { "w01-a": 3 });
+  it("answers the row's status, code and version and this course's count of completed lessons, and nothing else", async () => {
+    // Other courses' counts come first and are larger: only this course's may be read.
+    const repo = progress(row, { "w02-b": 9, "w03-c": 7, "w01-a": 3 });
     const state = await (await withProgress(repo)).lessonState("w01-a", 2);
     expect(state).toEqual({ completed: true, code: "print(1)", version: 4, done: 3 });
     expect(repo.get).toHaveBeenCalledWith("w01-a", 2);
     expect(repo.completedCounts).toHaveBeenCalledWith(["w01-a"]);
+    // A count that has no entry for this course is 0, whatever the others are.
+    const none = await (await withProgress(progress(row, { "w02-b": 9 }))).lessonState("w01-a", 2);
+    expect(none?.done).toBe(0);
   });
 
   it("before any row: not completed, no code, version 0", async () => {
@@ -1018,13 +1031,31 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
     expect(started?.completed).toBe(false);
   });
 
-  it("is null, reading nothing, for a course the user may not open or that does not exist", async () => {
+  it("is null, reading nothing, for a course the user may not open", async () => {
     const repo = progress(row, { "w03-c": 1 });
-    const a = await withProgress(repo);
-    expect(await a.lessonState("w03-c", 1)).toBeNull();
-    expect(await a.lessonState("w99-none", 1)).toBeNull();
-    expect(await (await withProgress(repo, [])).lessonState("w01-a", 1)).toBeNull();
+    expect(await (await withProgress(repo)).lessonState("w03-c", 1)).toBeNull();
+    expect(await (await withProgress(repo, { trackIds: [] })).lessonState("w01-a", 1)).toBeNull();
     expect(repo.get).not.toHaveBeenCalled();
     expect(repo.completedCounts).not.toHaveBeenCalled();
+  });
+
+  it("is null, reading nothing, for a course the content does not have, even for an admin who may open any", async () => {
+    const repo = progress(row, { "w99-none": 1 });
+    const admin = await withProgress(repo, { role: "admin" });
+    expect(await admin.lessonState("w99-none", 1)).toBeNull();
+    expect(repo.get).not.toHaveBeenCalled();
+    // The control: the admin's course that exists is read.
+    expect(await admin.lessonState("w02-b", 1)).not.toBeNull();
+  });
+
+  it("is null, reading nothing, for a locked course, and answers once it is open (security S1 on #126)", async () => {
+    const repo = progress(row, { "w02-b": 2 });
+    const locked = await withProgress(repo, { locksOn: true });
+    expect(await locked.lockOf("w02-b")).not.toBeNull();
+    expect(await locked.lessonState("w02-b", 1)).toBeNull();
+    expect(repo.get).not.toHaveBeenCalled();
+    expect(repo.completedCounts).not.toHaveBeenCalled();
+    const open = await withProgress(repo, { locksOn: true, passed: ["w01-a"] });
+    expect(await open.lessonState("w02-b", 1)).toMatchObject({ done: 2 });
   });
 });
