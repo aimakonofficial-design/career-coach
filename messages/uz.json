@@ -93,8 +93,7 @@
     "exampleCode": "Misol kodi",
     "code": "Sizning kodingiz",
     "run": "Ishga tushirish",
-    "done": "✓ {n}-dars bajarildi. Bu kursdagi {total, plural, other {# ta}} darsdan {done} tasi.",
-    "notConfigured": "PyTorch ishlatiladigan mashqlarni hozircha bu saytda ishga tushirib bo‘lmaydi, shuning uchun bu darsni hozircha bajarilgan deb belgilab bo‘lmaydi. Uni o‘qing va kursni davom ettiring; bu imkoniyat paydo bo‘lgach, mashqqa qaytib, uni ishga tushirishingiz mumkin.",
+    "done": "{n}-dars bajarildi. Bu kursdagi {total, plural, other {# ta}} darsdan {done} tasi.",
     "console": {
       "title": "Konsol",
       "nothingRun": "Hali hech narsa ishga tushirilmadi. Kodingizni tekshirish uchun «Ishga tushirish»ni bosing.",
@@ -120,8 +119,7 @@
         "failed": "Python kutilmaganda to‘xtadi. Uni qayta ishga tushirish uchun «Ishga tushirish»ni bosing.",
         "unavailable": "Python bu yerda mavjud emas, shuning uchun hech narsa ishga tushirilmadi. Sahifani qayta yuklang va «Ishga tushirish»ni qayta bosing."
       },
-      "running": "Bajarilmoqda…",
-      "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi."
+      "running": "Bajarilmoqda…"
     },
     "unreached": "Saytga ulanib bo‘lmadi, shuning uchun bu ishga tushirish yozib olinmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
   },
@@ -203,6 +201,7 @@
     "no_fetch_metadata": "Bu brauzer mashqlar uchun juda eski. Uni yangilang yoki saytni Chrome, Edge, Firefox yoki Safari’ning yangi versiyasida oching.",
     "too_large": "Kod saqlash uchun juda uzun: ko‘pi bilan 50 000 belgi. Uni qisqartirib, yana urinib ko‘ring.",
     "bad_characters": "Kodda saqlab bo‘lmaydigan belgi bor (nol belgi yoki buzilgan belgi). Uni o‘chirib, yana urinib ko‘ring.",
-    "conflict": "Boshqa qurilmadan yangiroq kod saqlangan."
+    "conflict": "Boshqa qurilmadan yangiroq kod saqlangan.",
+    "not_configured": "PyTorch ishlatiladigan mashqlarni hozircha bu saytda ishga tushirib bo‘lmaydi. Bu darsni o‘qing va keyingisiga o‘ting; bu imkoniyat paydo bo‘lgach, mashqqa qaytib, uni ishga tushirishingiz mumkin."
   }
 }

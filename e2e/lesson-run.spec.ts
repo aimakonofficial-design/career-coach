@@ -98,12 +98,10 @@ test("lesson 2: Run is the one filled button; a wrong submission names its check
   ).toBeVisible();
   await expect.poll(() => filled(page)).toEqual(["Next"]);
   await expect.poll(async () => (await progressRow(email, 2))?.attempts).toBe(2);
-  const row = await progressRow(email, 2);
-  expect(row).toMatchObject({ status: "completed", last_code: RIGHT });
+  expect(await progressRow(email, 2)).toMatchObject({ status: "completed" });
 
-  // Reopened, the lesson is done: Next is the filled button and the editor has the code.
+  // Reopened, the lesson is done: Next is the filled button and Run the outline.
   await page.reload();
-  await expect(editor(page)).toHaveValue(RIGHT);
   await expect.poll(() => filled(page)).toEqual(["Next"]);
   // A lesson without an exercise: Next from the start.
   for (const n of [1, 11]) {
@@ -175,31 +173,15 @@ test("reading the keyboard stops the program with advice, both when the code is 
   await expect(consoleBox(page)).toContainText(advice);
 });
 
-test("stored code is text: a closing textarea tag and a script are saved and come back as typed, and what a run says is text (journey 7)", async ({
+test("what a run says is text: printed output, an exception's message and an assertion's message holding markup and an ICU pattern are shown as written (journey 7, its run-output half)", async ({
   page,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const email = await signedIn(page, `xss-${testInfo.project.name}`);
-  const code = '</textarea><script>window.__l1 = 1</script><img src=x onerror="window.__l1 = 2">\n';
+  await signedIn(page, `xss-${testInfo.project.name}`);
   await page.goto(lessonPath(3));
-  const saved = page.waitForResponse(
-    (response) => response.url().endsWith("/code") && response.request().method() === "POST",
-  );
-  await run(page, code);
-  expect((await saved).status()).toBe(200);
-  expect((await progressRow(email, 3))?.last_code).toBe(code);
-  await page.reload();
-  await expect(editor(page)).toHaveValue(code);
-  await expect(page.locator("textarea")).toHaveCount(1);
-  expect(await page.evaluate(() => (window as { __l1?: number }).__l1)).toBeUndefined();
-  // The page is the learner's own and never cached.
-  const lesson = await page.goto(lessonPath(3));
-  expect(lesson!.headers()["cache-control"]).toMatch(/no-store/);
-  expect(lesson!.headers()["cache-control"]).not.toMatch(/public|s-maxage/);
-
-  // What a run says is text too: printed output, an exception's message when the code is
-  // loaded and an assertion's message from the learner's code in a check, each holding
-  // markup and an ICU pattern, are shown as written, and neither is parsed.
+  // Printed output, an exception's message when the code is loaded and an assertion's
+  // message from the learner's code in a check, each holding markup and an ICU pattern,
+  // are shown as written, and neither is parsed. (Stored code, its half, comes with saving.)
   const evil = '<img src=x onerror="window.__l1 = 3"> {x, plural, one {a} other {b}}';
   const literal = `EVIL = '${evil}'\n`;
   await run(page, `${literal}print(EVIL)\nraise ValueError(EVIL)\n`);
@@ -249,4 +231,93 @@ test.describe("an unsupported browser gets the notice and no Run", () => {
     await expect(runButton(page)).toHaveCount(0);
     expect(refused).toEqual([403]);
   });
+});
+
+test("a run stopped at 10 seconds keeps what it printed with the sentence, and Run works again (plan 7.2)", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `stopped-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await run(page, 'print("a")\nwhile True:\n    pass\n');
+  await expect(verdict(page)).toHaveText(
+    "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.",
+  );
+  await expect(consoleBox(page).locator('[role="log"]')).toHaveText("a");
+  await run(page, RIGHT);
+  await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+});
+
+test.describe("a pass whose report does not reach the server is not shown as recorded (qa on #131)", () => {
+  const unreached =
+    "The site could not be reached, so this Run was not recorded. Check your connection, then press Run again.";
+  for (const how of ["offline", "action-aborted"] as const) {
+    test(`${how}: the ✓ stays the browser's, Run is free again and says what to do; back online, Run records the pass`, async ({
+      page,
+      context,
+    }, testInfo) => {
+      test.setTimeout(180_000);
+      const email = await signedIn(page, `unreached-${how}-${testInfo.project.name}`);
+      await page.goto(lessonPath(2));
+      // A first Run loads Python and the tests; the spare worker loads before going offline.
+      await run(page, WRONG);
+      await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+      await page.waitForLoadState("networkidle");
+      if (how === "offline") await context.setOffline(true);
+      else
+        await page.route("**/*", (route) =>
+          route.request().method() === "POST" && route.request().headers()["next-action"]
+            ? route.abort()
+            : route.fallback(),
+        );
+      await run(page, RIGHT);
+      await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+      await expect(page.locator("[data-notes]")).toHaveText(unreached);
+      await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
+      await expect(runButton(page)).toBeEnabled();
+      await expect.poll(() => filled(page)).toEqual(["Run"]);
+      await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+      expect((await progressRow(email, 2))?.status).not.toBe("completed");
+
+      if (how === "offline") await context.setOffline(false);
+      else await page.unrouteAll();
+      await run(page, null);
+      await expect(
+        page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+      ).toBeVisible();
+      await expect.poll(() => filled(page)).toEqual(["Next"]);
+      await expect.poll(async () => (await progressRow(email, 2))?.status).toBe("completed");
+    });
+  }
+});
+
+test("one status region: a Run that passes is announced once, with no idle sentence while it runs (plan 9)", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `status-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(page.locator('[role="status"]')).toHaveCount(1);
+  // Every text the status region takes, in order, from before the press to the end.
+  await page.evaluate(() => {
+    const region = document.querySelector('[role="status"]')!;
+    const seen: string[] = [];
+    (window as { __seen?: string[] }).__seen = seen;
+    new MutationObserver(() => {
+      const text = region.textContent ?? "";
+      if (seen.at(-1) !== text) seen.push(text);
+    }).observe(region, { subtree: true, childList: true, characterData: true });
+  });
+  await run(page, RIGHT);
+  await expect(
+    page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+  ).toBeVisible();
+  const seen = await page.evaluate(() => (window as { __seen?: string[] }).__seen ?? []);
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen.at(-1)).toBe("✓ 5 of 5 checks passed");
+  // Before the verdict only "Running…" or the loading line, never "Nothing has run yet".
+  for (const text of seen.slice(0, -1)) expect(text).toMatch(/^(Running…|Loading Python)/);
+  expect(seen.filter((text) => /^[✓✗]/.test(text))).toHaveLength(1);
+  // The done card is not a second status region.
+  await expect(page.locator('[role="status"]')).toHaveCount(1);
 });

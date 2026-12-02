@@ -18,8 +18,6 @@ type Props = {
   locale: string;
   /** The learner's saved code, else the starter: typed or pasted from then on, nothing else. */
   code: string;
-  version: number;
-  torch: boolean;
   completed: boolean;
   /** Lessons of the course completed before this page, and how many it has. */
   done: number;
@@ -32,14 +30,13 @@ type Tests = { tests: string; testMessages: Record<string, string> };
 type Answer<T> = { ok: true; data: T } | { ok: false; error: string };
 type Run = { courseId: string; n: number };
 /**
- * The two server actions, handed over by the page (no client component imports src/server):
- * `recordRun` takes what the run reported and no code; `runOnServer`, for torch only, the code.
+ * The server action, handed over by the page (no client component imports src/server):
+ * `recordRun` takes what the run reported and no code.
  */
 export type LessonActions = {
   recordRun(
     input: Run & { passed: boolean; total: number; failedCheck: number | null },
   ): Promise<Answer<{ status: string }>>;
-  runOnServer(input: Run & { code: string }): Promise<Answer<unknown>>;
 };
 
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
@@ -47,12 +44,11 @@ const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-consol
 /**
  * The right pane of a lesson with an exercise (plan phase 2, sections 4.2 and 7.1 to 7.2):
  * the editor, Run, the console and the verdict. The code and the hidden tests run only in
- * the runner's worker in this browser; a torch exercise goes to `runOnServer` instead. The
- * server gets the code (the code route) and what the run reported (`recordRun`), never a
- * line of what it printed. Everything from a run is rendered as text.
+ * the runner's worker in this browser. The server gets what the run reported (`recordRun`),
+ * never the code or a line of what it printed. Everything from a run is rendered as text.
  */
 export function LessonWorkspace(props: Props) {
-  const { courseId, n, torch } = props;
+  const { courseId, n } = props;
   const t = useTranslations("lesson");
   const refusal = useTranslations("refusal");
   const { passed, pass } = usePassed();
@@ -69,7 +65,6 @@ export function LessonWorkspace(props: Props) {
   const [runs, setRuns] = useState(0);
   const runner = useRef<Runner | null>(null);
   const tests = useRef<Tests | null>(null);
-  const version = useRef(props.version);
   const busy = useRef(false);
   const final = useRef<RunnerState["phase"]>("loading");
 
@@ -104,7 +99,6 @@ export function LessonWorkspace(props: Props) {
   }
 
   useEffect(() => {
-    if (torch) return;
     let gone = false;
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
     // first focus in the editor (section 4.2).
@@ -121,11 +115,7 @@ export function LessonWorkspace(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // With Run withdrawn, Next is the one filled button (plan 8).
   const withdrawn = unsupported || phase === "unsupported";
-  useEffect(() => {
-    if (withdrawn) pass();
-  }, [withdrawn, pass]);
 
   useEffect(() => {
     if (!waiting) return;
@@ -133,21 +123,6 @@ export function LessonWorkspace(props: Props) {
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
   }, [waiting]);
-
-  async function save(text: string) {
-    try {
-      const answer = await fetch(`/api/courses/${courseId}/lessons/${n}/code`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: text, baseVersion: version.current }),
-      });
-      const body = (await answer.json()) as { version?: unknown; error?: unknown };
-      if (answer.ok && typeof body.version === "number") version.current = body.version;
-      else note(body.error);
-    } catch {
-      note("failed");
-    }
-  }
 
   /**
    * What the browser saw, for the learner's own record: not proof (section 4.5). Next
@@ -179,7 +154,6 @@ export function LessonWorkspace(props: Props) {
     setShown(undefined);
     setNotes([]);
     setDone(undefined);
-    void save(code);
     try {
       await runOnce();
     } finally {
@@ -190,35 +164,26 @@ export function LessonWorkspace(props: Props) {
   }
 
   async function runOnce() {
-    if (torch) {
-      const answer = await props.actions.runOnServer({ courseId, n, code }).catch(() => null);
-      const text = !answer ? t("unreached") : answer.ok ? t("notConfigured") : said(answer.error);
-      setLines([{ text, code: false }]);
-    } else {
-      const found = tests.current ?? (await loadTests());
-      if (typeof found === "string") setLines([{ text: found, code: false }]);
-      else {
-        const python = ensure();
-        python.retry(); // after "Python could not be loaded" only; otherwise nothing
-        const parts = [
-          { name: "program", code, mode: "run" as const },
-          { name: "tests", code: found.tests, mode: "checks" as const },
-        ];
-        const outcome = outcomeOf(await python.run(parts, setShown));
-        // A stopped run keeps what it printed with its sentence; after a crash there is none.
-        if (outcome.kind === "result") setShown(outcome);
-        else if (outcome.kind !== "timeout" && outcome.kind !== "flood") setShown(undefined);
-        // Nothing ran because Python cannot run here: which of the two, from the runner.
-        const lost =
-          final.current === "unsafe" ? "unsafe" : final.current === "failed" && "loadFailed";
-        const why = outcome.kind === "unavailable" && lost;
-        setLines(why ? [{ key: why, tone: "bad" }] : consoleLines(outcome, found.testMessages));
-        await report(outcome);
-      }
-    }
+    const found = tests.current ?? (await loadTests());
+    if (typeof found === "string") return setLines([{ text: found, code: false }]);
+    const python = ensure();
+    python.retry(); // after "Python could not be loaded" only; otherwise nothing
+    const parts = [
+      { name: "program", code, mode: "run" as const },
+      { name: "tests", code: found.tests, mode: "checks" as const },
+    ];
+    const outcome = outcomeOf(await python.run(parts, setShown));
+    // A stopped run keeps what it printed with its sentence; after a crash there is none.
+    if (outcome.kind === "result") setShown(outcome);
+    else if (outcome.kind !== "timeout" && outcome.kind !== "flood") setShown(undefined);
+    // Nothing ran because Python cannot run here: which of the two, from the runner.
+    const lost = final.current === "unsafe" ? "unsafe" : final.current === "failed" && "loadFailed";
+    const why = outcome.kind === "unavailable" && lost;
+    setLines(why ? [{ key: why, tone: "bad" }] : consoleLines(outcome, found.testMessages));
+    // Until the server has answered, the console still says "Running…".
+    await report(outcome);
   }
 
-  const output = shown;
   const [head, ...rest] = lines;
   // On the pane's --muted surface: --subtle-foreground, since --muted-foreground fails AA.
   const heading = "text-subtle-foreground text-sm font-semibold tracking-wide uppercase";
@@ -248,7 +213,7 @@ export function LessonWorkspace(props: Props) {
         {item.text}
       </p>
     );
-  const loading = waiting && !torch && phase === "loading";
+  const loading = waiting && phase === "loading";
 
   return (
     <div
@@ -269,7 +234,7 @@ export function LessonWorkspace(props: Props) {
         wrap="off"
         value={code}
         onChange={(event) => setCode(event.target.value)}
-        onFocus={torch ? undefined : () => void ensure()}
+        onFocus={() => void ensure()}
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"
@@ -307,12 +272,9 @@ export function LessonWorkspace(props: Props) {
       >
         {/* What the program printed: a log that is not read out line by line. */}
         <div role="log" aria-live="off" className="wrap-anywhere whitespace-pre-wrap">
-          {output?.stdout.text}
-          {output?.stderr.text && <span className="text-console-dim">{output.stderr.text}</span>}
+          {shown?.stdout.text}
+          {shown?.stderr.text && <span className="text-console-dim">{shown.stderr.text}</span>}
         </div>
-        {(output?.stdout.cut || output?.stderr.cut) && (
-          <p className="text-console-dim">{t("console.cut")}</p>
-        )}
         {/* The verdict, announced once. */}
         <div role="status" data-verdict>
           {loading ? (
@@ -330,13 +292,13 @@ export function LessonWorkspace(props: Props) {
             <p className="text-console-dim">{t("console.nothingRun")}</p>
           )}
         </div>
-        {rest.map((item, index) => line(item, index + 1))}
+        {!waiting && rest.map((item, index) => line(item, index + 1))}
       </section>
       {/* Refusals and the done card: one polite region, there from the start. */}
       <div aria-live="polite" className="flex flex-col gap-3" data-notes>
         {done !== undefined && (
           <p className="border-success bg-success-soft text-success rounded-lg border p-3 font-semibold">
-            {t("done", { n, done, total: props.total })}
+            ✓ {t("done", { n, done, total: props.total })}
           </p>
         )}
         {notes.map((text, index) => (
