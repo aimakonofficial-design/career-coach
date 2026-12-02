@@ -132,8 +132,10 @@ export function LessonWorkspace(props: Props) {
    * the verdict is shown and Run is free again; only Next and the done card wait for the
    * server. A recorded pass fills Next whatever has run since (a later fail never undoes
    * it); notes and the done card are shown only for the latest Run. If no answer has come
-   * after `REPORT_WAIT_MS`, the learner is told it was not saved; a late `completed` still
-   * counts. A report still on its way when the page goes is simply not answered.
+   * after `REPORT_WAIT_MS`, the learner is told it is not saved yet, without promising that
+   * Run saves it: Next sends server actions one at a time, so later reports wait behind this
+   * one (part 3a makes it cancellable). A late `completed` still counts. A report still on
+   * its way when the page goes is lost (L3's queued pass covers it).
    */
   async function report(outcome: Outcome, run: number) {
     const checks = outcome.kind === "result" ? outcome.checks : null;
@@ -142,7 +144,7 @@ export function LessonWorkspace(props: Props) {
     const ok = checks.failed === null;
     const failedCheck = checks.failed?.check ?? null;
     const latest = () => run === runs.current;
-    const slow = setTimeout(() => latest() && setNotes([t("unreached")]), REPORT_WAIT_MS);
+    const slow = setTimeout(() => latest() && setNotes([t("unanswered")]), REPORT_WAIT_MS);
     const answer = await props.actions
       .recordRun({ courseId, n, passed: ok, total: checks.total, failedCheck })
       .catch(() => null);

@@ -121,7 +121,8 @@
       },
       "running": "Running…"
     },
-    "unreached": "Your result was not saved because the site could not be reached. Check your connection, then press Run again."
+    "unreached": "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
+    "unanswered": "Your result has not been saved yet: the site is not answering. Check your connection. If this message stays, copy your code and reload the page."
   },
   "devRunner": {
     "title": "Runner check",

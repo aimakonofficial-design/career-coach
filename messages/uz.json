@@ -121,7 +121,8 @@
       },
       "running": "Bajarilmoqda…"
     },
-    "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
+    "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
+    "unanswered": "Natija hali saqlanmadi: sayt javob bermayapti. Internet aloqasini tekshiring. Bu xabar yo‘qolmasa, kodingizni nusxalab, sahifani qayta yuklang."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",

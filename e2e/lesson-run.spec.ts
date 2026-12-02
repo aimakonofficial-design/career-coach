@@ -328,7 +328,7 @@ test.describe("the verdict is the browser's and immediate; Next and the done car
       await route.fallback();
     });
 
-  test("a pass: the verdict and a free Run at once; after 8 seconds without an answer the not-saved sentence; the late answer fills Next and shows the done card", async ({
+  test("a pass: the verdict and a free Run at once; after 8 seconds without an answer the not-yet-saved sentence; the late answer fills Next and shows the done card", async ({
     page,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -344,18 +344,18 @@ test.describe("the verdict is the browser's and immediate; Next and the done car
     await expect.poll(() => filled(page)).toEqual(["Run"]);
     await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
     await expect(page.locator("[data-notes]")).toHaveText(
-      "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
+      "Your result has not been saved yet: the site is not answering. Check your connection. If this message stays, copy your code and reload the page.",
       { timeout: 12_000 },
     );
     await expect(
       page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
     ).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator("[data-notes]")).not.toContainText("not saved");
+    await expect(page.locator("[data-notes]")).not.toContainText("not been saved");
     await expect.poll(() => filled(page)).toEqual(["Next"]);
     await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
   });
 
-  test("a report that never answers: the verdict and a free Run at once, the not-saved sentence at 8 seconds, and a second Run works (qa on #131)", async ({
+  test("a report that never answers: the verdict and a free Run at once, the not-yet-saved sentence at 8 seconds that promises nothing, and a later Run still shows its verdict (its report waits behind the hung one until part 3a; qa on #131)", async ({
     page,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -374,14 +374,72 @@ test.describe("the verdict is the browser's and immediate; Next and the done car
     await expect(runButton(page)).toBeEnabled();
     expect(Date.now() - pressed).toBeLessThan(8_000);
     await expect(page.locator("[data-notes]")).toHaveText(
-      "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
+      "Your result has not been saved yet: the site is not answering. Check your connection. If this message stays, copy your code and reload the page.",
       { timeout: 12_000 },
     );
     await expect.poll(() => filled(page)).toEqual(["Run"]);
-    // A second Run, its report as stuck as the first: the verdict again, and Run free again.
+    // A later Run: its verdict shows and Run is free again. Its report is not recorded:
+    // Next sends server actions one at a time, so it waits behind the hung one (part 3a).
     await run(page, WRONG);
     await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
     await expect(runButton(page)).toBeEnabled();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("two reports in flight: a recorded pass keeps Next filled after a later fail, and only the latest Run's done card and notes are shown (qa on #131)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `race-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, WRONG); // Python and the tests are loaded; attempts 1
+    /** Server actions in order: `plan(k)` says what happens to the k-th (from 1). */
+    const actions = async (plan: (k: number) => { wait: number; abort?: boolean }) => {
+      let k = 0;
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route("**/*", async (route) => {
+        if (route.request().method() !== "POST" || !route.request().headers()["next-action"])
+          return route.fallback();
+        const { wait, abort } = plan(++k);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        return abort ? route.abort() : route.fallback();
+      });
+    };
+    // A pass whose report is held 5 seconds, then a fail straight after.
+    await actions((k) => ({ wait: k === 1 ? 5_000 : 0 }));
+    await run(page, RIGHT);
+    await run(page, WRONG);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    await expect
+      .poll(async () => (await progressRow(email, 2))?.attempts, { timeout: 20_000 })
+      .toBe(3);
+    // The pass was recorded: Next is filled, and the later fail does not undo it; the done
+    // card belongs to the pass's Run, not to the ✗ on screen.
+    await expect.poll(() => filled(page)).toEqual(["Next"]);
+    await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+
+    // A report that fails after the next Run has started: its note is not shown under the
+    // next Run's verdict (every text the notes region takes is recorded).
+    await page.evaluate(() => {
+      const region = document.querySelector("[data-notes]")!;
+      const seen: string[] = [];
+      (window as { __notes?: string[] }).__notes = seen;
+      new MutationObserver(() => seen.push(region.textContent ?? "")).observe(region, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
+    await actions((k) => (k === 1 ? { wait: 3_000, abort: true } : { wait: 3_000 }));
+    await run(page, RIGHT);
+    await run(page, WRONG);
+    await expect
+      .poll(async () => (await progressRow(email, 2))?.attempts, { timeout: 20_000 })
+      .toBe(4);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    const notes = await page.evaluate(() => (window as { __notes?: string[] }).__notes ?? []);
+    expect(notes.filter((text) => text !== "")).toEqual([]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
