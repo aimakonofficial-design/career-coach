@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Db, withTestDatabase } from "../e2e/database";
 import { SESSION_DATABASE, TRACK, withSession } from "../scripts/ci/lighthouse-session";
 
-// What the recorded statements in lighthouse-lesson.test.ts cannot prove: the one statement
+// What the recorded statements in lighthouse-session.test.ts cannot prove: the one statement
 // makes a learner Auth.js accepts (a session that has not expired, an enrolment for Course 1's
 // track) in this schema, and the removal leaves no row behind, even when the run fails.
 describe("the Lighthouse session against a real database (plan item LH0)", () => {

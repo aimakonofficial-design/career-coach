@@ -578,6 +578,54 @@ opens the database only through `e2e/database.ts`: it checks the name in the add
 connects, and asks the database its own name (`current_database()`) before anything runs.
 The journeys accept `_dev`, `_test` or `_ci`; the Lighthouse session only `_test` or `_ci`.
 
+## Lighthouse on the lesson page (plan item LH0)
+
+After the public pages' run (`lighthouserc.json`), the desktop Playwright job runs
+`pnpm exec tsx scripts/ci/lighthouse-lesson.ts`: Lighthouse on Course 1's lesson 2, signed
+in, in English and Russian (`lighthouserc.lesson.json`), held to 90 for performance and
+accessibility.
+
+- **What it does.** It refuses to start when something already answers on port 3000 (it
+  would be audited instead of the build), removes earlier reports from `.lighthouseci/`, and
+  makes a learner (`e2e-lighthouse…@example.test`, enrolled in `frontier`) with a session in
+  the database, only one named `_test` or `_ci`. The session is written to expire in an
+  hour, but Auth.js extends a database session to its maxAge (30 days) on first use, so
+  treat a left-over session as live. Lighthouse CI then starts the server (without the token in its
+  environment) and the browser; the browser gets the session cookie from
+  `scripts/ci/lighthouse-lesson-cookie.cjs`, which takes the token from Lighthouse CI's
+  environment and removes it from there. Chrome, started just before, still has it.
+- **When it fails.** Lighthouse CI fails (its own assertions, or a page it could not load);
+  for an address, the best run scores under 90 in performance or accessibility, or a run has
+  no such category (the public step's rule, Lighthouse CI's default "optimistic" one; the
+  step checks it itself from the reports, so it does not rest on Lighthouse CI's exit code);
+  an audited page's final address or `<title>` is not the lesson's (a session the server does
+  not know ends on sign-in, whose scores alone would pass); a report is missing, extra or
+  older than the run; the token appears in the output or under `.lighthouseci/`; the step is
+  stopped by a signal; the clean-up fails. Any of these exits non-zero. The step's own
+  messages pass through the same guard as Lighthouse CI's output before they are printed:
+  a token in them is replaced, and fails the step.
+- **Clean-up.** The session and the learner are removed whatever the run did, and after
+  SIGINT, SIGTERM or SIGHUP (the step sends SIGINT to Lighthouse CI's whole process
+  group, on which puppeteer and Lighthouse close the Chrome each started in a group of its
+  own, and SIGKILLs the group ten seconds later). A failed clean-up is reported after the run's own problems.
+  After a SIGKILL of the step itself nothing is removed: the session row stays (live, see
+  above) and Lighthouse CI's processes may keep running; any Playwright run's clean-up removes
+  the learner, and with it the session, a day later.
+- **The browser.** Lighthouse CI picks the same Chrome as for the public pages (on GitHub's
+  runner, the Google Chrome installed there) and launches it with puppeteer, with no
+  sandbox flag of ours. Puppeteer is not declared by `@lhci/cli`: it is the
+  `puppeteer-core` that Lighthouse depends on, found through pnpm's hoisting. If it is
+  missing or breaks, Lighthouse CI stops with an error and the step fails; it never passes
+  without the cookie.
+- **Locally**, with a migrated database whose name ends in `_test`, after `pnpm build`, with
+  port 3000 free and Google Chrome installed:
+
+  ```bash
+  export DATABASE_URL="postgresql://postgres:postgres@localhost:5433/career_coach_x_test"
+  export APP_ENV=test AUTH_SECRET="<any local secret>" AUTH_URL=http://localhost:3000
+  pnpm exec tsx scripts/ci/lighthouse-lesson.ts
+  ```
+
 ## First-time setup (not yet set up)
 
 `docs/setup-checklist.md` lists every account and credential with its exact variable name.
