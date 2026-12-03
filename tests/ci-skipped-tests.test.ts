@@ -385,6 +385,11 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     "name: Lighthouse (performance and accessibility >= 90)",
     "run: pnpm dlx @lhci/cli@0.16.1 autorun",
   );
+  // Plan item LH0: the signed-in lesson page, after the public pages.
+  const lessonLighthouse = stepText(
+    "name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)",
+    "run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts",
+  );
   // Plan 11.8: the journeys are split into jobs, never trimmed. Each job runs exactly its
   // projects and checks them after the run: the runner's check for the projects that run
   // the runner's specs, the fixture check for those that run the fixture server's.
@@ -404,6 +409,7 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
         ),
         upload("playwright-report-desktop"),
         lighthouse,
+        lessonLighthouse,
       ],
     },
     {
@@ -501,6 +507,8 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     problems.push("the pull_request trigger is filtered");
   if (!jobOf(ci, "e2e-desktop").includes("run: pnpm dlx @lhci/cli@0.16.1 autorun\n"))
     problems.push("e2e-desktop: Lighthouse does not run");
+  if (!jobOf(ci, "e2e-desktop").includes("run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts\n"))
+    problems.push("e2e-desktop: Lighthouse on the lesson page does not run");
   const named = [...ci.matchAll(/--project=([\w-]+)/g)].map((match) => match[1]).sort();
   const byJob = jobIds.map((id) => ({
     id,
@@ -662,6 +670,8 @@ describe("the Playwright jobs", () => {
     `        run: pnpm exec tsx scripts/ci/${script}.ts .tmp/e2e-results.json ${projects}\n`;
   const lighthouse =
     "      # Reuses the production build made by the Playwright web server.\n      - name: Lighthouse (performance and accessibility >= 90)\n        run: pnpm dlx @lhci/cli@0.16.1 autorun\n";
+  const lessonLighthouse =
+    "      # Plan item LH0: Course 1's lesson 2, signed in, in English and Russian; also fails when\n      # the audited page is not the lesson. Its session is made in career_coach_ci and removed.\n      - name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)\n        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts\n";
   const jobHead = (id: string) => `  ${id}:\n    name: `;
   mutations.push(
     [
@@ -688,6 +698,27 @@ describe("the Playwright jobs", () => {
       "Lighthouse removed",
       () => [ci.replace(lighthouse, ""), config],
       "e2e-desktop: Lighthouse does not run",
+    ],
+    [
+      "Lighthouse on the lesson page removed",
+      () => [ci.replace(lessonLighthouse, ""), config],
+      "e2e-desktop: Lighthouse on the lesson page does not run",
+    ],
+    [
+      "Lighthouse on the lesson page replaced by true",
+      () => [ci.replace("run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts", "run: true"), config],
+      "e2e-desktop: Lighthouse on the lesson page does not run",
+    ],
+    [
+      "Lighthouse on the lesson page allowed to fail",
+      () => [
+        ci.replace(
+          "run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts\n",
+          "run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts || true\n",
+        ),
+        config,
+      ],
+      "e2e-desktop: Lighthouse on the lesson page does not run",
     ],
     [
       "Lighthouse moved to the mobile job",

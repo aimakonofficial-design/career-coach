@@ -14,7 +14,10 @@ export const SESSION_DATABASE: DatabaseRule = {
 export type Session = { userId: string; token: string };
 export type Open = <T>(action: (db: Db) => Promise<T>) => Promise<T>;
 
-/** A learner enrolled for Course 1 with a session of one hour, in one statement. */
+/**
+ * A learner enrolled for Course 1 with a session written to expire in an hour, in one
+ * statement. Auth.js moves `expires` to its maxAge (30 days) when the session is first used.
+ */
 export async function createSession(db: Db): Promise<Session> {
   const tag = randomBytes(6).toString("hex");
   const session = { userId: `e2e-lighthouse-${tag}`, token: randomBytes(32).toString("hex") };
