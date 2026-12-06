@@ -90,7 +90,6 @@
     "example": "Example",
     "expectedOutput": "Expected output",
     "yourTask": "Your task",
-    "starterCode": "Starter code",
     "exampleCode": "Example code",
     "code": "Your code",
     "run": "Run",
@@ -111,7 +110,7 @@
       "notRun": "Stopped at the first failing check; {count} not run",
       "noChecks": "No checks ran",
       "learnerLine": "Line {line} of your code",
-      "noInput": "Your program asked for keyboard input (input() or sys.stdin) and stopped: nothing can be typed in while code runs here. Put the value in a variable instead, for example name = \"Ada\" in place of name = input().",
+      "noInput": "Your code asked for keyboard input (<code>input()</code> or <code>sys.stdin</code>) and stopped: nothing can be typed in while code runs here. Put the value in a variable instead, for example <code>name = \"Ada\"</code> in place of <code>name = input()</code>.",
       "loadFailed": "Python could not be loaded. Check your connection and press Run again.",
       "unsafe": "Python cannot run safely in this browser. Reload the page; if this stays, use a current Chrome, Edge, Firefox or Safari.",
       "ended": {
@@ -119,8 +118,11 @@
         "flood": "Your code printed more than this page can take and was stopped. Print less, or look for a loop that never ends.",
         "failed": "Python stopped unexpectedly. Press Run to start it again.",
         "unavailable": "Python is not available here, so nothing was run. Reload the page and press Run again."
-      }
-    }
+      },
+      "running": "Running…"
+    },
+    "unreached": "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
+    "unanswered": "Your result has not been saved yet: the site is not answering. Check your connection. If this message stays, copy your code and reload the page."
   },
   "devRunner": {
     "title": "Runner check",

@@ -189,6 +189,20 @@ describe("consoleLines: the console after a run (plan section 7.2)", () => {
     expect(read(consoleLines(result(null), {}))).toEqual(["bad:ended.failed"]);
   });
 
+  it("an AssertionError from a check that is not an assert stopped with an error, even with no line in the learner's code (qa on #126)", () => {
+    // Without the `assert` clause of the rule this would read "failed".
+    const checks = failing(
+      2,
+      0,
+      fail({ source: "check()", type: "AssertionError", learnerLine: null }),
+    );
+    expect(read(consoleLines(result(checks), {}))).toEqual([
+      'bad:checkRaised {"n":1,"total":2}',
+      "code:check()",
+      "code:AssertionError",
+    ]);
+  });
+
   it("the last check failing leaves nothing 'not run'", () => {
     const checks = failing(2, 1, fail({ check: 2 }));
     expect(read(consoleLines(result(checks), {}))).toEqual([
@@ -272,7 +286,11 @@ describe("every key a console line can name is a message (plan item L1)", () => 
     // Each one formats, with the values the lines give it.
     const t = createTranslator({ locale, messages, namespace: "lesson.console" });
     const values = { n: 1, total: 3, ran: 0, count: 2, line: 4 };
-    for (const key of CONSOLE_KEYS) expect(t(key, values), key).not.toMatch(/[{}]/);
+    for (const key of CONSOLE_KEYS) {
+      // The keyboard advice sets its code examples in <code> (issue #106); the page uses t.rich.
+      const text = key === "noInput" ? t.markup(key, { code: (c) => c }) : t(key, values);
+      expect(text, key).not.toMatch(/[{}<>]/);
+    }
   });
 
   it("says plan 7.2's sentences in English", () => {
