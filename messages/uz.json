@@ -125,6 +125,7 @@
     "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
     "unanswered": "Natija saqlanmadi: sayt javob bermadi. Biroz kutib, «Ishga tushirish»ni qayta bosing.",
     "codeUnsaved": "Kodingiz hali saqlanmadi: sayt javob bermadi. Bu sahifadan chiqmang va uni saqlash uchun «Ishga tushirish»ni yana bosing.",
+    "codeUnreached": "Kodingiz hali saqlanmadi: saytga ulanib bo‘lmadi. Bu sahifadan chiqmang va uni saqlash uchun «Ishga tushirish»ni yana bosing.",
     "testsFailed": "Bu dars tekshiruvlarini yuklab bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
   },
   "devRunner": {

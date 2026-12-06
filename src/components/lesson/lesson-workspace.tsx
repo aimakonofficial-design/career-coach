@@ -196,7 +196,7 @@ export function LessonWorkspace(props: Props) {
       if (gone.current) return;
       if (typeof answer === "string") {
         unconfirmed.current.push(text);
-        return note(id, t("codeUnsaved"));
+        return note(id, t(answer === "unreached" ? "codeUnreached" : "codeUnsaved"));
       }
       if (answer.ok && typeof answer.body.version === "number") {
         version.current = answer.body.version;

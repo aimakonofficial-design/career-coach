@@ -84,6 +84,8 @@ const UNANSWERED =
   "Your result is not saved: the site did not answer. Wait a moment, then press Run again.";
 const CODE_UNSAVED =
   "Your code is not saved yet: the site did not answer. Keep this page open and press Run again to save it.";
+const CODE_UNREACHED =
+  "Your code is not saved yet: the site could not be reached. Keep this page open and press Run again to save it.";
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
 
@@ -295,7 +297,7 @@ test.describe("a pass whose report does not reach the server is not shown as rec
       // Offline the code's save fails too, and says so; with only the report aborted, the
       // code is saved and only the result's sentence shows.
       await expect(page.locator("[data-notes] p")).toHaveText(
-        how === "offline" ? [CODE_UNSAVED, unreached] : [unreached],
+        how === "offline" ? [CODE_UNREACHED, unreached] : [unreached],
       );
       await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
       await expect(runButton(page)).toBeEnabled();
@@ -621,7 +623,7 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await expect(editor(page)).toHaveValue(RIGHT);
   });
 
-  test("a save the server stored but whose answer was withheld past the bound: the next Run's save is not a false conflict; it is stored, and a reload shows the latest code", async ({
+  test("a save the server stored but whose answer was withheld past the bound: three more edits, each Run's save is stored with no false conflict, and a reload shows the last (qa on #135)", async ({
     page,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -646,12 +648,16 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await run(page, WRONG);
     await expect(page.locator("[data-notes]")).toContainText(CODE_UNSAVED, { timeout: 12_000 });
     await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(WRONG);
-    // The learner edits, then runs again: the save from the old version meets the code the
-    // page itself sent, takes its version and is sent once more.
-    await run(page, RIGHT);
-    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
-    expect(statuses).toEqual([200, 409, 200]);
-    await expect(page.locator("[data-notes]")).not.toContainText("another device");
+    // qa's sequence: the learner edits and runs three more times. The first save from the old
+    // version meets the code the page itself sent, takes its version and is sent once more;
+    // the next two are plain saves. Each is stored, and nothing is called a conflict.
+    const edits = ["x = 1\n", "x = 2\n", RIGHT];
+    for (const code of edits) {
+      await run(page, code);
+      await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(code);
+      await expect(page.locator("[data-notes]")).not.toContainText("another device");
+    }
+    expect(statuses).toEqual([200, 409, 200, 200, 200]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
     await expect(editor(page)).toHaveValue(RIGHT);
@@ -704,7 +710,7 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     });
     await page.goto(lessonPath(2));
     await run(page, RIGHT);
-    await expect(page.locator("[data-notes]")).toContainText(CODE_UNSAVED);
+    await expect(page.locator("[data-notes]")).toContainText(CODE_UNREACHED);
     await expect(
       page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
     ).toBeVisible();
