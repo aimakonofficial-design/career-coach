@@ -229,6 +229,9 @@ describe("lessonProgressRepo", () => {
       { passed: false, total: 3, failedCheck: 4 },
       { passed: false, total: 3, failedCheck: 1.5 },
       { passed: "yes" as unknown as boolean, total: 3, failedCheck: null },
+      // A run that did not reach the checks is a fail with no failed check, never a pass.
+      { passed: true, total: null, failedCheck: null },
+      { passed: false, total: null, failedCheck: 1 },
     ];
     for (const report of bad) {
       await expect(repo.recordRun("c1", 1, report, at), JSON.stringify(report)).rejects.toThrow(

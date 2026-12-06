@@ -93,7 +93,7 @@
     "exampleCode": "Misol kodi",
     "code": "Sizning kodingiz",
     "run": "Ishga tushirish",
-    "done": "{n}-dars bajarildi. Bu kursdagi {total, plural, other {# ta}} darsdan {done} tasi.",
+    "done": "✓ {n}-dars bajarildi. Bu kursdagi {total, plural, other {# ta}} darsdan {done} tasi.",
     "console": {
       "title": "Konsol",
       "nothingRun": "Hali hech narsa ishga tushirilmadi. Kodingizni tekshirish uchun «Ishga tushirish»ni bosing.",
@@ -119,10 +119,12 @@
         "failed": "Python kutilmaganda to‘xtadi. Uni qayta ishga tushirish uchun «Ishga tushirish»ni bosing.",
         "unavailable": "Python bu yerda mavjud emas, shuning uchun hech narsa ishga tushirilmadi. Sahifani qayta yuklang va «Ishga tushirish»ni qayta bosing."
       },
-      "running": "Bajarilmoqda…"
+      "running": "Bajarilmoqda…",
+      "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi."
     },
     "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
-    "unanswered": "Natija hali saqlanmadi: sayt javob bermayapti. Internet aloqasini tekshiring. Bu xabar yo‘qolmasa, kodingizni nusxalab, sahifani qayta yuklang."
+    "unanswered": "Natija saqlanmadi: sayt javob bermadi. «Ishga tushirish»ni yana bosing; bu satr yana chiqsa, sahifani qayta yuklang va «Ishga tushirish»ni bosing.",
+    "testsFailed": "Bu dars tekshiruvlarini yuklab bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",

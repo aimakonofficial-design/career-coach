@@ -119,9 +119,14 @@ import { GET } from "../src/app/api/courses/[courseId]/lessons/[n]/tests/route";
 import * as testsRoute from "../src/app/api/courses/[courseId]/lessons/[n]/tests/route";
 import { POST } from "../src/app/api/courses/[courseId]/lessons/[n]/code/route";
 import * as codeRoute from "../src/app/api/courses/[courseId]/lessons/[n]/code/route";
-import { markRead, recordRun } from "@/server/actions/lesson";
+import { markRead } from "@/server/actions/lesson";
 import * as actions from "@/server/actions/lesson";
+import * as runRoute from "../src/app/api/courses/[courseId]/lessons/[n]/run/route";
+import { recordRun as callRunRoute } from "./helpers/run-route";
 
+/** The run route (part 3a: `recordRun` is no longer an action), answered as the action was. */
+const recordRun = (input: { courseId: string; n: number } & Record<string, unknown>) =>
+  callRunRoute(input, ORIGIN);
 const BROWSER = { "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors" };
 const POSTED = { origin: ORIGIN, "content-type": "application/json" };
 const lesson = (n: number, courseId = COURSE) => ({ courseId, n });
@@ -161,9 +166,10 @@ beforeEach(() => {
   });
 });
 
-describe("markRead and recordRun (server actions)", () => {
-  it("the file exports the two actions and nothing else", () => {
-    expect(Object.keys(actions).sort()).toEqual(["markRead", "recordRun"]);
+describe("markRead (a server action) and recordRun (the run route)", () => {
+  it("the action file exports markRead and nothing else; the run route exports POST only", () => {
+    expect(Object.keys(actions).sort()).toEqual(["markRead"]);
+    expect(Object.keys(runRoute)).toEqual(["POST"]);
   });
 
   it("markRead completes a lesson without an exercise, for the session's user, at the server's time", async () => {
@@ -180,7 +186,7 @@ describe("markRead and recordRun (server actions)", () => {
     expect(values.filter((value) => /fingerprint/.test(String(value)))).toEqual([]);
   });
 
-  it("a real action refuses a foreign Origin and a missing one, before the session, the limit or the database", async () => {
+  it("a real action and the run route refuse a foreign Origin and a missing one, before the session, the limit or the database", async () => {
     const refused = { ok: false, error: "forbidden_origin" };
     const sent: Record<string, string>[] = [
       {},
@@ -337,6 +343,83 @@ describe("markRead and recordRun (server actions)", () => {
       { tags: { action: "recordRun" } },
       { tags: { action: "markRead" } },
     ]);
+  });
+});
+
+describe("POST /api/courses/<id>/lessons/<n>/run: what the route adds to the handler", () => {
+  const post = (
+    body: string,
+    { n = "2", headers = POSTED as Record<string, string>, courseId = COURSE } = {},
+  ) => {
+    wired.headers = headers;
+    const url = `${ORIGIN}/api/courses/${courseId}/lessons/${n}/run`;
+    return runRoute.POST(new Request(url, { method: "POST", headers, body }), {
+      params: Promise.resolve({ courseId, n }),
+    });
+  };
+
+  it("JSON only, and a body over 1 KB is refused before it is parsed, the guard or the database", async () => {
+    const plain = await post(JSON.stringify(pass), {
+      headers: { origin: ORIGIN, "content-type": "text/plain" },
+    });
+    expect([plain.status, await plain.text()]).toEqual([415, '{"error":"invalid"}']);
+    const big = await post(JSON.stringify({ ...pass, pad: "x".repeat(2048) }));
+    expect([big.status, await big.text()]).toEqual([413, '{"error":"too_large"}']);
+    expect(big.headers.get("cache-control")).toBe("private, no-store");
+    expect(wired.sql).toEqual([]);
+  });
+
+  it("each refusal has its status, unhidden: another origin 403, signed out 401, bad input 400, not theirs 404, the limit 429", async () => {
+    const status = async (response: Promise<Response>) => (await response).status;
+    expect(
+      await status(post(JSON.stringify(pass), { headers: { "content-type": "application/json" } })),
+    ).toBe(403);
+    expect(
+      await status(
+        post(JSON.stringify(pass), {
+          headers: { origin: "https://evil.example.test", "content-type": "application/json" },
+        }),
+      ),
+    ).toBe(403);
+    wired.session = null;
+    expect(await status(post(JSON.stringify(pass)))).toBe(401);
+    wired.session = { user: { id: "u1" } };
+    expect(await status(post(JSON.stringify({ ...pass, code: MARKER })))).toBe(400);
+    expect(await status(post(JSON.stringify(pass), { courseId: "w02-b" }))).toBe(404);
+    wired.hits = 31;
+    expect(await status(post(JSON.stringify(pass)))).toBe(429);
+  });
+
+  it("the path names the lesson: a body naming another course or lesson is refused, and records nothing elsewhere", async () => {
+    wired.rows = [{ status: "started", completed_at: null, content_hash: "fingerprint-of-2" }];
+    const other = await post(JSON.stringify({ ...pass, courseId: "w02-b", n: 3 }));
+    expect(other.status).toBe(200);
+    for (const { values } of writes()) {
+      expect(values.filter((value) => typeof value === "string" && /^w\d\d-/.test(value))).toEqual([
+        COURSE,
+      ]);
+      expect(values).toContain(2);
+    }
+  });
+
+  it("a run that did not reach the checks is recorded as a fail with no total; a pass with no total is refused", async () => {
+    wired.rows = [{ status: "started", completed_at: null, content_hash: "fingerprint-of-2" }];
+    const none = { passed: false, total: null, failedCheck: null };
+    expect(await recordRun({ ...lesson(2), ...none })).toEqual({
+      ok: true,
+      data: { status: "started", completedAt: null },
+    });
+    expect(writes()[0]!.values).toContain(
+      JSON.stringify({ ...none, at: "2026-11-22T09:00:30.000Z" }),
+    );
+    const invalid = { ok: false, error: "invalid" };
+    expect(await recordRun({ ...lesson(2), passed: true, total: null, failedCheck: null })).toEqual(
+      invalid,
+    );
+    expect(await recordRun({ ...lesson(2), passed: false, total: null, failedCheck: 1 })).toEqual(
+      invalid,
+    );
+    expect(writes()).toHaveLength(1);
   });
 });
 

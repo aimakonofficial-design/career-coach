@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { browserWorker } from "@/runner/client";
@@ -15,6 +15,9 @@ export function ProbeCheck() {
   const t = useTranslations("devRunner.probe");
   const [end, setEnd] = useState<ProbeEnd | "running" | null>(null);
   const busy = useRef(false);
+  // Disabled until hydrated: a press before React attaches the handler would do nothing.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   // A press while the probe runs does nothing; the button keeps the focus throughout.
   async function start() {
@@ -35,7 +38,7 @@ export function ProbeCheck() {
       <Button
         className="h-11 self-start px-4 aria-disabled:opacity-50"
         onClick={start}
-        disabled={state === "running"}
+        disabled={state === "running" || !hydrated}
         focusableWhenDisabled
       >
         {t("start")}

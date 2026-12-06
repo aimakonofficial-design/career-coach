@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
 import { outcomeOf, type Outcome } from "@/runner/outcome";
+import { runReport } from "@/runner/report";
 import type { LiveOutput } from "@/runner/stream";
 import { usePassed } from "./lesson-pass";
 
@@ -18,36 +19,26 @@ type Props = {
   locale: string;
   /** The learner's saved code, else the starter: typed or pasted from then on, nothing else. */
   code: string;
+  /** The saved code's version: 0 before the first save (plan section 4.4). */
+  version: number;
   completed: boolean;
   /** Lessons of the course completed before this page, and how many it has. */
   done: number;
   total: number;
   lang?: string;
-  actions: LessonActions;
 };
 type Tests = { tests: string; testMessages: Record<string, string> };
-/** A server action's answer, as `guard` gives it. */
-type Answer<T> = { ok: true; data: T } | { ok: false; error: string };
-type Run = { courseId: string; n: number };
-/**
- * The server action, handed over by the page (no client component imports src/server):
- * `recordRun` takes what the run reported and no code.
- */
-export type LessonActions = {
-  recordRun(
-    input: Run & { passed: boolean; total: number; failedCheck: number | null },
-  ): Promise<Answer<{ status: string }>>;
-};
 
-/** How long a report may take before the learner is told it was not saved. */
+/** How long a report may take: then it is aborted, and the learner told it was not saved. */
 const REPORT_WAIT_MS = 8_000;
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
 
 /**
  * The right pane of a lesson with an exercise (plan phase 2, sections 4.2 and 7.1 to 7.2):
  * the editor, Run, the console and the verdict. The code and the hidden tests run only in
- * the runner's worker in this browser. The server gets what the run reported (`recordRun`),
- * never the code or a line of what it printed. Everything from a run is rendered as text.
+ * the runner's worker in this browser. The server gets the code (the code route, with every
+ * Run) and what the run reported (the run route), never a line of what it printed. Everything
+ * from a run is rendered as text.
  */
 export function LessonWorkspace(props: Props) {
   const { courseId, n } = props;
@@ -65,20 +56,35 @@ export function LessonWorkspace(props: Props) {
   const [notes, setNotes] = useState<string[]>([]);
   const [done, setDone] = useState<number>();
   const [runCount, setRunCount] = useState(0);
+  // Run is disabled until the page has hydrated: a press before then would do nothing.
+  const [hydrated, setHydrated] = useState(false);
+  // Whether a worker was ready before: the "about 6 MB, the first time" line is then wrong.
+  const [warm, setWarm] = useState(false);
   const runner = useRef<Runner | null>(null);
   const tests = useRef<Tests | null>(null);
   const busy = useRef(false);
   /** The number of the latest Run. */
   const runs = useRef(0);
   const final = useRef<RunnerState["phase"]>("loading");
+  const version = useRef(props.version);
+  /** The saves, one after another, so each is made from the version the last one gave. */
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  /** The page has gone: nothing is started or shown after that. */
+  const gone = useRef(false);
 
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
+  /** A note for the Run `id`, shown only while it is the latest. */
+  const note = (id: number, text: string) =>
+    id === runs.current && setNotes((all) => [...all, text]);
   const ensure = () =>
     (runner.current ??= createRunner({
       harness: PY_HARNESS,
       createWorker: browserWorker,
-      onState: (state) => setPhase((final.current = state.phase)),
+      onState: (state) => {
+        setPhase((final.current = state.phase));
+        if (state.phase === "ready") setWarm(true);
+      },
       // A fixed sentence and one of two reasons: no code and nothing a program printed.
       onUnsafe: (reason) => captureMessage(`The runner's self-test failed: ${reason}`),
     }));
@@ -95,22 +101,25 @@ export function LessonWorkspace(props: Props) {
       }
       // An older browser sends no fetch metadata: it is told it is not supported (section 9).
       if (body.error === "no_fetch_metadata") setUnsupported(true);
-      return said(body.error);
+      return body.error === "failed" || !refusal.has(String(body.error))
+        ? t("testsFailed")
+        : said(body.error);
     } catch {
-      return said("failed");
+      return t("testsFailed");
     }
   }
 
   useEffect(() => {
-    let gone = false;
+    gone.current = false;
+    setHydrated(true);
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
     // first focus in the editor (section 4.2).
     const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
     const idle = window.requestIdleCallback ?? ((then: () => void) => setTimeout(then, 1));
-    if (!saveData) idle(() => gone || ensure());
+    if (!saveData) idle(() => gone.current || ensure());
     void loadTests();
     return () => {
-      gone = true;
+      gone.current = true;
       runner.current?.dispose();
       runner.current = null;
     };
@@ -118,7 +127,11 @@ export function LessonWorkspace(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // With Run withdrawn (an unsupported browser), Next is the one filled button (plan 8).
   const withdrawn = unsupported || phase === "unsupported";
+  useEffect(() => {
+    if (withdrawn) pass();
+  }, [withdrawn, pass]);
 
   useEffect(() => {
     if (!waiting) return;
@@ -127,35 +140,60 @@ export function LessonWorkspace(props: Props) {
     return () => clearInterval(timer);
   }, [waiting]);
 
+  /** Saves the code for the Run `id`, after any save still on its way (plan section 4.4). */
+  function save(id: number, text: string) {
+    saving.current = saving.current.then(async () => {
+      const answer = await fetch(`/api/courses/${courseId}/lessons/${n}/code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: text, baseVersion: version.current }),
+      }).catch(() => null);
+      // Unreachable: the Run's report says so. A refusal has its own sentence.
+      if (!answer) return;
+      const body = (await answer.json().catch(() => ({}))) as {
+        version?: unknown;
+        error?: unknown;
+      };
+      if (answer.ok && typeof body.version === "number") version.current = body.version;
+      else note(id, said(body.error));
+    });
+  }
+
   /**
-   * What the browser saw, for the learner's own record: not proof (section 4.5). Sent after
-   * the verdict is shown and Run is free again; only Next and the done card wait for the
-   * server. A recorded pass fills Next whatever has run since (a later fail never undoes
-   * it); notes and the done card are shown only for the latest Run. If no answer has come
-   * after `REPORT_WAIT_MS`, the learner is told it is not saved yet, without promising that
-   * Run saves it: Next sends server actions one at a time, so later reports wait behind this
-   * one (part 3a makes it cancellable). A late `completed` still counts. A report still on
-   * its way when the page goes is lost (L3's queued pass covers it).
+   * What the browser saw, for the learner's own record: not proof (section 4.5). Sent once,
+   * after the verdict is shown and Run is free again, to the run route, and aborted after
+   * `REPORT_WAIT_MS` (the architect's ruling of 2026-12-02): it is never resent, and the next
+   * Run sends its own. Only Next and the done card wait for the server. A recorded pass fills
+   * Next whatever has run since; notes and the done card belong to the latest Run. A report
+   * still on its way when the page goes is lost (L3's queued pass covers it).
    */
-  async function report(outcome: Outcome, run: number) {
-    const checks = outcome.kind === "result" ? outcome.checks : null;
-    // A run that stopped before the checks were counted has nothing the server can take.
-    if (!checks || checks.total < 1 || checks.total > 200) return;
-    const ok = checks.failed === null;
-    const failedCheck = checks.failed?.check ?? null;
-    const latest = () => run === runs.current;
-    const slow = setTimeout(() => latest() && setNotes([t("unanswered")]), REPORT_WAIT_MS);
-    const answer = await props.actions
-      .recordRun({ courseId, n, passed: ok, total: checks.total, failedCheck })
-      .catch(() => null);
-    clearTimeout(slow);
-    const completed = ok && answer?.ok === true && answer.data.status === "completed";
-    if (completed) pass();
-    if (!latest()) return;
-    if (!answer) return setNotes([t("unreached")]);
-    if (!answer.ok) return setNotes([said(answer.error)]);
-    setNotes([]);
-    if (completed) setDone(props.done + (props.completed ? 0 : 1));
+  async function report(outcome: Outcome, id: number) {
+    const sent = runReport(outcome);
+    if (!sent) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), REPORT_WAIT_MS);
+    let answer:
+      { ok: boolean; body: { status?: unknown; error?: unknown } } | "unreached" | "unanswered";
+    try {
+      const response = await fetch(`/api/courses/${courseId}/lessons/${n}/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sent),
+        signal: stop.signal,
+      });
+      answer = { ok: response.ok, body: await response.json().catch(() => ({})) };
+    } catch {
+      answer = stop.signal.aborted ? "unanswered" : "unreached";
+    } finally {
+      clearTimeout(timer);
+    }
+    if (gone.current) return;
+    if (typeof answer === "string") return note(id, t(answer));
+    if (!answer.ok) return note(id, said(answer.body.error));
+    if (sent.passed && answer.body.status === "completed") {
+      pass();
+      if (id === runs.current) setDone(props.done + (props.completed ? 0 : 1));
+    }
   }
 
   // Only a press of Run starts a run (section 4.3). Run is free again as soon as the
@@ -169,6 +207,7 @@ export function LessonWorkspace(props: Props) {
     setShown(undefined);
     setNotes([]);
     setDone(undefined);
+    save(id, code);
     let outcome: Outcome | undefined;
     try {
       outcome = await runOnce();
@@ -177,12 +216,13 @@ export function LessonWorkspace(props: Props) {
       setWaiting(false);
       setRunCount(id);
     }
-    if (outcome) void report(outcome, id);
+    if (outcome && !gone.current) void report(outcome, id);
   }
 
   async function runOnce() {
     const found = tests.current ?? (await loadTests());
     if (typeof found === "string") return void setLines([{ text: found, code: false }]);
+    if (gone.current) return;
     const python = ensure();
     python.retry(); // after "Python could not be loaded" only; otherwise nothing
     const parts = [
@@ -229,7 +269,7 @@ export function LessonWorkspace(props: Props) {
         {item.text}
       </p>
     );
-  const loading = waiting && phase === "loading";
+  const loading = waiting && phase === "loading" && !warm;
 
   return (
     <div
@@ -271,7 +311,7 @@ export function LessonWorkspace(props: Props) {
             focus,
           )}
           onClick={run}
-          disabled={waiting}
+          disabled={waiting || !hydrated}
           focusableWhenDisabled
         >
           {t("run")}
@@ -291,6 +331,9 @@ export function LessonWorkspace(props: Props) {
           {shown?.stdout.text}
           {shown?.stderr.text && <span className="text-console-dim">{shown.stderr.text}</span>}
         </div>
+        {(shown?.stdout.cut || shown?.stderr.cut) && (
+          <p className="text-console-dim">{t("console.cut")}</p>
+        )}
         {/* The verdict, announced once. */}
         <div role="status" data-verdict>
           {loading ? (
@@ -314,7 +357,7 @@ export function LessonWorkspace(props: Props) {
       <div aria-live="polite" className="flex flex-col gap-3" data-notes>
         {done !== undefined && (
           <p className="border-success bg-success-soft text-success rounded-lg border p-3 font-semibold">
-            ✓ {t("done", { n, done, total: props.total })}
+            {t("done", { n, done, total: props.total })}
           </p>
         )}
         {notes.map((text, index) => (

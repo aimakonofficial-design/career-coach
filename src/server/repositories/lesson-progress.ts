@@ -13,7 +13,7 @@ export type LessonFingerprints = {
 };
 
 /** What the browser reports of a Run. Self-reported: never proof that the code passes. */
-export type RunReport = { passed: boolean; total: number; failedCheck: number | null };
+export type RunReport = { passed: boolean; total: number | null; failedCheck: number | null };
 /** `at` is the server's time, as an ISO instant. */
 export type LastRun = RunReport & { at: string };
 
@@ -233,15 +233,20 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
     /**
      * Records one Run of a lesson with an exercise, as the browser reported it. `at` is the
      * caller's clock (`clock.now()`), never a time from the request. A pass completes the
-     * lesson and stores the content's fingerprint; a fail never undoes a completion.
+     * lesson and stores the content's fingerprint; a fail never undoes a completion. A run
+     * that did not reach the checks has `total: null`; it is a fail with no failed check.
      */
     async recordRun(courseId: string, n: number, run: RunReport, at: Date) {
       const hash = current(courseId, n);
       if (hash === null)
         throw new ProgressRefusal("invalid", "lessonProgressRepo: the lesson has no exercise");
       const { passed, total, failedCheck } = run;
-      const failedOk = failedCheck === null || (!passed && whole(failedCheck, 1, total));
-      if (typeof passed !== "boolean" || !whole(total, 1, 200) || !failedOk) {
+      const counted =
+        total === null
+          ? passed === false && failedCheck === null
+          : whole(total, 1, 200) &&
+            (failedCheck === null || (!passed && whole(failedCheck, 1, total)));
+      if (typeof passed !== "boolean" || !counted) {
         throw new ProgressRefusal("invalid", "lessonProgressRepo: not a valid run report");
       }
       const lastRun: LastRun = { passed, total, failedCheck, at: at.toISOString() };

@@ -12,9 +12,23 @@ import type { Outcome } from "./outcome";
 type Tone = "ok" | "bad" | "dim" | "plain";
 /** Every key a line may name; tests/runner-console.test.ts checks each against the messages. */
 export const CONSOLE_KEYS = [
-  ...["passed", "checkFailed", "checkRaised", "setupFailed", "checksRan", "notRun"],
-  ...["codeError", "codeErrorAt", "noChecks", "learnerLine", "noInput", "loadFailed", "unsafe"],
-  ...["ended.timeout", "ended.flood", "ended.failed", "ended.unavailable"],
+  "passed",
+  "checkFailed",
+  "checkRaised",
+  "setupFailed",
+  "checksRan",
+  "notRun",
+  "codeError",
+  "codeErrorAt",
+  "noChecks",
+  "learnerLine",
+  "noInput",
+  "loadFailed",
+  "unsafe",
+  "ended.timeout",
+  "ended.flood",
+  "ended.failed",
+  "ended.unavailable",
 ] as const;
 export type ConsoleKey = (typeof CONSOLE_KEYS)[number];
 export type ConsoleLine =
