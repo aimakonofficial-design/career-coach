@@ -29,8 +29,10 @@ type Props = {
 };
 type Tests = { tests: string; testMessages: Record<string, string> };
 
-/** How long a report may take: then it is aborted, and the learner told it was not saved. */
-const REPORT_WAIT_MS = 8_000;
+/** How long a save or a report may take: then it is aborted, and the learner told. */
+const WAIT_MS = 8_000;
+/** A POST's answer, or why none came. */
+type Sent = { ok: boolean; body: { [key: string]: unknown } } | "unreached" | "unanswered";
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
 
 /**
@@ -75,8 +77,9 @@ export function LessonWorkspace(props: Props) {
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
   /** A note for the Run `id`, shown only while it is the latest. */
-  const note = (id: number, text: string) =>
-    id === runs.current && setNotes((all) => [...all, text]);
+  const note = (id: number, text: string) => {
+    if (id === runs.current) setNotes((all) => [...all, text]);
+  };
   const ensure = () =>
     (runner.current ??= createRunner({
       harness: PY_HARNESS,
@@ -140,53 +143,60 @@ export function LessonWorkspace(props: Props) {
     return () => clearInterval(timer);
   }, [waiting]);
 
-  /** Saves the code for the Run `id`, after any save still on its way (plan section 4.4). */
-  function save(id: number, text: string) {
-    saving.current = saving.current.then(async () => {
-      const answer = await fetch(`/api/courses/${courseId}/lessons/${n}/code`, {
+  /**
+   * POSTs JSON to one of the lesson's routes, aborted after `WAIT_MS` (the architect's ruling
+   * of 2026-12-02), also while its body is read: the answer, or why none came. Never resent.
+   */
+  async function send(route: "code" | "run", payload: unknown): Promise<Sent> {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), WAIT_MS);
+    try {
+      const response = await fetch(`/api/courses/${courseId}/lessons/${n}/${route}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: text, baseVersion: version.current }),
-      }).catch(() => null);
-      // Unreachable: the Run's report says so. A refusal has its own sentence.
-      if (!answer) return;
-      const body = (await answer.json().catch(() => ({}))) as {
-        version?: unknown;
-        error?: unknown;
-      };
-      if (answer.ok && typeof body.version === "number") version.current = body.version;
-      else note(id, said(body.error));
+        body: JSON.stringify(payload),
+        signal: stop.signal,
+      });
+      const body = await response.json().catch((error: unknown) => {
+        if (stop.signal.aborted) throw error;
+        return {};
+      });
+      return { ok: response.ok, body };
+    } catch {
+      return stop.signal.aborted ? "unanswered" : "unreached";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Saves the code for the Run `id`, after any save still on its way, from the version the
+   * server last confirmed (plan section 4.4). One that gets no answer is told; the code stays
+   * in the editor and the next Run saves it. A 409 (another tab saved) shows its sentence
+   * and is not resolved here: the conflict line is L3's.
+   */
+  function save(id: number, text: string) {
+    saving.current = saving.current.then(async () => {
+      const answer = await send("code", { code: text, baseVersion: version.current });
+      if (gone.current) return;
+      if (typeof answer === "string") return note(id, t("codeUnsaved"));
+      if (answer.ok && typeof answer.body.version === "number")
+        version.current = answer.body.version;
+      else note(id, said(answer.body.error));
     });
   }
 
   /**
    * What the browser saw, for the learner's own record: not proof (section 4.5). Sent once,
-   * after the verdict is shown and Run is free again, to the run route, and aborted after
-   * `REPORT_WAIT_MS` (the architect's ruling of 2026-12-02): it is never resent, and the next
-   * Run sends its own. Only Next and the done card wait for the server. A recorded pass fills
-   * Next whatever has run since; notes and the done card belong to the latest Run. A report
-   * still on its way when the page goes is lost (L3's queued pass covers it).
+   * after the verdict is shown and Run is free again, to the run route; the next Run sends
+   * its own. Only Next and the done card wait for the server. A recorded pass fills Next
+   * whatever has run since; notes and the done card belong to the latest Run. A report still
+   * on its way when the page goes is lost (L3's queued pass covers it).
    */
   async function report(outcome: Outcome, id: number) {
     const sent = runReport(outcome);
     if (!sent) return;
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), REPORT_WAIT_MS);
-    let answer:
-      { ok: boolean; body: { status?: unknown; error?: unknown } } | "unreached" | "unanswered";
-    try {
-      const response = await fetch(`/api/courses/${courseId}/lessons/${n}/run`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(sent),
-        signal: stop.signal,
-      });
-      answer = { ok: response.ok, body: await response.json().catch(() => ({})) };
-    } catch {
-      answer = stop.signal.aborted ? "unanswered" : "unreached";
-    } finally {
-      clearTimeout(timer);
-    }
+    const answer = await send("run", sent);
     if (gone.current) return;
     if (typeof answer === "string") return note(id, t(answer));
     if (!answer.ok) return note(id, said(answer.body.error));

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
 import { grant, signIn, testEmail } from "./helpers";
@@ -6,6 +8,11 @@ import { grant, signIn, testEmail } from "./helpers";
 // verdict and completion, on Course 1 as it is, on a desktop and on a phone.
 const course = "w01-python-that-runs-unattended";
 const lessonPath = (n: number, locale = "en") => `/${locale}/courses/${course}/lessons/${n}`;
+
+/** Course 1's lessons as written, for a lesson's starter. */
+const screens = JSON.parse(
+  readFileSync(path.resolve(__dirname, `../content/courses/${course}/screens.en.json`), "utf8"),
+) as { exercise: { starter: string } | null }[];
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
@@ -74,7 +81,9 @@ async function progressRow(email: string, n: number) {
 }
 
 const UNANSWERED =
-  "Your result is not saved: the site did not answer. Press Run again; if this line comes back, reload the page and press Run.";
+  "Your result is not saved: the site did not answer. Wait a moment, then press Run again.";
+const CODE_UNSAVED =
+  "Your code is not saved yet: the site did not answer. It is still here in the editor; press Run again to save it.";
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
 
@@ -504,7 +513,6 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
       last_run: { passed: false, total: null, failedCheck: null },
     });
     expect(JSON.parse(reports[0]!)).toEqual({ passed: false, total: null, failedCheck: null });
-    expect(reports[0]).not.toMatch(/countdown|SyntaxError|yield/);
     await run(page, WRONG);
     await run(page, RIGHT);
     await expect.poll(async () => (await progressRow(email, 2))?.status).toBe("completed");
@@ -512,7 +520,14 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     expect(row.attempts).toBe(3);
     expect(row.first_run_at!.getTime()).toBeLessThanOrEqual(row.completed_at!.getTime());
     expect(reports).toHaveLength(3);
-    for (const sent of reports) expect(sent).not.toMatch(/countdown|yield|while/);
+    // Each report is exactly the three fields, of their types: nothing of the code or errors.
+    for (const sent of reports) {
+      const body = JSON.parse(sent) as Record<string, unknown>;
+      expect(Object.keys(body).sort()).toEqual(["failedCheck", "passed", "total"]);
+      expect(typeof body.passed).toBe("boolean");
+      expect(body.total === null || Number.isInteger(body.total)).toBe(true);
+      expect(body.failedCheck === null || Number.isInteger(body.failedCheck)).toBe(true);
+    }
   });
 
   test("stored code is text: a closing textarea tag and a script are saved with the Run and come back as typed, and the page is never cached (journey 7, its stored-code half)", async ({
@@ -537,16 +552,90 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     expect(lesson!.headers()["cache-control"]).not.toMatch(/public|s-maxage/);
   });
 
-  test("two quick Runs save one after the other: no false 'saved from another device', and the row holds the second code", async ({
+  test("a save still on its way when the next Run starts: the next waits for it and is made from the version it answered, so neither is refused", async ({
     page,
   }, testInfo) => {
     test.setTimeout(180_000);
     const email = await signedIn(page, `saves-${testInfo.project.name}`);
     await page.goto(lessonPath(2));
+    await run(page, "x = 0\n"); // Python and the tests are loaded; saved as version 1
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
+    // The next save's answer is held 4 seconds after the server has stored it.
+    const sent: { at: number; baseVersion: number }[] = [];
+    let first = true;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || !request.url().endsWith("/code")) return route.fallback();
+      sent.push({
+        at: Date.now(),
+        ...(JSON.parse(request.postData() ?? "{}") as { baseVersion: number }),
+      });
+      const response = await route.fetch();
+      if (first) {
+        first = false;
+        await new Promise((resolve) => setTimeout(resolve, 4_000));
+      }
+      await route.fulfill({ response });
+    });
+    const held = Date.now();
     await run(page, WRONG);
-    await run(page, RIGHT);
+    await run(page, RIGHT); // while the first save's answer is still held
+    await expect.poll(() => sent.length, { timeout: 20_000 }).toBe(2);
+    expect(sent.map(({ baseVersion }) => baseVersion)).toEqual([1, 2]);
+    expect(sent[1]!.at - held).toBeGreaterThanOrEqual(4_000);
     await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
     await expect(page.locator("[data-notes]")).not.toContainText("another device");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("a save that hangs: after the bound the learner is told the code is not saved; the next Run's save goes out and is stored, and a reload shows the latest code", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `save-hung-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, "x = 0\n");
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
+    let hung = false;
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || !request.url().endsWith("/code") || hung)
+        return route.fallback();
+      hung = true;
+      return undefined; // never let through, never answered
+    });
+    await run(page, WRONG);
+    await expect(page.locator("[data-notes]")).toContainText(CODE_UNSAVED, { timeout: 12_000 });
+    const saved = page.waitForResponse(
+      (response) => response.url().endsWith("/code") && response.request().method() === "POST",
+    );
+    await run(page, RIGHT);
+    expect((await saved).status()).toBe(200);
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+    await expect(editor(page)).toHaveValue(RIGHT);
+  });
+
+  test("a save that fails on the network: the learner is told the code is not saved, and the report's own outcome is still shown", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `save-failed-${testInfo.project.name}`);
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      return request.method() === "POST" && request.url().endsWith("/code")
+        ? route.abort()
+        : route.fallback();
+    });
+    await page.goto(lessonPath(2));
+    await run(page, RIGHT);
+    await expect(page.locator("[data-notes]")).toContainText(CODE_UNSAVED);
+    await expect(
+      page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+    ).toBeVisible();
+    await expect.poll(() => filled(page)).toEqual(["Next"]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("from a passed lesson, Next leads to the next lesson", async ({ page }, testInfo) => {
@@ -560,6 +649,10 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(
       "Generators: one item at a time",
     );
+    // Nothing carried over: lesson 3 is not done, so Run is the filled button, and the editor
+    // holds lesson 3's own starter.
+    await expect(editor(page)).toHaveValue(screens[2]!.exercise!.starter);
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
   });
 
   test("Run is disabled in the server's HTML, so a press before hydration cannot be lost; so is /dev/runner's 'Run the probe'", async ({

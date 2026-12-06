@@ -123,7 +123,8 @@
       "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi."
     },
     "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
-    "unanswered": "Natija saqlanmadi: sayt javob bermadi. «Ishga tushirish»ni yana bosing; bu satr yana chiqsa, sahifani qayta yuklang va «Ishga tushirish»ni bosing.",
+    "unanswered": "Natija saqlanmadi: sayt javob bermadi. Biroz kutib, «Ishga tushirish»ni qayta bosing.",
+    "codeUnsaved": "Kodingiz hali saqlanmadi: sayt javob bermadi. U hali ham muharrirda; uni saqlash uchun «Ishga tushirish»ni yana bosing.",
     "testsFailed": "Bu dars tekshiruvlarini yuklab bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
   },
   "devRunner": {
