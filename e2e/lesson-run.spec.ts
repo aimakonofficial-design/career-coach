@@ -621,6 +621,76 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await expect(editor(page)).toHaveValue(RIGHT);
   });
 
+  test("a save the server stored but whose answer was withheld past the bound: the next Run's save is not a false conflict; it is stored, and a reload shows the latest code", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `save-stored-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, "x = 0\n"); // saved as version 1
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
+    const statuses: number[] = [];
+    let first = true;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || !request.url().endsWith("/code")) return route.fallback();
+      const response = await route.fetch();
+      statuses.push(response.status());
+      if (first) {
+        // The server has stored it; the page hears nothing for 10 seconds.
+        first = false;
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+      }
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+    await run(page, WRONG);
+    await expect(page.locator("[data-notes]")).toContainText(CODE_UNSAVED, { timeout: 12_000 });
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(WRONG);
+    // The learner edits, then runs again: the save from the old version meets the code the
+    // page itself sent, takes its version and is sent once more.
+    await run(page, RIGHT);
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
+    expect(statuses).toEqual([200, 409, 200]);
+    await expect(page.locator("[data-notes]")).not.toContainText("another device");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+    await expect(editor(page)).toHaveValue(RIGHT);
+  });
+
+  test("two saves without an answer, the first never sent and the second stored: the third Run's save takes the second's version, and nothing is refused", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `save-two-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, "x = 0\n");
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
+    let k = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || !request.url().endsWith("/code")) return route.fallback();
+      k += 1;
+      if (k === 1) return undefined; // never sent, never answered
+      if (k > 2) return route.fallback();
+      const response = await route.fetch(); // stored; its answer withheld past the bound
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+    await run(page, "x = 1\n");
+    await run(page, "x = 2\n");
+    await expect.poll(() => k, { timeout: 20_000 }).toBe(2);
+    await expect
+      .poll(async () => (await progressRow(email, 2))?.last_code, { timeout: 20_000 })
+      .toBe("x = 2\n");
+    await expect(page.locator("[data-notes]")).toContainText(CODE_UNSAVED, { timeout: 12_000 });
+    await run(page, RIGHT);
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
+    await expect(page.locator("[data-notes]")).not.toContainText("another device");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+    await expect(editor(page)).toHaveValue(RIGHT);
+  });
+
   test("a save that fails on the network: the learner is told the code is not saved, and the report's own outcome is still shown", async ({
     page,
   }, testInfo) => {
