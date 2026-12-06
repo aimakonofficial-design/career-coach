@@ -5,6 +5,7 @@ import {
   arrival,
   engineOf,
   EXPECTED,
+  hydrated,
   listen,
   ON_SITE,
   runTheProbe,
@@ -156,6 +157,7 @@ test.describe("the probe of the worker's policy", () => {
       await route.abort();
     });
     await page.goto("/en/dev/runner");
+    await hydrated(page);
     await button.focus();
     await page.keyboard.press("Enter");
     await expect(state).toHaveAttribute("data-probe-state", "running");

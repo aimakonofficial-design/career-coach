@@ -151,8 +151,19 @@ export async function watch(page: Page, arrived: string[]): Promise<Seen> {
   return seen;
 }
 
+/**
+ * Resolves once `/dev/runner` has hydrated. Its buttons are server-rendered and enabled, so a
+ * press that comes before React has attached their handlers does nothing. The signal is the
+ * first step of the runner's self-test: the server renders no step, and a step is drawn only
+ * from state set by the runner that the hydrated page's effect starts, and effects run after
+ * the commit that attaches the handlers.
+ */
+export const hydrated = (page: Page) =>
+  expect(page.locator("[data-step]").first()).toBeAttached({ timeout: 30_000 });
+
 /** Presses the probe's button and reads each attempt's verdict from the page. */
 export async function runTheProbe(page: Page, testInfo: TestInfo) {
+  await hydrated(page);
   await page.getByRole("button", { name: "Run the probe" }).click();
   const state = page.locator("[data-probe-state]");
   await expect(state).toHaveAttribute("data-probe-state", /^(done|failed|unsupported)$/, {
