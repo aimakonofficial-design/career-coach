@@ -71,6 +71,8 @@ export function LessonWorkspace(props: Props) {
   const version = useRef(props.version);
   /** The saves, one after another, so each is made from the version the last one gave. */
   const saving = useRef<Promise<void>>(Promise.resolve());
+  /** The code of saves that got no answer since the last one confirmed: maybe stored. */
+  const unconfirmed = useRef<string[]>([]);
   /** The page has gone: nothing is started or shown after that. */
   const gone = useRef(false);
 
@@ -172,17 +174,34 @@ export function LessonWorkspace(props: Props) {
   /**
    * Saves the code for the Run `id`, after any save still on its way, from the version the
    * server last confirmed (plan section 4.4). One that gets no answer is told; the code stays
-   * in the editor and the next Run saves it. A 409 (another tab saved) shows its sentence
-   * and is not resolved here: the conflict line is L3's.
+   * in the editor and the next Run saves it. Such a save may still have been stored, raising
+   * the version: a 409 that returns the code of one of them is this page's own save, so its
+   * version is taken and the save is sent once more. Any other 409 (another tab or device
+   * saved) shows its sentence and is not resolved here: the conflict line is L3's.
    */
   function save(id: number, text: string) {
     saving.current = saving.current.then(async () => {
-      const answer = await send("code", { code: text, baseVersion: version.current });
-      if (gone.current) return;
-      if (typeof answer === "string") return note(id, t("codeUnsaved"));
-      if (answer.ok && typeof answer.body.version === "number")
+      let answer = await send("code", { code: text, baseVersion: version.current });
+      if (
+        typeof answer !== "string" &&
+        answer.body.error === "conflict" &&
+        typeof answer.body.version === "number" &&
+        typeof answer.body.code === "string" &&
+        unconfirmed.current.includes(answer.body.code)
+      ) {
         version.current = answer.body.version;
-      else note(id, said(answer.body.error));
+        unconfirmed.current = [];
+        answer = await send("code", { code: text, baseVersion: version.current });
+      }
+      if (gone.current) return;
+      if (typeof answer === "string") {
+        unconfirmed.current.push(text);
+        return note(id, t("codeUnsaved"));
+      }
+      if (answer.ok && typeof answer.body.version === "number") {
+        version.current = answer.body.version;
+        unconfirmed.current = [];
+      } else note(id, said(answer.body.error));
     });
   }
 

@@ -83,7 +83,7 @@ async function progressRow(email: string, n: number) {
 const UNANSWERED =
   "Your result is not saved: the site did not answer. Wait a moment, then press Run again.";
 const CODE_UNSAVED =
-  "Your code is not saved yet: the site did not answer. It is still here in the editor; press Run again to save it.";
+  "Your code is not saved yet: the site did not answer. Keep this page open and press Run again to save it.";
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
 
