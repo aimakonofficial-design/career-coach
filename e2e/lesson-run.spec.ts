@@ -292,7 +292,11 @@ test.describe("a pass whose report does not reach the server is not shown as rec
         );
       await run(page, RIGHT);
       await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
-      await expect(page.locator("[data-notes]")).toHaveText(unreached);
+      // Offline the code's save fails too, and says so; with only the report aborted, the
+      // code is saved and only the result's sentence shows.
+      await expect(page.locator("[data-notes] p")).toHaveText(
+        how === "offline" ? [CODE_UNSAVED, unreached] : [unreached],
+      );
       await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
       await expect(runButton(page)).toBeEnabled();
       await expect.poll(() => filled(page)).toEqual(["Run"]);
