@@ -945,6 +945,64 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     ]);
   });
 
+  it("no client component reaches src/server through any chain of imports in src (security S1 on #131)", () => {
+    /** The files a file imports inside src, resolved; packages are left out. */
+    const resolve = (from: string, specifier: string, exists: (name: string) => boolean) => {
+      const base = specifier.startsWith("@/")
+        ? specifier.slice(2)
+        : specifier.startsWith(".")
+          ? path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier))
+          : null;
+      if (base === null) return null;
+      const candidates = [base, ...["ts", "tsx"].map((ext) => `${base}.${ext}`)];
+      candidates.push(`${base}/index.ts`, `${base}/index.tsx`);
+      return candidates.find(exists) ?? null;
+    };
+    /** Every file a client component reaches, with the chain that reached it. */
+    const reached = (files: Map<string, string>) => {
+      const chains = new Map<string, string[]>();
+      const roots = [...files].filter(([, source]) => /^\s*["']use client["'];?/m.test(source));
+      const queue = roots.map(([name]) => [name]);
+      while (queue.length > 0) {
+        const chain = queue.shift()!;
+        const name = chain.at(-1)!;
+        if (chains.has(name)) continue;
+        chains.set(name, chain);
+        for (const specifier of moduleSpecifiers(name, files.get(name) ?? "")) {
+          const next = specifier && resolve(name, specifier, (candidate) => files.has(candidate));
+          if (next && !chains.has(next)) queue.push([...chain, next]);
+        }
+      }
+      return { roots: roots.length, chains };
+    };
+    const intoServer = (files: Map<string, string>) =>
+      [...reached(files).chains.entries()]
+        .filter(([name]) => name.startsWith("server/"))
+        .map(([, chain]) => chain.join(" -> "));
+
+    const tree = new Map(
+      sources(src)
+        .filter(({ name }) => !/\.test\.tsx?$/.test(name))
+        .map(({ name, source }) => [name.split(path.sep).join("/"), source] as const),
+    );
+    const { roots, chains } = reached(tree);
+    expect(roots).toBeGreaterThan(3);
+    expect(chains.has("components/lesson/lesson-workspace.tsx")).toBe(true);
+    expect(chains.has("runner/client.ts")).toBe(true);
+    expect(intoServer(tree)).toEqual([]);
+    // The check itself: a server module two steps away is found, by either spelling.
+    for (const spelling of ['"@/server/guard"', '"../server/guard"']) {
+      const fake = new Map([
+        ["components/a.tsx", '"use client";\nimport { b } from "@/lib/b";'],
+        ["lib/b.ts", `import { guard } from ${spelling};`],
+        ["server/guard.ts", "export const guard = 1;"],
+      ]);
+      expect(intoServer(fake), spelling).toEqual([
+        "components/a.tsx -> lib/b.ts -> server/guard.ts",
+      ]);
+    }
+  });
+
   it("no client component imports anything from src/server; the page hands it the actions (L1, security condition 9)", () => {
     const fromServer = (specifier: string | null) =>
       specifier === null || /^@\/server(\/|$)|(^|\/)server(\/|$)/.test(specifier);

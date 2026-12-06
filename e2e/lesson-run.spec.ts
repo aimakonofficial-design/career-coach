@@ -146,17 +146,63 @@ test("each of the nine untouched starters shows a line naming what failed and wh
     // The verdict, then at least the statement or the error: what failed, and why.
     expect(seen[n]!.length, `lesson ${n}: ${seen[n]!.join(" | ")}`).toBeGreaterThanOrEqual(2);
   }
-  // The three cases of section 7.2 that come from Course 1's starters.
-  expect(seen[2]!.slice(0, 3)).toEqual([
-    "✗ Check 1 of 5 stopped with an error",
-    "assert list(countdown(5)) == [5, 4, 3, 2, 1]",
-    "TypeError: 'NoneType' object is not iterable",
-  ]);
-  expect(seen[7]!.slice(0, 1)).toEqual(["✗ Check 2 of 6 failed"]);
-  expect(seen[7]).toContain("each test needs an assert");
-  expect(seen[8]![0]).toBe("✗ The checks could not start");
-  expect(seen[8]).toContain("SystemExit: 2");
-  expect(seen[8]).toContain("0 of 3 checks ran");
+  // Each starter's lines, pinned (qa and the reviewer on #131): what failed, and why.
+  expect(seen).toEqual({
+    2: [
+      "✗ Check 1 of 5 stopped with an error",
+      "assert list(countdown(5)) == [5, 4, 3, 2, 1]",
+      "TypeError: 'NoneType' object is not iterable",
+    ],
+    3: [
+      "✗ Check 1 of 5 stopped with an error",
+      "assert list(evens(countdown(10))) == [10, 8, 6, 4, 2]",
+      "TypeError: 'NoneType' object is not iterable",
+    ],
+    4: [
+      "✗ Check 1 of 4 stopped with an error",
+      "assert list(nonempty(['  a ', '', '  ', 'b\\n'])) == ['a', 'b']",
+      "TypeError: 'NoneType' object is not iterable",
+    ],
+    5: [
+      "✗ Check 1 of 5 failed",
+      "assert first_k_evens(3) == [2, 4, 6]",
+      "expected\n[2, 4, 6]",
+      "got\nNone",
+      "Stopped at the first failing check; 4 not run",
+    ],
+    6: [
+      "✗ Check 1 of 5 failed",
+      "assert 'token_lists' in hints and 'min_len' in hints and 'return' in hints, 'annotate both parameters and the return type'",
+      "annotate both parameters and the return type",
+      "Stopped at the first failing check; 4 not run",
+    ],
+    7: [
+      "✗ Check 2 of 6 failed",
+      "assert 'assert' in src1 and 'assert' in src2, 'each test needs an assert'",
+      "each test needs an assert",
+      "Stopped at the first failing check; 4 not run",
+    ],
+    8: [
+      "✗ The checks could not start",
+      "a = build_parser().parse_args(['--db', 'x.db'])",
+      "SystemExit: 2",
+      "0 of 3 checks ran",
+    ],
+    9: [
+      "✗ Check 1 of 7 failed",
+      "assert with_retries(lambda: 7) == 7",
+      "expected\n7",
+      "got\nNone",
+      "Stopped at the first failing check; 6 not run",
+    ],
+    10: [
+      "✗ Check 1 of 4 failed",
+      "assert todo_items([(1,'a'),(2,'b'),(4,'d')], {1,2}) == [(4,'d')]",
+      "expected\n[(4, 'd')]",
+      "got\nNone",
+      "Stopped at the first failing check; 3 not run",
+    ],
+  });
 
   // Lesson 7, the learner's own test function failing: stopped with an error, in their code.
   await page.goto(lessonPath(7));
@@ -770,5 +816,208 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await expect(consoleBox(page)).toContainText(
       "… the rest was cut: only the first 500 lines or 64,000 characters are shown.",
     );
+  });
+});
+
+test.describe("part 3b of L1: the remaining journeys and the visible fixes", () => {
+  const token = (page: Page, name: string) =>
+    page.evaluate((variable) => {
+      const probe = document.createElement("div");
+      probe.style.color = `var(${variable})`;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, name);
+
+  test("Python that cannot be loaded says so; once the network is back, Run loads it and runs", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `blocked-${testInfo.project.name}`);
+    await page.route("**/pyodide/**", (route) => route.abort());
+    await page.goto(lessonPath(2));
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText(
+      "Python could not be loaded. Check your connection and press Run again.",
+    );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await run(page, null);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+  });
+
+  test("the loading line is shown while Python loads for the first Run, and a later Run says only 'Running…'", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `loading-${testInfo.project.name}`);
+    // The interpreter's file arrives 4 seconds late, so the line can be seen.
+    await page.route("**/pyodide/**/pyodide.asm.wasm", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 4_000));
+      await route.fallback();
+    });
+    await page.goto(lessonPath(2));
+    await editor(page).fill(RIGHT);
+    await runButton(page).click();
+    await expect(verdict(page)).toContainText(
+      "Loading Python… (the first time, about 6 MB is downloaded)",
+    );
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed", { timeout: 90_000 });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // Every text the status takes during the next Run.
+    await page.evaluate(() => {
+      const region = document.querySelector('[role="status"]')!;
+      const seen: string[] = [];
+      (window as { __seen?: string[] }).__seen = seen;
+      new MutationObserver(() => seen.push(region.textContent ?? "")).observe(region, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
+    await run(page, null);
+    const seen = await page.evaluate(() => (window as { __seen?: string[] }).__seen ?? []);
+    expect(seen.filter((text) => text.startsWith("Loading Python"))).toEqual([]);
+    expect(seen).toContain("Running…");
+  });
+
+  test("a report the server refuses shows the refusal's sentence, and the lesson is not shown as done", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `refused-${testInfo.project.name}`);
+    await page.route("**/*", (route) =>
+      isReport(route.request())
+        ? route.fulfill({
+            status: 429,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "rate_limited", retryAt: "2026-12-07T10:00:00.000Z" }),
+          })
+        : route.fallback(),
+    );
+    await page.goto(lessonPath(2));
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await expect(page.locator("[data-notes]")).toHaveText(
+      "Too many requests in a short time. Wait a minute, then try again.",
+    );
+    await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("first save stored, second refused, both answers lost: the third Run's save takes the stored one's version and nothing is refused", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `save-first-stored-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, "x = 0\n");
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
+    const statuses: number[] = [];
+    let k = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || !request.url().endsWith("/code")) return route.fallback();
+      k += 1;
+      if (k > 2) return route.fallback();
+      // Both reach the server (the first is stored, the second refused); neither answer
+      // reaches the page before its bound.
+      const response = await route.fetch();
+      statuses.push(response.status());
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+    await run(page, "x = 1\n");
+    await run(page, "x = 2\n");
+    await expect.poll(() => statuses, { timeout: 30_000 }).toEqual([200, 409]);
+    await expect(page.locator("[data-notes]")).toContainText(CODE_UNSAVED, { timeout: 12_000 });
+    await run(page, RIGHT);
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
+    await expect(page.locator("[data-notes]")).not.toContainText("another device");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+    await expect(editor(page)).toHaveValue(RIGHT);
+  });
+
+  test("error output is labelled, not told apart by colour alone; the tests-fetch sentence is in the console's colour for errors", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `stderr-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, 'import sys\nsys.stderr.write("oops\\n")\nprint("fine")\n');
+    const log = consoleBox(page).locator('[role="log"]');
+    await expect(log).toContainText("fine");
+    await expect(log).toContainText("Error output:oops");
+    await page.route("**/lessons/3/tests?*", (route) => route.abort());
+    await page.goto(lessonPath(3));
+    await run(page, null);
+    const line = verdict(page).locator("p");
+    await expect(line).toHaveText(
+      "The checks for this lesson could not be loaded. Check your connection, then press Run again.",
+    );
+    expect(await line.evaluate((element) => getComputedStyle(element).color)).toBe(
+      await token(page, "--console-bad"),
+    );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("Run's focus outline is 2px in --foreground, at full strength also while it is disabled", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `focus-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
+    await editor(page).click();
+    await page.keyboard.press("Tab");
+    await expect(runButton(page)).toBeFocused();
+    const outline = () =>
+      runButton(page).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { style: style.outlineStyle, width: style.outlineWidth, opacity: style.opacity };
+      });
+    expect(await outline()).toEqual({ style: "solid", width: "2px", opacity: "1" });
+    expect(
+      await runButton(page).evaluate((element) => getComputedStyle(element).outlineColor),
+    ).toBe(await token(page, "--foreground"));
+    // While a Run is in flight Run keeps the focus, disabled, and its outline is not faded.
+    await page.keyboard.press("Enter");
+    await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+    expect(await outline()).toEqual({ style: "solid", width: "2px", opacity: "1" });
+  });
+
+  test("in Russian, five passed checks read 'Пройдено 5 проверок из 5' (W2)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `ru-plural-${testInfo.project.name}`);
+    await page.goto(lessonPath(2, "ru"));
+    await editor(page).fill(RIGHT);
+    await page.getByRole("button", { name: "Запустить", exact: true }).click();
+    await expect(verdict(page)).toHaveText("✓ Пройдено 5 проверок из 5", { timeout: 90_000 });
+  });
+
+  test("with JavaScript off, the lesson says why Run does nothing", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await signedIn(page, `noscript-${testInfo.project.name}`);
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      storageState: await page.context().storageState(),
+    });
+    try {
+      const offline = await context.newPage();
+      await offline.goto(lessonPath(2));
+      await expect(
+        offline.getByText(
+          "Run needs JavaScript, which is off in this browser: turn it on to check your code here.",
+        ),
+      ).toBeVisible();
+    } finally {
+      await context.close();
+    }
   });
 });
