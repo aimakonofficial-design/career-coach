@@ -31,6 +31,8 @@ type Tests = { tests: string; testMessages: Record<string, string> };
 
 /** How long a save or a report may take: then it is aborted, and the learner told. */
 const WAIT_MS = 8_000;
+/** How many unanswered saves are remembered (plan 7.1). */
+const UNCONFIRMED_KEPT = 5;
 /** A POST's answer, or why none came. */
 type Sent = { ok: boolean; body: { [key: string]: unknown } } | "unreached" | "unanswered";
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
@@ -195,7 +197,9 @@ export function LessonWorkspace(props: Props) {
       }
       if (gone.current) return;
       if (typeof answer === "string") {
-        unconfirmed.current.push(text);
+        // Kept once each, and only the last few: the server holds at most the latest.
+        if (!unconfirmed.current.includes(text))
+          unconfirmed.current = [...unconfirmed.current, text].slice(-UNCONFIRMED_KEPT);
         return note(id, t(answer === "unreached" ? "codeUnreached" : "codeUnsaved"));
       }
       if (answer.ok && typeof answer.body.version === "number") {
@@ -250,7 +254,7 @@ export function LessonWorkspace(props: Props) {
 
   async function runOnce() {
     const found = tests.current ?? (await loadTests());
-    if (typeof found === "string") return void setLines([{ text: found, code: false }]);
+    if (typeof found === "string") return void setLines([{ text: found, code: false, bad: true }]);
     if (gone.current) return;
     const python = ensure();
     python.retry(); // after "Python could not be loaded" only; otherwise nothing
@@ -271,7 +275,8 @@ export function LessonWorkspace(props: Props) {
 
   const [head, ...rest] = lines;
   // On the pane's --muted surface: --subtle-foreground, since --muted-foreground fails AA.
-  const heading = "text-subtle-foreground text-sm font-semibold tracking-wide uppercase";
+  // Section titles of the lesson panes (tokens.md 2.2), as on the rest of the page.
+  const heading = "text-foreground text-base font-bold";
   // tokens.md 2.5: a 2px --foreground outline, 2px away.
   const focus =
     "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid";
@@ -293,7 +298,11 @@ export function LessonWorkspace(props: Props) {
       <p
         key={index}
         lang={item.code ? "en" : undefined}
-        className={cn(item.code && "pl-4", "wrap-anywhere whitespace-pre-wrap")}
+        className={cn(
+          item.code && "pl-4",
+          item.bad && TONE.bad,
+          "wrap-anywhere whitespace-pre-wrap",
+        )}
       >
         {item.text}
       </p>
@@ -335,9 +344,9 @@ export function LessonWorkspace(props: Props) {
           variant={passed ? "outline" : "default"}
           // After a pass Run is the prototype's .btn-run: a 2px --foreground outline.
           className={cn(
-            "h-11 self-start px-6 font-semibold aria-disabled:opacity-50",
+            // Dimmed by colour, not opacity, so the focus outline keeps its full strength.
+            "aria-disabled:bg-muted aria-disabled:text-muted-foreground h-11 self-start px-6 font-semibold",
             passed && "border-foreground border-2",
-            focus,
           )}
           onClick={run}
           disabled={waiting || !hydrated}
@@ -346,6 +355,9 @@ export function LessonWorkspace(props: Props) {
           {t("run")}
         </Button>
       )}
+      <noscript>
+        <p className="text-sm">{t("noscript")}</p>
+      </noscript>
       <h2 id="console-title" className={heading}>
         {t("console.title")}
       </h2>
@@ -358,7 +370,13 @@ export function LessonWorkspace(props: Props) {
         {/* What the program printed: a log that is not read out line by line. */}
         <div role="log" aria-live="off" className="wrap-anywhere whitespace-pre-wrap">
           {shown?.stdout.text}
-          {shown?.stderr.text && <span className="text-console-dim">{shown.stderr.text}</span>}
+          {/* Error output is labelled, not told apart by colour alone. */}
+          {shown?.stderr.text && (
+            <span className="text-console-dim">
+              <span className="block">{t("console.stderr")}</span>
+              {shown.stderr.text}
+            </span>
+          )}
         </div>
         {(shown?.stdout.cut || shown?.stderr.cut) && (
           <p className="text-console-dim">{t("console.cut")}</p>

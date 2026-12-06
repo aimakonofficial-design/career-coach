@@ -97,7 +97,7 @@
     "console": {
       "title": "Console",
       "nothingRun": "Nothing has run yet. Press Run to check your code.",
-      "loading": "Loading Python (about 6 MB, the first time on this device)… <count>{seconds} s</count>",
+      "loading": "Loading Python… (the first time, about 6 MB is downloaded) <count>{seconds} s</count>",
       "passed": "✓ {total} of {total, plural, one {# check} other {# checks}} passed",
       "checkFailed": "✗ Check {n} of {total} failed",
       "checkRaised": "✗ Check {n} of {total} stopped with an error",
@@ -120,13 +120,15 @@
         "unavailable": "Python is not available here, so nothing was run. Reload the page and press Run again."
       },
       "running": "Running…",
-      "cut": "… the rest was cut: only the first 500 lines or 64,000 characters are shown."
+      "cut": "… the rest was cut: only the first 500 lines or 64,000 characters are shown.",
+      "stderr": "Error output:"
     },
     "unreached": "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
     "unanswered": "Your result is not saved: the site did not answer. Wait a moment, then press Run again.",
     "codeUnsaved": "Your code is not saved yet: the site did not answer. Keep this page open and press Run again to save it.",
     "codeUnreached": "Your code is not saved yet: the site could not be reached. Keep this page open and press Run again to save it.",
-    "testsFailed": "The checks for this lesson could not be loaded. Check your connection, then press Run again."
+    "testsFailed": "The checks for this lesson could not be loaded. Check your connection, then press Run again.",
+    "noscript": "Run needs JavaScript, which is off in this browser: turn it on to check your code here."
   },
   "devRunner": {
     "title": "Runner check",

@@ -34,7 +34,7 @@ export type ConsoleKey = (typeof CONSOLE_KEYS)[number];
 export type ConsoleLine =
   | { key: ConsoleKey; values?: Record<string, number>; tone: Tone }
   | { label: "expected" | "got"; text: string }
-  | { text: string; code: boolean };
+  | { text: string; code: boolean; bad?: boolean };
 
 const python = (type: string, message: string): ConsoleLine[] => [
   { text: message ? `${type}: ${message}` : type, code: true },
