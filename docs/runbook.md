@@ -336,14 +336,29 @@ log lines), release and environment, and the browser's or runtime's name and ver
 Sessions (counts, no addresses) are sent too. An error message is sent as it is: a message
 that itself quotes a token or an address outside a URL is not cleaned.
 
-**In the browser the SDK loads after the page has.** `src/instrumentation-client.ts` loads
-it as a chunk of its own after the page's load event (with or without a DSN, so Lighthouse
-measures what a deployed page does), then calls `init`. Uncaught errors and unhandled
-rejections from before that are kept (at most 50) and sent after `init`, marked unhandled,
-through the same options. Browser code reports through `reportError` and `reportMessage` in
-`src/lib/sentry-client.ts`, never through the SDK itself: a call made before the SDK has
-started would be dropped. What is lost before it loads: breadcrumbs (clicks, console lines,
-fetches) of that time, and anything when the chunk cannot be loaded.
+**In the browser the SDK loads late.** `src/instrumentation-client.ts` loads it as a chunk
+of its own (with or without a DSN, so Lighthouse measures what a deployed page does) at the
+earliest of: a task after the page's load event, the first error or report, and 4 seconds
+after `instrumentation-client` runs; once. Then it calls `init`. A failed load is tried once
+more, after 10 seconds or when the browser is back online. Uncaught errors and unhandled
+rejections from before `init` are kept and sent after it, marked unhandled, through the same
+options. Browser code reports through `reportError` and `reportMessage` in
+`src/lib/sentry-client.ts`, never through the SDK itself (`tests/import-rules.test.ts`): a
+call made before the SDK has started would be dropped. What is still lost:
+
+- breadcrumbs (clicks, console lines, fetches) from before `init`;
+- reports beyond the first 30 kept before `init` (all that is kept is sent at once, and the
+  browser transport holds 40 requests in flight and drops the rest);
+- a visit that ends before `init`: the tab closed, or a full navigation away (such as to
+  Google sign-in), before the SDK has arrived;
+- everything, when the chunk cannot be loaded twice;
+- as before this change: errors thrown before `instrumentation-client` runs (an inline
+  script's timer, a `DOMContentLoaded` handler that runs first).
+
+Navigations before `init` get no new trace id or route name. For whoever turns tracing back
+on (decision 0013): `browserTracingIntegration` is installed by default (`@sentry/nextjs`
+adds it unless `__SENTRY_TRACING__` is defined false), and its page-load instrumentation now
+starts only when the SDK does.
 
 Two tests hold this. `tests/sentry-privacy.test.ts` reads the options each file really
 passes to `init` and fails if one is loosened or if another file starts calling `init`.
@@ -352,8 +367,11 @@ envelope, makes requests whose address, cookies, headers and body carry markers,
 fails if a marker, a span or a trace header appears in anything sent. The browser SDK
 itself does not run under Vitest; it was observed once by hand (a production build with a
 local listener as DSN, a real browser): no marker in anything received.
-`tests/sentry-client.test.ts` holds the late loading: what is reported or thrown before
-the SDK loads reaches it after `init`, once.
+`tests/sentry-client.test.ts` holds the late loading: when it starts, that it starts once,
+and that what is reported or thrown before reaches the SDK after `init`, once.
+`tests/sentry-client-output.test.ts` sends what was kept through the real browser SDK, its
+fetch transport and `sentryPrivacy`: no query, fragment or property marker is sent, and all
+30 kept reports arrive.
 
 What the guard adds (`src/server/guard.ts`): an action's input is never attached to a
 report; an error from the database is reported by name, code and stack frames, without its
