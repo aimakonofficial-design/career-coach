@@ -85,10 +85,15 @@ vi.mock("./content", () => {
 });
 
 import { POST } from "../app/api/courses/[courseId]/lessons/[n]/code/route";
-import { markRead, recordRun } from "./actions/lesson";
+import { recordRun as callRunRoute } from "../../tests/helpers/run-route";
+import { markRead } from "./actions/lesson";
 import { db } from "./db";
 
-describe("the lesson actions and the code route against a real database", () => {
+/** The run route (part 3a), answered in the shape the `recordRun` action had. */
+const recordRun = (input: { courseId: string; n: number } & Record<string, unknown>) =>
+  callRunRoute(input, ORIGIN);
+
+describe("the lesson actions, the run route and the code route against a real database", () => {
   const tag = `a1-actions-${crypto.randomUUID()}`;
   let a = "";
   let b = "";
@@ -360,5 +365,77 @@ describe("the lesson actions and the code route against a real database", () => 
     expect(saves.filter((status) => status === 200)).toHaveLength(60);
     expect(saves[60]).toBe(429);
     expect((await row(a, 2))!.codeVersion).toBe(60);
+  });
+
+  it("a run that did not reach the checks (total null) is recorded like any other fail: attempts, the first run's time, the last run; it never completes a lesson (the architect's ruling of 2026-12-02)", async () => {
+    const none = { passed: false, total: null, failedCheck: null };
+    expect(await recordRun({ ...lesson(2), ...none })).toEqual({
+      ok: true,
+      data: { status: "started", completedAt: null },
+    });
+    expect(await row(a, 2)).toMatchObject({
+      status: "started",
+      attempts: 1,
+      firstRunAt: new Date(NOW),
+      completedAt: null,
+      lastRun: { ...none, at: NOW },
+    });
+    // Null, a fail, a pass: three attempts, the first run's time kept.
+    await recordRun({ ...lesson(2), ...fail });
+    await recordRun({ ...lesson(2), ...pass });
+    expect(await row(a, 2)).toMatchObject({ status: "completed", attempts: 3 });
+    // After completion, and on a lesson that needs a re-check, a null-total run keeps the
+    // status, the completion's time and the stored fingerprint.
+    wired.fingerprint = "fingerprint-two";
+    expect((await recordRun({ ...lesson(2), ...none })).ok).toBe(true);
+    expect(await row(a, 2)).toMatchObject({
+      status: "completed",
+      completedAt: new Date(NOW),
+      contentHash: "fingerprint-one",
+      attempts: 4,
+      lastRun: { ...none, at: NOW },
+    });
+    // A pass needs its total: the route refuses one without, and so does the repository.
+    expect(await recordRun({ ...lesson(2), passed: true, total: null, failedCheck: null })).toEqual(
+      { ok: false, error: "invalid" },
+    );
+    expect((await row(a, 2))!.attempts).toBe(4);
+  });
+
+  it("a null-total report for a lesson with no tests is invalid; a missing lesson and another's course not_found; the 31st report in a minute is refused whatever its total", async () => {
+    const none = { passed: false, total: null, failedCheck: null };
+    expect(await recordRun({ ...lesson(1), ...none })).toEqual({ ok: false, error: "invalid" });
+    expect(await recordRun({ ...lesson(3), ...none })).toEqual({ ok: false, error: "not_found" });
+    expect(await recordRun({ ...lesson(2, "w02-b"), ...none })).toEqual({
+      ok: false,
+      error: "not_found",
+    });
+    await db.rateLimit.deleteMany({ where: { userId: a } });
+    const reports = await Promise.all(
+      Array.from({ length: 31 }, (_, i) => recordRun({ ...lesson(2), ...(i % 2 ? fail : none) })),
+    );
+    expect(reports.filter((result) => result.ok)).toHaveLength(30);
+    expect(reports.filter((result) => !result.ok)).toEqual([
+      { ok: false, error: "rate_limited", retryAt: "2026-11-22T09:01:00.000Z" },
+    ]);
+    expect((await row(a, 2))!.attempts).toBe(30);
+  });
+
+  it("two reports in parallel are both counted: attempts 2, and a pass among them completes the lesson whichever lands last", async () => {
+    for (let round = 0; round < 10; round += 1) {
+      await db.lessonProgress.deleteMany({ where: { userId: a } });
+      await db.rateLimit.deleteMany({ where: { userId: a } });
+      const both = await Promise.all([
+        recordRun({ ...lesson(2), ...pass }),
+        recordRun({ ...lesson(2), ...fail }),
+      ]);
+      expect(both.every((result) => result.ok)).toBe(true);
+      expect(await row(a, 2)).toMatchObject({
+        attempts: 2,
+        status: "completed",
+        completedAt: new Date(NOW),
+      });
+    }
+    expect(wired.captured).toEqual([]);
   });
 });

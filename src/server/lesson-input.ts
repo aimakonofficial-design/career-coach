@@ -46,17 +46,23 @@ export const saveCodeInput = z.strictObject({
 /**
  * What the browser says a Run did. `failedCheck` is the number of the first check that
  * failed; null on a pass, and also on a fail that no numbered check caused (the learner's
- * code raised, a setup step raised, or the run was stopped). Nothing here is proof.
+ * code raised, a setup step raised, or the run was stopped). `total` is null, and then only
+ * on a fail with no failed check, when the run did not reach the checks (the architect's
+ * ruling of 2026-12-02). Nothing here is proof.
  */
 export const runInput = z
   .strictObject({
     courseId,
     n,
     passed: z.boolean(),
-    total: z.number().int().min(1).max(200),
+    total: z.number().int().min(1).max(200).nullable(),
     failedCheck: z.number().int().min(1).nullable(),
   })
-  .refine((run) => run.failedCheck === null || (!run.passed && run.failedCheck <= run.total));
+  .refine(({ passed, total, failedCheck }) =>
+    total === null
+      ? !passed && failedCheck === null
+      : failedCheck === null || (!passed && failedCheck <= total),
+  );
 
 export const lessonInput = z.strictObject({ courseId, n });
 

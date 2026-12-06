@@ -95,9 +95,14 @@ vi.mock("./content", () => {
 });
 
 import { POST } from "../app/api/courses/[courseId]/lessons/[n]/code/route";
-import { markRead, recordRun } from "./actions/lesson";
+import { recordRun as callRunRoute } from "../../tests/helpers/run-route";
+import { markRead } from "./actions/lesson";
 import { submitQuiz } from "./actions/quiz";
 import { db } from "./db";
+
+/** The run route (part 3a), answered in the shape the `recordRun` action had. */
+const recordRun = (input: { courseId: string; n: number } & Record<string, unknown>) =>
+  callRunRoute(input, ORIGIN);
 
 describe("the course lock against a real database (plan item T1)", () => {
   const tag = `t1-locks-${crypto.randomUUID()}`;

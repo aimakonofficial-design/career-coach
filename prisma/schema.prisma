@@ -176,7 +176,8 @@ enum LessonStatus {
 // null for a lesson without an exercise. It is written and compared only inside
 // src/server/repositories/lesson-progress.ts and never leaves the server. Everything here
 // is self-reported by the learner's browser: never the basis for anything shown as verified.
-// `last_run` is { passed, total, failedCheck, at }. The CHECK constraints are in the
+// `last_run` is { passed, total, failedCheck, at }; `total` is null when the run did not
+// reach the checks. The CHECK constraints are in the
 // migration (Prisma does not model them).
 model LessonProgress {
   id          String       @id @default(cuid())
