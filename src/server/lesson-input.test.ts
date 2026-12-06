@@ -163,6 +163,23 @@ describe("the schemas", () => {
     for (const value of bad) expect(ok(runInput, value), JSON.stringify(value)).toBe(false);
   });
 
+  it("a run that did not reach the checks: total null, only with no pass and no failed check (the architect's ruling of 2026-12-02)", () => {
+    const none = { ...lesson, passed: false, total: null, failedCheck: null };
+    expect(ok(runInput, none)).toBe(true);
+    for (const value of [
+      { ...none, passed: true },
+      { ...none, failedCheck: 1 },
+      { ...lesson, passed: false, failedCheck: null },
+      { ...none, total: 0 },
+      { ...none, total: 201 },
+      { ...none, total: "3" },
+      { ...none, code: "print(1)" },
+      { ...none, error: "SyntaxError: bad" },
+    ]) {
+      expect(ok(runInput, value), JSON.stringify(value)).toBe(false);
+    }
+  });
+
   it("the tests route: one of the site's locales, and a number taken from the path's digits", () => {
     for (const locale of ["en", "ru", "uz"])
       expect(ok(testsInput, { ...lesson, locale })).toBe(true);

@@ -695,6 +695,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
         .sort(),
     ).toEqual([
       "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
+      "app/api/courses/[courseId]/lessons/[n]/run/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
     ]);
     for (const name of open) expect(routes.map((route) => route.name)).toContain(name);
@@ -707,6 +708,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     ]);
     expect(under).toEqual([
       ["[courseId]/lessons/[n]/code/route.ts", ["POST"]],
+      ["[courseId]/lessons/[n]/run/route.ts", ["POST"]],
       ["[courseId]/lessons/[n]/tests/route.ts", ["dynamic", "GET"]],
     ]);
     for (const { name, source } of routes) {
@@ -809,6 +811,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     for (const name of [
       "server/actions/lesson.ts",
       "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
+      "app/api/courses/[courseId]/lessons/[n]/run/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
     ]) {
       expect(readFileSync(path.join(src, name), "utf8"), name).not.toMatch(/openWhenLocked/);
@@ -922,6 +925,24 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(hits("a.ts", 'import { content } from "./content";\nimport "pyodide-like";')).toEqual(
       [],
     );
+  });
+
+  it("recordRun is the run route only: no server action names it, and the hidden tests are asked for only by the tests route and the run route (the architect's ruling of 2026-12-02)", () => {
+    const production = sources(src)
+      .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
+      .filter(({ name }) => !/\.test\.tsx?$/.test(name));
+    const serverFiles = production.filter(({ source }) => /^\s*["']use server["']/m.test(source));
+    expect(serverFiles.length).toBeGreaterThan(0);
+    expect(serverFiles.filter(({ source }) => /\brecordRun\b/.test(source))).toEqual([]);
+    expect(
+      production
+        .filter(({ source }) => /\.getTests\(/.test(source))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual([
+      "app/api/courses/[courseId]/lessons/[n]/run/route.ts",
+      "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
+    ]);
   });
 
   it("no client component imports anything from src/server; the page hands it the actions (L1, security condition 9)", () => {
