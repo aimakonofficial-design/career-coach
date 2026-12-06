@@ -23,8 +23,10 @@ export interface Page {
 
 type Report = (sdk: Sdk) => void;
 
-// A page that throws in a loop before the SDK arrives must not fill the memory.
-const MAX_WAITING = 50;
+// A page that throws in a loop before the SDK arrives must not fill the memory; and all that
+// is kept is sent at once after init(), where the browser transport holds at most 40
+// requests in flight and drops the rest (@sentry/browser 11.14, transports/fetch.js).
+export const MAX_WAITING = 30;
 /** The SDK starts at the latest this long after the module runs, even if `load` has not come. */
 export const START_DEADLINE_MS = 4_000;
 /** A failed load is tried once more, after this long or when the browser is back online. */

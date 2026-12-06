@@ -106,13 +106,13 @@ describe("errors before the browser's Sentry SDK has loaded", () => {
     expect(sdk.calls).toEqual([]);
   });
 
-  it("keeps at most 50 reports while it waits", async () => {
+  it("keeps at most 30 reports while it waits (tests/sentry-client-output.test.ts: why 30)", async () => {
     const { reportError, sentryLoaded } = await import("../src/lib/sentry-client");
     for (let i = 0; i < 60; i += 1) reportError(`e${i}`);
     const sdk = fakeSdk();
     sentryLoaded(sdk);
-    expect(sdk.calls).toHaveLength(50);
-    expect(sdk.calls.at(-1)).toBe("exception e49");
+    expect(sdk.calls).toHaveLength(30);
+    expect(sdk.calls.at(-1)).toBe("exception e29");
   });
 
   it("outside a browser (no window: a server bundle) nothing is kept", async () => {
