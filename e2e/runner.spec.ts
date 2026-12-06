@@ -367,6 +367,8 @@ test.describe("running code on /dev/runner", () => {
 
   test("Run pressed while Python is still loading waits for it, then runs", async ({ page }) => {
     await page.goto("/en/dev/runner");
+    // Hydrated (a step of the self-test is drawn) and still loading: then Run is pressed.
+    await expect(page.locator("[data-step]").first()).toBeAttached({ timeout: 30_000 });
     await expect(status(page)).toHaveAttribute("data-state", "loading");
     await runButton(page).click();
     await expect(stdout(page)).toHaveText(STARTER_OUTPUT, { timeout: 90_000 });

@@ -1,0 +1,466 @@
+import { expect, test, type Page } from "@playwright/test";
+import { withTestDatabase } from "./database";
+import { grant, signIn, testEmail } from "./helpers";
+
+// Plan for Phase 2, item L1 (sections 7.1, 7.2 and 8): the lesson's editor, Run, console,
+// verdict and completion, on Course 1 as it is, on a desktop and on a phone.
+const course = "w01-python-that-runs-unattended";
+const lessonPath = (n: number, locale = "en") => `/${locale}/courses/${course}/lessons/${n}`;
+
+const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
+const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
+const verdict = (page: Page) => page.locator("[data-verdict]");
+const consoleBox = (page: Page) => page.getByTestId("console");
+
+async function signedIn(page: Page, name: string) {
+  const email = testEmail(`run-${name}`);
+  await signIn(page, email);
+  await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  await grant(email, { track: "frontier" });
+  return email;
+}
+
+/** Types the code and presses Run, then waits until that run has ended. */
+async function run(page: Page, code: string | null) {
+  if (code !== null) await editor(page).fill(code);
+  const before = Number(await consoleBox(page).getAttribute("data-runs"));
+  await runButton(page).click();
+  await expect(consoleBox(page)).toHaveAttribute("data-runs", String(before + 1), {
+    timeout: 90_000,
+  });
+  // Nothing is hovered when buttons are compared by their colour.
+  await page.mouse.move(0, 0);
+}
+
+/** The text of every visible link and button whose background is the --primary token. */
+function filled(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = "var(--primary)";
+    document.body.append(probe);
+    const primary = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [...document.querySelectorAll("a, button")]
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return box.width > 0 && style.visibility !== "hidden" && style.backgroundColor === primary;
+      })
+      .map((element) => element.textContent?.trim());
+  });
+}
+
+async function progressRow(email: string, n: number) {
+  return withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ status: string; attempts: number }>(
+      `SELECT p.status, p.attempts FROM lesson_progress p JOIN users u ON u.id = p.user_id
+       WHERE u.email = $1 AND p.course_id = $2 AND p.screen_index = $3`,
+      [email, course, n],
+    );
+    return rows[0] ?? null;
+  });
+}
+
+const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
+const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
+
+test("lesson 2: Run is the one filled button; a wrong submission names its check, a pass completes the lesson and Next becomes the filled button", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `pass-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(verdict(page)).toHaveText("Nothing has run yet. Press Run to check your code.");
+  await expect.poll(() => filled(page)).toEqual(["Run"]);
+
+  await run(page, WRONG);
+  await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+  const box = consoleBox(page);
+  await expect(box).toContainText("assert list(countdown(5)) == [5, 4, 3, 2, 1]");
+  await expect(box).toContainText("expected[5, 4, 3, 2, 1]");
+  await expect(box).toContainText("got[5, 4, 3, 2, 1, 0]");
+  await expect(box).toContainText("Stopped at the first failing check; 4 not run");
+  // No hint, "Explain" or "Review" control (section 7.6), and still one filled button: Run.
+  await expect(page.getByRole("button", { name: /explain|review|hint/i })).toHaveCount(0);
+  await expect.poll(() => filled(page)).toEqual(["Run"]);
+
+  // The retry is an edit of the wrong line.
+  await run(page, RIGHT);
+  await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+  // A passing run shows no test source.
+  await expect(box).not.toContainText("assert");
+  await expect(
+    page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+  ).toBeVisible();
+  await expect.poll(() => filled(page)).toEqual(["Next"]);
+  await expect.poll(async () => (await progressRow(email, 2))?.attempts).toBe(2);
+  expect(await progressRow(email, 2)).toMatchObject({ status: "completed" });
+
+  // Reopened, the lesson is done: Next is the filled button and Run the outline.
+  await page.reload();
+  await expect.poll(() => filled(page)).toEqual(["Next"]);
+  // A lesson without an exercise: Next from the start.
+  for (const n of [1, 11]) {
+    await page.goto(lessonPath(n));
+    await expect(runButton(page)).toHaveCount(0);
+    await expect.poll(() => filled(page)).toEqual([n === 1 ? "Next" : "Back to course"]);
+  }
+});
+
+test("each of the nine untouched starters shows a line naming what failed and why", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await signedIn(page, `starters-${testInfo.project.name}`);
+  const seen: Record<number, string[]> = {};
+  for (let n = 2; n <= 10; n += 1) {
+    await page.goto(lessonPath(n));
+    await run(page, null);
+    await expect(verdict(page)).toHaveText(/^✗ /);
+    seen[n] = (await consoleBox(page).locator("p").allInnerTexts()).filter(Boolean);
+    // The verdict, then at least the statement or the error: what failed, and why.
+    expect(seen[n]!.length, `lesson ${n}: ${seen[n]!.join(" | ")}`).toBeGreaterThanOrEqual(2);
+  }
+  // The three cases of section 7.2 that come from Course 1's starters.
+  expect(seen[2]!.slice(0, 3)).toEqual([
+    "✗ Check 1 of 5 stopped with an error",
+    "assert list(countdown(5)) == [5, 4, 3, 2, 1]",
+    "TypeError: 'NoneType' object is not iterable",
+  ]);
+  expect(seen[7]!.slice(0, 1)).toEqual(["✗ Check 2 of 6 failed"]);
+  expect(seen[7]).toContain("each test needs an assert");
+  expect(seen[8]![0]).toBe("✗ The checks could not start");
+  expect(seen[8]).toContain("SystemExit: 2");
+  expect(seen[8]).toContain("0 of 3 checks ran");
+
+  // Lesson 7, the learner's own test function failing: stopped with an error, in their code.
+  await page.goto(lessonPath(7));
+  const own = [
+    "def evens(numbers):\n    return [x for x in numbers if x % 2 == 0]\n",
+    "def test_evens_keeps_even_drops_odd():\n    assert list(evens([1, 2])) == [1]\n",
+    "def test_evens_empty():\n    assert list(evens([])) == []\n",
+  ].join("\n");
+  await run(page, own);
+  const lines = (await consoleBox(page).locator("p").allInnerTexts()).filter(Boolean);
+  expect(lines.slice(0, 3)).toEqual([
+    "✗ Check 4 of 6 stopped with an error",
+    "test_evens_keeps_even_drops_odd()",
+    "AssertionError",
+  ]);
+  expect(lines[3]).toBe("Line 5 of your code");
+});
+
+test("reading the keyboard stops the program with advice, both when the code is loaded and in a check (issue #106)", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `input-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  const advice = /Put the value in a variable instead/;
+  await run(page, 'name = input("Name? ")\n');
+  await expect(verdict(page)).toHaveText("✗ Your code has an error on line 1");
+  await expect(consoleBox(page)).toContainText("NoInput: [Errno 29] I/O error");
+  await expect(consoleBox(page)).toContainText(advice);
+  await expect(consoleBox(page)).toContainText("No checks ran");
+
+  await run(page, "def countdown(n):\n    input()\n    yield n\n");
+  await expect(verdict(page)).toHaveText("✗ Check 1 of 5 stopped with an error");
+  await expect(consoleBox(page)).toContainText("NoInput: [Errno 29] I/O error");
+  await expect(consoleBox(page)).toContainText(advice);
+});
+
+test("what a run says is text: printed output, an exception's message and an assertion's message holding markup and an ICU pattern are shown as written (journey 7, its run-output half)", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `xss-${testInfo.project.name}`);
+  await page.goto(lessonPath(3));
+  // Printed output, an exception's message when the code is loaded and an assertion's
+  // message from the learner's code in a check, each holding markup and an ICU pattern,
+  // are shown as written, and neither is parsed. (Stored code, its half, comes with saving.)
+  const evil = '<img src=x onerror="window.__l1 = 3"> {x, plural, one {a} other {b}}';
+  const literal = `EVIL = '${evil}'\n`;
+  await run(page, `${literal}print(EVIL)\nraise ValueError(EVIL)\n`);
+  await expect(verdict(page)).toHaveText("✗ Your code has an error on line 3");
+  await expect(consoleBox(page).locator('[role="log"]')).toHaveText(evil);
+  await expect(consoleBox(page)).toContainText(`ValueError: ${evil}`);
+  await page.goto(lessonPath(2));
+  await run(page, `${literal}def countdown(n):\n    assert False, EVIL\n    yield n\n`);
+  await expect(verdict(page)).toHaveText("✗ Check 1 of 5 stopped with an error");
+  await expect(consoleBox(page)).toContainText(`AssertionError: ${evil}`);
+  await expect(consoleBox(page).locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __l1?: number }).__l1)).toBeUndefined();
+});
+
+test.describe("an unsupported browser gets the notice and no Run", () => {
+  const notice =
+    "This browser is too old for the exercises. Update it, or open the site in a current Chrome, Edge, Firefox or Safari.";
+
+  test("without WebAssembly", async ({ page }, testInfo) => {
+    await signedIn(page, `nowasm-${testInfo.project.name}`);
+    await page.addInitScript(() => {
+      delete (window as { WebAssembly?: unknown }).WebAssembly;
+    });
+    await page.goto(lessonPath(2));
+    await expect(page.getByText(notice)).toBeVisible();
+    await expect(runButton(page)).toHaveCount(0);
+    await expect(editor(page)).toBeVisible();
+  });
+
+  test("when the tests route answers that the browser sent no fetch metadata", async ({
+    page,
+  }, testInfo) => {
+    await signedIn(page, `nometa-${testInfo.project.name}`);
+    const refused: number[] = [];
+    // The real route's answer to the request without its Sec-Fetch headers, as an older
+    // browser sends it.
+    await page.route("**/lessons/2/tests?*", async (route) => {
+      const headers = await route.request().allHeaders();
+      for (const name of Object.keys(headers))
+        if (name.startsWith("sec-fetch-")) delete headers[name];
+      const response = await route.fetch({ headers });
+      refused.push(response.status());
+      await route.fulfill({ response });
+    });
+    await page.goto(lessonPath(2));
+    await expect(page.getByText(notice)).toBeVisible();
+    await expect(runButton(page)).toHaveCount(0);
+    expect(refused).toEqual([403]);
+  });
+});
+
+test("a run stopped at 10 seconds keeps what it printed with the sentence, and Run works again (plan 7.2)", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `stopped-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await run(page, 'print("a")\nwhile True:\n    pass\n');
+  await expect(verdict(page)).toHaveText(
+    "Your code ran longer than 10 seconds and was stopped. Look for a loop that never ends or a long wait.",
+  );
+  await expect(consoleBox(page).locator('[role="log"]')).toHaveText("a");
+  await run(page, RIGHT);
+  await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+});
+
+test.describe("a pass whose report does not reach the server is not shown as recorded (qa on #131)", () => {
+  const unreached =
+    "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
+  for (const how of ["offline", "action-aborted"] as const) {
+    test(`${how}: the ✓ stays the browser's, Run is free again and says what to do; back online, Run records the pass`, async ({
+      page,
+      context,
+    }, testInfo) => {
+      test.setTimeout(180_000);
+      const email = await signedIn(page, `unreached-${how}-${testInfo.project.name}`);
+      await page.goto(lessonPath(2));
+      // A first Run loads Python and the tests; the spare worker loads before going offline.
+      await run(page, WRONG);
+      await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+      await page.waitForLoadState("networkidle");
+      if (how === "offline") await context.setOffline(true);
+      else
+        await page.route("**/*", (route) =>
+          route.request().method() === "POST" && route.request().headers()["next-action"]
+            ? route.abort()
+            : route.fallback(),
+        );
+      await run(page, RIGHT);
+      await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+      await expect(page.locator("[data-notes]")).toHaveText(unreached);
+      await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
+      await expect(runButton(page)).toBeEnabled();
+      await expect.poll(() => filled(page)).toEqual(["Run"]);
+      await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+      expect((await progressRow(email, 2))?.status).not.toBe("completed");
+
+      if (how === "offline") await context.setOffline(false);
+      else await page.unrouteAll();
+      await run(page, null);
+      await expect(
+        page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+      ).toBeVisible();
+      await expect.poll(() => filled(page)).toEqual(["Next"]);
+      await expect.poll(async () => (await progressRow(email, 2))?.status).toBe("completed");
+    });
+  }
+});
+
+test("one status region: a Run that passes is announced once, with no idle sentence while it runs (plan 9)", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `status-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(page.locator('[role="status"]')).toHaveCount(1);
+  // Every text the status region takes, in order, from before the press to the end.
+  await page.evaluate(() => {
+    const region = document.querySelector('[role="status"]')!;
+    const seen: string[] = [];
+    (window as { __seen?: string[] }).__seen = seen;
+    new MutationObserver(() => {
+      const text = region.textContent ?? "";
+      if (seen.at(-1) !== text) seen.push(text);
+    }).observe(region, { subtree: true, childList: true, characterData: true });
+  });
+  await run(page, RIGHT);
+  await expect(
+    page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+  ).toBeVisible();
+  const seen = await page.evaluate(() => (window as { __seen?: string[] }).__seen ?? []);
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen.at(-1)).toBe("✓ 5 of 5 checks passed");
+  // Before the verdict only "Running…" or the loading line, never "Nothing has run yet".
+  for (const text of seen.slice(0, -1)) expect(text).toMatch(/^(Running…|Loading Python)/);
+  expect(seen.filter((text) => /^[✓✗]/.test(text))).toHaveLength(1);
+  // The done card is not a second status region.
+  await expect(page.locator('[role="status"]')).toHaveCount(1);
+});
+
+test.describe("the verdict is the browser's and immediate; Next and the done card wait for the server (review of #131)", () => {
+  /** Holds every server action's request for `ms` before letting it through. */
+  const slowActions = (page: Page, ms: number) =>
+    page.route("**/*", async (route) => {
+      if (route.request().method() !== "POST" || !route.request().headers()["next-action"])
+        return route.fallback();
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.fallback();
+    });
+
+  test("a pass: the verdict and a free Run at once; after 8 seconds without an answer the not-yet-saved sentence; the late answer fills Next and shows the done card", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `slow-pass-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, WRONG); // Python and the tests are loaded before the clock matters
+    await slowActions(page, 14_000);
+    const pressed = Date.now();
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await expect(runButton(page)).toBeEnabled();
+    expect(Date.now() - pressed).toBeLessThan(8_000);
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
+    await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+    await expect(page.locator("[data-notes]")).toHaveText(
+      "Your result has not been saved yet: the site is not answering. Check your connection. If this message stays, copy your code and reload the page.",
+      { timeout: 12_000 },
+    );
+    await expect(
+      page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("[data-notes]")).not.toContainText("not been saved");
+    await expect.poll(() => filled(page)).toEqual(["Next"]);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+  });
+
+  test("a report that never answers: the verdict and a free Run at once, the not-yet-saved sentence at 8 seconds that promises nothing, and a later Run still shows its verdict (its report waits behind the hung one until part 3a; qa on #131)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signedIn(page, `never-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, WRONG); // Python and the tests are loaded
+    // Every server action's request is held and never answered.
+    await page.route("**/*", (route) =>
+      route.request().method() === "POST" && route.request().headers()["next-action"]
+        ? undefined
+        : route.fallback(),
+    );
+    const pressed = Date.now();
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await expect(runButton(page)).toBeEnabled();
+    expect(Date.now() - pressed).toBeLessThan(8_000);
+    await expect(page.locator("[data-notes]")).toHaveText(
+      "Your result has not been saved yet: the site is not answering. Check your connection. If this message stays, copy your code and reload the page.",
+      { timeout: 12_000 },
+    );
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
+    // A later Run: its verdict shows and Run is free again. Its report is not recorded:
+    // Next sends server actions one at a time, so it waits behind the hung one (part 3a).
+    await run(page, WRONG);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    await expect(runButton(page)).toBeEnabled();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("two reports in flight: a recorded pass keeps Next filled after a later fail, and only the latest Run's done card and notes are shown (qa on #131)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `race-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, WRONG); // Python and the tests are loaded; attempts 1
+    /** Server actions in order: `plan(k)` says what happens to the k-th (from 1). */
+    const actions = async (plan: (k: number) => { wait: number; abort?: boolean }) => {
+      let k = 0;
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route("**/*", async (route) => {
+        if (route.request().method() !== "POST" || !route.request().headers()["next-action"])
+          return route.fallback();
+        const { wait, abort } = plan(++k);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        return abort ? route.abort() : route.fallback();
+      });
+    };
+    // A pass whose report is held 5 seconds, then a fail straight after.
+    await actions((k) => ({ wait: k === 1 ? 5_000 : 0 }));
+    await run(page, RIGHT);
+    await run(page, WRONG);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    await expect
+      .poll(async () => (await progressRow(email, 2))?.attempts, { timeout: 20_000 })
+      .toBe(3);
+    // The pass was recorded: Next is filled, and the later fail does not undo it; the done
+    // card belongs to the pass's Run, not to the ✗ on screen.
+    await expect.poll(() => filled(page)).toEqual(["Next"]);
+    await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+
+    // A report that fails after the next Run has started: its note is not shown under the
+    // next Run's verdict (every text the notes region takes is recorded).
+    await page.evaluate(() => {
+      const region = document.querySelector("[data-notes]")!;
+      const seen: string[] = [];
+      (window as { __notes?: string[] }).__notes = seen;
+      new MutationObserver(() => seen.push(region.textContent ?? "")).observe(region, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
+    await actions((k) => (k === 1 ? { wait: 3_000, abort: true } : { wait: 3_000 }));
+    await run(page, RIGHT);
+    await run(page, WRONG);
+    await expect
+      .poll(async () => (await progressRow(email, 2))?.attempts, { timeout: 20_000 })
+      .toBe(4);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    const notes = await page.evaluate(() => (window as { __notes?: string[] }).__notes ?? []);
+    expect(notes.filter((text) => text !== "")).toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("a failed check: its lines at once, while the report is still on its way", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `slow-fail-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, RIGHT.replace("n > 0", "n > 1")); // loads Python; check 1 fails
+    await slowActions(page, 6_000);
+    const pressed = Date.now();
+    await run(page, WRONG);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    await expect(consoleBox(page)).toContainText("got[5, 4, 3, 2, 1, 0]");
+    await expect(runButton(page)).toBeEnabled();
+    expect(Date.now() - pressed).toBeLessThan(6_000);
+    // Both Runs are counted once the delayed report arrives.
+    await expect
+      .poll(async () => (await progressRow(email, 2))?.attempts, { timeout: 20_000 })
+      .toBe(2);
+    await expect(page.locator("[data-notes]")).toHaveText("");
+  });
+});

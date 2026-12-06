@@ -33,7 +33,12 @@ export function NextLink({
     <Link
       href={href}
       rel={rel}
-      className={cn(buttonVariants({ variant, size: "lg" }), "min-h-11 px-4")}
+      className={cn(
+        buttonVariants({ variant, size: "lg" }),
+        // An outline button's boundary is --border-strong (tokens.md 2.1).
+        variant === "outline" && "border-border-strong",
+        "min-h-11 px-4",
+      )}
     >
       {children}
     </Link>

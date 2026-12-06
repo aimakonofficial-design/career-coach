@@ -923,6 +923,28 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       [],
     );
   });
+
+  it("no client component imports anything from src/server; the page hands it the actions (L1, security condition 9)", () => {
+    const fromServer = (specifier: string | null) =>
+      specifier === null || /^@\/server(\/|$)|(^|\/)server(\/|$)/.test(specifier);
+    const clients = sources(src).filter(({ source }) => /^\s*["']use client["'];?/m.test(source));
+    expect(clients.map(({ name }) => name)).toContain(
+      path.join("components", "lesson", "lesson-workspace.tsx"),
+    );
+    const offenders = clients.filter(({ name, source }) =>
+      moduleSpecifiers(name, source).some(fromServer),
+    );
+    expect(offenders.map(({ name }) => name)).toEqual([]);
+    // The check itself: each of these would be found.
+    for (const line of [
+      'import { recordRun } from "@/server/actions/lesson";',
+      'import type { Result } from "@/server/guard";',
+      'import { x } from "../../server/guard";',
+      'const m = await import("@/server/actions/lesson");',
+    ]) {
+      expect(moduleSpecifiers("x.tsx", line).some(fromServer), line).toBe(true);
+    }
+  });
 });
 
 describe("pnpm course-access, as the owner types it", () => {

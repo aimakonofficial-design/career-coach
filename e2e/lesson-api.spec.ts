@@ -231,7 +231,9 @@ test("the 121st request for tests in a minute is refused, with the instant to tr
   page,
 }) => {
   await learner(page, "flood");
-  await page.goto(lessonPath(2));
+  // Lesson 1 has no exercise, so the page itself asks for no tests (lesson 2's editor asks
+  // once when it starts, plan item L1): every request counted here is the test's own.
+  await page.goto(lessonPath(1));
   // 241 requests: the limit is 120 a minute and the clock is real, so a minute may turn
   // over while they are sent; of two minutes, one must then hold at least 121.
   const statuses = await page.evaluate(async (url) => {
