@@ -336,6 +336,15 @@ log lines), release and environment, and the browser's or runtime's name and ver
 Sessions (counts, no addresses) are sent too. An error message is sent as it is: a message
 that itself quotes a token or an address outside a URL is not cleaned.
 
+**In the browser the SDK loads after the page has.** `src/instrumentation-client.ts` loads
+it as a chunk of its own after the page's load event (with or without a DSN, so Lighthouse
+measures what a deployed page does), then calls `init`. Uncaught errors and unhandled
+rejections from before that are kept (at most 50) and sent after `init`, marked unhandled,
+through the same options. Browser code reports through `reportError` and `reportMessage` in
+`src/lib/sentry-client.ts`, never through the SDK itself: a call made before the SDK has
+started would be dropped. What is lost before it loads: breadcrumbs (clicks, console lines,
+fetches) of that time, and anything when the chunk cannot be loaded.
+
 Two tests hold this. `tests/sentry-privacy.test.ts` reads the options each file really
 passes to `init` and fails if one is loosened or if another file starts calling `init`.
 `tests/sentry-output.test.ts` runs the real SDK with a transport that keeps every
@@ -343,6 +352,8 @@ envelope, makes requests whose address, cookies, headers and body carry markers,
 fails if a marker, a span or a trace header appears in anything sent. The browser SDK
 itself does not run under Vitest; it was observed once by hand (a production build with a
 local listener as DSN, a real browser): no marker in anything received.
+`tests/sentry-client.test.ts` holds the late loading: what is reported or thrown before
+the SDK loads reaches it after `init`, once.
 
 What the guard adds (`src/server/guard.ts`): an action's input is never attached to a
 report; an error from the database is reported by name, code and stack frames, without its

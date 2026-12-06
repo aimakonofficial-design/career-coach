@@ -80,6 +80,7 @@ const init = vi.fn((...[]: [Options]) => undefined);
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.resetModules();
   init.mockClear();
 });
@@ -107,9 +108,18 @@ async function initOptions(file: "instrumentation" | "instrumentation-client", r
   })) {
     vi.stubEnv(name, value);
   }
-  // The server's file calls init() in register(); the browser's when it is imported.
+  // The server's file calls init() in register(); the browser's once the page has loaded
+  // (it loads the SDK after the load event: tests/sentry-client.test.ts).
   if (file === "instrumentation") await (await import("../src/instrumentation")).register();
-  else await import("../src/instrumentation-client");
+  else {
+    const page = Object.assign(new EventTarget(), {
+      document: { readyState: "complete" },
+      setTimeout: (run: () => void) => setTimeout(run, 0),
+    });
+    vi.stubGlobal("window", page);
+    await import("../src/instrumentation-client");
+    await vi.waitFor(() => expect(init).toHaveBeenCalled());
+  }
   expect(init).toHaveBeenCalledTimes(1);
   return init.mock.calls[0]![0];
 }
