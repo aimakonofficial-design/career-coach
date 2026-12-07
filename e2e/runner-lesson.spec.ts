@@ -152,4 +152,29 @@ test.describe("the lesson in this engine", () => {
       )
       .toBe("if x:");
   });
+
+  test("the draft (plan item L3): typed and reloaded before any save, the text and the caret come back, and undo adds nothing", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const email = testEmail(`runner-draft-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    // Saves are refused on the way (a save made as the page unloads may still arrive): the
+    // caret can only come from this device.
+    await page.route("**/lessons/2/code", (route) => route.abort());
+    await page.goto(lesson);
+    const editor = page.getByRole("textbox", { name: "Your code" });
+    await expect(runButton(page)).toBeEnabled();
+    await editor.fill(WRONG);
+    await editor.evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(4, 4));
+    await page.keyboard.type("x");
+    await page.reload();
+    await expect(editor).toHaveValue(`def x${WRONG.slice(4)}`);
+    expect(await editor.evaluate((box: HTMLTextAreaElement) => box.selectionStart)).toBe(5);
+    await editor.focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(editor).toHaveValue(`def x${WRONG.slice(4)}`);
+  });
 });
