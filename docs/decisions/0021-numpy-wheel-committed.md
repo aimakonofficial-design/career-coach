@@ -1,0 +1,48 @@
+# 0021: numpy's wheel is committed and checked against Pyodide's lock file
+
+Date: 2026-12-07. Status: ruled by the architect (issue #140) for plan item W1; built by the
+implementer. Not an owner decision: it touches no hard stop of decision 0007. The owner can
+reverse it with one line, "W1: download instead".
+
+## Context
+
+Plan phase 2, item W1: numpy's wheel is served to the learner's browser from
+`/pyodide/<version>/packages-<hash>/`, checked by the browser, because 16 practice starters
+import numpy. The `pyodide` npm package ships no wheel; Pyodide under Node downloads one from
+its CDN only when course code imports it (decision 0006). The plan did not say where the build
+gets the wheel. Options weighed: (a) download it from Pyodide's CDN at build time and check it;
+(b) start Pyodide under Node in the build and let it download; (c) commit it; (d) a CI cache.
+
+## Decision
+
+(c). `scripts/pyodide/wheels/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl` (2.96 MB)
+is committed. `core-files.json` lists it under `packages` with its SHA-256 and the folder name
+`packages-<16 hex>`, the first 16 hexadecimal characters of the SHA-256 of one line
+`<file name> <sha256>\n` per wheel, sorted by name. `pnpm pyodide:copy` (before `dev` and
+`build`) checks the lock file against `core-files.json`, then each wheel against the lock file's
+SHA-256, then the folder name, and only then publishes; any failure stops `dev` and `build`.
+
+The integrity of the bytes does not depend on how they travel: the hash comes from
+`pyodide-lock.json`, which pnpm verifies inside the npm tarball and whose own hash
+`core-files.json` pins. Committing makes every build (local, CI, a deployment) work from a
+checkout with no network, adds no third party to any gate, and changes no workflow.
+
+The worker gives Pyodide `packageBaseUrl` and `checkIntegrity: true`; the browser then checks
+the wheel itself (Subresource Integrity on `fetch`, from the lock entry). The folder is passed as
+an absolute address, made from the worker's own location: Pyodide 314.0.8 joins a wheel's name
+to `packageBaseUrl` with `new URL(name, base)`, which throws for a base without an origin (found
+by the first journey; the ruling had left that function unread).
+
+## Consequences
+
+- The binary stays in git history for good; each Pyodide upgrade that changes numpy adds about
+  as much. This covers numpy only: a second package needs a new ruling (download and verify with
+  a cache is the likely answer at that size).
+- The validator, `content:verify-wheels` and `content-exec.yml` are unchanged; under Node the
+  validator still downloads its own copy.
+- What the browser's check catches: a corrupted or truncated file, a half-finished deployment, a
+  cache or proxy serving other bytes, a wheel swapped without the lock file. Not someone who
+  controls the origin: the lock file comes from the same origin.
+- Redistributing Pyodide, CPython's standard library and numpy from this origin needs the
+  licence notices checked before the site is published (an issue for the lawyer agent).
+- The runbook's "When Pyodide's version changes" lists the wheel's steps.

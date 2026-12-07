@@ -420,6 +420,17 @@ compare the new files with the published package (`npm pack pyodide@<version>`, 
 `shasum -a 256` on the five files), update `core-files.json`, and set `PYODIDE_VERSION` in
 `src/runner/protocol.ts` to the same version.
 
+numpy's wheel (plan item W1, decision 0021) is committed under `scripts/pyodide/wheels/` and
+listed in `core-files.json` under `packages`; the copy refuses a wheel that is missing, that the
+new `pyodide-lock.json` does not name, or whose bytes do not match the lock file's SHA-256, and
+then `dev` and `build` stop. At a version change: run `pnpm content:validate` once, so that
+Pyodide under Node fetches the new wheel into `node_modules/pyodide/`; copy that one file into
+`scripts/pyodide/wheels/` and delete the old one; check it with `shasum -a 256` against its
+entry in the new lock file; put the new name and hash in `packages.files`. The copy's error
+message then gives the new folder name for `packages.dir`; set `PYODIDE_PACKAGES_BASE` in
+`src/runner/protocol.ts` to the same folder. Run the secrets scan with the new wheel in place
+before pushing it. A second package is not added this way without a new ruling (decision 0021).
+
 **In front of the server** (a CDN or proxy, when there is one): it must not add a redirect
 under `/pyodide/` or `/runner/`, and must pass the runner scripts' policy header through
 unchanged. The application itself has no redirect there, except one that Next's server
@@ -434,7 +445,8 @@ policy's (a `securitypolicyviolation` event, within two seconds), the worker rep
 worker reports that Python could not be loaded, and runs no code either.
 
 **In which browsers this is tested.** The runner's spec files, `e2e/runner*.spec.ts`
-(`runner.spec.ts`, `runner-probe.spec.ts`, `runner-probe-control.spec.ts`), run in four
+(`runner.spec.ts`, `runner-probe.spec.ts`, `runner-probe-control.spec.ts`,
+`runner-wheels.spec.ts`), run in four
 Playwright projects: Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox
 (`runner-firefox`) and WebKit (`runner-webkit`); the last two run those files only. In CI
 they are three jobs that run side by side (plan phase 2, 11.8: a job that passes 15 minutes
