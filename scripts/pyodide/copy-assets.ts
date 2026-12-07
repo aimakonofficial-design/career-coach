@@ -107,17 +107,29 @@ export function copyWheels({ from, wheelsDir, publicDir, manifest }: WheelOption
     return { name, data };
   });
 
-  const version = path.join(publicDir, "pyodide", manifest.version);
+  const root = path.join(publicDir, "pyodide");
+  const version = path.join(root, manifest.version);
   const out = path.join(version, dir);
+  // Each folder written into or swept is a real one, never a link: a link would carry the
+  // removals below to wherever it leads. Refused rather than replaced: nothing outside is touched.
+  for (const folder of [root, version, out]) {
+    const stat = fs.lstatSync(folder, { throwIfNoEntry: false });
+    if (stat && !stat.isDirectory()) {
+      throw new Error(`${folder} is a link or a file, not a folder: remove it; no wheel copied`);
+    }
+  }
   fs.mkdirSync(out, { recursive: true });
-  // Exactly the listed set is served: other packages folders, and unlisted files in this one, go.
+  // Exactly the listed set is served: other packages entries go (a link as a link, never what it
+  // leads to), and in this folder anything that is not a listed regular file.
   for (const other of fs.readdirSync(version)) {
     if (other.startsWith("packages-") && other !== dir) {
       fs.rmSync(path.join(version, other), { recursive: true });
     }
   }
-  for (const other of fs.readdirSync(out)) {
-    if (!Object.hasOwn(files, other)) fs.rmSync(path.join(out, other), { recursive: true });
+  for (const entry of fs.readdirSync(out, { withFileTypes: true })) {
+    if (!Object.hasOwn(files, entry.name) || !entry.isFile()) {
+      fs.rmSync(path.join(out, entry.name), { recursive: true });
+    }
   }
   for (const { name, data } of verified) writeWhole(path.join(out, name), data);
   return verified.map(({ name }) => name);

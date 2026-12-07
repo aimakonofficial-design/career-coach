@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -7,6 +7,8 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -185,6 +187,98 @@ describe("copyWheels", () => {
     expect(readdirSync(w.packages)).toEqual([WHEEL]);
     expect(readFileSync(path.join(w.out, "pyodide.mjs"), "utf8")).toBe("core");
     expect(existsSync(otherVersion)).toBe(true);
+  });
+});
+
+describe("copyWheels and links (reviewer's S1 on #142)", () => {
+  /** A folder outside public/ with a file in it, which no copy may touch. */
+  function elsewhere(w: ReturnType<typeof world>) {
+    const outside = path.join(path.dirname(w.publicDir), "elsewhere");
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, "keep.txt"), "keep");
+    return outside;
+  }
+
+  it("refuses a listed folder that is a link, and touches nothing it leads to", () => {
+    const w = world();
+    const outside = elsewhere(w);
+    mkdirSync(w.out, { recursive: true });
+    symlinkSync(outside, w.packages);
+    expect(() => copyWheels(w)).toThrow(
+      /is a link or a file, not a folder: remove it; no wheel copied/,
+    );
+    expect(readdirSync(outside)).toEqual(["keep.txt"]);
+  });
+
+  it("refuses a version folder or a pyodide folder that is a link", () => {
+    const w = world();
+    const outside = elsewhere(w);
+    mkdirSync(path.join(w.publicDir, "pyodide"), { recursive: true });
+    symlinkSync(outside, w.out);
+    expect(() => copyWheels(w)).toThrow(/is a link or a file/);
+    const v = world();
+    const away = elsewhere(v);
+    mkdirSync(v.publicDir, { recursive: true });
+    symlinkSync(away, path.join(v.publicDir, "pyodide"));
+    expect(() => copyWheels(v)).toThrow(/is a link or a file/);
+    expect(readdirSync(outside)).toEqual(["keep.txt"]);
+    expect(readdirSync(away)).toEqual(["keep.txt"]);
+  });
+
+  it("removes a stale packages entry that is a link as a link only", () => {
+    const w = world();
+    const outside = elsewhere(w);
+    mkdirSync(w.out, { recursive: true });
+    symlinkSync(outside, path.join(w.out, "packages-stale"));
+    copyWheels(w);
+    expect(readdirSync(w.out)).toEqual([w.manifest.packages.dir]);
+    expect(readdirSync(outside)).toEqual(["keep.txt"]);
+  });
+
+  it("replaces a listed name that is a link with the real file, and leaves its target alone", () => {
+    const w = world();
+    const outside = elsewhere(w);
+    writeFileSync(path.join(outside, WHEEL), BYTES);
+    mkdirSync(w.packages, { recursive: true });
+    symlinkSync(path.join(outside, WHEEL), path.join(w.packages, WHEEL));
+    symlinkSync(outside, path.join(w.packages, "linked-folder"));
+    copyWheels(w);
+    expect(readdirSync(w.packages)).toEqual([WHEEL]);
+    expect(() => readlinkSync(path.join(w.packages, WHEEL))).toThrow();
+    expect(readFileSync(path.join(w.packages, WHEEL), "utf8")).toBe(BYTES);
+    expect(readdirSync(outside).sort()).toEqual(["keep.txt", WHEEL].sort());
+    expect(readFileSync(path.join(outside, WHEEL), "utf8")).toBe(BYTES);
+  });
+});
+
+describe("where the copy writes (reviewer's S3 on #142: git status stays clean)", () => {
+  /** Every file and link under a folder, as paths relative to it. */
+  const everything = (dir: string): string[] =>
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+      .sort();
+
+  it("writes only under public/pyodide/<version>/<packages folder>/", () => {
+    const w = world();
+    const root = path.dirname(w.publicDir);
+    const before = everything(root);
+    copyWheels(w);
+    const added = everything(root).filter((file) => !before.includes(file));
+    expect(added).toEqual([
+      path.join("public", "pyodide", "1.2.3", w.manifest.packages.dir, WHEEL),
+    ]);
+    expect(everything(root).filter((file) => before.includes(file))).toEqual(before);
+  });
+
+  it("and git ignores that place in this repository", () => {
+    const repo = path.resolve(import.meta.dirname, "..");
+    const target = `public/pyodide/${manifest.version}/${manifest.packages.dir}/${Object.keys(manifest.packages.files)[0]}`;
+    const ignored = execFileSync("git", ["check-ignore", "--no-index", target], {
+      cwd: repo,
+      encoding: "utf8",
+    });
+    expect(ignored.trim()).toBe(target);
   });
 });
 
