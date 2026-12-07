@@ -453,11 +453,11 @@ worker reports that Python could not be loaded, and runs no code either.
 
 **In which browsers this is tested.** The runner's spec files, `e2e/runner*.spec.ts`
 (`runner.spec.ts`, `runner-probe.spec.ts`, `runner-probe-control.spec.ts`,
-`runner-wheels.spec.ts`), run in four
+`runner-lesson.spec.ts`, `runner-wheels.spec.ts`), run in four
 Playwright projects that run those files only: Chromium on a desktop and on a Pixel 7
 (`runner-desktop`, `runner-mobile`), Firefox (`runner-firefox`) and WebKit
-(`runner-webkit`); `desktop` and `mobile` run every other journey. In CI there are four
-jobs that run side by side (plan phase 2, 11.8: a job that passes 15 minutes is split,
+(`runner-webkit`); `desktop` and `mobile` run every other journey except the fixture
+server's. In CI there are four jobs that run side by side (plan phase 2, 11.8: a job that passes 15 minutes is split,
 never trimmed; item CI2): "Playwright desktop (with the fixture server) and Lighthouse"
 (`desktop`, `fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
 `fixture-mobile`), "Playwright runner (Chromium, desktop and mobile)" (`runner-desktop`,
