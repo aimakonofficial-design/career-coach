@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { grant, passQuiz, replaceCode, signIn, testEmail } from "./helpers";
+import { grant, passQuiz, signIn, testEmail } from "./helpers";
 
 // Plan item K1 (sections 7.0, 7.5 and 8): the course page shows the learner's own progress:
 // the count and the bar, a mark per lesson, "Done" or "Done by quiz", Continue, the quiz
@@ -124,7 +124,7 @@ test("counts match after a pass: 0 of 11 and Continue to lesson 1, then a real p
 
   // A real pass of lesson 2, in the lesson page's own words.
   await page.goto(`${coursePath()}/lessons/2`);
-  await replaceCode(page.getByRole("textbox", { name: "Your code" }), RIGHT);
+  await page.getByRole("textbox", { name: "Your code" }).fill(RIGHT);
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(
     page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),

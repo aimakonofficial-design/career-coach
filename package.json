@@ -34,11 +34,6 @@
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
     "@base-ui/react": "^1.9.0",
-    "@codemirror/commands": "6.11.2",
-    "@codemirror/lang-python": "6.2.1",
-    "@codemirror/language": "6.13.1",
-    "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@sentry/nextjs": "^11.14.0",

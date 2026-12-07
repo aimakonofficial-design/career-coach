@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { editorText, grant, replaceCode, signIn, testEmail } from "./helpers";
+import { grant, signIn, testEmail } from "./helpers";
 
 // The lesson in every engine (qa and the reviewer on #131): named `runner-*` so that the
 // four runner projects run it (Chromium on a desktop and a phone, Firefox, WebKit), and
@@ -14,7 +14,7 @@ const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact:
 const verdict = (page: Page) => page.locator("[data-verdict]");
 
 async function run(page: Page, code: string) {
-  await replaceCode(page.getByRole("textbox", { name: "Your code" }), code);
+  await page.getByRole("textbox", { name: "Your code" }).fill(code);
   const console = page.getByTestId("console");
   const before = Number(await console.getAttribute("data-runs"));
   await runButton(page).click();
@@ -72,37 +72,5 @@ test.describe("the lesson in this engine", () => {
       return rows[0];
     });
     expect(row).toMatchObject({ status: "completed", attempts: 2, last_code: RIGHT });
-  });
-
-  test("the editor: CodeMirror takes over the text typed in the textarea, typing goes on in it, and Run passes (plan item L2)", async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(180_000);
-    const email = testEmail(`runner-editor-${testInfo.project.name}`);
-    await signIn(page, email);
-    await expect(page.getByTestId("signed-in-as")).toBeVisible();
-    await grant(email, { track: "frontier" });
-    // CodeMirror's chunk (the one with its "cm-content" class) waits until the textarea has text.
-    let release = () => {};
-    const released = new Promise<void>((done) => (release = done));
-    await page.route("**/_next/static/chunks/**", async (route) => {
-      const response = await route.fetch();
-      const body = await response.body();
-      if (body.includes("cm-content")) await released;
-      await route.fulfill({ response, body });
-    });
-    await page.goto(lesson);
-    await expect(runButton(page)).toBeEnabled();
-    const textarea = page.locator("textarea[data-editor]");
-    await replaceCode(textarea, RIGHT.slice(0, RIGHT.lastIndexOf("1")));
-    release();
-    await expect(page.locator("[data-editor=code] .cm-content")).toBeVisible();
-    await expect(textarea).toHaveCount(0);
-    await page.keyboard.type("1");
-    await expect.poll(() => editorText(page)).toBe(RIGHT.trimEnd());
-    const console = page.getByTestId("console");
-    await runButton(page).click();
-    await expect(console).toHaveAttribute("data-runs", "1", { timeout: 90_000 });
-    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
   });
 });
