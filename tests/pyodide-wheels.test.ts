@@ -201,8 +201,17 @@ describe("the committed wheel and the checked-in list", () => {
         expect(Object.keys(files), needed).toContain(lock.packages[needed]?.file_name);
       }
     }
-    expect(readdirSync(wheels).sort()).toEqual(Object.keys(files).sort());
     expect(dir).toBe(packagesDir(files));
+  });
+
+  // The secrets scan does not read binary files (as read in gitleaks' source; issue #140's
+  // follow-up ruling): nothing unlisted and unhashed may sit in the wheels folder.
+  it("the wheels folder holds exactly the files listed under packages.files, and nothing else", () => {
+    const entries = readdirSync(wheels, { withFileTypes: true });
+    expect(entries.every((entry) => entry.isFile())).toBe(true);
+    expect(entries.map((entry) => entry.name).sort()).toEqual(
+      Object.keys(manifest.packages.files).sort(),
+    );
   });
 
   it("names the folder the worker is given, and the imports it serves", () => {

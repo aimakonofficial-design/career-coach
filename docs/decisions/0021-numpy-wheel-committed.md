@@ -45,4 +45,13 @@ by the first journey; the ruling had left that function unread).
   controls the origin: the lock file comes from the same origin.
 - Redistributing Pyodide, CPython's standard library and numpy from this origin needs the
   licence notices checked before the site is published (an issue for the lawyer agent).
+- Known limit, found by W1's journey in WebKit: a wrong answer for the wheel that carries its
+  immutable caching can be kept by the browser, and numpy then fails on every later Run on that
+  device until the entry leaves the cache; nothing wrong is run, and it needs something between
+  the server and the browser to serve such an answer. A retry that bypasses the cache is an issue (#144)
+  for the practice page's item and needs the security agent's ruling.
+- The secrets scan passes with nothing excluded, but as read in gitleaks' source it does not
+  read binary files (issue #145), so it says nothing about the wheel's content. What vouches for the wheel is
+  its SHA-256, equal to the public lock file's entry, and a unit test that
+  `scripts/pyodide/wheels/` holds only the listed files.
 - The runbook's "When Pyodide's version changes" lists the wheel's steps.
