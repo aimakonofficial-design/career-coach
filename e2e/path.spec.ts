@@ -90,10 +90,13 @@ test("a new learner's path: parts, rows, chips and lines, every row a link, one 
   await expect(row(page, C1).getByRole("link")).toHaveAccessibleName(
     "1 · Python that runs unattended",
   );
-  await expect(row(page, C1).getByRole("link")).toHaveAccessibleDescription("Active. 11 lessons.");
-  await expect(row(page, C2).getByRole("link")).toHaveAccessibleDescription(
-    "Locked. Test out available. Lessons in preparation.",
+  await expect(row(page, C1).getByRole("link")).toHaveAccessibleDescription(
+    /^Active ?\. 11 lessons ?\.$/,
   );
+  await expect(row(page, C2).getByRole("link")).toHaveAccessibleDescription(
+    /^Locked ?\. Test out available ?\. Lessons in preparation ?\.$/,
+  );
+  // (Chrome puts a space before a full stop that is visually hidden: "Active . 11 lessons .".)
   // The row link's focus ring is drawn around the whole row: a 2 px outline on its ::after.
   await row(page, C1).getByRole("link").focus();
   expect(
@@ -200,7 +203,9 @@ test("chips: Planned, Done by quiz, Done, Started and Active, from the learner's
   await passQuiz(email, C2);
   await page.goto("/en/path");
   await expect(row(page, C1)).toContainText("Planned");
-  await expect(row(page, C1).getByRole("link")).toHaveAccessibleDescription("Planned. 11 lessons.");
+  await expect(row(page, C1).getByRole("link")).toHaveAccessibleDescription(
+    /^Planned ?\. 11 lessons ?\.$/,
+  );
   await expect(row(page, C3)).toContainText("Active");
   // Course 3 has no lessons yet, so the box leads to its page.
   await expect(box(page)).toContainText(
@@ -326,13 +331,14 @@ test("three languages fit a phone and a tablet: no sideways scroll, 44 px contro
     ).toBe(fallback);
     for (const width of isMobile ? [320, 360, 412] : [768]) {
       await fitsAt(page, width);
-      // Below 720 px the box's control takes the box's whole width.
+      // Below 720 px the box's control takes the box's whole width; from 720 px, its own.
       const now = page.locator("section[aria-labelledby=now-heading]");
       const [inner, control] = await Promise.all([
         now.evaluate((section) => section.clientWidth - 32),
         now.getByRole("link").evaluate((link) => link.getBoundingClientRect().width),
       ]);
-      expect(Math.abs(inner - control), `${locale} at ${width}px`).toBeLessThan(1);
+      if (width < 720) expect(Math.abs(inner - control), `${locale} at ${width}px`).toBeLessThan(1);
+      else expect(control, `${locale} at ${width}px`).toBeLessThan(inner - 100);
     }
     const bar = page.locator("header").first();
     // Every link of the top bar is at least 44 px wide and tall.
