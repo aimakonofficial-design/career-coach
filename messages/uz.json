@@ -116,6 +116,7 @@
     "exampleCode": "Misol kodi",
     "code": "Sizning kodingiz",
     "run": "Ishga tushirish",
+    "editorKeys": "<kbd>Tab</kbd> chekinish qo‘shadi. <kbd>Esc</kbd> muharrirdan chiqaradi.",
     "done": "✓ {n}-dars bajarildi. Bu kursdagi {total, plural, other {# ta}} darsdan {done} tasi.",
     "console": {
       "title": "Konsol",

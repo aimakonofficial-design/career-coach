@@ -116,6 +116,7 @@
     "exampleCode": "Код примера",
     "code": "Ваш код",
     "run": "Запустить",
+    "editorKeys": "<kbd>Tab</kbd> добавляет отступ. <kbd>Esc</kbd> — выход из редактора.",
     "done": "✓ Урок {n} пройден. Это {done} из {total, plural, one {# урока} other {# уроков}} этого курса.",
     "console": {
       "title": "Консоль",

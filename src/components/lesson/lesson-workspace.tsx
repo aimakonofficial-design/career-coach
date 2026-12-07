@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
 import { PY_HARNESS } from "@/content/py-harness";
 import { reportMessage } from "@/lib/sentry-client";
+import { tagParts } from "@/lib/tag-parts";
 import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
 import type { Tell } from "@/runner/lesson-sync";
 import { outcomeOf } from "@/runner/outcome";
 import type { LiveOutput } from "@/runner/stream";
+import { CodeEditor } from "./code-editor";
 import { LessonConsole } from "./lesson-console";
 import { usePassed } from "./lesson-pass";
 import { useLessonSync } from "./use-lesson-sync";
@@ -61,6 +63,7 @@ export function LessonWorkspace(props: Props) {
   // Whether a worker was ready before: the "about 6 MB, the first time" line is then wrong.
   const [warm, setWarm] = useState(false);
   const runner = useRef<Runner | null>(null);
+  const runButton = useRef<HTMLButtonElement>(null);
   const tests = useRef<Tests | null>(null);
   const final = useRef<RunnerState["phase"]>("loading");
   // The latest Run, one at a time, and its save and report (plan 7.1).
@@ -187,9 +190,6 @@ export function LessonWorkspace(props: Props) {
 
   // Section titles of the lesson panes (tokens.md 2.2), as on the rest of the page.
   const heading = "text-foreground text-base font-bold";
-  // tokens.md 2.5: a 2px --foreground outline, 2px away.
-  const focus =
-    "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid";
   const loading = waiting && phase === "loading" && !warm;
 
   return (
@@ -200,23 +200,39 @@ export function LessonWorkspace(props: Props) {
       <h2 id="code-title" className={heading}>
         {t("code")}
       </h2>
-      <textarea
-        aria-labelledby="code-title"
-        lang={props.lang}
-        className={cn(
-          "border-border-strong bg-background min-h-44 w-full rounded-lg border p-3 font-mono text-base",
-          focus,
-        )}
-        rows={Math.min(24, code.split("\n").length + 2)}
-        wrap="off"
+      <CodeEditor
         value={code}
-        onChange={(event) => setCode(event.target.value)}
+        onChange={setCode}
         onFocus={() => void ensure()}
-        autoCapitalize="off"
-        autoCorrect="off"
-        autoComplete="off"
-        spellCheck={false}
+        // Esc leaves the editor for Run, the next control (section 4.3); without Run, it only leaves.
+        onEscape={() =>
+          runButton.current
+            ? runButton.current.focus()
+            : (document.activeElement as HTMLElement).blur()
+        }
+        labelledBy="code-title"
+        describedBy="code-keys"
+        lang={props.lang}
       />
+      {/* Read out as the editor's description; not shown where there is no keyboard. */}
+      <p
+        id="code-keys"
+        className="text-subtle-foreground text-sm [@media(hover:none)_and_(pointer:coarse)]:sr-only"
+      >
+        {/* Read raw and split at its tags, not through the ICU parser (src/lib/tag-parts.ts). */}
+        {tagParts(String(t.raw("editorKeys")), "kbd").map(({ text, tagged }, i) =>
+          tagged ? (
+            <kbd
+              key={i}
+              className="border-border-strong bg-background rounded-[4px] border px-[5px] py-px"
+            >
+              {text}
+            </kbd>
+          ) : (
+            text
+          ),
+        )}
+      </p>
       {/* An unsupported browser gets a notice and no Run (decision 0013 item 6). */}
       {withdrawn ? (
         <p role="alert" className="border-danger bg-danger-soft text-danger rounded-lg border p-3">
@@ -224,6 +240,7 @@ export function LessonWorkspace(props: Props) {
         </p>
       ) : (
         <Button
+          ref={runButton}
           variant={passed ? "outline" : "default"}
           // After a pass Run is the prototype's .btn-run: a 2px --foreground outline.
           className={cn(
