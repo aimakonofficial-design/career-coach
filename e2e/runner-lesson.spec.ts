@@ -73,4 +73,48 @@ test.describe("the lesson in this engine", () => {
     });
     expect(row).toMatchObject({ status: "completed", attempts: 2, last_code: RIGHT });
   });
+
+  test("the editor's keys (plan item L2a): Tab, Tab over two lines, Enter after a colon, Esc to Run, and Run passes", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = testEmail(`runner-keys-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    await page.goto(lesson);
+    await expect(runButton(page)).toBeEnabled();
+    const editor = page.getByRole("textbox", { name: "Your code" });
+    await editor.click();
+    const clear = async () => {
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.press("Delete");
+    };
+    // Tab inserts four spaces at the caret (the edit goes through insertText in this engine).
+    await clear();
+    await page.keyboard.type("x");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Tab");
+    await expect(editor).toHaveValue("    x");
+    // Tab over a selection of two lines indents both.
+    await clear();
+    await page.keyboard.type("a");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("b");
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("Tab");
+    await expect(editor).toHaveValue("    a\n    b");
+    // Enter keeps the indentation and adds four spaces after a colon.
+    await clear();
+    for (const [i, line] of RIGHT.trimEnd().split("\n").entries()) {
+      if (i > 0) await page.keyboard.press("Enter");
+      await page.keyboard.type(line.trimStart());
+    }
+    await expect(editor).toHaveValue(RIGHT.trimEnd());
+    // Esc moves the focus to Run; Enter there runs.
+    await page.keyboard.press("Escape");
+    await expect(runButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed", { timeout: 90_000 });
+  });
 });

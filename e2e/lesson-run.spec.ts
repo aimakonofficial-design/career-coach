@@ -278,6 +278,10 @@ test.describe("an unsupported browser gets the notice and no Run", () => {
     await expect(editor(page)).toBeVisible();
     // With Run withdrawn, Next is the one filled button (plan 8).
     await expect.poll(() => filled(page)).toEqual(["Next"]);
+    // Esc still leaves the editor, with no Run to move to (plan item L2a).
+    await editor(page).click();
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).not.toBeFocused();
   });
 
   test("when the tests route answers that the browser sent no fetch metadata", async ({

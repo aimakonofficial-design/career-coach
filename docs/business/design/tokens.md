@@ -79,7 +79,7 @@ All sizes are set in `rem`, so they scale together with the reader's browser set
 | **Editor (monospace)**                                                                               | 1rem (16px) / 1.5 at every width, tab size 4 (stops the zoom on focus on iOS and iPadOS)  | 400            |
 | **Console and code blocks (monospace)**                                                              | 0.875rem (14px) / 1.55, tab size 4                                                        | 400            |
 
-The key line under the lesson editor ("Tab indents. Esc leaves the editor.", with the keys as `kbd`) is secondary text in `--subtle-foreground` on `--muted`, 6.82:1 (plan item L2).
+The key line under the lesson editor ("Tab indents. Esc leaves the editor.", with the keys as `kbd`) is secondary text in `--subtle-foreground` on `--muted`, 6.82:1 (plan item L2a).
 
 ### 2.3 Spacing scale (PROPOSED: the Tailwind unit, restricted to these steps)
 
