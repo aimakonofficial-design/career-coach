@@ -5,7 +5,7 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { TopBar } from "@/components/top-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { isLocale } from "@/i18n/locales";
-import { Link, redirect } from "@/i18n/navigation";
+import { redirect } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { accountPlan } from "@/server/account";
 import { auth, signOut } from "@/server/auth";
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /**
  * The path page (plan section 7.7, item T2b). Everything it shows of the learner comes from
  * one `pathState` read and the plan from `accountPlan`; tests/path-page-reads.test.ts pins
- * that it reads nothing else.
+ * that it reads nothing else. The "Where you are" box, the page's one filled control, is T2c's.
  */
 export default async function PathPage({ params }: Props) {
   const { locale } = await params;
@@ -38,60 +38,10 @@ export default async function PathPage({ params }: Props) {
   const t = await getTranslations();
   const rows = state.tracks.flatMap((track) => track.parts.flatMap((part) => part.courses));
   const current = rows.find((row) => row.current);
-  const { target, because } = state;
-  const lang = (of: string) => (of === locale ? undefined : of);
-  const name = (of: string) =>
-    function Name(chunks: React.ReactNode) {
-      return <span lang={lang(of)}>{chunks}</span>;
-    };
-
   async function signOutAction() {
     "use server";
     await signOut({ redirectTo: `/${locale}/sign-in` });
   }
-
-  // "Where you are": what the learner is on, and the one filled control, named by its target.
-  const named = (c: { week: number; title: string; titleLocale: string }) => ({
-    week: c.week,
-    title: c.title,
-    name: name(c.titleLocale),
-  });
-  const done = rows.find((row) => "doneCourseId" in because && row.id === because.doneCourseId);
-  const lines = !current
-    ? [t(because.kind === "all-done" ? "path.allDone" : "path.notStarted")]
-    : because.kind === "no-activity"
-      ? [t("path.notStarted")]
-      : done
-        ? [
-            t.rich("path.courseDoneNext", {
-              ...named(current),
-              next: current.week,
-              week: done.week,
-            }),
-          ]
-        : [
-            t.rich("path.now", named(current)),
-            because.kind === "lessons-completed"
-              ? t("course.allLessonsDone")
-              : current.total > 0 &&
-                t("course.lessonsDone", { done: current.done ?? 0, total: current.total }),
-          ];
-  const fresh = because.kind === "no-activity" || ("started" in because && !because.started);
-  const action =
-    target.kind === "lesson"
-      ? {
-          href: `/courses/${target.courseId}/lessons/${target.n}`,
-          label: t.rich(fresh ? "path.start" : "course.continue", {
-            n: target.n,
-            title: target.title,
-            name: name(target.titleLocale),
-          }),
-        }
-      : current && {
-          href: `/courses/${current.id}`,
-          label: t("path.goToCourse", { week: current.week }),
-        };
-  const box = "flex flex-col gap-3 rounded-lg border p-4";
   const summary =
     "border-border-strong inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border px-4 text-[0.9375rem] font-medium outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground [&::-webkit-details-marker]:hidden";
 
@@ -114,30 +64,6 @@ export default async function PathPage({ params }: Props) {
               : t("path.noEnrolment")}
           </p>
         </section>
-
-        {state.tracks.length > 0 ? (
-          <section aria-labelledby="now-heading" className={cn(box, "border-border-strong")}>
-            <h2 id="now-heading" className="text-lg font-bold">
-              {t("path.whereYouAre")}
-            </h2>
-            {lines.filter(Boolean).map((line, i) => (
-              <p key={i} className="max-w-[66ch]">
-                {line}
-              </p>
-            ))}
-            {action ? (
-              <Link
-                href={action.href}
-                className={cn(
-                  buttonVariants({ size: "lg" }),
-                  "h-auto min-h-11 w-full px-4 py-2.5 font-semibold whitespace-normal min-[720px]:w-auto min-[720px]:self-start",
-                )}
-              >
-                <span>{action.label}</span>
-              </Link>
-            ) : null}
-          </section>
-        ) : null}
 
         {state.tracks.flatMap((track) =>
           track.parts.map((part) => (
@@ -179,7 +105,10 @@ export default async function PathPage({ params }: Props) {
           )),
         )}
 
-        <section aria-labelledby="account-heading" className={cn(box, "border-border")}>
+        <section
+          aria-labelledby="account-heading"
+          className="border-border flex flex-col gap-3 rounded-lg border p-4"
+        >
           <h2 id="account-heading" className="text-lg font-bold">
             {t("path.account")}
           </h2>

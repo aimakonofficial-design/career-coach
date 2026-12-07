@@ -5,9 +5,7 @@
       "startServerReadyPattern": "Ready in",
       "url": [
         "http://localhost:3000/en/courses/w01-python-that-runs-unattended/lessons/2",
-        "http://localhost:3000/ru/courses/w01-python-that-runs-unattended/lessons/2",
-        "http://localhost:3000/en/path",
-        "http://localhost:3000/ru/path"
+        "http://localhost:3000/ru/courses/w01-python-that-runs-unattended/lessons/2"
       ],
       "numberOfRuns": 2,
       "puppeteerScript": "scripts/ci/lighthouse-lesson-cookie.cjs",

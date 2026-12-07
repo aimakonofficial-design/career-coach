@@ -136,7 +136,7 @@ describe("which page was audited", () => {
   });
   const good = () => expected.flatMap(({ url, title }) => [report(url, title), report(url, title)]);
 
-  it("the lesson's address and title from the course files, and the path's from the messages (T2b), in English and in Russian", () => {
+  it("the lesson's address and title, in English and in Russian, from the course files", () => {
     expect(expected).toEqual([
       {
         url: "http://localhost:3000/en/courses/w01-python-that-runs-unattended/lessons/2",
@@ -148,14 +148,7 @@ describe("which page was audited", () => {
         title: "Генераторы: по одному элементу · Python, который работает без присмотра",
         runs: 2,
       },
-      { url: "http://localhost:3000/en/path", title: "Your path", runs: 2 },
-      { url: "http://localhost:3000/ru/path", title: "Ваш путь", runs: 2 },
     ]);
-    expect(() =>
-      expectedPages(root, {
-        ci: { collect: { url: ["http://localhost:3000/en/path/x"], numberOfRuns: 1 } },
-      }),
-    ).toThrow(/not a lesson address, nor the path/);
     expect(() =>
       expectedPages(root, {
         ci: { collect: { url: ["http://localhost:3000/en/sign-in"], numberOfRuns: 1 } },
@@ -302,9 +295,10 @@ describe("which page was audited", () => {
     expect(auditProblems(good().slice(1), expected, SINCE)).toEqual([
       `${en.url}: 1 reports, not 2`,
     ]);
-    expect(auditProblems([], expected, SINCE)).toEqual(
-      expected.map(({ url }) => `${url}: 0 reports, not 2`),
-    );
+    expect(auditProblems([], expected, SINCE)).toEqual([
+      `${en.url}: 0 reports, not 2`,
+      `${ru.url}: 0 reports, not 2`,
+    ]);
     const errored = good();
     Object.assign(errored[2]!, { runtimeError: { code: "ERRORED_DOCUMENT_REQUEST" } });
     expect(auditProblems(errored, expected, SINCE)).toEqual([
@@ -429,15 +423,11 @@ describe("the step", () => {
     for (const file of ["course.json", "screens.en.json", "screens.ru.json"]) {
       writeFileSync(path.join(dir, course, file), read(`${course}/${file}`));
     }
-    mkdirSync(path.join(dir, "messages"));
-    for (const file of ["messages/en.json", "messages/ru.json"]) {
-      writeFileSync(path.join(dir, file), read(file));
-    }
     mkdirSync(path.join(dir, REPORTS));
     return dir;
   }
 
-  /** Writes the reports a good run leaves: two for each address. */
+  /** Writes the four reports a good run leaves. */
   function goodReports(dir: string, at = "2026-12-02T10:05:00.000Z", performance = 0.99) {
     expectedPages(dir, lesson).forEach(({ url, title }, i) => {
       for (const run of [0, 1]) {
@@ -524,16 +514,19 @@ describe("the step", () => {
   });
 
   /** What the step prints after a run that left goodReports(dir, _, performance). */
-  const scores = (performance: number) =>
-    [
+  const scores = (performance: number) => {
+    const [en, ru] = expectedPages(root, lesson).map(({ url }) => url);
+    return [
       `Lighthouse scores on the lesson pages (each address passes when its best run reaches ${MIN_SCORE} in both):`,
-      ...expectedPages(root, lesson).flatMap(({ url }, i) => [
-        `${url} run 1: performance ${performance}, accessibility 1, Total Blocking Time ${120 + i * 100} ms`,
-        `${url} run 2: performance ${performance}, accessibility 1, Total Blocking Time ${121 + i * 100} ms`,
-        `${url} best: performance ${performance}, accessibility 1`,
-      ]),
+      `${en} run 1: performance ${performance}, accessibility 1, Total Blocking Time 120 ms`,
+      `${en} run 2: performance ${performance}, accessibility 1, Total Blocking Time 121 ms`,
+      `${en} best: performance ${performance}, accessibility 1`,
+      `${ru} run 1: performance ${performance}, accessibility 1, Total Blocking Time 220 ms`,
+      `${ru} run 2: performance ${performance}, accessibility 1, Total Blocking Time 221 ms`,
+      `${ru} best: performance ${performance}, accessibility 1`,
       "",
     ].join("\n");
+  };
 
   it("prints every run's scores and each address's best, on a failure too", async () => {
     const low = await step((child, _env, dir) => {
@@ -541,7 +534,7 @@ describe("the step", () => {
       child.emit("close", 0, null);
     });
     expect(low.written).toBe(scores(0.62));
-    expect(low.problems).toHaveLength(expectedPages(root, lesson).length);
+    expect(low.problems).toHaveLength(2);
     // A missing report, category or time is printed as such; the best is of the finite scores.
     const odd = await step((child, _env, dir) => {
       goodReports(dir);
@@ -552,11 +545,12 @@ describe("the step", () => {
       child.emit("close", 0, null);
     });
     const [en, ru] = expectedPages(root, lesson).map(({ url }) => url);
-    expect(odd.written.split("\n").slice(1, 5)).toEqual([
+    expect(odd.written.split("\n").slice(1)).toEqual([
       `${en} run 1: performance 0.99, accessibility 1, Total Blocking Time 120 ms`,
       `${en} run 2: performance none, accessibility missing, Total Blocking Time 121 ms`,
       `${en} best: performance 0.99, accessibility 1`,
       `${ru}: no reports`,
+      "",
     ]);
   });
 
@@ -613,7 +607,8 @@ describe("the step", () => {
     });
     expect(result.problems).toEqual([
       "Lighthouse CI did not start: spawn pnpm ENOENT",
-      ...expectedPages(root, lesson).map(({ url }) => `${url}: 0 reports, not 2`),
+      `${expectedPages(root, lesson)[0]!.url}: 0 reports, not 2`,
+      `${expectedPages(root, lesson)[1]!.url}: 0 reports, not 2`,
     ]);
     expect(removed(result.statements)).toBe(2);
   });
@@ -728,7 +723,7 @@ describe("the step", () => {
         },
         { dir },
       );
-      expect(stale.problems).toHaveLength(2 * expectedPages(dir, lesson).length);
+      expect(stale.problems).toHaveLength(4);
       expect(stale.problems[0]).toMatch(/a report from before this run/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
