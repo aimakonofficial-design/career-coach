@@ -1,6 +1,7 @@
 /**
- * Fails CI if any test of e2e/runner.spec.ts was skipped, or did not run, in the named
- * Playwright projects (plan phase 2, section 11.4); the judging is in ./runner-skips.ts.
+ * Fails CI if any test of the runner's specs (e2e/runner*.spec.ts) was skipped, or did not
+ * run, in the named Playwright projects (plan phase 2, section 11.4); the judging is in
+ * ./runner-skips.ts.
  * This file is the command and nothing else, so it always runs: there is no "am I the
  * main module" guard that a symlink or a loader could make false, and so pass in silence.
  *
