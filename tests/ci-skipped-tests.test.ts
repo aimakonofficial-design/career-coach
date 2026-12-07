@@ -89,6 +89,7 @@ describe("the runner's journeys are the pinned ones (scripts/ci/runner-journeys.
     // More than one file is read: the probe's journeys are in files of their own.
     const files = new Set(RUNNER_JOURNEYS.map((name) => name.split(" › ")[0]));
     expect([...files].sort()).toEqual([
+      "runner-lesson.spec.ts",
       "runner-probe-control.spec.ts",
       "runner-probe.spec.ts",
       "runner.spec.ts",

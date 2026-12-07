@@ -48,6 +48,7 @@ function runnerSpecProblems(text: string): string[] {
 describe("e2e/runner*.spec.ts", () => {
   it("every runner spec file lets go of every test's routes, and pauses every clock it installs before moving it", () => {
     expect(files).toEqual([
+      "runner-lesson.spec.ts",
       "runner-probe-control.spec.ts",
       "runner-probe.spec.ts",
       "runner.spec.ts",

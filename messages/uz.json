@@ -97,7 +97,7 @@
     "console": {
       "title": "Konsol",
       "nothingRun": "Hali hech narsa ishga tushirilmadi. Kodingizni tekshirish uchun «Ishga tushirish»ni bosing.",
-      "loading": "Python yuklanmoqda (taxminan 6 MB, bu qurilmada birinchi marta)… <count>{seconds} s</count>",
+      "loading": "Python yuklanmoqda… (birinchi marta taxminan 6 MB yuklab olinadi) <count>{seconds} s</count>",
       "passed": "✓ {total} ta tekshiruvning {total, plural, other {# tasi}} o‘tdi",
       "checkFailed": "✗ {total} ta tekshiruvdan {n}-tekshiruv o‘tmadi",
       "checkRaised": "✗ {total} ta tekshiruvdan {n}-tekshiruv xato bilan to‘xtadi",
@@ -120,13 +120,15 @@
         "unavailable": "Python bu yerda mavjud emas, shuning uchun hech narsa ishga tushirilmadi. Sahifani qayta yuklang va «Ishga tushirish»ni qayta bosing."
       },
       "running": "Bajarilmoqda…",
-      "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi."
+      "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi.",
+      "stderr": "Xatolar chiqishi:"
     },
     "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
     "unanswered": "Natija saqlanmadi: sayt javob bermadi. Biroz kutib, «Ishga tushirish»ni qayta bosing.",
     "codeUnsaved": "Kodingiz hali saqlanmadi: sayt javob bermadi. Bu sahifadan chiqmang va uni saqlash uchun «Ishga tushirish»ni yana bosing.",
     "codeUnreached": "Kodingiz hali saqlanmadi: saytga ulanib bo‘lmadi. Bu sahifadan chiqmang va uni saqlash uchun «Ishga tushirish»ni yana bosing.",
-    "testsFailed": "Bu dars tekshiruvlarini yuklab bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing."
+    "testsFailed": "Bu dars tekshiruvlarini yuklab bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
+    "noscript": "«Ishga tushirish» uchun JavaScript kerak, bu brauzerda u o‘chirilgan: kodingizni shu yerda tekshirish uchun uni yoqing."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",

@@ -55,7 +55,8 @@ export default async function LessonPage({ params }: Props) {
   const state = screen.exercise ? await access.lessonState(courseId, screen.n) : null;
   const t = await getTranslations("lesson");
   const lang = sourceLocale === locale ? undefined : sourceLocale;
-  const heading = "text-muted-foreground text-sm font-semibold tracking-wide uppercase";
+  // Section titles of the lesson panes (tokens.md 2.2): 16px, bold, in --foreground.
+  const heading = "text-foreground text-base font-bold";
 
   const explanation = (
     <div className="flex min-w-0 flex-col gap-5" lang={lang}>

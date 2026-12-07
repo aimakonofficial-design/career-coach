@@ -195,7 +195,10 @@ export function LessonWorkspace(props: Props) {
       }
       if (gone.current) return;
       if (typeof answer === "string") {
-        unconfirmed.current.push(text);
+        // Each text kept once, and none dropped: every unanswered save went out from the same
+        // version, so the one the server stored can be any of them, the oldest included.
+        if (!unconfirmed.current.includes(text))
+          unconfirmed.current = [...unconfirmed.current, text];
         return note(id, t(answer === "unreached" ? "codeUnreached" : "codeUnsaved"));
       }
       if (answer.ok && typeof answer.body.version === "number") {
@@ -250,7 +253,7 @@ export function LessonWorkspace(props: Props) {
 
   async function runOnce() {
     const found = tests.current ?? (await loadTests());
-    if (typeof found === "string") return void setLines([{ text: found, code: false }]);
+    if (typeof found === "string") return void setLines([{ text: found, code: false, bad: true }]);
     if (gone.current) return;
     const python = ensure();
     python.retry(); // after "Python could not be loaded" only; otherwise nothing
@@ -270,8 +273,8 @@ export function LessonWorkspace(props: Props) {
   }
 
   const [head, ...rest] = lines;
-  // On the pane's --muted surface: --subtle-foreground, since --muted-foreground fails AA.
-  const heading = "text-subtle-foreground text-sm font-semibold tracking-wide uppercase";
+  // Section titles of the lesson panes (tokens.md 2.2), as on the rest of the page.
+  const heading = "text-foreground text-base font-bold";
   // tokens.md 2.5: a 2px --foreground outline, 2px away.
   const focus =
     "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid";
@@ -293,7 +296,11 @@ export function LessonWorkspace(props: Props) {
       <p
         key={index}
         lang={item.code ? "en" : undefined}
-        className={cn(item.code && "pl-4", "wrap-anywhere whitespace-pre-wrap")}
+        className={cn(
+          item.code && "pl-4",
+          item.bad && TONE.bad,
+          "wrap-anywhere whitespace-pre-wrap",
+        )}
       >
         {item.text}
       </p>
@@ -335,9 +342,12 @@ export function LessonWorkspace(props: Props) {
           variant={passed ? "outline" : "default"}
           // After a pass Run is the prototype's .btn-run: a 2px --foreground outline.
           className={cn(
-            "h-11 self-start px-6 font-semibold aria-disabled:opacity-50",
-            passed && "border-foreground border-2",
-            focus,
+            // Disabled: a white button with a visible edge, dimmed by colour, not opacity, so it
+            // keeps its shape on the grey pane and the focus outline keeps its full strength.
+            "aria-disabled:bg-background aria-disabled:text-muted-foreground h-11 self-start px-6 font-semibold",
+            passed
+              ? "border-foreground aria-disabled:border-foreground border-2"
+              : "aria-disabled:border-border-strong",
           )}
           onClick={run}
           disabled={waiting || !hydrated}
@@ -346,6 +356,9 @@ export function LessonWorkspace(props: Props) {
           {t("run")}
         </Button>
       )}
+      <noscript>
+        <p className="text-sm">{t("noscript")}</p>
+      </noscript>
       <h2 id="console-title" className={heading}>
         {t("console.title")}
       </h2>
@@ -358,7 +371,13 @@ export function LessonWorkspace(props: Props) {
         {/* What the program printed: a log that is not read out line by line. */}
         <div role="log" aria-live="off" className="wrap-anywhere whitespace-pre-wrap">
           {shown?.stdout.text}
-          {shown?.stderr.text && <span className="text-console-dim">{shown.stderr.text}</span>}
+          {/* Error output is labelled, not told apart by colour alone. */}
+          {shown?.stderr.text && (
+            <span className="text-console-dim">
+              <span className="block">{t("console.stderr")}</span>
+              {shown.stderr.text}
+            </span>
+          )}
         </div>
         {(shown?.stdout.cut || shown?.stderr.cut) && (
           <p className="text-console-dim">{t("console.cut")}</p>
