@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { withTestDatabase } from "./database";
 import { grant, signIn, testEmail } from "./helpers";
 
 // The lesson's editor (plan item L2a; plan phase 2, section 4.3): a textarea in which Tab
@@ -16,6 +17,34 @@ async function signedIn(page: Page, name: string) {
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await grant(email, { track: "frontier" });
+  return email;
+}
+
+/** Lesson 2's stored code for this learner. */
+const stored = (email: string) =>
+  withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ last_code: string | null }>(
+      `SELECT p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id
+       WHERE u.email = $1 AND p.course_id = 'w01-python-that-runs-unattended' AND p.screen_index = 2`,
+      [email],
+    );
+    return rows[0]?.last_code ?? null;
+  });
+
+/** Esc to Run, Enter there: the code the Run's save sends, and the run ended. */
+async function runFromEditor(page: Page) {
+  const save = page.waitForRequest(
+    (request) => request.url().endsWith("/code") && request.method() === "POST",
+  );
+  const before = Number(await page.getByTestId("console").getAttribute("data-runs"));
+  await page.keyboard.press("Escape");
+  await expect(runButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  const sent = ((await save).postDataJSON() as { code: string }).code;
+  await expect(page.getByTestId("console")).toHaveAttribute("data-runs", String(before + 1), {
+    timeout: 90_000,
+  });
+  return sent;
 }
 
 /** Clears the editor (it has the focus) and types `text` key by key, as a learner does. */
@@ -91,4 +120,47 @@ test("the editor's line and size: the key line is its description, shown only wi
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(sideways).toBeLessThanOrEqual(0);
+});
+
+test("where the browser refuses insertText, the editor makes no edit of its own: Tab leaves, Enter starts a plain line, and what is shown, sent and stored is the same", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const email = await signedIn(page, `refused-${testInfo.project.name}`);
+  await page.addInitScript(() => {
+    document.execCommand = () => false;
+  });
+  await page.goto(lesson2);
+  await expect(runButton(page)).toBeEnabled();
+  // Tab: no four spaces; the key does what the browser does and leaves the editor.
+  await editor(page).click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("Delete");
+  await page.keyboard.type("print(1)");
+  await page.keyboard.press("Tab");
+  await expect(editor(page)).toHaveValue("print(1)");
+  await expect(editor(page)).not.toBeFocused();
+  // Back in, four characters selected and deleted (qa's sequence on #152).
+  await editor(page).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Delete");
+  await expect(editor(page)).toHaveValue("prin");
+  let sent = await runFromEditor(page);
+  expect(sent).toBe("prin");
+  await expect.poll(() => stored(email)).toBe("prin");
+  // Enter after a colon: a plain new line, no indentation; deleting it leaves the text shown.
+  await editor(page).click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("Delete");
+  await page.keyboard.type("if x:");
+  await page.keyboard.press("Enter");
+  await expect(editor(page)).toHaveValue("if x:\n");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Delete");
+  await expect(editor(page)).toHaveValue("if x:");
+  sent = await runFromEditor(page);
+  expect(sent).toBe("if x:");
+  await expect(editor(page)).toHaveValue("if x:");
+  await expect.poll(() => stored(email)).toBe("if x:");
 });

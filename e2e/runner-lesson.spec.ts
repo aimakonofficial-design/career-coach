@@ -116,5 +116,40 @@ test.describe("the lesson in this engine", () => {
     await expect(runButton(page)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed", { timeout: 90_000 });
+    // Where this engine refuses insertText, the editor makes no edit of its own: Enter is a plain
+    // new line, Tab is the browser's, and what is shown is what the Run sends and stores.
+    await page.evaluate(() => {
+      document.execCommand = () => false;
+    });
+    await editor.click();
+    await clear();
+    await page.keyboard.type("if x:");
+    await page.keyboard.press("Enter");
+    await expect(editor).toHaveValue("if x:\n");
+    await page.keyboard.press("Tab");
+    await expect(editor).toHaveValue("if x:\n");
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Delete");
+    await expect(editor).toHaveValue("if x:");
+    const save = page.waitForRequest(
+      (request) => request.url().endsWith("/code") && request.method() === "POST",
+    );
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Enter");
+    expect(((await save).postDataJSON() as { code: string }).code).toBe("if x:");
+    await expect
+      .poll(() =>
+        withTestDatabase(async (client) => {
+          const { rows } = await client.query<{ last_code: string | null }>(
+            `SELECT p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id
+             WHERE u.email = $1 AND p.course_id = 'w01-python-that-runs-unattended' AND p.screen_index = 2`,
+            [email],
+          );
+          return rows[0]?.last_code ?? null;
+        }),
+      )
+      .toBe("if x:");
   });
 });

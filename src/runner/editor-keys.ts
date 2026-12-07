@@ -30,27 +30,27 @@ export function keyEdit(text: string, start: number, end: number, key: string): 
 export const composing = (key: { isComposing: boolean; keyCode: number }) =>
   key.isComposing || key.keyCode === 229;
 
+type Direction = "forward" | "backward" | "none";
 /** What an edit needs of the textarea. */
 export type EditBox = {
-  value: string;
-  setSelectionRange: (from: number, to: number) => void;
-  setRangeText: (text: string) => void;
+  selectionStart: number;
+  selectionEnd: number;
+  selectionDirection: Direction | null;
+  setSelectionRange: (from: number, to: number, direction?: Direction) => void;
 };
 
 /**
- * Makes an edit in the textarea. `insertText` keeps the browser's undo and tells the page
- * through the input event; where it is refused, the text is set and the change told by hand.
+ * Makes an edit through `insertText`, which keeps the browser's undo and tells the page by
+ * the input event. Where it is refused, nothing is changed and false is returned: the key then
+ * does what the browser does, so what is shown is always what the page holds and saves.
  */
-export function applyEdit(
-  box: EditBox,
-  edit: Edit,
-  insertText: (text: string) => boolean,
-  changed: (value: string) => void,
-) {
+export function applyEdit(box: EditBox, edit: Edit, insertText: (text: string) => boolean) {
+  const { selectionStart, selectionEnd, selectionDirection } = box;
   box.setSelectionRange(edit.from, edit.to);
   if (!insertText(edit.insert)) {
-    box.setRangeText(edit.insert);
-    changed(box.value);
+    box.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? "none");
+    return false;
   }
   box.setSelectionRange(edit.caret, edit.caret);
+  return true;
 }

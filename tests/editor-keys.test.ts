@@ -1,12 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  applyEdit,
-  composing,
-  INDENT,
-  keyEdit,
-  type Edit,
-  type EditBox,
-} from "../src/runner/editor-keys";
+import { applyEdit, composing, INDENT, keyEdit, type Edit } from "../src/runner/editor-keys";
 
 // The lesson editor's Tab and Enter (plan phase 2, section 4.3; L2a): the textarea is the
 // editor. Tab inserts four spaces; Enter keeps the line's indentation and adds four spaces
@@ -98,36 +91,43 @@ describe("composing: keys that belong to an input method", () => {
 
 describe("applyEdit: an edit made in the textarea", () => {
   /** A textarea's value and selection, as far as an edit uses them. */
-  function fakeBox(value: string): EditBox & { selection: [number, number] } {
+  function fakeBox(value: string, start: number, end: number) {
     const box = {
       value,
-      selection: [0, 0] as [number, number],
-      setSelectionRange: (from: number, to: number) => void (box.selection = [from, to]),
-      setRangeText: (text: string) => {
-        const [from, to] = box.selection;
-        box.value = box.value.slice(0, from) + text + box.value.slice(to);
+      selectionStart: start,
+      selectionEnd: end,
+      selectionDirection: "forward" as "forward" | "backward" | "none",
+      setSelectionRange: (
+        from: number,
+        to: number,
+        direction?: "forward" | "backward" | "none",
+      ) => {
+        box.selectionStart = from;
+        box.selectionEnd = to;
+        box.selectionDirection = direction ?? "forward";
       },
     };
     return box;
   }
   const edit: Edit = { from: 1, to: 2, insert: "    ", caret: 5 };
 
-  it("through insertText, which keeps the browser's undo: the change is told by the input event", () => {
-    const box = fakeBox("abc");
+  it("through insertText, which keeps the browser's undo and tells the page by the input event: applied, the caret after it", () => {
+    const box = fakeBox("abc", 2, 2);
     const insertText = vi.fn(() => true);
-    const changed = vi.fn();
-    applyEdit(box, edit, insertText, changed);
+    expect(applyEdit(box, edit, insertText)).toBe(true);
     expect(insertText).toHaveBeenCalledWith("    ");
-    expect(changed).not.toHaveBeenCalled();
-    expect(box.selection).toEqual([5, 5]);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([5, 5]);
   });
 
-  it("where insertText is refused, the text is set with setRangeText and the change told by hand", () => {
-    const box = fakeBox("abc");
-    const changed = vi.fn();
-    applyEdit(box, edit, () => false, changed);
-    expect(box.value).toBe("a    c");
-    expect(changed).toHaveBeenCalledWith("a    c");
-    expect(box.selection).toEqual([5, 5]);
+  it("where insertText is refused, no edit at all: the text and the selection stay as they were, so the key does what the browser does", () => {
+    const box = fakeBox("abc", 2, 3);
+    box.selectionDirection = "backward";
+    expect(applyEdit(box, edit, () => false)).toBe(false);
+    expect(box.value).toBe("abc");
+    expect([box.selectionStart, box.selectionEnd, box.selectionDirection]).toEqual([
+      2,
+      3,
+      "backward",
+    ]);
   });
 });

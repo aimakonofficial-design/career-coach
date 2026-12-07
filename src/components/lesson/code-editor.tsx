@@ -30,9 +30,10 @@ export function CodeEditor(props: Props) {
     const box = event.currentTarget;
     const edit = keyEdit(box.value, box.selectionStart, box.selectionEnd, event.key);
     if (!edit) return;
-    event.preventDefault();
-    // execCommand is deprecated, and no other API keeps the undo history.
-    applyEdit(box, edit, (text) => document.execCommand("insertText", false, text), props.onChange);
+    // execCommand is deprecated, and no other API keeps the undo history. Where it is refused,
+    // the key keeps its own meaning: Tab leaves the editor, Enter starts a plain new line.
+    if (applyEdit(box, edit, (text) => document.execCommand("insertText", false, text)))
+      event.preventDefault();
   }
 
   // Its height from the number of lines, up to 24.
