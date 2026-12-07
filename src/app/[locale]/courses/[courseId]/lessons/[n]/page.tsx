@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -119,6 +120,8 @@ export default async function LessonPage({ params }: Props) {
               done={state?.done ?? 0}
               total={found.total}
               lang={state?.code ? undefined : lang}
+              // The device's keys are named by this, not by the account's id (plan 4.4).
+              user={createHash("sha256").update(session.user.id).digest("base64url").slice(0, 16)}
             />
           </div>
         ) : (

@@ -1,4 +1,4 @@
-import { CONSOLE_KEYS, type ConsoleLine } from "./console-lines";
+import type { ConsoleLine } from "./console-lines";
 import type { LiveOutput } from "./stream";
 
 /**
@@ -117,11 +117,8 @@ export const readDraft = (storage: Storage, key: string) =>
       typeof v.passed === "boolean",
   );
 
-const line = (v: unknown) =>
-  record(v) &&
-  ("key" in v
-    ? (CONSOLE_KEYS as readonly unknown[]).includes(v.key)
-    : typeof v.text === "string");
+// A line of an unknown key shows the key's name, not an error: next-intl's fallback.
+const line = (v: unknown) => record(v) && typeof ("key" in v ? v.key : v.text) === "string";
 const shown = (v: unknown) =>
   v === undefined ||
   (record(v) &&

@@ -188,7 +188,7 @@ describe("keys, reading and writing", () => {
     expect(readConsole(asStorage(storage), "c")).toEqual({ lines: [] });
     for (const bad of [
       { lines: [null] },
-      { lines: [{ key: "nope", tone: "ok" }] },
+      { lines: [{ key: 5, tone: "ok" }] },
       { lines: [{ code: true }] },
       { lines: "x" },
       { lines: [], shown: { stdout: { text: "a" } } },

@@ -52,7 +52,9 @@ export function createLessonSync(
   let storedHere = false;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const changed = (tell: Tell) => gone || stopped || tell.changed();
+  const changed = (tell: Tell) => {
+    if (!gone && !stopped) tell.changed();
+  };
   const kept = (tell: Tell) => {
     stored = storedHere = true;
     if (gone) tell.stored();

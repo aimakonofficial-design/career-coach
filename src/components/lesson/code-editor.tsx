@@ -1,10 +1,11 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, Ref } from "react";
 import { cn } from "@/lib/utils";
 import { applyEdit, composing, keyEdit } from "@/runner/editor-keys";
 
 type Props = {
+  ref?: Ref<HTMLTextAreaElement>;
   value: string;
   onChange: (code: string) => void;
   onFocus: () => void;
@@ -40,6 +41,7 @@ export function CodeEditor(props: Props) {
   const lines = Math.min(24, props.value.split("\n").length + 2);
   return (
     <textarea
+      ref={props.ref}
       aria-labelledby={props.labelledBy}
       aria-describedby={props.describedBy}
       lang={props.lang}

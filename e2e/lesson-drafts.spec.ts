@@ -11,7 +11,7 @@ const lessonPath = (n: number, locale = "en") => `/${locale}/courses/${course}/l
 const screens = JSON.parse(
   readFileSync(path.resolve(__dirname, `../content/courses/${course}/screens.en.json`), "utf8"),
 ) as { exercise: { starter: string } | null }[];
-const STARTER = screens[1].exercise!.starter;
+const STARTER = screens[1]?.exercise?.starter ?? "";
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
 

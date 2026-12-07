@@ -153,7 +153,10 @@
     "codeUnsaved": "Your code is not saved yet: the site did not answer. Keep this page open and press Run again to save it.",
     "codeUnreached": "Your code is not saved yet: the site could not be reached. Keep this page open and press Run again to save it.",
     "testsFailed": "The checks for this lesson could not be loaded. Check your connection, then press Run again.",
-    "noscript": "Run needs JavaScript, which is off in this browser: turn it on to check your code here."
+    "noscript": "Run needs JavaScript, which is off in this browser: turn it on to check your code here.",
+    "useIt": "Use it",
+    "keepMine": "Keep mine",
+    "storageOff": "This browser cannot keep a copy of your code on this device (its storage is full or turned off). Your code is still saved to your account a few seconds after you stop typing, and with every Run. To keep a copy here as well, allow this site to store data or free some space."
   },
   "devRunner": {
     "title": "Runner check",
