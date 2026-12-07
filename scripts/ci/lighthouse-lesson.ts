@@ -1,5 +1,6 @@
 /**
- * Lighthouse on a signed-in lesson page, in English and Russian (plan for Phase 2, item LH0).
+ * Lighthouse on a signed-in lesson page and the path, in English and Russian (plan for Phase 2,
+ * items LH0 and T2c).
  * The step and its checks are in ./lighthouse-step.ts, the session in ./lighthouse-session.ts
  * (see docs/runbook.md); this gives them the real process, database and network, and sets the
  * exit code.  tsx scripts/ci/lighthouse-lesson.ts
@@ -54,6 +55,6 @@ void lessonLighthouse({
   })
   .catch((error: Error) => {
     // Our messages, the database's or the file system's: none of them holds the token.
-    console.error(`Lighthouse on the lesson page could not run: ${error.message}`);
+    console.error(`Lighthouse on the lesson and path pages could not run: ${error.message}`);
     process.exitCode = 1;
   });

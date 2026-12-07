@@ -58,7 +58,6 @@
     "lessonNotTranslated": "Этот урок ещё не переведён; он показан на английском."
   },
   "course": {
-    "home": "Career Coach",
     "courseNumber": "Курс {week}",
     "hours": "{hours} ч",
     "progress": "Пройденные уроки",
@@ -248,9 +247,16 @@
   },
   "path": {
     "heading": "Ваш путь",
-    "title": "Ваш путь: {track}",
+    "title": "Ваш путь: <name>{track}</name>",
     "lead": "{courses, plural, one {# курс} few {# курса} many {# курсов} other {# курса}}, {phases, plural, one {# этап} few {# этапа} many {# этапов} other {# этапа}}.",
     "noEnrolment": "Ваш путь составляется по короткой анкете; она пока не открыта.",
+    "whereYouAre": "Где вы сейчас",
+    "notStarted": "Вы ещё не начали.",
+    "start": "Начать: урок {n} · <name>{title}</name>",
+    "now": "Сейчас: курс {week} · <name>{title}</name>",
+    "goToCourse": "Перейти к курсу {week}",
+    "courseDoneNext": "Курс {week} пройден. Дальше: курс {next} · <name>{title}</name>.",
+    "allDone": "Все курсы этого трека пройдены.",
     "chipActive": "Текущий",
     "chipPlanned": "Запланирован",
     "lessonsTotal": "{total, plural, one {# урок} few {# урока} many {# уроков} other {# урока}}",

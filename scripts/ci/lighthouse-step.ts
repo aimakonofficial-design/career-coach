@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { type Open, withSession } from "./lighthouse-session";
 
-// Lighthouse on a signed-in lesson page (plan for Phase 2, item LH0): the run and the judging.
+// Lighthouse on a signed-in lesson page (plan for Phase 2, item LH0) and the path (T2c): the run and the judging.
 // ./lighthouse-lesson.ts only wires it up. LHCI is the public pages' version.
 export const CONFIG = "lighthouserc.lesson.json";
 export const LHCI = "@lhci/cli@0.16.1";
@@ -52,17 +52,25 @@ export function filesHolding(dir: string, secret: string): string[] {
 type Expected = { url: string; title: string; runs: number };
 type Config = { ci: { collect: { url: string[]; numberOfRuns: number } } };
 
-/** Each audited address, the title its page must have (from the course files), and how often. */
+/**
+ * Each audited address, the title its page must have (from the course files, or for the path
+ * page, item T2c, from the messages), and how often.
+ */
 export function expectedPages(root: string, config: Config): Expected[] {
   const { url, numberOfRuns } = config.ci.collect;
   return url.map((address) => {
-    const match = /^http:\/\/localhost:\d+\/(en|ru)\/courses\/([\w-]+)\/lessons\/(\d+)$/.exec(
-      address,
-    );
-    if (!match) throw new Error(`${address} is not a lesson address`);
-    const [, locale = "", course = "", n = ""] = match;
+    const match =
+      /^http:\/\/localhost:\d+\/(en|ru)\/(?:courses\/([\w-]+)\/lessons\/(\d+)|path)$/.exec(address);
+    if (!match) throw new Error(`${address} is not a lesson address, nor the path`);
+    const [, locale = "", course, n = ""] = match;
     const read = (file: string) =>
-      JSON.parse(readFileSync(path.join(root, "content/courses", course, file), "utf8"));
+      JSON.parse(
+        readFileSync(path.join(root, course ? `content/courses/${course}` : "", file), "utf8"),
+      );
+    if (!course) {
+      const title = (read(`messages/${locale}.json`) as { path: { heading: string } }).path.heading;
+      return { url: address, title, runs: numberOfRuns };
+    }
     const screen = (read(`screens.${locale}.json`) as { title: string }[])[Number(n) - 1];
     const courseTitle = (read("course.json") as { title: Record<string, string> }).title[locale];
     if (!screen || !courseTitle) throw new Error(`${address} has no lesson in the course files`);
@@ -92,7 +100,7 @@ const best = (scores: unknown[]) =>
 const shown = (value: unknown) =>
   Number.isFinite(value) ? String(value) : value === undefined ? "missing" : "none";
 
-/** Why the reports are not this run's audits of the lesson pages at 90 or more; [] if they are. */
+/** Why the reports are not this run's audits of the lesson and path pages at 90 or more; [] if they are. */
 export function auditProblems(reports: Report[], expected: Expected[], since: number): string[] {
   const problems: string[] = [];
   for (const { url, title, runs } of expected) {
@@ -139,7 +147,7 @@ export function auditProblems(reports: Report[], expected: Expected[], since: nu
  */
 export function scoreLines(reports: Report[], expected: Expected[]): string[] {
   const lines = [
-    `Lighthouse scores on the lesson pages (each address passes when its best run reaches ${MIN_SCORE} in both):`,
+    `Lighthouse scores on the lesson and path pages (each address passes when its best run reaches ${MIN_SCORE} in both):`,
   ];
   for (const { url } of expected) {
     const own = reports.filter((report) => report.requestedUrl === url);
@@ -291,9 +299,9 @@ export function redact(problems: string[], token: string): string[] {
 /** Prints what the step found; the exit code is 0 only when it found nothing at all. */
 export function finish(problems: string[], write: Write): number {
   if (problems.length === 0) {
-    write.out("Lighthouse ran signed in on the lesson pages; the session is removed.\n");
+    write.out("Lighthouse ran signed in on the lesson and path pages; the session is removed.\n");
     return 0;
   }
-  write.err(`Lighthouse on the lesson page failed:\n${problems.join("\n")}\n`);
+  write.err(`Lighthouse on the lesson and path pages failed:\n${problems.join("\n")}\n`);
   return 1;
 }

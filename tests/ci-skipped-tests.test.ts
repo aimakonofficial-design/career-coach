@@ -784,7 +784,7 @@ describe("the Playwright jobs", () => {
   const lighthouse =
     "      # Reuses the production build made by the Playwright web server.\n      - name: Lighthouse (performance and accessibility >= 90)\n        run: pnpm dlx @lhci/cli@0.16.1 autorun\n";
   const lessonLighthouse =
-    "      # Plan item LH0: Course 1's lesson 2, signed in, in English and Russian; also fails when\n      # the audited page is not the lesson. Its session is made in career_coach_ci and removed.\n      - name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)\n        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts\n";
+    "      # Plan items LH0 and T2c: Course 1's lesson 2 and the path, signed in, in English and\n      # Russian; also fails when the audited page is not the one asked for. Its session is made\n      # in career_coach_ci and removed.\n      - name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)\n        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts\n";
   const jobHead = (id: string) => `  ${id}:\n    name: `;
   mutations.push(
     [

@@ -135,9 +135,12 @@ export type PathState = {
   tracks: {
     id: string;
     title: string;
+    /** The language the name is really in: a track file has one, the content's base. */
+    titleLocale: ContentLocale;
     parts: {
       id: string;
       title: string;
+      titleLocale: ContentLocale;
       courseCount: number;
       open: boolean;
       courses: PathCourse[];
@@ -384,9 +387,11 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
           return {
             id: track.id,
             title: track.name,
+            titleLocale: "en",
             parts: track.phases.map((phase, i) => ({
               id: phase.id,
               title: phase.name,
+              titleLocale: "en",
               courseCount: parts[i]?.length ?? 0,
               open: opened.includes(i),
               courses: (parts[i] ?? []).map(row),

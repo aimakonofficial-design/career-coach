@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { grant, passQuiz, signIn, testEmail } from "./helpers";
+import { filledControls as filled, grant, passQuiz, signIn, testEmail } from "./helpers";
 
-// Plan item T2b (section 7.7; journey 9 without the "Where you are" box, which is T2c's): the
-// path page's timeline, rows, chips and lines, the parts as <details>, the top bar, and the
-// account block; on the main server, whose only enrolled track is the internal Frontier one
-// (62 courses in 5 parts; only Course 1 has lessons) and which runs with `course-locks` on.
+// Plan items T2b and T2c (section 7.7; journey 9): the path page's timeline, rows, chips and
+// lines, the parts as <details>, the top bar, the account block, and the "Where you are" box
+// with the page's one filled control; on the main server, whose only enrolled track is the
+// internal Frontier one (62 courses in 5 parts; only Course 1 has lessons) and which runs with
+// `course-locks` on.
 const C1 = "w01-python-that-runs-unattended";
 const C2 = "w02-async-concurrency-profiling";
 const C3 = "w03-data-tooling-pandas-polars-duckdb";
@@ -42,23 +43,8 @@ const row = (page: Page, id: string) =>
     .locator("li")
     .filter({ has: page.locator(`a[href$="/courses/${id}"]`) });
 const parts = (page: Page) => main(page).locator("details");
-
-/** The text of every visible link and button whose background is the --primary token. */
-function filled(page: Page) {
-  return page.evaluate(() => {
-    const probe = document.createElement("div");
-    probe.style.backgroundColor = "var(--primary)";
-    document.body.append(probe);
-    const primary = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return [...document.querySelectorAll("a, button, summary")]
-      .filter((element) => {
-        const box = element.getBoundingClientRect();
-        return box.width > 0 && getComputedStyle(element).backgroundColor === primary;
-      })
-      .map((element) => element.textContent?.trim());
-  });
-}
+/** The "Where you are" box. */
+const box = (page: Page, name = "Where you are") => main(page).getByRole("region", { name });
 
 /** No sideways scroll, and every control (a row: its whole stretched link) at least 44 px tall. */
 async function fitsAt(page: Page, width: number) {
@@ -77,7 +63,7 @@ async function fitsAt(page: Page, width: number) {
   expect(found, `at ${width}px`).toEqual({ scroll: 0, short: [] });
 }
 
-test("a new learner's path: parts, rows, chips and lines, every row a link, no filled control yet", async ({
+test("a new learner's path: parts, rows, chips and lines, every row a link, one filled control: Start", async ({
   page,
 }, testInfo) => {
   await learner(page, `new-${testInfo.project.name}`);
@@ -87,9 +73,11 @@ test("a new learner's path: parts, rows, chips and lines, every row a link, no f
     "Your path: Frontier Research Engineer",
   );
   await expect(main(page)).toContainText("62 courses in 5 phases.");
-  // Five parts, each a heading with its count outside its <details>; the first two open.
-  await expect(main(page).getByRole("heading", { level: 2 })).toHaveCount(6);
-  await expect(main(page).getByRole("heading", { level: 2 }).first()).toHaveText(
+  // The box, five parts, each a heading with its count outside its <details> (the first two
+  // open), and the account block.
+  await expect(main(page).getByRole("heading", { level: 2 })).toHaveCount(7);
+  await expect(main(page).getByRole("heading", { level: 2 }).first()).toHaveText("Where you are");
+  await expect(main(page).getByRole("heading", { level: 2 }).nth(1)).toHaveText(
     /^Phase 0 · Foundations/,
   );
   await expect(main(page)).toContainText("14 courses");
@@ -103,8 +91,22 @@ test("a new learner's path: parts, rows, chips and lines, every row a link, no f
     "1 · Python that runs unattended",
   );
   await expect(row(page, C1).getByRole("link")).toHaveAccessibleDescription(
-    /^Active\s*11 lessons$/,
+    /^Active ?\. 11 lessons ?\.$/,
   );
+  await expect(row(page, C2).getByRole("link")).toHaveAccessibleDescription(
+    /^Locked ?\. Test out available ?\. Lessons in preparation ?\.$/,
+  );
+  // (Chrome puts a space before a full stop that is visually hidden: "Active . 11 lessons .".)
+  // The row link's focus ring is drawn around the whole row: a 2 px outline on its ::after.
+  await row(page, C1).getByRole("link").focus();
+  expect(
+    await row(page, C1)
+      .getByRole("link")
+      .evaluate((link) => {
+        const ring = getComputedStyle(link, "::after");
+        return [ring.outlineStyle, ring.outlineWidth, ring.position];
+      }),
+  ).toEqual(["solid", "2px", "absolute"]);
   await expect(row(page, C2)).toContainText("Locked");
   await expect(row(page, C2)).toContainText("Test out available");
   await expect(row(page, C2)).toContainText("Lessons in preparation");
@@ -119,8 +121,9 @@ test("a new learner's path: parts, rows, chips and lines, every row a link, no f
   // Every course has its row link, and nothing on the page says "internal".
   await expect(main(page).locator('ol a[href*="/courses/"]')).toHaveCount(62);
   await expect(page.locator("body")).not.toContainText(/internal/i);
-  // No filled control until T2c adds the "Where you are" box: T2c changes this line.
-  expect(await filled(page)).toEqual([]);
+  // "Where you are": not started, and the page's one filled control, named by where it leads.
+  await expect(box(page)).toContainText("You have not started yet.");
+  expect(await filled(page)).toEqual(["Start: Lesson 1 · What this week is about"]);
   // The top bar: the brand to the path, Path current, Course to the current course.
   const bar = page.getByRole("navigation", { name: "Main" });
   await expect(bar.getByRole("link", { name: "Path" })).toHaveAttribute("aria-current", "page");
@@ -137,6 +140,42 @@ test("a new learner's path: parts, rows, chips and lines, every row a link, no f
   await row(page, C2).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/en/courses/${C2}$`));
   await expect(page.getByTestId("course-locked")).toBeVisible();
+  // The box's control ends on the resume target: lesson 1.
+  await page.goBack();
+  await box(page).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/en/courses/${C1}/lessons/1$`));
+});
+
+test("Where you are, mid-course and with every lesson done: Continue to the lesson, then Go to Course 1", async ({
+  page,
+}, testInfo) => {
+  const email = await learner(page, `box-${testInfo.project.name}`);
+  for (const n of [1, 2, 3]) await lessonRow(email, n, "completed", n - 20);
+  await lessonRow(email, 4, "started", -10);
+  await page.goto("/en/path");
+  await expect(box(page)).toContainText("Now: Course 1 · Python that runs unattended");
+  await expect(box(page)).toContainText("3 of 11 lessons done");
+  expect(await filled(page)).toEqual(["Continue: Lesson 4 · Reading a huge file lazily"]);
+  await box(page).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/en/courses/${C1}/lessons/4$`));
+
+  // Every lesson completed, the quiz not passed: the course page (rule 3, until J1 and QZ2).
+  await withTestDatabase((client) =>
+    client.query(
+      `UPDATE lesson_progress SET status = 'completed', completed_at = timezone('UTC', now())
+       WHERE user_id = (SELECT id FROM users WHERE email = $1) AND screen_index = 4`,
+      [email],
+    ),
+  );
+  for (const n of [5, 6, 7, 8, 9, 10, 11]) await lessonRow(email, n, "completed", n - 10);
+  await page.goto("/en/path");
+  await expect(box(page)).toContainText("Now: Course 1 · Python that runs unattended");
+  await expect(box(page)).toContainText(
+    "Every lesson is done. The course is done when its quiz is passed.",
+  );
+  expect(await filled(page)).toEqual(["Go to Course 1"]);
+  await box(page).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/en/courses/${C1}$`));
 });
 
 test("a far part opens and closes with the keyboard", async ({ page }, testInfo) => {
@@ -156,13 +195,27 @@ test("a far part opens and closes with the keyboard", async ({ page }, testInfo)
   await expect(third.locator("ol")).toBeHidden();
 });
 
-test("chips: Done by quiz, Done, Started and Active, from the learner's own rows and passes", async ({
+test("chips: Planned, Done by quiz, Done, Started and Active, from the learner's own rows and passes; a course done leads to the next", async ({
   page,
 }, testInfo) => {
   const email = await learner(page, `chips-${testInfo.project.name}`);
-  // Course 1 with lesson 1 started, then Course 2 passed by test-out: Course 3 is current.
-  await lessonRow(email, 1, "started", -10);
+  // Course 2 passed by test-out: Course 3 is current, and Course 1, open, is Planned.
   await passQuiz(email, C2);
+  await page.goto("/en/path");
+  await expect(row(page, C1)).toContainText("Planned");
+  await expect(row(page, C1).getByRole("link")).toHaveAccessibleDescription(
+    /^Planned ?\. 11 lessons ?\.$/,
+  );
+  await expect(row(page, C3)).toContainText("Active");
+  // Course 3 has no lessons yet, so the box leads to its page.
+  await expect(box(page)).toContainText(
+    "Course 2 is done. Next: Course 3 · Data tooling: pandas, polars, DuckDB.",
+  );
+  expect(await filled(page)).toEqual(["Go to Course 3"]);
+  await box(page).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/en/courses/${C3}$`));
+  // Course 1 with lesson 1 started, before the pass: Course 3 stays current.
+  await lessonRow(email, 1, "started", -10);
   await page.goto("/en/path");
   await expect(row(page, C1)).toContainText("Started");
   await expect(row(page, C1)).toContainText("11 lessons");
@@ -203,6 +256,8 @@ test("after a real pass, the browser's Back shows the path with the new count", 
   await expect(page).toHaveURL(/\/en\/path$/);
   await expect(row(page, C1)).toContainText("1 of 11 lessons done");
   await expect(row(page, C1)).toContainText("Active");
+  await expect(box(page)).toContainText("1 of 11 lessons done");
+  expect(await filled(page)).toEqual(["Continue: Lesson 3 · Chaining generators into a pipeline"]);
 });
 
 test("the account block: who, the plan, the language switch and Sign out", async ({
@@ -228,23 +283,75 @@ test("the account block: who, the plan, the language switch and Sign out", async
   await expect(page).toHaveURL(/\/en\/sign-in$/);
 });
 
-test("three languages fit a phone and a tablet: no sideways scroll, 44 px controls", async ({
+test("three languages fit a phone and a tablet: no sideways scroll, 44 px controls, the box's control full width, names from the track file marked English", async ({
   page,
   isMobile,
 }, testInfo) => {
   await learner(page, `fit-${testInfo.project.name}`);
   const chips = { en: "Active", ru: "Текущий", uz: "Joriy" };
+  const start = {
+    en: "Start: Lesson 1 · What this week is about",
+    ru: "Начать: урок 1 · О чём эта неделя",
+    uz: "Boshlash: 1-dars · What this week is about",
+  };
   for (const locale of ["en", "ru", "uz"] as const) {
     await page.goto(`/${locale}/path`);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(row(page, C1)).toContainText(chips[locale]);
-    for (const width of isMobile ? [320, 360, 412] : [768]) await fitsAt(page, width);
-    // The top bar stays one line at a phone's width.
-    if (isMobile) {
-      const bar = await page.locator("header").first().boundingBox();
-      expect(bar?.height, locale).toBeLessThanOrEqual(57);
+    expect(await filled(page), locale).toEqual([start[locale]]);
+    // WCAG 3.1.2: the track's and the parts' names are the track file's, in English; course
+    // and lesson titles fall back to English in Uzbek (every course has a Russian title).
+    const english = locale === "en" ? null : "en";
+    const h1 = page.getByRole("heading", { level: 1 });
+    await expect(h1.locator("span", { hasText: "Frontier Research Engineer" })).toHaveCount(1);
+    expect(
+      await h1.locator("span", { hasText: "Frontier Research Engineer" }).getAttribute("lang"),
+      locale,
+    ).toBe(english);
+    expect(
+      await main(page)
+        .locator("section > div > h2")
+        .evaluateAll((all) => all.map((h2) => h2.getAttribute("lang"))),
+      locale,
+    ).toEqual(Array(5).fill(english));
+    const fallback = locale === "uz" ? "en" : null;
+    expect(
+      await row(page, C1).locator("a span").first().getAttribute("lang"),
+      `${locale} course title`,
+    ).toBe(fallback);
+    expect(
+      await box(
+        page,
+        { en: "Where you are", ru: "Где вы сейчас", uz: "Siz hozir qayerdasiz" }[locale],
+      )
+        .locator("a span span")
+        .getAttribute("lang"),
+      `${locale} lesson title`,
+    ).toBe(fallback);
+    for (const width of isMobile ? [320, 360, 412] : [768]) {
+      await fitsAt(page, width);
+      // Below 720 px the box's control takes the box's whole width; from 720 px, its own.
+      const now = page.locator("section[aria-labelledby=now-heading]");
+      const [inner, control] = await Promise.all([
+        now.evaluate((section) => section.clientWidth - 32),
+        now.getByRole("link").evaluate((link) => link.getBoundingClientRect().width),
+      ]);
+      if (width < 720) expect(Math.abs(inner - control), `${locale} at ${width}px`).toBeLessThan(1);
+      else expect(control, `${locale} at ${width}px`).toBeLessThan(inner - 100);
     }
+    const bar = page.locator("header").first();
+    // Every link of the top bar is at least 44 px wide and tall.
+    for (const size of await bar.getByRole("link").evaluateAll((links) =>
+      links.map((link) => {
+        const { width, height } = link.getBoundingClientRect();
+        return Math.min(width, height);
+      }),
+    )) {
+      expect(size, locale).toBeGreaterThanOrEqual(44);
+    }
+    // The top bar stays one line at a phone's width.
+    if (isMobile) expect((await bar.boundingBox())?.height, locale).toBeLessThanOrEqual(57);
   }
 });
 
@@ -273,6 +380,9 @@ test("a learner without enrolment gets one sentence, the account block and no pa
   );
   await expect(parts(page)).toHaveCount(0);
   await expect(main(page).getByRole("region", { name: "Account" })).toBeVisible();
+  // No box and no filled control: the resume target is the path itself.
+  await expect(box(page)).toHaveCount(0);
+  expect(await filled(page)).toEqual([]);
   const bar = page.getByRole("navigation", { name: "Main" });
   await expect(bar.getByRole("link", { name: "Course" })).toHaveCount(0);
 });

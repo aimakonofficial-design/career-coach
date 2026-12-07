@@ -174,6 +174,14 @@ describe("pathState against a real database, with two learners (plan item T2a)",
     expect(state.because).toEqual({ kind: "next-course", doneCourseId: "w01-p", started: false });
     expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 1 });
     expect(state.tracks[0]?.parts.map((p) => p.open)).toEqual([true, true]);
+    // The track's and the parts' names carry their language (the track file's, English).
+    expect(state.tracks.map(({ title, titleLocale }) => [title, titleLocale])).toEqual([
+      ["Track", "en"],
+    ]);
+    expect(state.tracks[0]?.parts.map(({ title, titleLocale }) => [title, titleLocale])).toEqual([
+      ["A", "en"],
+      ["B", "en"],
+    ]);
   });
 
   it("with the flag off nothing is locked and every course's rows count", async () => {

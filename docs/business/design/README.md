@@ -1,6 +1,6 @@
 # Design: tokens and prototypes for the lesson, course and path pages
 
-Status: **prototypes awaiting the owner's approval. Nothing is built from them yet.** Written by the designer agent on 2026-11-19 and revised on 2026-11-20 after review and QA.
+Status: **approved by the owner with the answers in decision 0011; the lesson, course and path pages are being built from them (Phase 2).** Written by the designer agent on 2026-11-19 and revised on 2026-11-20 after review and QA.
 
 Who checked what: the designer agent cannot open a browser. It computed the contrast ratios and checked the HTML structure by script. The implementer renders the pages, takes the screenshots and measures overflow, target sizes and text positions; that account is in "Screenshots" at the end and is the only place rendering results are reported.
 
@@ -36,9 +36,9 @@ The state is chosen by CSS `:target` alone, so every state loads from its URL wi
 
 - all three pages: links to pages that are not prototyped (`data-stub`) do nothing, so they neither jump to the top nor clear the state;
 - lesson: Run is a `<button>` and moves initial → failed → passed by changing the fragment; Ctrl+Enter presses Run and Ctrl+Right follows Next;
-- path: "Reschedule from today" and "Undo reschedule" are `<button>` elements that change the fragment.
+- path: no script of its own since the Phase 2 revision: the "Where you are" states are `:target` states and the Reschedule and Undo buttons are gone (Phase 3).
 
-Known inconsistencies, on purpose: the lesson prototype shows lesson 2 as current (the brief fixed that screen), while the course and path pages show lesson 4 as current. On the path page, `#rescheduled` does not recompute the dates in the cards, and "Reschedule" in `#later` leads to the free-plan variant.
+Known inconsistencies, on purpose: the lesson prototype shows lesson 2 as current (the brief fixed that screen), while the course and path pages show lesson 4 as current. The path's earlier `#rescheduled`, `#later` and `#free` states were removed with the Phase 2 revision and return with a Phase 3 revision.
 
 Size: the files are 355, 186 and 274 lines as written. After the repository's formatter they are longer than the 450 lines asked for (the formatter puts every CSS declaration and most attributes on their own line; the first revision was already 937, 560 and 741 lines formatted). I could not get under 450 formatted lines without removing states or real course text.
 
@@ -68,7 +68,7 @@ The owner answered questions 15 to 21 (decision 0011); the designer's answers on
 - **Rows link through the title,** stretched over the row; no "Open course" button. A locked row links to the locked course page and shows the lesson total.
 - **Far parts as `<details>`:** heading and course count outside, "Show N courses" / "Hide the courses".
 - **The account block** (signed in as, plan, the language switch, Sign out) at the end of the page; the language switch lives there and on pages without an account block.
-- **"Where you are"** follows the resume target with one filled control named by its target; built by T2c, after T2b (the line limit split the item).
+- **"Where you are"** follows the resume target with one filled control named by its target, full width below 720px; none when every course is done. Built by T2c (see "As built (T2c)" in plan section 7.7 for what differs from this file).
 
 ### Drawn on the path page but invented, not decided
 
@@ -163,15 +163,15 @@ Course page
 13. **Project checklist items.** The course file has no list of public artifacts; the three shown are placeholders. Who writes the real ones?
 14. **Who reviews the project?** SPEC 3: "A reviewer (model, or a human mentor on the premium plan) checks the links against a rubric and leaves comments." SPEC 9 has no "premium" plan; the human mentor is on Coached. The prototype only says "Checked against a rubric" and names nobody. What should each plan's learner be told?
 
-Path page (answered: decision 0011, questions 15 to 21; see "Phase 2 revision" above)
+Path page (all answered: decision 0011 and issue #160; see "Phase 2 revision" above)
 
-15. **Does the plan recompute by itself, or on a click?** SPEC 2: "the plan recomputes when the learner falls behind, rather than silently piling up". SPEC 13: "a learner who falls behind sees a recomputed plan, not a wall of overdue items" and "Rescheduling is one click when life interferes". The prototype shows "2 days behind" until the learner presses "Reschedule from today". If the plan recomputes by itself, is "behind" ever shown, and what is the one-click reschedule for?
-16. **The invented parts** (listed under "Drawn on the path page but invented"): keep, change or drop the pace projection, Undo, the Reschedule button when ahead, and the "Done by quiz" label?
-17. **A cleared course beyond course 2, for a free learner.** SPEC 2: "every course a check or self-rating clears is marked 'test out available'; the learner can still take it." SPEC 9 gives the Free plan "courses 1–2 of any track, quizzes". Course 3 is drawn as "Test out available" with no lock. Should it also show a lock? Can a free learner take the quiz of a course beyond course 2, and if they pass, is the course open to them?
-18. **The path page before sign-up.** SPEC 2: "The learner sees the whole path as a timeline before paying. That page is the sales page." SPEC 13: sign-up is the "Save my path" button. Only a signed-in learner is drawn. What does a visitor who has just finished the questionnaire see: no "Where you are" box, a "Save my path" button, prices?
-19. **The sample track.** `content/tracks/frontier.json` has `"visibility": "internal"`, so a free learner would never see this track with a lock on it. The brief asked for its phase names. Which track should the path prototype show to be realistic?
-20. **Path page length.** Phase 0 is drawn in full, later phases as one row each. Show all 62 courses, or collapse phases that are far away?
-21. **Streaks.** SPEC 13: "Streaks are shown but never punished: a missed day shows '7 of the last 10 days'". The SPEC names no page, and none of the three prototypes shows it. Where does it go?
+15. **Does the plan recompute by itself, or on a click?** SPEC 2: "the plan recomputes when the learner falls behind, rather than silently piling up". SPEC 13: "a learner who falls behind sees a recomputed plan, not a wall of overdue items" and "Rescheduling is one click when life interferes". The prototype shows "2 days behind" until the learner presses "Reschedule from today". If the plan recomputes by itself, is "behind" ever shown, and what is the one-click reschedule for? **Answered (0011): it recomputes by itself after each weekly check-in, with a one-click Undo for 7 days, and on demand from Reschedule. Phase 3; not on the Phase 2 page.**
+16. **The invented parts** (listed under "Drawn on the path page but invented"): keep, change or drop the pace projection, Undo, the Reschedule button when ahead, and the "Done by quiz" label? **Answered (0011): keep the pace projection, Undo and "Done by quiz"; hide Reschedule when the learner is ahead or on plan. "Done by quiz" is built (T2b); the rest is Phase 3.**
+17. **A cleared course beyond course 2, for a free learner.** SPEC 2: "every course a check or self-rating clears is marked 'test out available'; the learner can still take it." SPEC 9 gives the Free plan "courses 1–2 of any track, quizzes". Course 3 is drawn as "Test out available" with no lock. Should it also show a lock? Can a free learner take the quiz of a course beyond course 2, and if they pass, is the course open to them? **Answered (0011): show both the lock and "Test out available"; quizzes are open on every course on every plan. Built as text until QZ2 (T2b).**
+18. **The path page before sign-up.** SPEC 2: "The learner sees the whole path as a timeline before paying. That page is the sales page." SPEC 13: sign-up is the "Save my path" button. Only a signed-in learner is drawn. What does a visitor who has just finished the questionnaire see: no "Where you are" box, a "Save my path" button, prices? **Answered (0011): the same page as a read-only preview with "Save my path" as the only primary button. Phase 3.**
+19. **The sample track.** `content/tracks/frontier.json` has `"visibility": "internal"`, so a free learner would never see this track with a lock on it. The brief asked for its phase names. Which track should the path prototype show to be realistic? **Answered (0011): the AI Engineer track once its file exists; until then the Frontier data, with the "internal" chip hidden (built so, T2b).**
+20. **Path page length.** Phase 0 is drawn in full, later phases as one row each. Show all 62 courses, or collapse phases that are far away? **Answered (0011): collapse far phases; the current and next are expanded. Built as `<details>` (T2b; ruling on #160, 8.1 row 7).**
+21. **Streaks.** SPEC 13: "Streaks are shown but never punished: a missed day shows '7 of the last 10 days'". The SPEC names no page, and none of the three prototypes shows it. Where does it go? **Answered (0011): one line in "Where you are". Not built in Phase 2: nothing records study days (plan 7.7; owner question 9 of the phase plan). The box (T2c) leaves its place at the end.**
 
 All pages
 
