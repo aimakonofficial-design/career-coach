@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { grant, signIn, testEmail } from "./helpers";
+import { editorText, grant, signIn, testEmail } from "./helpers";
 
 type SourceScreen = {
   example: { code: string } | null;
@@ -126,9 +126,8 @@ test("a lesson shows the concept, example, expected output, instructions and sta
   expect(fonts[0]).not.toBe(fonts[1]);
   // The starter is in the editor (plan item L1; section 11.7 of the Phase 2 plan).
   await expect(page.getByRole("heading", { level: 2, name: "Your code" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Your code" })).toHaveValue(
-    source[1]!.exercise!.starter,
-  );
+  await expect(page.getByRole("textbox", { name: "Your code" })).toBeVisible();
+  await expect.poll(() => editorText(page)).toBe(source[1]!.exercise!.starter);
   await expect(page).toHaveTitle("Generators: one item at a time · Python that runs unattended");
 
   // What the server sent (the HTML and the data inside it) and what the page shows.
@@ -147,7 +146,7 @@ test("a lesson shows the concept, example, expected output, instructions and sta
 
   // The editor and Run (plan item L1).
   await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(1);
-  await expect(page.locator("textarea")).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Your code" })).toHaveCount(1);
 });
 
 test("no lesson sends its hidden tests, its solution or the tutor's notes", async ({

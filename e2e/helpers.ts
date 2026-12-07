@@ -80,3 +80,16 @@ export async function passQuiz(email: string, courseId: string) {
     expect(done.rowCount).toBe(1);
   });
 }
+
+/**
+ * The lesson editor's text: the textarea's value, or, once CodeMirror has been swapped in
+ * (plan item L2), its lines. Short code only: CodeMirror draws the lines in view and a margin.
+ */
+export function editorText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const area = document.querySelector<HTMLTextAreaElement>("textarea[data-editor]");
+    if (area) return area.value;
+    const lines = document.querySelectorAll("[data-editor=code] .cm-line");
+    return Array.from(lines, (line) => line.textContent).join("\n");
+  });
+}

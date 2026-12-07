@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { grant, signIn, testEmail } from "./helpers";
+import { editorText, grant, signIn, testEmail } from "./helpers";
 
 // Plan for Phase 2, item L1 (sections 7.1, 7.2 and 8): the lesson's editor, Run, console,
 // verdict and completion, on Course 1 as it is, on a desktop and on a phone.
@@ -597,8 +597,8 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     expect((await saved).status()).toBe(200);
     expect((await progressRow(email, 3))?.last_code).toBe(code);
     const lesson = await page.reload();
-    await expect(editor(page)).toHaveValue(code);
-    await expect(page.locator("textarea")).toHaveCount(1);
+    await expect.poll(() => editorText(page)).toBe(code);
+    await expect(page.getByRole("textbox")).toHaveCount(1);
     expect(await page.evaluate(() => (window as { __l1?: number }).__l1)).toBeUndefined();
     expect(lesson!.headers()["cache-control"]).toMatch(/no-store/);
     expect(lesson!.headers()["cache-control"]).not.toMatch(/public|s-maxage/);
@@ -666,7 +666,7 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
-    await expect(editor(page)).toHaveValue(RIGHT);
+    await expect.poll(() => editorText(page)).toBe(RIGHT);
   });
 
   test("a save the server stored but whose answer was withheld past the bound: three more edits, each Run's save is stored with no false conflict, and a reload shows the last (qa on #135)", async ({
@@ -706,7 +706,7 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     expect(statuses).toEqual([200, 409, 200, 200, 200]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
-    await expect(editor(page)).toHaveValue(RIGHT);
+    await expect.poll(() => editorText(page)).toBe(RIGHT);
   });
 
   test("two saves without an answer, the first never sent and the second stored: the third Run's save takes the second's version, and nothing is refused", async ({
@@ -740,7 +740,7 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await expect(page.locator("[data-notes]")).not.toContainText("another device");
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
-    await expect(editor(page)).toHaveValue(RIGHT);
+    await expect.poll(() => editorText(page)).toBe(RIGHT);
   });
 
   test("a save that fails on the network: the learner is told the code is not saved, and the report's own outcome is still shown", async ({
@@ -777,7 +777,7 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     );
     // Nothing carried over: lesson 3 is not done, so Run is the filled button, and the editor
     // holds lesson 3's own starter.
-    await expect(editor(page)).toHaveValue(screens[2]!.exercise!.starter);
+    await expect.poll(() => editorText(page)).toBe(screens[2]!.exercise!.starter);
     await expect.poll(() => filled(page)).toEqual(["Run"]);
   });
 
@@ -937,7 +937,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     await expect(page.locator("[data-notes]")).not.toContainText("another device");
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
-    await expect(editor(page)).toHaveValue(RIGHT);
+    await expect.poll(() => editorText(page)).toBe(RIGHT);
   });
 
   // qa's reproductions on #137: every unanswered save goes out from the same version, so
@@ -984,7 +984,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
       await expect(page.locator("[data-notes]")).not.toContainText("another device");
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.reload();
-      await expect(editor(page)).toHaveValue("# fin2\n");
+      await expect.poll(() => editorText(page)).toBe("# fin2\n");
     });
   }
 
