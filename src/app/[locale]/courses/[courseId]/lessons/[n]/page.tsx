@@ -22,11 +22,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const session = await auth();
   if (!session?.user || !isLocale(locale)) return {};
   const access = await courseAccess(session.user.id);
-  const found = access.getScreen(locale, courseId, n);
   const course = access.getCourse(locale, courseId);
-  // A locked course's lesson redirects, and its title is not in that response either.
-  if (!found || !course || (await access.lockOf(courseId))) return {};
-  return { title: `${found.screen.title} · ${course.title}` };
+  // A locked course's lesson redirects, and its title is not in that response either: the
+  // lock is asked before the lesson is read (issue #103).
+  if (!course || (await access.lockOf(courseId))) return {};
+  const found = access.getScreen(locale, courseId, n);
+  return found ? { title: `${found.screen.title} · ${course.title}` } : {};
 }
 
 export default async function LessonPage({ params }: Props) {
