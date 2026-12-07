@@ -30,15 +30,19 @@ describe("scripts/ci/lighthouse-lesson.ts", () => {
     const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     expect(await run(Promise.resolve([]))).toBe(0);
     expect(out).toHaveBeenCalledWith(
-      "Lighthouse ran signed in on the lesson pages; the session is removed.\n",
+      "Lighthouse ran signed in on the lesson and path pages; the session is removed.\n",
     );
     expect(await run(Promise.resolve(["a problem"]))).toBe(1);
-    expect(err).toHaveBeenCalledWith("Lighthouse on the lesson page failed:\na problem\n");
+    expect(err).toHaveBeenCalledWith(
+      "Lighthouse on the lesson and path pages failed:\na problem\n",
+    );
   });
 
   it("exits 1 when the step itself throws", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(await run(Promise.reject(new Error("no database")))).toBe(1);
-    expect(error).toHaveBeenCalledWith("Lighthouse on the lesson page could not run: no database");
+    expect(error).toHaveBeenCalledWith(
+      "Lighthouse on the lesson and path pages could not run: no database",
+    );
   });
 });
