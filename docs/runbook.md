@@ -428,8 +428,15 @@ Pyodide under Node fetches the new wheel into `node_modules/pyodide/`; copy that
 `scripts/pyodide/wheels/` and delete the old one; check it with `shasum -a 256` against its
 entry in the new lock file; put the new name and hash in `packages.files`. The copy's error
 message then gives the new folder name for `packages.dir`; set `PYODIDE_PACKAGES_BASE` in
-`src/runner/protocol.ts` to the same folder. Run the secrets scan with the new wheel in place
-before pushing it. A second package is not added this way without a new ruling (decision 0021).
+`src/runner/protocol.ts` to the same folder. The control on the wheel is that SHA-256 match,
+not the secrets scan: the scan probably does not read a zip-format wheel (issue #145), and its
+members are compressed anyway. Also list the archive's members, with no new tool and without
+extracting it: `unzip -t <wheel>` must report no errors; `unzip -l <wheel>` lists them; and
+`unzip -Z1 <wheel> | grep -Ev '^(numpy/|numpy-<version>\.dist-info/)'` and
+`unzip -Z1 <wheel> | grep -E '^/|(^|/)\.\.(/|$)'` must both print nothing (every member under
+`numpy/` or `numpy-<version>.dist-info/`, no absolute path, no `..`). numpy 2.4.6 had 415 members:
+394 under `numpy/` and 21 under `numpy-2.4.6.dist-info/`. A second package is not added this way
+without a new ruling (decision 0021).
 
 **In front of the server** (a CDN or proxy, when there is one): it must not add a redirect
 under `/pyodide/` or `/runner/`, and must pass the runner scripts' policy header through
@@ -713,6 +720,9 @@ accessibility.
    and test only). Record the result with step 3's check; a different answer is a stop: the
    runner is not safe on that host (take it to the security agent). The same addresses are
    pinned on the build by `e2e/runner-probe.spec.ts`.
+   Then fetch numpy's wheel from the public host and compare it with the checked-in hash
+   (`core-files.json`, `packages`; decision 0021); a different hash is a stop:
+   `curl -s https://<public host>/pyodide/<version>/<packages folder>/<wheel> | shasum -a 256`.
 6. **The sign-in limit's client header (plan 6.1; decision 0018).** On Vercel,
    `CLIENT_IP_HEADER` is `x-forwarded-for`, the one name in `TRUSTED_CLIENT_IP_HEADERS`
    (`src/server/env.ts`): Vercel documents that it overwrites this header with the client's

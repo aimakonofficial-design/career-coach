@@ -19,8 +19,10 @@ gets the wheel. Options weighed: (a) download it from Pyodide's CDN at build tim
 is committed. `core-files.json` lists it under `packages` with its SHA-256 and the folder name
 `packages-<16 hex>`, the first 16 hexadecimal characters of the SHA-256 of one line
 `<file name> <sha256>\n` per wheel, sorted by name. `pnpm pyodide:copy` (before `dev` and
-`build`) checks the lock file against `core-files.json`, then each wheel against the lock file's
-SHA-256, then the folder name, and only then publishes; any failure stops `dev` and `build`.
+`build`) checks the lock file against `core-files.json`, then the folder name, then each wheel
+(a plain `.whl` name, named in the lock file, the same hash in the manifest and the lock file,
+present, its bytes matching), and only then publishes; any failure stops `dev` and `build`. It
+refuses a folder it would write into or sweep that is a link, not a real folder.
 
 The integrity of the bytes does not depend on how they travel: the hash comes from
 `pyodide-lock.json`, which pnpm verifies inside the npm tarball and whose own hash
@@ -48,10 +50,15 @@ by the first journey; the ruling had left that function unread).
 - Known limit, found by W1's journey in WebKit: a wrong answer for the wheel that carries its
   immutable caching can be kept by the browser, and numpy then fails on every later Run on that
   device until the entry leaves the cache; nothing wrong is run, and it needs something between
-  the server and the browser to serve such an answer. A retry that bypasses the cache is an issue (#144)
-  for the practice page's item and needs the security agent's ruling.
-- The secrets scan passes with nothing excluded, but as read in gitleaks' source it does not
-  read binary files (issue #145), so it says nothing about the wheel's content. What vouches for the wheel is
-  its SHA-256, equal to the public lock file's entry, and a unit test that
-  `scripts/pyodide/wheels/` holds only the listed files.
+  the server and the browser to serve such an answer. It is probably not specific to WebKit in
+  real traffic, since an HTTP cache stores a response before the integrity check (not verified in
+  any engine). A retry that bypasses the cache is an issue (#144) for the practice page's item
+  and needs the security agent's ruling.
+- The secrets scan passes with nothing excluded, but it is not a control on the wheel: as read in
+  gitleaks' source it does not read binary files (issue #145), and a wheel's members are
+  compressed anyway. What vouches for the wheel is its SHA-256, equal to the public lock file's
+  entry; a unit test that `scripts/pyodide/wheels/` holds only the listed files; and, at each
+  version change, a listing of the archive's members (the runbook's commands). The security agent
+  ran that on numpy 2.4.6: 415 members, 394 under `numpy/`, 21 under `numpy-2.4.6.dist-info/`,
+  `unzip -t` clean.
 - The runbook's "When Pyodide's version changes" lists the wheel's steps.
