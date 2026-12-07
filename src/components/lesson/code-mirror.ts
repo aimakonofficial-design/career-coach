@@ -1,7 +1,4 @@
-// CodeMirror 6 for a lesson's code (plan phase 2, section 4.3), in a chunk of its own that
-// ./code-editor.tsx asks for after the page has loaded. Only what is named there: state, view,
-// commands, the language support and Python; no autocomplete, no colours of its own (the
-// prototype draws the code in one colour, and every colour is a token, decision 0011 Q22).
+// CodeMirror for a lesson (plan 4.3), loaded by ./code-editor.tsx; one colour (0011 Q22).
 import { python } from "@codemirror/lang-python";
 import { indentUnit } from "@codemirror/language";
 import {
@@ -20,15 +17,12 @@ export type EditorOptions = {
   /** The text the page loaded with, and the textarea's text: one undo step apart. */
   start: string;
   doc: string;
-  /** The textarea's selection, kept across the swap. */
   anchor: number;
   head: number;
   /** Whether the textarea had the focus: then the editor takes it, with the caret in view. */
   focus: boolean;
-  /** The textarea's scroll position, kept when it did not have the focus. */
   top: number;
   left: number;
-  /** For the editable element: its label, description and language. */
   attributes: Record<string, string>;
   onChange: (code: string) => void;
   onEscape: () => void;
@@ -40,8 +34,7 @@ const tab: Command = (view) =>
     ? indentMore(view)
     : (view.dispatch(view.state.replaceSelection(INDENT), { scrollIntoView: true }), true);
 
-// The textarea's box is the wrapper's (code-editor.tsx); inside it, its padding, font and line
-// height, so that the swap moves nothing on the page.
+// The textarea's padding, font and line height inside its box: the swap moves nothing.
 const theme = EditorView.theme({
   "&": { height: "100%" },
   "&.cm-focused": { outline: "none" },
@@ -80,8 +73,7 @@ export function createEditor(options: EditorOptions): EditorView {
       ],
     }),
   });
-  // What was typed in the textarea is one step of the editor's history, so the first undo
-  // after the swap brings back the text the page loaded with.
+  // What was typed in the textarea is one undo step back to the text the page loaded with.
   view.dispatch({
     changes: doc === options.start ? [] : { from: 0, to: options.start.length, insert: doc },
     selection: EditorSelection.single(anchor, head),

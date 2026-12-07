@@ -4,7 +4,6 @@ export interface LoadPage {
   addEventListener: (type: "load", run: () => void) => void;
   removeEventListener: (type: "load", run: () => void) => void;
   setTimeout: (run: () => void, ms?: number) => unknown;
-  // Not in Safari.
   requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number;
   cancelIdleCallback?: (handle: number) => void;
 }
@@ -12,11 +11,8 @@ export interface LoadPage {
 /** An idle moment is waited for at most this long after the load event. */
 export const IDLE_TIMEOUT_MS = 2_000;
 
-/**
- * Runs `then` in a task of its own after the load event, at the browser's first idle moment,
- * so that what it starts (CodeMirror's chunk, plan phase 2 section 4.3) is not part of the work
- * that makes the page usable. Returns the function that cancels it.
- */
+/** Runs `then` in a task of its own at the first idle moment after the load event (plan 4.3);
+ * returns the function that cancels it. */
 export function afterLoad(page: LoadPage, then: () => void): () => void {
   let cancelled = false;
   let idle: number | undefined;
@@ -44,4 +40,28 @@ export function unlessComposing(
 ): void {
   if (composing) field.addEventListener("compositionend", then, { once: true });
   else then();
+}
+
+/** Each step in a task of its own after load, then the last result in another; stops at a failure. */
+export function inTasks(
+  page: LoadPage,
+  steps: (() => Promise<unknown>)[],
+  then: (last: unknown) => void,
+  fail: (error: unknown) => void,
+): () => void {
+  let stopped = false;
+  let cancel = () => {};
+  const next = (i: number, last?: unknown) =>
+    (cancel = afterLoad(page, () => {
+      if (i === steps.length) return then(last);
+      steps[i]!().then(
+        (value) => stopped || next(i + 1, value),
+        (error: unknown) => stopped || fail(error),
+      );
+    }));
+  next(0);
+  return () => {
+    stopped = true;
+    cancel();
+  };
 }

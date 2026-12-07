@@ -5,11 +5,8 @@ export const INDENT = "    ";
 export type Edit = { from: number; to: number; insert: string; caret: number };
 
 /**
- * What Tab and Enter do in the plain editor, the textarea shown before CodeMirror arrives and
- * kept when its chunk fails (section 4.3): Tab inserts four spaces, or indents every line a
- * selection touches; Enter keeps the line's indentation and adds four spaces when the text
- * before the caret ends with a colon. Null for every other key, which the browser handles.
- * `start` and `end` are the textarea's selection; positions are UTF-16 offsets, as there.
+ * Tab and Enter in the textarea (plan 4.3): Tab inserts four spaces or indents the selected
+ * lines; Enter keeps the indentation, plus four spaces after a colon. Null for other keys.
  */
 export function keyEdit(text: string, start: number, end: number, key: string): Edit | null {
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
