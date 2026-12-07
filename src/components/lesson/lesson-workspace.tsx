@@ -208,7 +208,7 @@ export function LessonWorkspace(props: Props) {
         describedBy="code-keys"
         lang={props.lang}
       />
-      <p id="code-keys" className="text-muted-foreground text-sm">
+      <p id="code-keys" className="text-subtle-foreground text-sm">
         {t("editorKeys")}
       </p>
       {/* An unsupported browser gets a notice and no Run (decision 0013 item 6). */}

@@ -32,18 +32,25 @@ async function onEditorChunk(page: Page, hold: (route: Route, body: Buffer) => P
   });
 }
 
+/**
+ * Presses Enter at the end of the text and waits until the new line is there. With a phone's
+ * user agent CodeMirror holds an Enter until the next frame and drops it if the text changed
+ * in the 50 ms before it or before that frame (its path for Android keyboards,
+ * @codemirror/view 6.44, delayAndroidKey); a learner's Enter does not follow or precede a
+ * keystroke that closely.
+ */
+async function enter(page: Page) {
+  await page.waitForTimeout(100);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => editorText(page)).toMatch(/\n[ \t]*$/);
+}
+
 /** Clears the editor (it has the focus) and types `text` key by key, as a learner does. */
 async function retype(page: Page, text: string) {
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("Delete");
   for (const [index, line] of text.split("\n").entries()) {
-    if (index > 0) {
-      // With a phone's user agent CodeMirror holds an Enter for a frame and drops it if the
-      // text changed in the last 50 ms (its path for Android keyboards, @codemirror/view 6.44,
-      // delayAndroidKey); a learner's Enter does not follow a keystroke that closely.
-      await page.waitForTimeout(100);
-      await page.keyboard.press("Enter");
-    }
+    if (index > 0) await enter(page);
     await page.keyboard.type(line.trimStart());
   }
 }
@@ -126,8 +133,7 @@ test("in CodeMirror: Tab, Enter after a colon, Esc to Run, Run passes; 16px text
   await retype(page, SOLUTION);
   await expect.poll(() => editorText(page)).toBe(SOLUTION);
   // A long line scrolls inside the editor, not the page.
-  await page.waitForTimeout(100);
-  await page.keyboard.press("Enter");
+  await enter(page);
   await page.keyboard.type(`# ${"long ".repeat(60)}`);
   const sideways = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
