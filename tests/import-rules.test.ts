@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import path from "node:path";
 import { ESLint } from "eslint";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   actionFileProblems,
@@ -1137,5 +1138,113 @@ describe("access_grants rows are kept: nothing updates or deletes one (decision 
     expect(up.match(/^ALTER TABLE "access_grants" (\w+)/gm)).toEqual(
       Array.from({ length: 4 }, () => 'ALTER TABLE "access_grants" ADD'),
     );
+  });
+});
+
+describe("the browser's Sentry SDK is loaded late, only through src/lib/sentry-sdk.ts (#134)", () => {
+  type Use = { specifier: string; kind: "type" | "static" | "dynamic" };
+  /** Every module a file names, and how: for types only, statically, or by import(). */
+  function uses(name: string, text: string): Use[] {
+    const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+    const found: Use[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        const clause = node.importClause;
+        const named = clause?.namedBindings;
+        const typeOnly =
+          !!clause &&
+          (clause.isTypeOnly ||
+            (!clause.name &&
+              !!named &&
+              ts.isNamedImports(named) &&
+              named.elements.length > 0 &&
+              named.elements.every((element) => element.isTypeOnly)));
+        found.push({ specifier: node.moduleSpecifier.text, kind: typeOnly ? "type" : "static" });
+      } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+        const specifier = (node.moduleSpecifier as ts.StringLiteral).text;
+        found.push({ specifier, kind: node.isTypeOnly ? "type" : "static" });
+      } else if (ts.isImportTypeNode(node)) {
+        const literal = (node.argument as ts.LiteralTypeNode).literal as ts.StringLiteral;
+        found.push({ specifier: literal.text, kind: "type" });
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments[0] &&
+        ts.isStringLiteral(node.arguments[0])
+      ) {
+        found.push({ specifier: node.arguments[0].text, kind: "dynamic" });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return found;
+  }
+
+  const SDK = /^@sentry\//;
+  const WRAPPER = /(^|\/)sentry-sdk(\.ts)?$/;
+  // Server code and the two files that are the SDK's way in; everything else: types only.
+  const mayImportSdk = (name: string) =>
+    /^server\//.test(name) || name === "instrumentation.ts" || name === "lib/sentry-sdk.ts";
+
+  /** What is wrong with one file of src/, in words. */
+  function problems(name: string, text: string): string[] {
+    return uses(name, text).flatMap(({ specifier, kind }) => {
+      if (SDK.test(specifier) && kind !== "type" && !mayImportSdk(name)) {
+        return [`${name} imports ${specifier} (${kind}): report through @/lib/sentry-client`];
+      }
+      if (WRAPPER.test(specifier) && kind !== "type") {
+        if (name !== "instrumentation-client.ts") return [`${name} imports ${specifier}`];
+        if (kind !== "dynamic") return [`${name} imports ${specifier} statically`];
+      }
+      return [];
+    });
+  }
+
+  it("no file of src/ breaks it (tests aside)", () => {
+    const src = path.join(root, "src");
+    const files = (readdirSync(src, { recursive: true }) as string[])
+      .map((name) => name.split(path.sep).join("/"))
+      .filter((name) => /\.(ts|tsx)$/.test(name) && !/\.test\.ts$/.test(name))
+      .filter((name) => !name.startsWith("generated/"));
+    expect(files.length).toBeGreaterThan(80);
+    const all = files.flatMap((name) => problems(name, readFileSync(path.join(src, name), "utf8")));
+    expect(all).toEqual([]);
+    // It does see what is there.
+    const client = readFileSync(path.join(src, "instrumentation-client.ts"), "utf8");
+    expect(uses("instrumentation-client.ts", client)).toContainEqual({
+      specifier: "./lib/sentry-sdk",
+      kind: "dynamic",
+    });
+  });
+
+  it("the check itself", () => {
+    const page = "app/[locale]/page.tsx";
+    for (const code of [
+      'import * as Sentry from "@sentry/nextjs";',
+      'import { captureMessage } from "@sentry/nextjs";',
+      'import { type init, captureMessage } from "@sentry/nextjs";',
+      'export { captureMessage } from "@sentry/nextjs";',
+      'const s = await import("@sentry/react");',
+      'import { x } from "@/lib/sentry-sdk";',
+      'const s = await import("@/lib/sentry-sdk");',
+    ]) {
+      expect(problems(page, code), code).toHaveLength(1);
+    }
+    expect(
+      problems("instrumentation-client.ts", 'import { init } from "./lib/sentry-sdk";'),
+    ).toHaveLength(1);
+    // Allowed.
+    for (const [name, code] of [
+      [page, 'import type { init } from "@sentry/nextjs";'],
+      [page, 'import { type init } from "@sentry/nextjs";'],
+      [page, 'type S = typeof import("@sentry/nextjs");'],
+      ["server/guard.ts", 'import * as Sentry from "@sentry/nextjs";'],
+      ["instrumentation.ts", 'import * as Sentry from "@sentry/nextjs";'],
+      ["lib/sentry-sdk.ts", 'export { init } from "@sentry/nextjs";'],
+      ["instrumentation-client.ts", 'void import("./lib/sentry-sdk");'],
+      ["instrumentation-client.ts", 'type S = typeof import("./lib/sentry-sdk");'],
+    ]) {
+      expect(problems(name!, code!), code).toEqual([]);
+    }
   });
 });

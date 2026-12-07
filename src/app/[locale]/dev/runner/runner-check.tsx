@@ -1,10 +1,10 @@
 "use client";
 
-import { captureMessage } from "@sentry/nextjs";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { reportMessage } from "@/lib/sentry-client";
 import { NO_INPUT, PY_HARNESS } from "@/content/py-harness";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { outcomeOf, type Outcome } from "@/runner/outcome";
@@ -54,7 +54,7 @@ export function RunnerCheck() {
           setSteps(next.steps);
       },
       // A fixed sentence and one of two reasons: no code and nothing a program printed.
-      onUnsafe: (reason) => captureMessage(`The runner's self-test failed: ${reason}`),
+      onUnsafe: (reason) => reportMessage(`The runner's self-test failed: ${reason}`),
     });
     runner.current = made;
     return () => made.dispose();
