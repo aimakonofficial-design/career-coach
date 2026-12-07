@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { expandedParts, resumeTarget, type ResumeFacts, type ResumeRow } from "./progress";
+import {
+  courseProgress,
+  expandedParts,
+  resumeTarget,
+  type ResumeFacts,
+  type ResumeRow,
+} from "./progress";
 
 // Plan for Phase 2, section 7.0, "The resume target" (rules 1 to 5), and section 8's first row;
 // built by T2a (architect's ruling, issue #160). Rule 3's project and quiz pages do not exist
@@ -85,8 +91,8 @@ describe("resumeTarget, rule 1: the current course is that of the newest activit
       done: new Set([C1]),
       rows: [row(C1, 3, "started", 9), row(C2, 2, "started", 5)],
     });
-    // C1 is done, so rule 4 applies to it: the next course not done, C2, its first open lesson.
-    expect(target(f)).toEqual(lesson(C2, 1));
+    // C1 is done, so rule 4 applies to it: the next course not done, C2, from its own newest row.
+    expect(target(f)).toEqual(lesson(C2, 2));
     expect(target({ ...f, done: new Set() })).toEqual(lesson(C1, 3));
   });
 
@@ -96,7 +102,31 @@ describe("resumeTarget, rule 1: the current course is that of the newest activit
       rows: [row(C2, 2, "started", 1)],
       lastPass: { courseId: C1, at: at(5) },
     });
-    expect(target(f)).toEqual(lesson(C2, 1));
+    expect(target(f)).toEqual(lesson(C2, 2));
+  });
+
+  it("a pass at the same time as the newest lesson row wins the tie", () => {
+    const f = facts({
+      done: new Set([C2]),
+      rows: [row(C1, 4, "started", 5)],
+      lastPass: { courseId: C2, at: at(5) },
+    });
+    // The pass of C2 is the activity: rule 4 leads on to C3. The row would have given C1 lesson 4.
+    expect(target(f)).toEqual(lesson(C3, 1));
+    expect(target({ ...f, lastPass: { courseId: C2, at: at(4) } })).toEqual(lesson(C1, 4));
+  });
+
+  it("rows of two courses at the same time: the later course in track order, whatever the row order", () => {
+    const a = row(C3, 1, "started", 5);
+    const b = row(C1, 7, "started", 5);
+    for (const rows of [
+      [a, b],
+      [b, a],
+    ]) {
+      expect(target(facts({ rows }))).toEqual(lesson(C3, 1));
+      // In the other track order, the other course.
+      expect(target(facts({ rows, tracks: [[C3, C2, C1]] }))).toEqual(lesson(C1, 7));
+    }
   });
 
   it("a lesson row newer than the pass is the activity", () => {
@@ -153,6 +183,65 @@ describe("resumeTarget, rule 2: inside the current course, not done", () => {
     // `needsRecheck` is not in a resume row at all: a re-check is a completed row.
     const f = facts({ rows: [row(C1, 1, "completed", 1), row(C1, 2, "completed", 2)] });
     expect(target(f)).toEqual(lesson(C1, 3));
+  });
+});
+
+describe("resumeTarget enters a course as its own Continue does (reviewer M1 on #161)", () => {
+  /** What the course page's Continue (K1) gives for that course. */
+  const pageNext = (f: ResumeFacts, courseId: string) =>
+    courseProgress(
+      [...(f.lessons.get(courseId) ?? [])],
+      f.rows
+        .filter((r) => r.courseId === courseId)
+        .map((r) => ({ n: r.n, status: r.status, updatedAt: r.updatedAt, needsRecheck: false })),
+      f.done.has(courseId),
+    ).next;
+  const cases: [string, ResumeFacts][] = [
+    [
+      "C1 done; C2 has lesson 3 started and lesson 1 not completed",
+      facts({ done: new Set([C1]), rows: [row(C1, 2, "completed", 9), row(C2, 3, "started", 1)] }),
+    ],
+    [
+      "C1 done by quiz; C2 lesson 2 completed last, lesson 1 completed before",
+      facts({
+        done: new Set([C1]),
+        rows: [row(C2, 1, "completed", 1), row(C2, 2, "completed", 2)],
+        lastPass: { courseId: C1, at: at(3) },
+      }),
+    ],
+    [
+      "wrap-around: C3 tested out, C1 lesson 2 started",
+      facts({
+        done: new Set([C3]),
+        rows: [row(C1, 2, "started", 1)],
+        lastPass: { courseId: C3, at: at(2) },
+      }),
+    ],
+    [
+      "C1 done; C2 lesson 3 completed last, lessons 1 and 2 open: the first before it",
+      facts({
+        done: new Set([C1]),
+        rows: [row(C2, 3, "completed", 4)],
+        lastPass: { courseId: C1, at: at(5) },
+      }),
+    ],
+    [
+      "mid-course: two rows at the same time in the current course",
+      facts({ rows: [row(C1, 6, "started", 3), row(C1, 2, "started", 3)] }),
+    ],
+  ];
+
+  it.each(cases)("%s: the same lesson as the course page's Continue", (_name, f) => {
+    const { target: to, because: why } = resumeTarget(f);
+    expect(to.kind).toBe("lesson");
+    if (to.kind !== "lesson") return;
+    expect(to.n).toBe(pageNext(f, to.courseId));
+    if (why.kind === "next-course") expect(why.started).toBe(true);
+  });
+
+  it("the named example: C2 lesson 3, not lesson 1", () => {
+    expect(target(cases[0]![1])).toEqual(lesson(C2, 3));
+    expect(target(cases[2]![1])).toEqual(lesson(C1, 2));
   });
 });
 
@@ -220,6 +309,19 @@ describe("resumeTarget, rule 4: the current course is done", () => {
   it("a lesson row in a done course (revisited after the pass) still leads on, never back into it", () => {
     const f = facts({ done: new Set([C1]), rows: [row(C1, 2, "started", 9)] });
     expect(target(f)).toEqual(lesson(C2, 1));
+  });
+
+  it("a course in both tracks: rule 4 follows the first enrolled track that lists it, not the last", () => {
+    const f = facts({
+      tracks: [
+        [C3, C1],
+        [C1, C2],
+      ],
+      done: new Set([C1]),
+      lastPass: { courseId: C1, at: at(1) },
+    });
+    // First track: nothing after C1, so the first course not done, C3. The last track gives C2.
+    expect(target(f)).toEqual(lesson(C3, 1));
   });
 
   it("in two tracks, the track that lists the current course first in enrolment order", () => {

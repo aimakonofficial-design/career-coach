@@ -138,7 +138,10 @@ export type ResumeFacts = {
   lessons: ReadonlyMap<string, readonly number[]>;
   /** Only ever `doneCourseIds`' answer. */
   done: ReadonlySet<string>;
-  /** The learner's lesson rows; any of a course that is not open is ignored. */
+  /**
+   * The learner's lesson rows; any of a course that is not open is ignored. Trusted to hold
+   * only lessons the content has: `lessonProgressRepo.forCourses` drops the others.
+   */
   rows: readonly ResumeRow[];
   /** The newest quiz pass, ignored when its course is not open. */
   lastPass: { courseId: string; at: Date } | null;
@@ -171,18 +174,31 @@ export function resumeTarget(facts: ResumeFacts): Resume {
   const { open, done } = facts;
   const rows = facts.rows.filter((r) => open.has(r.courseId));
   const lessonsOf = (id: string) => [...(facts.lessons.get(id) ?? [])].sort((a, b) => a - b);
-  /** Rule 2 from lesson `from`, or the first lesson not completed; null when all are. */
-  const lessonFrom = (id: string, from = 0) => {
+  const position = new Map<string, number>();
+  facts.tracks.flat().forEach((id, i) => position.set(id, position.get(id) ?? i));
+  /** Newer; at the same time, the later course in track order, then the later lesson. */
+  const newer = (r: ResumeRow, than: ResumeRow | undefined) => {
+    const time = r.updatedAt.getTime() - (than?.updatedAt.getTime() ?? -Infinity);
+    if (time !== 0 || !than) return time > 0;
+    const order = (position.get(r.courseId) ?? -1) - (position.get(than.courseId) ?? -1);
+    return order !== 0 ? order > 0 : r.n > than.n;
+  };
+  /**
+   * Rule 2 in a course, from its own newest row, as the course page's Continue reads it
+   * (`courseProgress`, K1): that lesson if not completed, else the first after it that is
+   * not, else the first before it; no row, the first not completed. None left (rule 3), no
+   * lessons, or a course that is not open: its page.
+   */
+  const enter = (id: string): ResumeTarget => {
+    let own: ResumeRow | undefined;
+    for (const r of rows) if (r.courseId === id && newer(r, own)) own = r;
     const ended = new Set(
       rows.filter((r) => r.courseId === id && r.status === "completed").map((r) => r.n),
     );
-    const left = lessonsOf(id).filter((n) => !ended.has(n));
-    return left.find((n) => n >= from) ?? left.find((n) => n < from) ?? null;
-  };
-  /** Entering a course: its first lesson not completed, else (rule 3, no lessons, closed) its page. */
-  const enter = (id: string): ResumeTarget => {
-    const n = open.has(id) ? lessonFrom(id) : null;
-    return n === null ? { kind: "course", courseId: id } : { kind: "lesson", courseId: id, n };
+    const left = open.has(id) ? lessonsOf(id).filter((n) => !ended.has(n)) : [];
+    const from = own?.n ?? 0;
+    const n = left.find((m) => m >= from) ?? left.find((m) => m < from);
+    return n === undefined ? { kind: "course", courseId: id } : { kind: "lesson", courseId: id, n };
   };
   const path = (kind: "no-enrolment" | "all-done"): Resume => ({
     target: { kind: "path" },
@@ -191,11 +207,7 @@ export function resumeTarget(facts: ResumeFacts): Resume {
 
   // Rule 1: the newest activity in a course that is still open; a pass wins a tie.
   let last: ResumeRow | undefined;
-  for (const r of rows) {
-    const time = r.updatedAt.getTime();
-    const lastTime = last?.updatedAt.getTime() ?? -Infinity;
-    if (time > lastTime || (time === lastTime && last && r.n > last.n)) last = r;
-  }
+  for (const r of rows) if (newer(r, last)) last = r;
   const pass = facts.lastPass && open.has(facts.lastPass.courseId) ? facts.lastPass : null;
   const current =
     pass && (!last || pass.at.getTime() >= last.updatedAt.getTime())
@@ -215,10 +227,9 @@ export function resumeTarget(facts: ResumeFacts): Resume {
   }
   if (!done.has(current)) {
     // Rules 2 and 3.
-    const n = last?.courseId === current ? lessonFrom(current, last.n) : lessonFrom(current);
-    return n === null
-      ? { target: { kind: "course", courseId: current }, because: { kind: "lessons-completed" } }
-      : { target: { kind: "lesson", courseId: current, n }, because: { kind: "mid-course" } };
+    const target = enter(current);
+    const kind = target.kind === "lesson" ? "mid-course" : "lessons-completed";
+    return { target, because: { kind } };
   }
   // Rule 4: the next course of the track that is not done, else the first; all done, the path.
   const track = facts.tracks.find((courses) => courses.includes(current)) ?? [];
