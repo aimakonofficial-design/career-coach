@@ -18,9 +18,11 @@ const screens = JSON.parse(
 const STARTER = screens[1]?.exercise?.starter ?? "";
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
-const CONFLICT = "Newer code was saved from another device.";
+const CONFLICT = "Newer code for this lesson was saved in another tab or on another device.";
 const STORAGE_OFF =
-  "This browser cannot keep a copy of your code on this device (its storage is full or turned off). Your code is still saved to your account a few seconds after you stop typing, and with every Run. To keep a copy here as well, allow this site to store data or free some space.";
+  "Your code is still saved to your account. This browser can't also keep a copy on this device (its storage is full or turned off).";
+const USE = "Use the newer code";
+const KEEP = "Keep the code shown here";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
@@ -228,7 +230,45 @@ test("a closed tab with unsaved text: it comes back from this device, over the o
   await expect(again.getByText(CONFLICT)).toHaveCount(0);
 });
 
-test("two devices: a save from an older version shows the conflict line, nothing is overwritten, and Use it or Keep mine settles it", async ({
+test("qa M1 on #165: Next within the pause, then Back at once: the page left and the page back save the same text, and no conflict line follows", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const email = await signedIn(page, `back-${testInfo.project.name}-${testInfo.repeatEachIndex}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  // The save made by the page that is left is held until the page back has saved: the
+  // order that let the second save of one text raise the version twice (200, 409, 200).
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let saves = 0;
+  await page.route(`**/api/courses/${course}/lessons/2/code`, async (route) => {
+    if ((saves += 1) === 1) await held;
+    await route.continue();
+  });
+  await editor(page).fill(`${STARTER}# one\n`);
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
+  await expect.poll(() => saves).toBe(1);
+  const reopened = page.waitForResponse((response) => isSave(response.request()));
+  await page.goBack();
+  await expect(editor(page)).toHaveValue(`${STARTER}# one\n`);
+  expect((await reopened).status()).toBe(200);
+  const left = page.waitForResponse((response) => isSave(response.request()));
+  release();
+  expect((await left).status()).toBe(409);
+  // The page left takes the 409 as its own text already stored: it sends nothing more.
+  await page.waitForTimeout(1_500);
+  expect(saves).toBe(2);
+  expect((await typeAndWaitForSave(page, `${STARTER}# one\n# two\n`)).status()).toBe(200);
+  await expect(page.getByRole("group")).toHaveCount(0);
+  expect(await storedCode(email)).toEqual({
+    last_code: `${STARTER}# one\n# two\n`,
+    code_version: 2,
+  });
+});
+
+test("two devices: a save from an older version shows the conflict line, nothing is overwritten, and either choice settles it", async ({
   page,
   browser,
   contextOptions,
@@ -244,7 +284,7 @@ test("two devices: a save from an older version shows the conflict line, nothing
   expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
   expect((await typeAndWaitForSave(other, "# mine\n")).status()).toBe(409);
   await expect(conflictLine(other)).toBeVisible();
-  await expect(conflictLine(other).getByRole("button")).toHaveText(["Use it", "Keep mine"]);
+  await expect(conflictLine(other).getByRole("button")).toHaveText([USE, KEEP]);
   // A phone in portrait, down to 320px: no sideways scroll, and both buttons at least 44px.
   await other.setViewportSize({ width: 320, height: 700 });
   for (const button of await conflictLine(other).getByRole("button").all())
@@ -258,8 +298,8 @@ test("two devices: a save from an older version shows the conflict line, nothing
   await expect(conflictLine(other)).toBeVisible();
   expect((await storedCode(email))?.last_code).toBe(WRONG);
 
-  // Use it: the newer code; the next Run saves and passes with no conflict.
-  await conflictLine(other).getByRole("button", { name: "Use it" }).click();
+  // The newer code; the next Run saves and passes with no conflict.
+  await conflictLine(other).getByRole("button", { name: USE }).click();
   await expect(editor(other)).toHaveValue(WRONG);
   await expect(conflictLine(other)).toHaveCount(0);
   await run(other, RIGHT);
@@ -269,7 +309,7 @@ test("two devices: a save from an older version shows the conflict line, nothing
 
   // Keep mine, on the first device: its text over the newer one.
   expect((await typeAndWaitForSave(page, "# first device\n")).status()).toBe(409);
-  await conflictLine(page).getByRole("button", { name: "Keep mine" }).click();
+  await conflictLine(page).getByRole("button", { name: KEEP }).click();
   await expect(conflictLine(page)).toHaveCount(0);
   await expect.poll(async () => (await storedCode(email))?.last_code).toBe("# first device\n");
   await other.reload();
