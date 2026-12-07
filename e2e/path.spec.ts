@@ -25,9 +25,10 @@ async function lessonRow(email: string, n: number, status: "started" | "complete
   await withTestDatabase(async (client) => {
     const done = await client.query(
       `INSERT INTO lesson_progress (id, user_id, course_id, screen_index, status, completed_at,
-         updated_at)
+         updated_at, activity_at)
        SELECT gen_random_uuid()::text, id, $2, $3, $4::"LessonStatus",
          CASE WHEN $4 = 'completed' THEN timezone('UTC', now()) END,
+         timezone('UTC', now()) + make_interval(mins => $5),
          timezone('UTC', now()) + make_interval(mins => $5)
        FROM users WHERE email = $1`,
       [email, C1, n, status, minutes],

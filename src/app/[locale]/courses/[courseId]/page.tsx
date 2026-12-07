@@ -151,8 +151,9 @@ export default async function CoursePage({ params }: Props) {
                   "h-auto min-h-11 px-4 py-2.5 font-semibold whitespace-normal sm:self-start",
                 )}
               >
-                {/* One element, so the label wraps as one line of text at 360px (designer M1). */}
-                <span>
+                {/* One element, so the label wraps as one line of text at 360px (designer M1),
+                    centred like a one-line label (#167). */}
+                <span className="text-center">
                   {t.rich("continue", {
                     n: next.n,
                     title: next.title,

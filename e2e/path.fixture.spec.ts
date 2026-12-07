@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { withTestDatabase } from "./database";
 import { expect, fixtureScreens, leaked, lessonPieces, test } from "./fixture-test";
 import { filledControls as filled, grant, passQuiz, signIn, testEmail } from "./helpers";
 
@@ -79,6 +80,37 @@ test("a locked course with lessons shows the lock, Test out available and its to
   await expect(box(page).getByRole("link")).toHaveCount(0);
   expect(await filled(page)).toEqual([]);
   await expect(row(page, second)).toContainText("✓ Done by quiz");
+});
+
+test("a course done with the next one already started: the box says so and Continue leads to its first lesson not completed", async ({
+  page,
+}, testInfo) => {
+  const email = await learner(page, `fixture-path-started-${testInfo.project.name}`);
+  // Lesson 1 of the second course read, ten minutes ago; then the first course's quiz passed,
+  // the newest activity (#167, reviewer S1 on #164: "next-course" with "started").
+  await withTestDatabase(async (client) => {
+    const done = await client.query(
+      `INSERT INTO lesson_progress (id, user_id, course_id, screen_index, status, completed_at,
+         updated_at, activity_at)
+       SELECT gen_random_uuid()::text, id, $2, 1, 'completed', timezone('UTC', now()),
+         timezone('UTC', now()) - interval '10 minutes',
+         timezone('UTC', now()) - interval '10 minutes'
+       FROM users WHERE email = $1`,
+      [email, second],
+    );
+    expect(done.rowCount).toBe(1);
+  });
+  await passQuiz(email, first);
+  await page.goto("/en/path");
+  await expect(box(page)).toContainText(
+    "Course 1 is done. Next: Course 2 · Fixture second course.",
+  );
+  const title = fixtureScreens(second, "en")[1]!.title;
+  expect(await filled(page)).toEqual([`Continue: Lesson 2 · ${title}`]);
+  await box(page).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/en/courses/${second}/lessons/2$`));
+  await page.goto("/en/path");
+  await expect(row(page, second)).toContainText("1 of 3 lessons done");
 });
 
 test("the path is private, no-store, and neither its HTML nor its RSC answer holds anything of the locked course's lessons, in English and Russian; the same check finds the lesson title once it opens", async ({
