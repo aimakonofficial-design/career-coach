@@ -1086,7 +1086,7 @@ describe("courseState: the learner's own progress in a course, for the course pa
           } as unknown as { id: string })
         : null,
     );
-    const forCourse = vi.fn(async (_courseId: string) => rows);
+    const forCourse = vi.fn<(courseId: string) => Promise<typeof rows>>(async () => rows);
     const passedCourseIds = vi.fn(async () => passed);
     const access = await buildCourseAccess({
       ...noLocks,

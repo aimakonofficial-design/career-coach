@@ -235,7 +235,7 @@ describe("lessonProgressRepo against a real database", () => {
     });
 
     const list = await repo(a).forCourse(course);
-    expect(list.map(({ updatedAt: _, ...lesson }) => lesson)).toEqual([
+    expect(list.map(({ n, status, needsRecheck }) => ({ n, status, needsRecheck }))).toEqual([
       { n: 1, status: "started", needsRecheck: false },
       { n: 2, status: "completed", needsRecheck: false },
       { n: 3, status: "completed", needsRecheck: false },

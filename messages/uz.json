@@ -67,6 +67,28 @@
     "project": "Loyiha",
     "quiz": "Test",
     "quizStep": "10 ta savol, o‘tish bali 7",
+    "yourProgress": "Bu kursdagi natijangiz",
+    "lessonsDone": "{total, plural, other {# ta}} darsdan {done} tasi tugallandi",
+    "continue": "Davom etish: {n}-dars",
+    "allLessonsDone": "Barcha darslar tugallandi. Kurs uning testidan o‘tganingizda tugallanadi.",
+    "finished": {
+      "done": "Tugallandi",
+      "byQuiz": "Test orqali tugallandi"
+    },
+    "mark": {
+      "done": "Tugallangan",
+      "recheck": "Tugallangan · qayta tekshirish kerak",
+      "started": "Boshlangan",
+      "new": "Boshlanmagan",
+      "current": "Hozirgi · davom etish",
+      "locked": "Yopiq"
+    },
+    "locked": "Yopiq",
+    "lockedBecause": "Darslar «<course>{title}</course>» kursining testidan o‘tilganda ochiladi.",
+    "testOut": "Testni darhol topshirish mumkin",
+    "testOutNote": "Bu mavzuni bilasizmi? Ushbu kursning testidan o‘tsangiz, kurs tugallangan hisoblanadi va darslari ochiladi.",
+    "quizPassed": "Topshirilgan",
+    "quizNotPassed": "Hali topshirilmagan",
     "kind": {
       "learn": "O‘rganish",
       "build": "Yaratish",
