@@ -125,3 +125,14 @@ export function courseProgress(
     next,
   };
 }
+
+/**
+ * What the course page may say of a lock and of the quiz (item K1): "Test out available" only
+ * for the previous-course lock, which a pass clears; the quiz's state from the learner's own
+ * state, or "not passed" for a previous-course lock (a done course has none); else nothing.
+ */
+export function courseStatus(lock: Lock | null, state: CourseProgress | null) {
+  const testOut = lock?.kind === "previous-course";
+  const quiz = state ? (state.finished ? "passed" : "not-passed") : testOut ? "not-passed" : null;
+  return { testOut, quiz };
+}

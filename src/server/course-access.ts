@@ -87,6 +87,12 @@ export type CourseAccess = {
    * fingerprint. Null, reading no row, for a course the user may not open and for a locked one.
    */
   courseState(courseId: string): Promise<CourseProgress | null>;
+  /**
+   * The language a course's lessons are written in for this locale, and nothing else of
+   * them: the course page's outline needs only that and the titles `getCourse` has. Null
+   * when there are no lessons or the user may not open the course (security S1 on #154).
+   */
+  lessonsLocale(locale: ContentLocale, id: string): ContentLocale | null;
 };
 
 export type LessonState = {
@@ -242,6 +248,7 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
         done: counts[courseId] ?? 0,
       };
     },
+    lessonsLocale: (locale, id) => (may(id) && store.getScreens(locale, id)?.sourceLocale) || null,
     async courseState(courseId) {
       if (!may(courseId) || !exists(courseId) || (await access.lockOf(courseId))) return null;
       const lessons = store.getCourse("en", courseId)?.lessons.map((lesson) => lesson.n) ?? [];
