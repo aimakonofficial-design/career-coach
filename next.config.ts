@@ -13,6 +13,11 @@ const coreFiles = Object.keys(coreFilesList.files)
 
 const version = coreFilesList.version.replaceAll(".", "\\.");
 
+// The same for the wheels (plan item W1): the listed names, in exactly the listed folder.
+const wheels = Object.keys(coreFilesList.packages.files)
+  .map((name) => name.replaceAll(".", "\\."))
+  .join("|");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // The fixture server's content (.content-fixture, plan item FX1) and any other folder
@@ -54,6 +59,10 @@ const nextConfig: NextConfig = {
       },
       {
         source: `/pyodide/${coreFilesList.version}/:file(${coreFiles})`,
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        source: `/pyodide/${coreFilesList.version}/${coreFilesList.packages.dir}/:file(${wheels})`,
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
