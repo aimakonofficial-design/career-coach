@@ -14,6 +14,24 @@ import {
 export const PYODIDE_VERSION = "314.0.8";
 /** Where the core files are served from; the only place the worker may fetch. */
 export const PYODIDE_BASE = `/pyodide/${PYODIDE_VERSION}/`;
+/**
+ * Where the wheels are served from (plan item W1): the `dir` of core-files.json's
+ * `packages`, a hash of the wheels' names and SHA-256s, so it changes when they do (a test).
+ */
+export const PYODIDE_PACKAGES_BASE = `${PYODIDE_BASE}packages-9f5c280d0bd29d7e/`;
+/** What the served wheels provide to `import` (a test reads the lock file). */
+export const SERVED_IMPORTS: readonly string[] = ["numpy"];
+/**
+ * The served package a run could not import, or null. A wheel that does not load (the
+ * network dropped, or the browser refused bytes that are not the lock file's) leaves the
+ * program's `import` with ModuleNotFoundError; the page then says what to do (W1).
+ */
+export function servedImportNotLoaded(
+  error: { type: string; module: string | null } | null,
+): string | null {
+  if (error?.type !== "ModuleNotFoundError" || error.module === null) return null;
+  return SERVED_IMPORTS.includes(error.module) ? error.module : null;
+}
 /** The worker's script, served with its own content security policy. */
 export const WORKER_URL = `/runner/${PYODIDE_VERSION}/worker.mjs`;
 /** The probe script (plan 4.6), imported by a worker whose first message is "probe". */

@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { copyCoreFiles, type CoreFiles } from "../scripts/pyodide/copy-assets";
+import { copyCoreFiles, packagesDir, type CoreFiles } from "../scripts/pyodide/copy-assets";
 import manifest from "../scripts/pyodide/core-files.json";
 import { PYODIDE_LOAD_BYTES, PYODIDE_VERSION } from "../src/runner/protocol";
 
@@ -144,13 +144,15 @@ describe("pnpm pyodide:copy, as a command", () => {
       path.join(scripts, "copy-assets.ts"),
       readFileSync(path.join(here, "copy-assets.ts")),
     );
-    const files = { "a.mjs": "export {};", "b.wasm": "\0asm" };
+    // A lock file naming no wheel, and no wheel listed (W1's wheels: tests/pyodide-wheels.test.ts).
+    const files = { "a.mjs": "export {};", "b.wasm": "\0asm", "pyodide-lock.json": '{"packages":{}}' };
     const listed = Object.fromEntries(
       Object.entries(files).map(([name, text]) => [name, sha256(text)]),
     );
+    const packages = { dir: packagesDir({}), files: {} };
     writeFileSync(
       path.join(scripts, "core-files.json"),
-      JSON.stringify({ version: "1.2.3", files: listed }),
+      JSON.stringify({ version: "1.2.3", files: listed, packages }),
     );
     writeFileSync(
       path.join(pkg, "package.json"),
@@ -177,6 +179,8 @@ describe("pnpm pyodide:copy, as a command", () => {
     const { run, out } = project(false);
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
-    expect(readdirSync(path.join(out, "1.2.3")).sort()).toEqual(["a.mjs", "b.wasm"]);
+    expect(readdirSync(path.join(out, "1.2.3")).sort()).toEqual(
+      ["a.mjs", "b.wasm", packagesDir({}), "pyodide-lock.json"].sort(),
+    );
   }, 30_000);
 });
