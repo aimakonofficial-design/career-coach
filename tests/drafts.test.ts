@@ -4,7 +4,6 @@ import {
   clearDevice,
   deviceKeys,
   deviceStorage,
-  readConsole,
   readDraft,
   reconcile,
   removeOthers,
@@ -43,7 +42,6 @@ const draft = (over: Partial<Draft>): Draft => ({
   dirty: false,
   cursor: 2,
   mine: [],
-  passed: false,
   ...over,
 });
 const server = { code: "server", version: 3 };
@@ -60,7 +58,6 @@ describe("reconcile: the opening rule", () => {
       conflict: null,
       save: false,
       cursor: 0,
-      passed: false,
     });
   });
 
@@ -85,7 +82,6 @@ describe("reconcile: the opening rule", () => {
       conflict: null,
       save: true,
       cursor: 2,
-      passed: false,
     });
   });
 
@@ -117,12 +113,11 @@ describe("reconcile: the opening rule", () => {
       conflict: { code: "server", version: 3 },
       save: false,
       cursor: 2,
-      passed: false,
     });
   });
 
   it("a draft newer than the page (an older render from the router's cache): the device's record", () => {
-    expect(reconcile(draft({ baseVersion: 5, passed: true }), server)).toEqual({
+    expect(reconcile(draft({ baseVersion: 5 }), server)).toEqual({
       code: "mine",
       version: 5,
       confirmed: "mine",
@@ -130,7 +125,6 @@ describe("reconcile: the opening rule", () => {
       conflict: null,
       save: false,
       cursor: 2,
-      passed: true,
     });
     expect(reconcile(draft({ baseVersion: 5, dirty: true, mine: ["a"] }), server)).toMatchObject({
       code: "mine",
@@ -140,21 +134,11 @@ describe("reconcile: the opening rule", () => {
       save: true,
     });
   });
-
-  it("a recorded pass is kept whatever the code", () => {
-    expect(reconcile(draft({ passed: true }), server).passed).toBe(true);
-    expect(reconcile(draft({ passed: true, dirty: true, baseVersion: 0 }), server).passed).toBe(
-      true,
-    );
-  });
 });
 
 describe("keys, reading and writing", () => {
   it("keys are per user, course and lesson, under the site's prefix", () => {
-    expect(deviceKeys("u1", "c", 2)).toEqual({
-      draft: "cc:draft:u1:c:2",
-      console: "cc:console:u1:c:2",
-    });
+    expect(deviceKeys("u1", "c", 2)).toEqual({ draft: "cc:draft:u1:c:2" });
   });
 
   it("a draft is read back only in its own shape", () => {
@@ -172,37 +156,9 @@ describe("keys, reading and writing", () => {
       JSON.stringify({ ...draft({}), dirty: "no" }),
       JSON.stringify({ ...draft({}), mine: [1] }),
       JSON.stringify({ ...draft({}), mine: "a" }),
-      JSON.stringify({ ...draft({}), passed: undefined }),
     ]) {
       storage.map.set("bad", bad);
       expect(readDraft(asStorage(storage), "bad")).toBeNull();
-    }
-  });
-
-  it("the console is read back only in its own shape", () => {
-    const storage = fakeStorage();
-    const saved = {
-      lines: [
-        { key: "passed", values: { total: 5 }, tone: "ok" },
-        { label: "got", text: "[1]" },
-        { text: "x", code: true },
-      ],
-      shown: { stdout: { text: "out", cut: false }, stderr: { text: "", cut: false } },
-    };
-    write(asStorage(storage), "c", saved);
-    expect(readConsole(asStorage(storage), "c")).toEqual(saved);
-    write(asStorage(storage), "c", { lines: [] });
-    expect(readConsole(asStorage(storage), "c")).toEqual({ lines: [] });
-    for (const bad of [
-      { lines: [null] },
-      { lines: [{ key: 5, tone: "ok" }] },
-      { lines: [{ code: true }] },
-      { lines: "x" },
-      { lines: [], shown: { stdout: { text: "a" } } },
-      { lines: [], shown: null },
-    ]) {
-      write(asStorage(storage), "c", bad);
-      expect(readConsole(asStorage(storage), "c")).toBeNull();
     }
   });
 

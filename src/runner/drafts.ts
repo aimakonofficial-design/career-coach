@@ -1,10 +1,7 @@
-import type { ConsoleLine } from "./console-lines";
-import type { LiveOutput } from "./stream";
-
 /**
  * What this device keeps of a lesson (plan phase 2, section 4.4), per user, course and lesson:
- * the code, the version it is based on, whether the server lacks it, the caret, the texts
- * sent since the last confirmed save (the server may hold any of them) and a recorded pass.
+ * the code, the version it is based on, whether the server lacks it, the caret, and the texts
+ * sent since the last confirmed save (the server may hold any of them).
  */
 export type Draft = {
   code: string;
@@ -12,7 +9,6 @@ export type Draft = {
   dirty: boolean;
   cursor: number;
   mine: string[];
-  passed: boolean;
 };
 export type Newer = { code: string; version: number };
 /** What a lesson opens with: `confirmed` is the server's text at `version`, when known. */
@@ -32,7 +28,6 @@ export const CLEARED = `${PREFIX}cleared`;
 
 export const deviceKeys = (user: string, courseId: string, n: number) => ({
   draft: `${PREFIX}draft:${user}:${courseId}:${n}`,
-  console: `${PREFIX}console:${user}:${courseId}:${n}`,
 });
 
 /**
@@ -42,10 +37,10 @@ export const deviceKeys = (user: string, courseId: string, n: number) => ({
  * is an older render (the router's cache, issue #157): the device's record stands.
  */
 export function reconcile(draft: Draft | null, server: Newer): Opening {
-  const empty = { baseVersion: server.version, dirty: false, cursor: 0, mine: [], passed: false };
-  const { code, baseVersion: base, dirty, cursor, mine, passed } = draft ?? { ...server, ...empty };
+  const empty = { baseVersion: server.version, dirty: false, cursor: 0, mine: [] };
+  const { code, baseVersion: base, dirty, cursor, mine } = draft ?? { ...server, ...empty };
   const { version, code: theirs } = server;
-  const opening = { code, version, confirmed: theirs, mine: [], conflict: null, cursor, passed };
+  const opening = { code, version, confirmed: theirs, mine: [], conflict: null, cursor };
   if (base > version)
     return { ...opening, version: base, confirmed: dirty ? null : code, mine, save: dirty };
   if (!dirty) return { ...opening, code: theirs, save: false };
@@ -76,7 +71,6 @@ export function write(storage: Storage, key: string, value: unknown): boolean {
 type Data = Record<string, unknown>;
 const is = (v: unknown): v is Data => typeof v === "object" && v !== null;
 const whole = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0;
-const text = (v: unknown) => is(v) && typeof ("key" in v ? v.key : v.text) === "string";
 
 /** A stored value read back, or null when missing, unreadable or of the wrong shape. */
 function read<T>(storage: Storage, key: string, valid: (v: Data) => boolean): T | null {
@@ -90,22 +84,14 @@ function read<T>(storage: Storage, key: string, valid: (v: Data) => boolean): T 
 
 export const readDraft = (storage: Storage, key: string) =>
   read<Draft>(storage, key, (v) =>
-    [typeof v.code === "string", whole(v.baseVersion), whole(v.cursor)]
-      .concat(typeof v.dirty === "boolean", typeof v.passed === "boolean")
+    [
+      typeof v.code === "string",
+      whole(v.baseVersion),
+      whole(v.cursor),
+      typeof v.dirty === "boolean",
+    ]
       .concat(Array.isArray(v.mine) && v.mine.every((t) => typeof t === "string"))
       .every(Boolean),
-  );
-
-/** The last console output: its lines and what the program printed. */
-export const readConsole = (storage: Storage, key: string) =>
-  read<{ lines: ConsoleLine[]; shown?: LiveOutput }>(
-    storage,
-    key,
-    // A line of an unknown key shows the key's name (next-intl's fallback), not an error.
-    ({ lines, shown }) =>
-      Array.isArray(lines) &&
-      lines.every(text) &&
-      (shown === undefined || (is(shown) && text(shown.stdout) && text(shown.stderr))),
   );
 
 const siteKeys = (storage: Storage) =>

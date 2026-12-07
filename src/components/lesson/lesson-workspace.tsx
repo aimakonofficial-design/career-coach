@@ -75,8 +75,6 @@ export function LessonWorkspace(props: Props) {
   const keys = device.deviceKeys(props.user, courseId, n);
   const [storageOff, setStorageOff] = useState(false);
   const [conflict, setConflict] = useState<device.Newer | null>(null);
-  // Back has changed the address and this lesson is still shown (issue #157).
-  const [leaving, setLeaving] = useState(false);
   // The latest Run, one at a time, and its save and report (plan 7.1).
   const sync = useLessonSync(`/api/courses/${courseId}/lessons/${n}`, props.version, props.code);
 
@@ -140,14 +138,10 @@ export function LessonWorkspace(props: Props) {
     else setStorageOff(true);
     const server = { code: props.code, version: props.version };
     const opening = device.reconcile(store && device.readDraft(store, keys.draft), server);
-    const saved = store && device.readConsole(store, keys.console);
-    if (saved) setLines(saved.lines);
-    if (saved) setShown(saved.shown);
     // Never over text typed before the page could hear it (plan 4.3, L2a).
     if (editor.current?.value === props.code) {
       sync.open(opening);
       setConflict(opening.conflict);
-      if (opening.passed) pass();
       setCode(opening.code);
       caret.current = { at: opening.cursor, text: opening.code };
       if (opening.save) void sync.save(-1, opening.code, tell);
@@ -157,11 +151,8 @@ export function LessonWorkspace(props: Props) {
     const cleared = (event: StorageEvent) =>
       (event.key === device.CLEARED || (event.key === keys.draft && !event.newValue)) &&
       sync.stop();
-    const own = location.pathname;
-    const popped = () => setLeaving(location.pathname !== own);
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("storage", cleared);
-    window.addEventListener("popstate", popped);
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
     // first focus in the editor (section 4.2).
     const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -171,7 +162,6 @@ export function LessonWorkspace(props: Props) {
     return () => {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("storage", cleared);
-      window.removeEventListener("popstate", popped);
       sync.leave(tell);
       runner.current?.dispose();
       runner.current = null;
@@ -235,21 +225,14 @@ export function LessonWorkspace(props: Props) {
       { name: "program", code, mode: "run" as const },
       { name: "tests", code: found.tests, mode: "checks" as const },
     ];
-    let shown: LiveOutput | undefined;
-    const outcome = outcomeOf(await python.run(parts, (out) => setShown((shown = out))));
+    const outcome = outcomeOf(await python.run(parts, setShown));
     // A stopped run keeps what it printed with its sentence; after a crash there is none.
-    if (outcome.kind === "result") setShown((shown = outcome));
-    else if (outcome.kind !== "timeout" && outcome.kind !== "flood") setShown((shown = undefined));
+    if (outcome.kind === "result") setShown(outcome);
+    else if (outcome.kind !== "timeout" && outcome.kind !== "flood") setShown(undefined);
     // Nothing ran because Python cannot run here: which of the two, from the runner.
     const lost = final.current === "unsafe" ? "unsafe" : final.current === "failed" && "loadFailed";
     const why = outcome.kind === "unavailable" && lost;
-    const lines = why
-      ? [{ key: why, tone: "bad" } as const]
-      : consoleLines(outcome, found.testMessages);
-    setLines(lines);
-    // The last console output stays on the device with the draft (plan 4.4).
-    if (storage.current && !sync.now.stopped)
-      device.write(storage.current, keys.console, { lines, shown });
+    setLines(why ? [{ key: why, tone: "bad" }] : consoleLines(outcome, found.testMessages));
     return outcome;
   }
 
@@ -321,7 +304,7 @@ export function LessonWorkspace(props: Props) {
               : "aria-disabled:border-border-strong",
           )}
           onClick={run}
-          disabled={waiting || !hydrated || leaving}
+          disabled={waiting || !hydrated}
           focusableWhenDisabled
         >
           {t("run")}
