@@ -59,12 +59,12 @@ describe("reconcile: the opening rule", () => {
       mine: [],
       conflict: null,
       save: false,
-      cursor: null,
+      cursor: 0,
       passed: false,
     });
   });
 
-  it("not dirty: the server's code; the caret only when the code is the same", () => {
+  it("not dirty: the server's code, with the draft's caret (the browser keeps it inside the text)", () => {
     expect(reconcile(draft({ code: "server" }), server)).toMatchObject({
       code: "server",
       version: 3,
@@ -72,7 +72,7 @@ describe("reconcile: the opening rule", () => {
       cursor: 2,
     });
     const older = reconcile(draft({ baseVersion: 2 }), server);
-    expect(older).toMatchObject({ code: "server", version: 3, save: false, cursor: null });
+    expect(older).toMatchObject({ code: "server", version: 3, save: false, cursor: 2 });
     expect(older.conflict).toBeNull();
   });
 
@@ -90,18 +90,22 @@ describe("reconcile: the opening rule", () => {
   });
 
   it("dirty and older, but the server holds this device's text: no conflict", () => {
-    expect(reconcile(draft({ dirty: true, baseVersion: 1, mine: ["server"] }), server)).toMatchObject({
+    expect(
+      reconcile(draft({ dirty: true, baseVersion: 1, mine: ["server"] }), server),
+    ).toMatchObject({
       code: "mine",
       version: 3,
       conflict: null,
       save: true,
     });
-    expect(reconcile(draft({ dirty: true, baseVersion: 1, code: "server" }), server)).toMatchObject({
-      code: "server",
-      version: 3,
-      conflict: null,
-      save: false,
-    });
+    expect(reconcile(draft({ dirty: true, baseVersion: 1, code: "server" }), server)).toMatchObject(
+      {
+        code: "server",
+        version: 3,
+        conflict: null,
+        save: false,
+      },
+    );
   });
 
   it("dirty and older: the draft stays, the newer code is offered, nothing is saved", () => {
@@ -147,7 +151,10 @@ describe("reconcile: the opening rule", () => {
 
 describe("keys, reading and writing", () => {
   it("keys are per user, course and lesson, under the site's prefix", () => {
-    expect(deviceKeys("u1", "c", 2)).toEqual({ draft: "cc:draft:u1:c:2", console: "cc:console:u1:c:2" });
+    expect(deviceKeys("u1", "c", 2)).toEqual({
+      draft: "cc:draft:u1:c:2",
+      console: "cc:console:u1:c:2",
+    });
   });
 
   it("a draft is read back only in its own shape", () => {

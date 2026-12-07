@@ -97,11 +97,9 @@ export function LessonWorkspace(props: Props) {
       const at = editor.current?.selectionStart ?? 0;
       if (storage.current && !device.write(storage.current, keys.draft, sync.draft(at)))
         setStorageOff(true);
-      setConflict(sync.conflict);
+      setConflict(sync.now.conflict);
     },
   };
-  const latestTell = useRef(tell);
-  latestTell.current = tell;
   const ensure = () =>
     (runner.current ??= createRunner({
       harness: PY_HARNESS,
@@ -151,10 +149,11 @@ export function LessonWorkspace(props: Props) {
       setConflict(opening.conflict);
       if (opening.passed) pass();
       setCode(opening.code);
-      if (opening.cursor !== null) caret.current = { at: opening.cursor, text: opening.code };
+      caret.current = { at: opening.cursor, text: opening.code };
       if (opening.save) void sync.save(-1, opening.code, tell);
     }
-    const hide = () => document.hidden && sync.hide(latestTell.current);
+    // The first render's `tell` serves the listeners: what it calls does not change.
+    const hide = () => document.hidden && sync.hide(tell);
     const cleared = (event: StorageEvent) =>
       (event.key === device.CLEARED || (event.key === keys.draft && !event.newValue)) &&
       sync.stop();
@@ -173,7 +172,7 @@ export function LessonWorkspace(props: Props) {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("storage", cleared);
       window.removeEventListener("popstate", popped);
-      sync.leave(latestTell.current);
+      sync.leave(tell);
       runner.current?.dispose();
       runner.current = null;
     };
@@ -236,20 +235,21 @@ export function LessonWorkspace(props: Props) {
       { name: "program", code, mode: "run" as const },
       { name: "tests", code: found.tests, mode: "checks" as const },
     ];
-    let live: LiveOutput | undefined;
-    const outcome = outcomeOf(await python.run(parts, (out) => setShown((live = out))));
+    let shown: LiveOutput | undefined;
+    const outcome = outcomeOf(await python.run(parts, (out) => setShown((shown = out))));
     // A stopped run keeps what it printed with its sentence; after a crash there is none.
-    const kept =
-      outcome.kind === "result" ? outcome : /^(timeout|flood)$/.test(outcome.kind) ? live : null;
-    const shown = kept ? { stdout: kept.stdout, stderr: kept.stderr } : undefined;
-    setShown(shown);
+    if (outcome.kind === "result") setShown((shown = outcome));
+    else if (outcome.kind !== "timeout" && outcome.kind !== "flood") setShown((shown = undefined));
     // Nothing ran because Python cannot run here: which of the two, from the runner.
     const lost = final.current === "unsafe" ? "unsafe" : final.current === "failed" && "loadFailed";
     const why = outcome.kind === "unavailable" && lost;
-    const lines = why ? [{ key: why, tone: "bad" } as const] : consoleLines(outcome, found.testMessages);
+    const lines = why
+      ? [{ key: why, tone: "bad" } as const]
+      : consoleLines(outcome, found.testMessages);
     setLines(lines);
     // The last console output stays on the device with the draft (plan 4.4).
-    if (storage.current && !sync.stopped) device.write(storage.current, keys.console, { lines, shown });
+    if (storage.current && !sync.now.stopped)
+      device.write(storage.current, keys.console, { lines, shown });
     return outcome;
   }
 
@@ -330,7 +330,11 @@ export function LessonWorkspace(props: Props) {
       {/* Newer code from another tab or device, and a device that keeps no copy (plan 4.4). */}
       <div aria-live="polite" className="flex flex-col gap-3 text-sm">
         {conflict && (
-          <div role="group" aria-labelledby="conflict-line" className="flex flex-wrap items-center gap-3">
+          <div
+            role="group"
+            aria-labelledby="conflict-line"
+            className="flex flex-wrap items-center gap-3"
+          >
             <p id="conflict-line">{refusal("conflict")}</p>
             {([false, true] as const).map((keep) => (
               <Button
@@ -339,7 +343,7 @@ export function LessonWorkspace(props: Props) {
                 className="h-11 px-4"
                 onClick={() => {
                   sync.resolve(keep, tell);
-                  setCode(sync.text);
+                  setCode(sync.now.text);
                   runButton.current?.focus();
                 }}
               >

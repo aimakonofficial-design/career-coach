@@ -312,7 +312,7 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     await sync.save(0, "a", tell);
     await sync.save(0, "b", tell);
     expect(calls).toHaveLength(3);
-    expect(sync.conflict).toEqual({ code: "z", version: 4 });
+    expect(sync.now.conflict).toEqual({ code: "z", version: 4 });
     expect(notes).toEqual(["lesson.codeUnreached"]);
   });
 
@@ -324,7 +324,7 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     await sync.save(0, "b", tell);
     expect(calls).toHaveLength(2);
     expect(notes).toEqual(["lesson.codeUnreached"]);
-    expect(sync.conflict).toEqual({ code: "other device", version: 7 });
+    expect(sync.now.conflict).toEqual({ code: "other device", version: 7 });
     expect(changed()).toBeGreaterThan(0);
     sync.edit("c", tell);
     sync.hide(tell);
@@ -347,7 +347,7 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     await sync.save(0, "c", tell);
     expect(calls).toHaveLength(3);
     expect(calls[2]?.payload).toEqual({ code: "c", baseVersion: 2 });
-    expect(sync.conflict).toEqual({ code: "a", version: 5 });
+    expect(sync.now.conflict).toEqual({ code: "a", version: 5 });
     expect(notes).toEqual(["lesson.codeUnreached"]);
   });
 
@@ -363,12 +363,16 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     await sync.save(0, "b", tell);
     await sync.save(0, "c", tell);
     expect(calls).toHaveLength(3);
-    expect(sync.conflict).toBeNull();
+    expect(sync.now.conflict).toBeNull();
     expect(notes.slice(1)).toEqual(["refusal.conflict", "refusal.conflict"]);
   });
 
   it("a text is remembered from the moment it is sent, so the device knows it (L3): a save still on its way when the page goes", async () => {
-    const { request, calls } = fakeFetch(["hang", conflict("a", 3), { status: 200, body: { version: 4 } }]);
+    const { request, calls } = fakeFetch([
+      "hang",
+      conflict("a", 3),
+      { status: 200, body: { version: 4 } },
+    ]);
     const { tell } = teller();
     const sync = createLessonSync(BASE, 1, request);
     const first = sync.save(0, "a", tell);
@@ -387,12 +391,15 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
   });
 
   it("a 409 returning the very text sent (stored by another tab) is the page's own", async () => {
-    const { request, calls } = fakeFetch([conflict("same", 6), { status: 200, body: { version: 7 } }]);
+    const { request, calls } = fakeFetch([
+      conflict("same", 6),
+      { status: 200, body: { version: 7 } },
+    ]);
     const { tell } = teller();
     const sync = createLessonSync(BASE, 1, request);
     await sync.save(0, "same", tell);
     expect(calls.at(-1)?.payload).toEqual({ code: "same", baseVersion: 6 });
-    expect(sync.conflict).toBeNull();
+    expect(sync.now.conflict).toBeNull();
   });
 });
 
@@ -572,7 +579,7 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
       mine: [],
       passed: false,
     });
-    expect(sync.text).toBe("start");
+    expect(sync.now.text).toBe("start");
   });
 
   it("a change is kept on the device at once and saved SAVE_AFTER_MS after the last change", async () => {
@@ -619,20 +626,21 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     expect(calls[0]?.init.keepalive).toBe(true);
   });
 
-  it("leaving with a save waiting sends it now; the device knows the text went out", async () => {
+  it("leaving with a save waiting sends it now, and nothing is kept after", async () => {
     const { request, calls } = fakeFetch([{ status: 200, body: { version: 3 } }]);
     const { tell, stored, changed } = teller();
     const sync = createLessonSync(BASE, 2, request, "start");
     sync.edit("a", tell);
     const before = changed();
     sync.leave(tell);
-    expect(changed()).toBe(before + 1);
-    expect(sync.draft(0).mine).toEqual(["a"]);
     await settle();
     expect(calls.map((call) => call.payload)).toEqual([{ code: "a", baseVersion: 2 }]);
     expect(calls[0]?.init.keepalive).toBe(false);
     expect(stored()).toBe(1);
-    expect(changed()).toBe(before + 1);
+    expect(changed()).toBe(before);
+    sync.leave(tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
   });
 
   it("opens with the device's record: version, text, the texts sent and a waiting conflict", async () => {
@@ -645,7 +653,7 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
         { code: "theirs", version: 4 },
       ),
     );
-    expect(sync.conflict).toEqual({ code: "theirs", version: 4 });
+    expect(sync.now.conflict).toEqual({ code: "theirs", version: 4 });
     expect(sync.draft(3)).toEqual({
       code: "mine",
       baseVersion: 1,
@@ -660,18 +668,20 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
   });
 
   it("Use it: the newer code and its version, nothing saved", async () => {
-    const { request, calls } = fakeFetch([{ status: 409, body: { error: "conflict", code: "theirs", version: 4 } }]);
+    const { request, calls } = fakeFetch([
+      { status: 409, body: { error: "conflict", code: "theirs", version: 4 } },
+    ]);
     const { tell } = teller();
     const sync = createLessonSync(BASE, 1, request, "start");
     await sync.save(0, "mine", tell);
     sync.resolve(false, tell);
-    expect(sync.conflict).toBeNull();
-    expect(sync.text).toBe("theirs");
+    expect(sync.now.conflict).toBeNull();
+    expect(sync.now.text).toBe("theirs");
     expect(sync.draft(0)).toMatchObject({ code: "theirs", baseVersion: 4, dirty: false });
     await settle(SAVE_AFTER_MS);
     expect(calls).toHaveLength(1);
     sync.resolve(false, tell);
-    expect(sync.text).toBe("theirs");
+    expect(sync.now.text).toBe("theirs");
   });
 
   it("Keep mine: the learner's text saved from the newer version", async () => {
@@ -711,7 +721,7 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     const sync = createLessonSync(BASE, 1, request, "start");
     sync.edit("a", tell);
     sync.stop();
-    expect(sync.stopped).toBe(true);
+    expect(sync.now.stopped).toBe(true);
     sync.edit("ab", tell);
     sync.hide(tell);
     await sync.save(0, "ab", tell);
