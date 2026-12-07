@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { grant, signIn, testEmail } from "./helpers";
+import { editorText, grant, replaceCode, signIn, testEmail } from "./helpers";
 
 // qa's M1 on #154 and issue #157: the browser's Back shows a page from the client router's
 // cache, as it was rendered before. Once the server confirms a save or records a pass, the
@@ -23,7 +23,7 @@ async function learner(page: Page, name: string) {
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string) {
-  await editor(page).fill(code);
+  await replaceCode(editor(page), code);
   const before = Number(await consoleBox(page).getAttribute("data-runs"));
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(consoleBox(page)).toHaveAttribute("data-runs", String(before + 1), {
@@ -47,7 +47,7 @@ test("after a pass, Back to the course page shows the new count, marks and Conti
     page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
   ).toBeVisible();
   // The lesson page keeps what the learner sees: the code and the done card stay.
-  await expect(editor(page)).toHaveValue(RIGHT);
+  await expect.poll(() => editorText(page)).toBe(RIGHT);
 
   await page.goBack();
   await expect(page).toHaveURL(/\/lessons\/1$/);
@@ -77,7 +77,7 @@ test("issue #157: after a Run saves the code, Next and Back show the saved code,
   await expect(page).toHaveURL(/\/lessons\/3$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/lessons\/2$/);
-  await expect(editor(page)).toHaveValue(WRONG);
+  await expect.poll(() => editorText(page)).toBe(WRONG);
   await run(page, RIGHT);
   await expect(
     page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
