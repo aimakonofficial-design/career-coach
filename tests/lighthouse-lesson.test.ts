@@ -206,28 +206,37 @@ describe("which page was audited", () => {
   it("judges each address's scores as Lighthouse CI does: the best run must reach 0.9", () => {
     const url = expected[0]!.url;
     const page = { ...expected[0]!, runs: 2 };
-    const runs = (...performance: (number | null | undefined)[]) =>
+    const runs = (...performance: unknown[]) =>
       performance.map((score) => ({
         ...report(url, page.title),
         categories: {
           accessibility: { score: 1 },
           ...(score === undefined ? {} : { performance: { score } }),
         },
-      }));
+      })) as Parameters<typeof auditProblems>[0];
     expect(auditProblems(runs(0.88, 0.93), [page], SINCE)).toEqual([]);
     expect(auditProblems(runs(0.93, 0.88), [page], SINCE)).toEqual([]);
     expect(auditProblems(runs(0.9, 0.9), [page], SINCE)).toEqual([]);
     expect(auditProblems(runs(0.88, 0.89), [page], SINCE)).toEqual([
-      `${url}: performance 0.88,0.89, best < 0.9`,
+      `${url}: performance 0.88, 0.89: the best run, 0.89, is under 0.9`,
     ]);
     // A run with no score is left out, as Lighthouse CI leaves it out; none at all fails.
     expect(auditProblems(runs(null, 0.95), [page], SINCE)).toEqual([]);
     expect(auditProblems(runs(null, null), [page], SINCE)).toEqual([
-      `${url}: performance -,-, best < 0.9`,
+      `${url}: performance none, none: no run has a performance score`,
     ]);
     // A run without the category fails, as it fails Lighthouse CI's assertion.
     expect(auditProblems(runs(undefined, 0.99), [page], SINCE)).toEqual([
-      `${url}: performance -,0.99, best < 0.9`,
+      `${url}: performance missing, 0.99: run 1 has no performance category`,
+    ]);
+    // Every reason that holds is given, each on its own line.
+    expect(auditProblems(runs(undefined, null), [page], SINCE)).toEqual([
+      `${url}: performance missing, none: run 1 has no performance category`,
+      `${url}: performance missing, none: no run has a performance score`,
+    ]);
+    expect(auditProblems(runs(0.5, undefined), [page], SINCE)).toEqual([
+      `${url}: performance 0.5, missing: run 2 has no performance category`,
+      `${url}: performance 0.5, missing: the best run, 0.5, is under 0.9`,
     ]);
     // One run missing fails on the count, whatever the other scored.
     expect(auditProblems(runs(0.99), [page], SINCE)).toEqual([`${url}: 1 reports, not 2`]);
@@ -237,8 +246,37 @@ describe("which page was audited", () => {
       categories: { ...run.categories, accessibility: { score: 0.85 } },
     }));
     expect(auditProblems(blind, [page], SINCE)).toEqual([
-      `${url}: accessibility 0.85,0.85, best < 0.9`,
+      `${url}: accessibility 0.85, 0.85: the best run, 0.85, is under 0.9`,
     ]);
+  });
+
+  it("passes and fails on exactly the scores the earlier rule did (only the messages changed)", () => {
+    const url = expected[0]!.url;
+    // The rule as it stood before the messages were split (merged in #127), unchanged.
+    const before = (scores: unknown[]) => {
+      const best = Math.max(...scores.filter((score): score is number => Number.isFinite(score)));
+      return scores.length > 0 && (scores.includes(undefined) || !(best >= MIN_SCORE));
+    };
+    const values = [undefined, null, "0.95", 0, 0.5, 0.89, 0.9, 0.91, 1];
+    const combos: unknown[][] = [[]];
+    for (let size = 1; size <= 3; size++) {
+      for (const combo of combos.filter((c) => c.length === size - 1)) {
+        for (const value of values) combos.push([...combo, value]);
+      }
+    }
+    expect(combos).toHaveLength(1 + 9 + 81 + 729);
+    for (const scores of combos) {
+      const reports = scores.map((score) => ({
+        ...report(url, expected[0]!.title),
+        categories: {
+          accessibility: { score: 1 },
+          ...(score === undefined ? {} : { performance: { score } }),
+        },
+      })) as Parameters<typeof auditProblems>[0];
+      const page = { ...expected[0]!, runs: scores.length };
+      const fails = auditProblems(reports, [page], SINCE).some((p) => p.includes("performance"));
+      expect([scores, fails]).toEqual([scores, before(scores)]);
+    }
   });
 
   it("fails on a report made before this run, or with no time", () => {
@@ -401,7 +439,10 @@ describe("the step", () => {
             mainDocumentUrl: url,
             fetchTime: at,
             categories: { performance: { score: performance }, accessibility: { score: 1 } },
-            audits: { [TITLE_AUDIT]: { details: { title } } },
+            audits: {
+              [TITLE_AUDIT]: { details: { title } },
+              "total-blocking-time": { numericValue: 120.4 + i * 100 + run },
+            },
           }),
         );
       }
@@ -467,9 +508,76 @@ describe("the step", () => {
     expect(result.problems).toEqual([]);
     expect(result.envs).toEqual([{ PATH: "/bin", [TOKEN_VARIABLE]: result.token }]);
     expect(result.token).toMatch(/^[0-9a-f]{64}$/);
-    expect(result.written).toBe("Done running autorun.\n");
+    expect(result.written).toBe(`Done running autorun.\n${scores(0.99)}`);
     expect(removed(result.statements)).toBe(2);
     expect(result.signals.listenerCount("SIGINT")).toBe(0);
+  });
+
+  /** What the step prints after a run that left goodReports(dir, _, performance). */
+  const scores = (performance: number) => {
+    const [en, ru] = expectedPages(root, lesson).map(({ url }) => url);
+    return [
+      `Lighthouse scores on the lesson pages (each address passes when its best run reaches ${MIN_SCORE} in both):`,
+      `${en} run 1: performance ${performance}, accessibility 1, Total Blocking Time 120 ms`,
+      `${en} run 2: performance ${performance}, accessibility 1, Total Blocking Time 121 ms`,
+      `${en} best: performance ${performance}, accessibility 1`,
+      `${ru} run 1: performance ${performance}, accessibility 1, Total Blocking Time 220 ms`,
+      `${ru} run 2: performance ${performance}, accessibility 1, Total Blocking Time 221 ms`,
+      `${ru} best: performance ${performance}, accessibility 1`,
+      "",
+    ].join("\n");
+  };
+
+  it("prints every run's scores and each address's best, on a failure too", async () => {
+    const low = await step((child, _env, dir) => {
+      goodReports(dir, undefined, 0.62);
+      child.emit("close", 0, null);
+    });
+    expect(low.written).toBe(scores(0.62));
+    expect(low.problems).toHaveLength(2);
+    // A missing report, category or time is printed as such; the best is of the finite scores.
+    const odd = await step((child, _env, dir) => {
+      goodReports(dir);
+      const file = path.join(dir, REPORTS, "lhr-01.json");
+      const run = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      writeFileSync(file, JSON.stringify({ ...run, categories: { performance: { score: null } } }));
+      for (const name of ["lhr-10.json", "lhr-11.json"]) rmSync(path.join(dir, REPORTS, name));
+      child.emit("close", 0, null);
+    });
+    const [en, ru] = expectedPages(root, lesson).map(({ url }) => url);
+    expect(odd.written.split("\n").slice(1)).toEqual([
+      `${en} run 1: performance 0.99, accessibility 1, Total Blocking Time 120 ms`,
+      `${en} run 2: performance none, accessibility missing, Total Blocking Time 121 ms`,
+      `${en} best: performance 0.99, accessibility 1`,
+      `${ru}: no reports`,
+      "",
+    ]);
+  });
+
+  it("never prints the token with the scores, wherever a report holds it", async () => {
+    const result = await step((child, env, dir) => {
+      goodReports(dir);
+      const token = String(env[TOKEN_VARIABLE]);
+      const file = path.join(dir, REPORTS, "lhr-00.json");
+      const run = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...run,
+          categories: { performance: { score: token }, accessibility: { score: `${token}` } },
+          audits: { ...(run.audits as object), "total-blocking-time": { numericValue: token } },
+        }),
+      );
+      const extra = { ...run, requestedUrl: `${String(run.requestedUrl)}?${token}` };
+      writeFileSync(path.join(dir, REPORTS, "lhr-99.json"), JSON.stringify(extra));
+      child.emit("close", 0, null);
+    });
+    expect(result.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.written).toContain(
+      "run 1: performance none, accessibility none, Total Blocking Time none",
+    );
+    expect(result.written).not.toContain(result.token);
+    expect(JSON.stringify(result.problems)).not.toContain(result.token);
   });
 
   it("fails on the scores itself when Lighthouse CI passes (its assertions matching no address)", async () => {
@@ -478,7 +586,9 @@ describe("the step", () => {
       child.emit("close", 0, null);
     });
     expect(result.problems).toEqual(
-      expectedPages(root, lesson).map(({ url }) => `${url}: performance 0.62,0.62, best < 0.9`),
+      expectedPages(root, lesson).map(
+        ({ url }) => `${url}: performance 0.62, 0.62: the best run, 0.62, is under 0.9`,
+      ),
     );
   });
 
@@ -514,7 +624,7 @@ describe("the step", () => {
       "the session token was in Lighthouse CI's output",
       "the session token is in flags.json",
     ]);
-    expect(result.written).toBe("cookie [session token]\n");
+    expect(result.written).toBe(`cookie [session token]\n${scores(0.99)}`);
     expect(result.written).not.toContain(result.token);
   });
 

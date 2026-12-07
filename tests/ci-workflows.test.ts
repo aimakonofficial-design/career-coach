@@ -50,6 +50,22 @@ describe("workflows that install dependencies", () => {
   });
 });
 
+describe("checkouts in CI (issue #129)", () => {
+  // No step in ci.yml fetches, pushes or otherwise uses git credentials after its checkout,
+  // and some run code from outside the lockfile (`pnpm dlx`): the job token stays off disk.
+  it("leave no job token in .git/config", () => {
+    const ci = workflows.find(({ name }) => name === "ci.yml")!.text;
+    const checkouts = jobs(ci).flatMap(({ id, body }) =>
+      body
+        .split(/^(?= {6}- )/m)
+        .filter((step) => step.includes("uses: actions/checkout@"))
+        .map((step) => ({ id, kept: !/persist-credentials: false\b/.test(step) })),
+    );
+    expect(checkouts.length).toBeGreaterThanOrEqual(9);
+    expect(checkouts.filter(({ kept }) => kept).map(({ id }) => id)).toEqual([]);
+  });
+});
+
 /** The text of every `run:` of a job: its inline value, or the block indented under it. */
 function runBlocks(body: string): string[] {
   const lines = body.split("\n");
