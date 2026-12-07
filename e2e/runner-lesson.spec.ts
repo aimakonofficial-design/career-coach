@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { grant, signIn, testEmail } from "./helpers";
+import { grant, replaceCode, signIn, testEmail } from "./helpers";
 
 // The lesson in every engine (qa and the reviewer on #131): named `runner-*` so that the
 // Firefox and WebKit projects run it as well as desktop and mobile, and pinned in
@@ -14,7 +14,7 @@ const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact:
 const verdict = (page: Page) => page.locator("[data-verdict]");
 
 async function run(page: Page, code: string) {
-  await page.getByRole("textbox", { name: "Your code" }).fill(code);
+  await replaceCode(page.getByRole("textbox", { name: "Your code" }), code);
   const console = page.getByTestId("console");
   const before = Number(await console.getAttribute("data-runs"));
   await runButton(page).click();

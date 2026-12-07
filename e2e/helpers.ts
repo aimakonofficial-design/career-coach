@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { MAGIC_LINK_DIR, RUN_ID } from "../playwright.config";
 import { withTestDatabase } from "./database";
 
@@ -92,4 +92,16 @@ export function editorText(page: Page): Promise<string> {
     const lines = document.querySelectorAll("[data-editor=code] .cm-line");
     return Array.from(lines, (line) => line.textContent).join("\n");
   });
+}
+
+/**
+ * Replaces the text in the lesson editor (the textarea or CodeMirror) as a learner does, with
+ * select-all and a paste. Not `fill`: with a phone's user agent CodeMirror puts its own
+ * selection back when it gets the focus, after the select-all that `fill` makes, and the text
+ * was added at the caret instead (@codemirror/view 6.44).
+ */
+export async function replaceCode(box: Locator, code: string) {
+  await box.press("ControlOrMeta+A");
+  if (code) await box.page().keyboard.insertText(code);
+  else await box.press("Delete");
 }

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { editorText, grant, signIn, testEmail } from "./helpers";
+import { editorText, grant, replaceCode, signIn, testEmail } from "./helpers";
 
 // Plan for Phase 2, item L1 (sections 7.1, 7.2 and 8): the lesson's editor, Run, console,
 // verdict and completion, on Course 1 as it is, on a desktop and on a phone.
@@ -29,7 +29,7 @@ async function signedIn(page: Page, name: string) {
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string | null) {
-  if (code !== null) await editor(page).fill(code);
+  if (code !== null) await replaceCode(editor(page), code);
   const before = Number(await consoleBox(page).getAttribute("data-runs"));
   await runButton(page).click();
   await expect(consoleBox(page)).toHaveAttribute("data-runs", String(before + 1), {
@@ -857,7 +857,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
       await route.fallback();
     });
     await page.goto(lessonPath(2));
-    await editor(page).fill(RIGHT);
+    await replaceCode(editor(page), RIGHT);
     await runButton(page).click();
     await expect(verdict(page)).toContainText(
       "Loading Python… (the first time, about 6 MB is downloaded)",
@@ -1019,7 +1019,8 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     await page.goto(lessonPath(2));
     await expect(runButton(page)).toBeEnabled();
     await editor(page).click();
-    await page.keyboard.press("Tab");
+    // Tab indents in the editor; Esc leaves it for Run (plan item L2, section 4.3).
+    await page.keyboard.press("Escape");
     await expect(runButton(page)).toBeFocused();
     const outline = () =>
       runButton(page).evaluate((element) => {
@@ -1042,7 +1043,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     });
     expect(first).toEqual({ color: foreground, width: "2px", focused: true });
     // While a Run is in flight Run keeps the focus, disabled, and its outline is not faded.
-    await editor(page).fill("import time\ntime.sleep(3)\n");
+    await replaceCode(editor(page), "import time\ntime.sleep(3)\n");
     await runButton(page).focus();
     await page.keyboard.press("Enter");
     await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
@@ -1065,10 +1066,10 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     await expect.poll(box).toEqual({ background, border: strong, width: "1px" });
     await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 60_000 });
     // After a pass Run's 2px --foreground border wins, also while it is disabled.
-    await editor(page).fill(RIGHT);
+    await replaceCode(editor(page), RIGHT);
     await runButton(page).click();
     await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed", { timeout: 90_000 });
-    await editor(page).fill(`import time\ntime.sleep(3)\n${RIGHT}`);
+    await replaceCode(editor(page), `import time\ntime.sleep(3)\n${RIGHT}`);
     await runButton(page).click();
     await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
     await expect.poll(box).toEqual({ background, border: foreground, width: "2px" });
@@ -1080,7 +1081,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     test.setTimeout(180_000);
     await signedIn(page, `ru-plural-${testInfo.project.name}`);
     await page.goto(lessonPath(2, "ru"));
-    await page.getByRole("textbox", { name: "Ваш код" }).fill(RIGHT);
+    await replaceCode(page.getByRole("textbox", { name: "Ваш код" }), RIGHT);
     await page.getByRole("button", { name: "Запустить", exact: true }).click();
     await expect(verdict(page)).toHaveText("✓ Пройдено 5 проверок из 5", { timeout: 90_000 });
   });
