@@ -959,9 +959,13 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       candidates.push(`${base}/index.ts`, `${base}/index.tsx`);
       return candidates.find(exists) ?? null;
     };
-    /** Every file a client component reaches, with the chain that reached it. */
+    /**
+     * Every file a client component reaches, with the chain that reached it, and every chain
+     * that ends in an import whose target cannot be read (`import(name)`): it could be anything.
+     */
     const reached = (files: Map<string, string>) => {
       const chains = new Map<string, string[]>();
+      const computed: string[] = [];
       const roots = [...files].filter(([, source]) => /^\s*["']use client["'];?/m.test(source));
       const queue = roots.map(([name]) => [name]);
       while (queue.length > 0) {
@@ -970,16 +974,25 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
         if (chains.has(name)) continue;
         chains.set(name, chain);
         for (const specifier of moduleSpecifiers(name, files.get(name) ?? "")) {
-          const next = specifier && resolve(name, specifier, (candidate) => files.has(candidate));
+          if (specifier === null) {
+            computed.push([...chain, "(computed import)"].join(" -> "));
+            continue;
+          }
+          const next = resolve(name, specifier, (candidate) => files.has(candidate));
           if (next && !chains.has(next)) queue.push([...chain, next]);
         }
       }
-      return { roots: roots.length, chains };
+      return { roots: roots.length, chains, computed };
     };
-    const intoServer = (files: Map<string, string>) =>
-      [...reached(files).chains.entries()]
-        .filter(([name]) => name.startsWith("server/"))
-        .map(([, chain]) => chain.join(" -> "));
+    const intoServer = (files: Map<string, string>) => {
+      const { chains, computed } = reached(files);
+      return [
+        ...[...chains.entries()]
+          .filter(([name]) => name.startsWith("server/"))
+          .map(([, chain]) => chain.join(" -> ")),
+        ...computed,
+      ];
+    };
 
     const tree = new Map(
       sources(src)
@@ -1002,6 +1015,13 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
         "components/a.tsx -> lib/b.ts -> server/guard.ts",
       ]);
     }
+    // A computed import anywhere on a chain is an offender: its target cannot be checked.
+    const computed = new Map([
+      ["components/a.tsx", '"use client";\nimport { b } from "@/lib/b";'],
+      ["lib/b.ts", 'const name = "@/server/guard";\nexport const b = () => import(name);'],
+      ["server/guard.ts", "export const guard = 1;"],
+    ]);
+    expect(intoServer(computed)).toEqual(["components/a.tsx -> lib/b.ts -> (computed import)"]);
   });
 
   it("no client component imports anything from src/server; the page hands it the actions (L1, security condition 9)", () => {

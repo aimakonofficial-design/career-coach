@@ -31,8 +31,6 @@ type Tests = { tests: string; testMessages: Record<string, string> };
 
 /** How long a save or a report may take: then it is aborted, and the learner told. */
 const WAIT_MS = 8_000;
-/** How many unanswered saves are remembered (plan 7.1). */
-const UNCONFIRMED_KEPT = 5;
 /** A POST's answer, or why none came. */
 type Sent = { ok: boolean; body: { [key: string]: unknown } } | "unreached" | "unanswered";
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
@@ -197,9 +195,10 @@ export function LessonWorkspace(props: Props) {
       }
       if (gone.current) return;
       if (typeof answer === "string") {
-        // Kept once each, and only the last few: the server holds at most the latest.
+        // Each text kept once, and none dropped: every unanswered save went out from the same
+        // version, so the one the server stored can be any of them, the oldest included.
         if (!unconfirmed.current.includes(text))
-          unconfirmed.current = [...unconfirmed.current, text].slice(-UNCONFIRMED_KEPT);
+          unconfirmed.current = [...unconfirmed.current, text];
         return note(id, t(answer === "unreached" ? "codeUnreached" : "codeUnsaved"));
       }
       if (answer.ok && typeof answer.body.version === "number") {
@@ -274,7 +273,6 @@ export function LessonWorkspace(props: Props) {
   }
 
   const [head, ...rest] = lines;
-  // On the pane's --muted surface: --subtle-foreground, since --muted-foreground fails AA.
   // Section titles of the lesson panes (tokens.md 2.2), as on the rest of the page.
   const heading = "text-foreground text-base font-bold";
   // tokens.md 2.5: a 2px --foreground outline, 2px away.
@@ -344,9 +342,12 @@ export function LessonWorkspace(props: Props) {
           variant={passed ? "outline" : "default"}
           // After a pass Run is the prototype's .btn-run: a 2px --foreground outline.
           className={cn(
-            // Dimmed by colour, not opacity, so the focus outline keeps its full strength.
-            "aria-disabled:bg-muted aria-disabled:text-muted-foreground h-11 self-start px-6 font-semibold",
-            passed && "border-foreground border-2",
+            // Disabled: a white button with a visible edge, dimmed by colour, not opacity, so it
+            // keeps its shape on the grey pane and the focus outline keeps its full strength.
+            "aria-disabled:bg-background aria-disabled:text-muted-foreground h-11 self-start px-6 font-semibold",
+            passed
+              ? "border-foreground aria-disabled:border-foreground border-2"
+              : "aria-disabled:border-border-strong",
           )}
           onClick={run}
           disabled={waiting || !hydrated}

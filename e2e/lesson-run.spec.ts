@@ -940,6 +940,39 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     await expect(editor(page)).toHaveValue(RIGHT);
   });
 
+  test("six saves without an answer, the first of them stored: the next answered Run still takes the stored one's version (review of #137)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = await signedIn(page, `save-six-unanswered-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await run(page, "x = 0\n");
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
+    let k = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || !request.url().endsWith("/code")) return route.fallback();
+      k += 1;
+      if (k > 6) return route.fallback();
+      // The first reaches the server and is stored, its answer never reaches the page;
+      // the next five never reach the server. All six went out from the same version.
+      if (k > 1) return route.abort();
+      await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      await route.abort().catch(() => undefined);
+    });
+    for (const n of [1, 2, 3, 4, 5, 6]) await run(page, `x = ${n}\n`);
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 1\n");
+    await expect.poll(() => k, { timeout: 30_000 }).toBe(6);
+    await expect(page.locator("[data-notes]")).toContainText(CODE_UNREACHED, { timeout: 12_000 });
+    await run(page, RIGHT);
+    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
+    await expect(page.locator("[data-notes]")).not.toContainText("another device");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+    await expect(editor(page)).toHaveValue(RIGHT);
+  });
+
   test("error output is labelled, not told apart by colour alone; the tests-fetch sentence is in the console's colour for errors", async ({
     page,
   }, testInfo) => {
@@ -985,9 +1018,36 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
       .poll(() => runButton(page).evaluate((element) => getComputedStyle(element).outlineColor))
       .toBe(foreground);
     // While a Run is in flight Run keeps the focus, disabled, and its outline is not faded.
+    await editor(page).fill("import time\ntime.sleep(3)\n");
+    await runButton(page).focus();
     await page.keyboard.press("Enter");
     await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
     expect(await outline()).toEqual({ style: "solid", width: "2px", opacity: "1" });
+    // Disabled, it is a white button with a visible edge on the grey pane (review of #137),
+    // and a pointer over it does not take the filled button's hover colour.
+    const box = () =>
+      runButton(page).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          background: style.backgroundColor,
+          border: style.borderTopColor,
+          width: style.borderTopWidth,
+        };
+      });
+    const background = await token(page, "--background");
+    const strong = await token(page, "--border-strong");
+    await expect.poll(box).toEqual({ background, border: strong, width: "1px" });
+    await runButton(page).hover();
+    await expect.poll(box).toEqual({ background, border: strong, width: "1px" });
+    await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 60_000 });
+    // After a pass Run's 2px --foreground border wins, also while it is disabled.
+    await editor(page).fill(RIGHT);
+    await runButton(page).click();
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed", { timeout: 90_000 });
+    await editor(page).fill(`import time\ntime.sleep(3)\n${RIGHT}`);
+    await runButton(page).click();
+    await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+    await expect.poll(box).toEqual({ background, border: foreground, width: "2px" });
   });
 
   test("in Russian, five passed checks read 'Пройдено 5 проверок из 5' (W2)", async ({
