@@ -590,7 +590,7 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     ["runner-webkit", "Desktop Safari"],
   ]) {
     const project = new RegExp(
-      `name: "${name}",\\s*testMatch: RUNNER_SPECS,\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\},\\s*testIgnore: FIXTURE_SPECS,\\s*\\}`,
+      `\\{\\s*name: "${name}",\\s*testMatch: RUNNER_SPECS,\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\},\\s*testIgnore: FIXTURE_SPECS,\\s*\\}`,
     );
     if (!runnerSpecs || !project.test(config))
       problems.push(`${name}: not a ${device} project limited to the runner's specs`);
