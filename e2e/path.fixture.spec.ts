@@ -5,7 +5,7 @@ import { grant, passQuiz, signIn, testEmail } from "./helpers";
 // Plan item T2b on the fixture server, which runs with `course-locks` on: a locked course on
 // the path that has lessons (none of the real content's locked courses has any), its total
 // from the content and no count of its own; then the first course's pass opens it. The
-// fixture track has one part and two courses, each of three lessons.
+// fixture track has one part and two courses, of four and three lessons.
 const first = "w01-fixture-first";
 const second = "w02-fixture-second";
 
@@ -31,7 +31,7 @@ test("a locked course with lessons shows the lock, Test out available and its to
       .evaluateAll((all) => all.map((d) => (d as HTMLDetailsElement).open)),
   ).toEqual([true]);
   await expect(row(page, first)).toContainText("Active");
-  await expect(row(page, first)).toContainText("3 lessons");
+  await expect(row(page, first)).toContainText("4 lessons");
   await expect(row(page, second)).toContainText("Locked");
   await expect(row(page, second)).toContainText("Test out available");
   await expect(row(page, second)).toContainText("3 lessons");
