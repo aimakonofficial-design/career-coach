@@ -14,6 +14,8 @@ export type Tell = {
   note: (text: string) => void;
   /** The server recorded a pass; `latest` when it was the latest Run's. */
   completed: (latest: boolean) => void;
+  /** The server confirmed a save or recorded a pass: pages cached before it are out of date. */
+  stored: () => void;
 };
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -118,6 +120,7 @@ export function createLessonSync(
           unconfirmed = [];
           answer = await sync.send("code", { code: text, baseVersion: version });
         }
+        if (typeof answer !== "string" && answer.ok) tell.stored();
         if (gone) return;
         if (typeof answer === "string") {
           // Each text kept once, and none dropped: every unanswered save went out from the
@@ -148,6 +151,9 @@ export function createLessonSync(
       const sent = runReport(outcome);
       if (!sent) return;
       const answer = await sync.send("run", sent);
+      const recorded =
+        typeof answer !== "string" && answer.ok && answer.body.status === "completed";
+      if (sent.passed && recorded) tell.stored();
       if (gone) return;
       if (typeof answer === "string") return sync.note(id, tell.lesson(answer), tell);
       if (!answer.ok) return sync.note(id, tell.refusal(answer.body.error), tell);
