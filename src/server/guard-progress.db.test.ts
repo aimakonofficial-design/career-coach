@@ -65,6 +65,11 @@ describe("the progress repositories a handler gets from the guard, against a rea
         lessonState: async () => null,
         courseState: async () => null,
         lessonsLocale: () => null,
+        pathState: async () => ({
+          tracks: [],
+          target: { kind: "path" },
+          because: { kind: "no-enrolment" },
+        }),
       }),
       report: (error) => void reported.push(error),
     })(

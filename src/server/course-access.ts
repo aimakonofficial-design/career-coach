@@ -8,7 +8,15 @@ import { content } from "./content";
 import { db } from "./db";
 import { contentFingerprints } from "./fingerprints";
 import { isEnabled } from "./flags";
-import { courseProgress, lockOf, type CourseProgress, type Lock } from "./progress";
+import {
+  courseProgress,
+  expandedParts,
+  lockOf,
+  resumeTarget,
+  type CourseProgress,
+  type Lock,
+  type ResumeCase,
+} from "./progress";
 import { gradeQuiz, quizQuestion, type GradedQuiz, type QuizQuestion } from "./quiz";
 import { enrollmentsRepo } from "./repositories/enrollments";
 import { lessonProgressRepo } from "./repositories/lesson-progress";
@@ -93,6 +101,53 @@ export type CourseAccess = {
    * when there are no lessons or the user may not open the course (security S1 on #154).
    */
   lessonsLocale(locale: ContentLocale, id: string): ContentLocale | null;
+  /**
+   * Everything the path page shows of this user's tracks and progress (plan item T2a; the
+   * architect's ruling on #160, 8.2): facts only, no chip name or string, no fingerprint, no
+   * lesson body. The open courses are worked out first (enrolled, in the content, not
+   * locked), and the learner's rows and passes are read for those and no others, in one
+   * query each: five queries a call, however many courses (three with nothing open, two
+   * with no enrolment).
+   */
+  pathState(locale: ContentLocale): Promise<PathState>;
+};
+
+export type PathCourse = {
+  id: string;
+  week: number;
+  title: string;
+  /** The language the title is really in. */
+  titleLocale: ContentLocale;
+  lock: Lock | null;
+  /** Null for a locked course. */
+  finished: CourseProgress["finished"];
+  /** Lessons in the content; 0 when there are none. Content, so also for a locked course. */
+  total: number;
+  /** Lessons completed (a re-check included); null for a locked course, whose rows are not read. */
+  done: number | null;
+  /** The learner has a lesson row in it; false for a locked course. */
+  started: boolean;
+  /** The course the resume target is in; one row of the page at most. */
+  current: boolean;
+};
+
+export type PathState = {
+  tracks: {
+    id: string;
+    title: string;
+    parts: {
+      id: string;
+      title: string;
+      courseCount: number;
+      open: boolean;
+      courses: PathCourse[];
+    }[];
+  }[];
+  target:
+    | { kind: "lesson"; courseId: string; n: number; title: string; titleLocale: ContentLocale }
+    | { kind: "course"; courseId: string }
+    | { kind: "path" };
+  because: ResumeCase;
 };
 
 export type LessonState = {
@@ -134,7 +189,12 @@ type Deps = {
   /** The `course-locks` flag. */
   locksOn(): boolean;
   /** This user's lesson rows; read only when a page asks for a lesson's state. */
-  progress(): Pick<ReturnType<typeof lessonProgressRepo>, "get" | "completedCounts" | "forCourse">;
+  progress(): Pick<
+    ReturnType<typeof lessonProgressRepo>,
+    "get" | "completedCounts" | "forCourse" | "forCourses"
+  >;
+  /** This user's newest quiz pass among the named courses. */
+  latestPass: ReturnType<typeof quizAttemptsRepo>["latestPass"];
 };
 
 /**
@@ -149,11 +209,13 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
   let may: (courseId: string) => boolean = () => false;
   /** Each enrolled track's courses, phases in order. */
   const orders: string[][] = [];
+  let enrolled: string[] = [];
   if (role === "admin") {
     may = () => true;
   } else if (role !== null) {
     const open = new Set<string>();
-    for (const trackId of await deps.trackIds()) {
+    enrolled = await deps.trackIds();
+    for (const trackId of enrolled) {
       // An enrolment is the permission, so internal tracks count here.
       const track = store.getTrack(trackId, { internal: true });
       const courses = (track?.phases ?? []).flatMap((phase) => phase.courses);
@@ -163,6 +225,16 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
     may = (courseId) => open.has(courseId);
   }
   const exists = (id: string) => store.getCourse("en", id) !== null;
+  // A course the content no longer has (a retired one) is skipped: it neither blocks the
+  // course after it nor opens it. Worked out once per access object (security S1 on #161).
+  let present: string[][] | undefined;
+  const lockFacts = (done: ReadonlySet<string>) => ({
+    admin: role === "admin",
+    planLocked: false, // Phases 3 and 4: from the plan alone, never from progress.
+    locksOn: deps.locksOn(),
+    tracks: (present ??= orders.map((courses) => courses.filter(exists))),
+    done,
+  });
   const doneCourseIds = (passed: readonly string[]) =>
     [...new Set(passed)].filter((id) => may(id) && exists(id));
   let done: Promise<ReadonlySet<string>> | undefined;
@@ -220,18 +292,9 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
     doneCourseIds,
     async lockOf(courseId) {
       if (!may(courseId) || !exists(courseId)) return null;
-      const admin = role === "admin";
-      const locksOn = deps.locksOn();
-      return lockOf(courseId, {
-        admin,
-        planLocked: false, // Phases 3 and 4: from the plan alone, never from progress.
-        locksOn,
-        // A course the content no longer has (a retired one) is skipped: it neither
-        // blocks the course after it nor opens it.
-        tracks: orders.map((courses) => courses.filter(exists)),
-        // Read only when it can matter, so that the flag off reads nothing.
-        done: admin || !locksOn ? new Set() : await doneSet(),
-      });
+      // The passes are read only when they can matter, so that the flag off reads nothing.
+      const reads = role !== "admin" && deps.locksOn();
+      return lockOf(courseId, lockFacts(reads ? await doneSet() : new Set()));
     },
     async lessonState(courseId, n) {
       if (!may(courseId) || !exists(courseId) || (await access.lockOf(courseId))) return null;
@@ -255,6 +318,92 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
       const [rows, passed] = await Promise.all([deps.progress().forCourse(courseId), doneSet()]);
       return courseProgress(lessons, rows, passed.has(courseId));
     },
+    async pathState(locale) {
+      // An admin opens every course; their path is still the tracks they are enrolled in.
+      const trackIds = role === "admin" ? await deps.trackIds() : enrolled;
+      const tracks = trackIds.flatMap((id) => store.getTrack(id, { internal: true }) ?? []);
+      const listed = new Set(tracks.flatMap((t) => t.phases.flatMap((p) => p.courses)));
+      const ids = [...listed].filter((id) => may(id) && exists(id));
+      const known = new Set(ids);
+      // First the locks and the open set, with one set of facts; only then any row, and only
+      // of open courses.
+      const passed = ids.length > 0 ? await doneSet() : new Set<string>();
+      const facts = lockFacts(passed);
+      const locks = new Map(ids.map((id) => [id, lockOf(id, facts)]));
+      const open = ids.filter((id) => !locks.get(id));
+      const [rows, lastPass] =
+        open.length === 0
+          ? [[], null]
+          : await Promise.all([deps.progress().forCourses(open), deps.latestPass(open)]);
+      const lessons = new Map(
+        ids.map((id) => [id, store.getCourse("en", id)?.lessons.map((l) => l.n) ?? []]),
+      );
+      const resume = resumeTarget({
+        tracks: tracks.map((t) => t.phases.flatMap((p) => p.courses).filter((id) => known.has(id))),
+        open: new Set(open),
+        lessons,
+        done: passed,
+        rows,
+        lastPass,
+      });
+      const currentId = resume.target.kind === "path" ? null : resume.target.courseId;
+      let currentShown = false;
+      const row = (id: string): PathCourse => {
+        const course = store.getCourse(locale, id);
+        const lock = locks.get(id) ?? null;
+        const own = lock ? [] : rows.filter((r) => r.courseId === id);
+        const progress = courseProgress(
+          lessons.get(id) ?? [],
+          own.map((r) => ({ ...r, needsRecheck: false })),
+          passed.has(id),
+        );
+        const current = !lock && id === currentId && !currentShown;
+        currentShown ||= current;
+        return {
+          id,
+          week: course?.week ?? 0,
+          title: course?.title ?? "",
+          titleLocale: course?.fieldLocales.title ?? locale,
+          lock,
+          finished: lock ? null : progress.finished,
+          total: progress.total,
+          done: lock ? null : progress.done,
+          started: own.length > 0,
+          current,
+        };
+      };
+      const target = resume.target;
+      const lessonTitle =
+        target.kind === "lesson"
+          ? store.getCourse(locale, target.courseId)?.lessons.find((l) => l.n === target.n)
+          : undefined;
+      return {
+        tracks: tracks.map((track) => {
+          const parts = track.phases.map((p) => p.courses.filter((id) => known.has(id)));
+          const opened = expandedParts(parts, currentId, passed);
+          return {
+            id: track.id,
+            title: track.name,
+            parts: track.phases.map((phase, i) => ({
+              id: phase.id,
+              title: phase.name,
+              courseCount: parts[i]?.length ?? 0,
+              open: opened.includes(i),
+              courses: (parts[i] ?? []).map(row),
+            })),
+          };
+        }),
+        target:
+          target.kind === "lesson"
+            ? {
+                ...target,
+                title: lessonTitle?.title ?? "",
+                titleLocale: access.lessonsLocale(locale, target.courseId) ?? locale,
+              }
+            : target,
+        because: resume.because,
+      };
+    },
   };
   return access;
 }
@@ -271,6 +420,8 @@ export const courseAccess = cache((userId: string): Promise<CourseAccess> => {
     passedCourseIds: () => quizAttemptsRepo(db, userId, contentFingerprints()).passedCourseIds(),
     locksOn: () => isEnabled("course-locks"),
     progress: () => lessonProgressRepo(db, userId, contentFingerprints()),
+    latestPass: (courseIds) =>
+      quizAttemptsRepo(db, userId, contentFingerprints()).latestPass(courseIds),
   });
 });
 
