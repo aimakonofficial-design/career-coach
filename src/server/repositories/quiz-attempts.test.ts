@@ -222,4 +222,19 @@ describe("quizAttemptsRepo", () => {
     await expect(repo.since(new Date(Date.UTC(-10000, 0, 1)))).rejects.toThrow(/date/);
     expect(await repo.since(new Date(Date.UTC(2000, 0, 1)))).toEqual([]);
   });
+
+  it("latestPass: this learner's newest pass among the named courses; none named, no query", async () => {
+    const { repo, quizAttempt } = fakeDb();
+    expect(await repo.latestPass([])).toBeNull();
+    expect(quizAttempt.findFirst).not.toHaveBeenCalled();
+    expect(await repo.latestPass(["c1"])).toBeNull();
+    quizAttempt.findFirst.mockResolvedValueOnce({ courseId: "c2", createdAt: at });
+    expect(await repo.latestPass(["c1", "c2"])).toEqual({ courseId: "c2", at });
+    // The database's time of the row, never `taken_at`, the app's clock (qa S1 on #161).
+    expect(quizAttempt.findFirst.mock.calls[1]?.[0]).toEqual({
+      where: { userId: "u1", passed: true, courseId: { in: ["c1", "c2"] } },
+      select: { courseId: true, createdAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+  });
 });

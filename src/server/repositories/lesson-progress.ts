@@ -170,6 +170,28 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
     },
 
     /**
+     * This learner's rows in the named courses, and only those, for the path page and the
+     * resume target (plan item T2a): which lesson, its status (a completion that needs a
+     * re-check is "completed") and when it last changed. No fingerprint. The caller names
+     * only courses the learner may open now (`courseAccess().pathState`); none, no query.
+     */
+    async forCourses(courseIds: readonly string[]) {
+      if (courseIds.length === 0) return [];
+      const rows = await db.lessonProgress.findMany({
+        where: { userId, courseId: { in: [...courseIds] } },
+        select: { courseId: true, screenIndex: true, status: true, updatedAt: true },
+      });
+      return rows
+        .filter((row) => fingerprints.lesson(row.courseId, row.screenIndex) !== undefined)
+        .map((row) => ({
+          courseId: row.courseId,
+          n: row.screenIndex,
+          status: row.status,
+          updatedAt: row.updatedAt,
+        }));
+    },
+
+    /**
      * The lesson this learner touched last, for the place to continue from. It is not
      * checked against the content or the learner's access: the caller does both.
      */

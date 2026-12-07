@@ -301,4 +301,24 @@ describe("what the repository refuses has a type, so no caller reads a message (
       expect((thrown as Error).message).not.toContain(secret);
     }
   });
+
+  it("forCourses: this learner's rows in the named courses only, without a fingerprint; none named, no query", async () => {
+    const { repo, lessonProgress } = fakeDb({
+      many: [
+        stored({ status: "completed", contentHash: "print-before" }),
+        stored({ screenIndex: 3 }),
+        stored({ courseId: "c9", screenIndex: 1 }),
+      ],
+    });
+    expect(await repo.forCourses([])).toEqual([]);
+    expect(lessonProgress.findMany).not.toHaveBeenCalled();
+    // A re-check is a completed row; a lesson or course the content lacks is left out.
+    expect(await repo.forCourses(["c1", "c9"])).toEqual([
+      { courseId: "c1", n: 1, status: "completed", updatedAt: at },
+    ]);
+    expect(lessonProgress.findMany.mock.calls[0]?.[0]).toEqual({
+      where: { userId: "u1", courseId: { in: ["c1", "c9"] } },
+      select: { courseId: true, screenIndex: true, status: true, updatedAt: true },
+    });
+  });
 });
