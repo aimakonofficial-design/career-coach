@@ -27,8 +27,19 @@ async function run(page: Page, code: string) {
   await runButton(page).click();
   await finished(page);
 }
+/**
+ * What a Run printed. A second Run's result can take a while (a fresh worker loads the wheel;
+ * WebKit took 20 seconds under load), and until it comes the previous one is on the page.
+ */
+const printed = (page: Page, text: string) =>
+  expect(stdout(page)).toHaveText(text, { timeout: 60_000 });
 
-/** Answers the wheel's address with these bytes, and counts how often it did. */
+/**
+ * Answers the wheel's address with these bytes, and counts how often it did. Not with the
+ * server's immutable caching: WebKit keeps a response a test fulfilled with it, and then
+ * answers the next Run's request from its cache without asking again (seen while building
+ * W1), so after a tampered answer no later Run in that page could get the true wheel.
+ */
 async function serveWheel(page: Page, body: Buffer) {
   const hits = { count: 0 };
   await page.route(`**${WHEEL_URL}`, async (route) => {
@@ -38,7 +49,7 @@ async function serveWheel(page: Page, body: Buffer) {
       body,
       headers: {
         "content-type": "application/octet-stream",
-        "cache-control": "public, max-age=31536000, immutable",
+        "cache-control": "no-store",
         "x-content-type-options": "nosniff",
       },
     });
@@ -90,11 +101,11 @@ test.describe("numpy's wheel", () => {
     await page.goto("/en/dev/runner");
     // The standard library only: no wheel is requested.
     await run(page, "import json\nprint(json.dumps([1]))");
-    await expect(stdout(page)).toHaveText("[1]\n");
+    await printed(page, "[1]\n");
     expect(wheels).toEqual([]);
 
     await run(page, NUMPY);
-    await expect(stdout(page)).toHaveText(SHAPE);
+    await printed(page, SHAPE);
     await expect(page.locator("[data-python-error]")).toHaveCount(0);
     expect(wheels.map((url) => new URL(url).pathname)).toEqual([WHEEL_URL]);
     expect(answers).toHaveLength(1);
@@ -117,7 +128,7 @@ test.describe("numpy's wheel", () => {
 
     await page.unroute(`**${WHEEL_URL}`);
     await run(page, NUMPY);
-    await expect(stdout(page)).toHaveText(SHAPE);
+    await printed(page, SHAPE);
     await expect(page.locator("[data-package-not-loaded]")).toHaveCount(0);
   });
 
@@ -140,7 +151,7 @@ test.describe("numpy's wheel", () => {
     await run(page, NUMPY);
     expect(switched).toBeGreaterThanOrEqual(1);
     expect(hits.count).toBeGreaterThanOrEqual(1);
-    await expect(stdout(page)).toHaveText(`${TAMPERED_MARKER}\n`);
+    await printed(page, `${TAMPERED_MARKER}\n`);
     await expect(page.locator("[data-python-error]")).toHaveCount(0);
   });
 
@@ -153,7 +164,7 @@ test.describe("numpy's wheel", () => {
     await page.goto("/en/dev/runner");
     await run(page, NUMPY);
     expect(hits.count).toBeGreaterThanOrEqual(1);
-    await expect(stdout(page)).toHaveText(SHAPE);
+    await printed(page, SHAPE);
   });
 
   test("the advice is translated (ru, uz)", async ({ page }) => {
