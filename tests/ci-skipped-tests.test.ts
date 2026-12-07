@@ -1129,6 +1129,25 @@ describe("the Playwright jobs", () => {
       ],
       "runner-mobile: not a Pixel 7 project limited to the runner's specs",
     ],
+    // qa on #151: a key placed before `name:` (a filter on the project's tests) must be seen
+    // as well as one after it.
+    ...(
+      [
+        ["runner-desktop", "Desktop Chrome"],
+        ["runner-mobile", "Pixel 7"],
+        ["runner-firefox", "Desktop Firefox"],
+        ["runner-webkit", "Desktop Safari"],
+      ] as const
+    ).flatMap(([name, device]): [string, () => [string, string], string][] =>
+      ["grepInvert: /./,", "grep: /no such title/,"].map((filter) => [
+        `${name} given ${filter} before its name`,
+        () => [
+          ci,
+          config.replace(`{\n      name: "${name}",`, `{\n      ${filter}\n      name: "${name}",`),
+        ],
+        `${name}: not a ${device} project limited to the runner's specs`,
+      ]),
+    ),
     [
       "runner-desktop dropped from the configuration",
       () => [
