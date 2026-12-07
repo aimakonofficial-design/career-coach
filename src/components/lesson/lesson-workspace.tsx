@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
 import { PY_HARNESS } from "@/content/py-harness";
 import { reportMessage } from "@/lib/sentry-client";
+import { tagParts } from "@/lib/tag-parts";
 import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
@@ -218,22 +219,19 @@ export function LessonWorkspace(props: Props) {
         id="code-keys"
         className="text-subtle-foreground text-sm [@media(hover:none)_and_(pointer:coarse)]:sr-only"
       >
-        {/* Read raw and split at its <kbd> tags: the first rich message on the page would
-            have the ICU parser compiled and run in one long task while it hydrates. */}
-        {String(t.raw("editorKeys"))
-          .split(/<kbd>(.*?)<\/kbd>/)
-          .map((part, i) =>
-            i % 2 ? (
-              <kbd
-                key={i}
-                className="border-border-strong bg-background rounded-[4px] border px-[5px] py-px"
-              >
-                {part}
-              </kbd>
-            ) : (
-              part
-            ),
-          )}
+        {/* Read raw and split at its tags, not through the ICU parser (src/lib/tag-parts.ts). */}
+        {tagParts(String(t.raw("editorKeys")), "kbd").map(({ text, tagged }, i) =>
+          tagged ? (
+            <kbd
+              key={i}
+              className="border-border-strong bg-background rounded-[4px] border px-[5px] py-px"
+            >
+              {text}
+            </kbd>
+          ) : (
+            text
+          ),
+        )}
       </p>
       {/* An unsupported browser gets a notice and no Run (decision 0013 item 6). */}
       {withdrawn ? (

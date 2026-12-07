@@ -2,7 +2,7 @@
 
 import type { KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
-import { keyEdit } from "@/runner/editor-keys";
+import { applyEdit, composing, keyEdit } from "@/runner/editor-keys";
 
 type Props = {
   value: string;
@@ -21,7 +21,7 @@ type Props = {
  */
 export function CodeEditor(props: Props) {
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (composing(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "Escape") {
       event.preventDefault();
       return props.onEscape();
@@ -31,15 +31,8 @@ export function CodeEditor(props: Props) {
     const edit = keyEdit(box.value, box.selectionStart, box.selectionEnd, event.key);
     if (!edit) return;
     event.preventDefault();
-    box.setSelectionRange(edit.from, edit.to);
-    // insertText keeps the browser's undo and tells React through the input event; where it
-    // is refused, the text is changed directly and the change told by hand. (Deprecated, and no
-    // other API keeps the undo history.)
-    if (!document.execCommand("insertText", false, edit.insert)) {
-      box.setRangeText(edit.insert);
-      props.onChange(box.value);
-    }
-    box.setSelectionRange(edit.caret, edit.caret);
+    // execCommand is deprecated, and no other API keeps the undo history.
+    applyEdit(box, edit, (text) => document.execCommand("insertText", false, text), props.onChange);
   }
 
   // Its height from the number of lines, up to 24.

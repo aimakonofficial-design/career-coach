@@ -25,3 +25,32 @@ export function keyEdit(text: string, start: number, end: number, key: string): 
   }
   return null;
 }
+
+/** A key that belongs to an input method: while composing, or Safari's committing Enter (229). */
+export const composing = (key: { isComposing: boolean; keyCode: number }) =>
+  key.isComposing || key.keyCode === 229;
+
+/** What an edit needs of the textarea. */
+export type EditBox = {
+  value: string;
+  setSelectionRange: (from: number, to: number) => void;
+  setRangeText: (text: string) => void;
+};
+
+/**
+ * Makes an edit in the textarea. `insertText` keeps the browser's undo and tells the page
+ * through the input event; where it is refused, the text is set and the change told by hand.
+ */
+export function applyEdit(
+  box: EditBox,
+  edit: Edit,
+  insertText: (text: string) => boolean,
+  changed: (value: string) => void,
+) {
+  box.setSelectionRange(edit.from, edit.to);
+  if (!insertText(edit.insert)) {
+    box.setRangeText(edit.insert);
+    changed(box.value);
+  }
+  box.setSelectionRange(edit.caret, edit.caret);
+}

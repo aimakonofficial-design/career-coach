@@ -1,9 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { INDENT, keyEdit, type Edit } from "../src/runner/editor-keys";
+import { describe, expect, it, vi } from "vitest";
+import {
+  applyEdit,
+  composing,
+  INDENT,
+  keyEdit,
+  type Edit,
+  type EditBox,
+} from "../src/runner/editor-keys";
 
-// The plain editor's Tab and Enter (plan phase 2, section 4.3): the textarea the page shows
-// before CodeMirror arrives, and keeps when its chunk fails. Tab inserts four spaces; Enter
-// keeps the line's indentation and adds four spaces after a colon.
+// The lesson editor's Tab and Enter (plan phase 2, section 4.3; L2a): the textarea is the
+// editor. Tab inserts four spaces; Enter keeps the line's indentation and adds four spaces
+// after a colon.
 
 /** Applies an edit and gives the text with the caret as "|". */
 function apply(text: string, edit: Edit | null): string | null {
@@ -74,5 +81,53 @@ describe("keyEdit: other keys", () => {
     expect(press("x|", "a")).toBeNull();
     expect(press("x|", "Escape")).toBeNull();
     expect(press("x|", "Backspace")).toBeNull();
+  });
+});
+
+describe("composing: keys that belong to an input method", () => {
+  it("while composing, or with the IME's key code 229 (Safari's committing Enter), the key is the IME's", () => {
+    expect(composing({ isComposing: true, keyCode: 13 })).toBe(true);
+    expect(composing({ isComposing: false, keyCode: 229 })).toBe(true);
+  });
+
+  it("otherwise the key is the editor's", () => {
+    expect(composing({ isComposing: false, keyCode: 13 })).toBe(false);
+    expect(composing({ isComposing: false, keyCode: 9 })).toBe(false);
+  });
+});
+
+describe("applyEdit: an edit made in the textarea", () => {
+  /** A textarea's value and selection, as far as an edit uses them. */
+  function fakeBox(value: string): EditBox & { selection: [number, number] } {
+    const box = {
+      value,
+      selection: [0, 0] as [number, number],
+      setSelectionRange: (from: number, to: number) => void (box.selection = [from, to]),
+      setRangeText: (text: string) => {
+        const [from, to] = box.selection;
+        box.value = box.value.slice(0, from) + text + box.value.slice(to);
+      },
+    };
+    return box;
+  }
+  const edit: Edit = { from: 1, to: 2, insert: "    ", caret: 5 };
+
+  it("through insertText, which keeps the browser's undo: the change is told by the input event", () => {
+    const box = fakeBox("abc");
+    const insertText = vi.fn(() => true);
+    const changed = vi.fn();
+    applyEdit(box, edit, insertText, changed);
+    expect(insertText).toHaveBeenCalledWith("    ");
+    expect(changed).not.toHaveBeenCalled();
+    expect(box.selection).toEqual([5, 5]);
+  });
+
+  it("where insertText is refused, the text is set with setRangeText and the change told by hand", () => {
+    const box = fakeBox("abc");
+    const changed = vi.fn();
+    applyEdit(box, edit, () => false, changed);
+    expect(box.value).toBe("a    c");
+    expect(changed).toHaveBeenCalledWith("a    c");
+    expect(box.selection).toEqual([5, 5]);
   });
 });
