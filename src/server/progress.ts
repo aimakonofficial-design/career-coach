@@ -52,3 +52,74 @@ export function lockOf(courseId: string, facts: LockFacts): Lock | null {
   // In none of the learner's tracks: not a lock; the access layer decides whether it opens.
   return before === null ? null : { kind: "previous-course", courseId: before };
 }
+
+/** A learner's row on one lesson, as `lessonProgressRepo().forCourse` answers it. */
+export type LessonRow = {
+  n: number;
+  status: "started" | "completed";
+  needsRecheck: boolean;
+  updatedAt: Date;
+};
+
+/** "recheck": completed, but the exercise has changed since; it still counts as done. */
+export type LessonMark = "done" | "recheck" | "started" | "new";
+
+export type CourseProgress = {
+  marks: { n: number; mark: LessonMark }[];
+  /** Lessons completed, a re-check included, of `total`. */
+  done: number;
+  total: number;
+  /** "by-quiz": the quiz is passed and not every lesson is completed (decision 0011 Q16). */
+  finished: "done" | "by-quiz" | null;
+  /** The lesson Continue leads to, or null. */
+  next: number | null;
+};
+
+/**
+ * What the course page shows of a learner's own lessons (plan item K1). Continue follows
+ * rule 2 of the resume target (plan section 7.0) inside this course: the lesson touched
+ * last if it is not completed, else the first after it that is not, else the first before
+ * it. No row: the first lesson. A course that is done, or whose lessons are all completed,
+ * has no lesson to continue (rules 3 and 4 lead elsewhere). Self-reported (section 4.5).
+ */
+export function courseProgress(
+  lessons: readonly number[],
+  rows: readonly LessonRow[],
+  courseDone: boolean,
+): CourseProgress {
+  const byN = new Map(rows.filter((row) => lessons.includes(row.n)).map((row) => [row.n, row]));
+  const marks = lessons.map((n) => {
+    const row = byN.get(n);
+    const mark: LessonMark = !row
+      ? "new"
+      : row.status === "started"
+        ? "started"
+        : row.needsRecheck
+          ? "recheck"
+          : "done";
+    return { n, mark };
+  });
+  const open = marks.filter(({ mark }) => mark === "new" || mark === "started").map(({ n }) => n);
+  const done = lessons.length - open.length;
+  let last: LessonRow | undefined;
+  for (const row of byN.values()) {
+    const time = row.updatedAt.getTime();
+    if (
+      !last ||
+      time > last.updatedAt.getTime() ||
+      (time === last.updatedAt.getTime() && row.n > last.n)
+    )
+      last = row;
+  }
+  const from = last?.n ?? 0;
+  const next = courseDone
+    ? null
+    : (open.find((n) => n >= from) ?? open.find((n) => n < from) ?? null);
+  return {
+    marks,
+    done,
+    total: lessons.length,
+    finished: courseDone ? (done === lessons.length ? "done" : "by-quiz") : null,
+    next,
+  };
+}
