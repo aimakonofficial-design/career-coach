@@ -66,6 +66,32 @@ function filled(page: Page) {
   });
 }
 
+/** The links the page may not have before QZ2, J1 and X1 (architect's ruling on #154, 2.4). */
+async function noLinkToMissingPages(page: Page) {
+  const hrefs = await page
+    .getByRole("link")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
+  expect(hrefs.length).toBeGreaterThan(0);
+  expect(hrefs.filter((href) => /\/(quiz|project)$|\/practice\//.test(href))).toEqual([]);
+}
+
+/**
+ * Continue's label is one element holding all its text (designer M1 on #154), and the
+ * lesson's title in it starts on the label's first line or at the start of a line below.
+ */
+function oneLabel(page: Page) {
+  return continueLink(page).evaluate((link) => {
+    const label = link.firstElementChild;
+    const name = label?.querySelector("span");
+    if (link.children.length !== 1 || !label || !name) return false;
+    if ([...link.childNodes].some((node) => node !== label)) return false;
+    const first = label.getClientRects()[0];
+    const start = name.getClientRects()[0];
+    if (!first || !start) return false;
+    return Math.abs(start.top - first.top) < 2 || Math.abs(start.left - first.left) < 2;
+  });
+}
+
 async function fitsThePhone(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -85,6 +111,7 @@ test("counts match after a pass: 0 of 11 and Continue to lesson 1, then a real p
   await expect(page.getByText("0 of 11 lessons done")).toBeVisible();
   await expect(bar(page)).toHaveAttribute("aria-valuenow", "0");
   await expect(bar(page)).toHaveAttribute("aria-valuemax", "11");
+  await expect(bar(page)).toHaveAccessibleName("Lessons done");
   await expect(bar(page)).toHaveAttribute("aria-valuetext", "0 of 11 lessons done");
   await expect(continueLink(page)).toHaveText("Continue: Lesson 1 · What this week is about");
   await expect(row(page, 1).getByRole("link")).toHaveAttribute("aria-current", "step");
@@ -93,6 +120,7 @@ test("counts match after a pass: 0 of 11 and Continue to lesson 1, then a real p
   await expect(page.getByTestId("quiz-step")).toContainText("Not passed yet");
   // Continue is the one filled control on the page.
   await expect.poll(() => filled(page)).toEqual([await continueLink(page).textContent()]);
+  await noLinkToMissingPages(page);
 
   // A real pass of lesson 2, in the lesson page's own words.
   await page.goto(`${coursePath()}/lessons/2`);
@@ -137,15 +165,22 @@ test("marks come from the learner's own rows: a completion that needs a re-check
   await page.goto(coursePath());
   await expect(page.getByText("2 of 11 lessons done")).toBeVisible();
   await expect(row(page, 1)).toContainText("Done");
-  await expect(row(page, 1)).not.toContainText("re-check");
+  await expect(row(page, 1)).not.toContainText("changed");
   await expect(row(page, 3).getByRole("link")).toHaveAccessibleName(
-    /^3\. .+ Done · needs re-check$/,
+    /^3\. .+ Done · lesson changed, run it again$/,
   );
   await expect(row(page, 4)).toContainText("Started");
   await expect(row(page, 5)).toContainText("Not started");
   // The lesson touched last is not completed: Continue leads back to it.
   await expect(row(page, 6)).toContainText("Current · continue");
   await expect(continueLink(page)).toHaveText(/^Continue: Lesson 6 · /);
+  await noLinkToMissingPages(page);
+  // A phone at 360 px: no sideways scroll, every control at least 44 px, and Continue's label
+  // is one box of text: the lesson's title follows on its line or starts the next one.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await fitsThePhone(page);
+  expect(await oneLabel(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Test-out: the quiz passed with most lessons not done. The count stays the real one, and
   // no lesson of this course is offered as the place to continue.
@@ -198,14 +233,21 @@ test("a locked course shows the lock, the course that opens it and Test out avai
   const locked = page.getByTestId("course-locked");
   await expect(locked).toContainText("Locked");
   await expect(locked).toContainText("Test out available");
-  await expect(locked).toContainText(
-    "The lessons open when the quiz of “Python that runs unattended” is passed.",
+  // No lessons yet: one sentence, and the previous course is a link, the way on.
+  await expect(locked.locator("p").nth(1)).toHaveText(
+    "This course opens once you pass the quiz of “Python that runs unattended”.",
   );
+  await expect(locked.locator("p")).toHaveCount(2);
   await expect(bar(page)).toHaveCount(0);
   await expect(continueLink(page)).toHaveCount(0);
   await expect(page.getByTestId("quiz-step")).toContainText("Not passed yet");
   await fitsThePhone(page);
   await page.goto("/ru/courses/w02-async-concurrency-profiling");
   await expect(page.getByTestId("course-locked")).toContainText("Можно сдать тест сразу");
-  await expect(page.getByTestId("course-locked")).toContainText("Python, который работает");
+  await expect(page.getByTestId("course-locked")).toContainText(
+    "Этот курс откроется, когда вы сдадите тест курса «Python, который работает без присмотра».",
+  );
+  await page.getByRole("link", { name: "Python, который работает без присмотра" }).click();
+  await expect(page).toHaveURL(new RegExp(`${coursePath("ru")}$`));
+  await expect(bar(page)).toHaveAttribute("aria-valuenow", "0");
 });
