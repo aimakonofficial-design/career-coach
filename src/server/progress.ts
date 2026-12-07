@@ -83,10 +83,12 @@ export type CourseProgress = {
  * has no lesson to continue (rules 3 and 4 lead elsewhere). Self-reported (section 4.5).
  */
 export function courseProgress(
-  lessons: readonly number[],
+  given: readonly number[],
   rows: readonly LessonRow[],
   courseDone: boolean,
 ): CourseProgress {
+  // In order: Continue's "after" and "before" read the list from the start.
+  const lessons = [...given].sort((a, b) => a - b);
   const byN = new Map(rows.filter((row) => lessons.includes(row.n)).map((row) => [row.n, row]));
   const marks = lessons.map((n) => {
     const row = byN.get(n);
@@ -122,4 +124,15 @@ export function courseProgress(
     finished: courseDone ? (done === lessons.length ? "done" : "by-quiz") : null,
     next,
   };
+}
+
+/**
+ * What the course page may say of a lock and of the quiz (item K1): "Test out available" only
+ * for the previous-course lock, which a pass clears; the quiz's state from the learner's own
+ * state, or "not passed" for a previous-course lock (a done course has none); else nothing.
+ */
+export function courseStatus(lock: Lock | null, state: CourseProgress | null) {
+  const testOut = lock?.kind === "previous-course";
+  const quiz = state ? (state.finished ? "passed" : "not-passed") : testOut ? "not-passed" : null;
+  return { testOut, quiz };
 }

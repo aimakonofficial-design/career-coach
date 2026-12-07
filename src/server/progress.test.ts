@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { courseProgress, LOCK_KINDS, lockOf, type LessonRow, type LockFacts } from "./progress";
+import {
+  courseProgress,
+  courseStatus,
+  LOCK_KINDS,
+  lockOf,
+  type CourseProgress,
+  type LessonRow,
+  type LockFacts,
+} from "./progress";
 
 // Plan for Phase 2, section 7.5 and 11.1: the lessons, the project and the practice of a
 // course are closed until the previous course in the track is done, or the course itself
@@ -219,6 +227,12 @@ describe("courseProgress: marks, counts, done and Continue on the course page", 
     expect(courseProgress(lessons, rows, false).next).toBe(3);
   });
 
+  it("lessons given out of order are read in order, for the marks and for Continue", () => {
+    const progress = courseProgress([3, 1, 2], [row(1, "completed", 5)], false);
+    expect(progress.marks.map(({ n }) => n)).toEqual([1, 2, 3]);
+    expect(progress.next).toBe(2);
+  });
+
   it("every lesson completed and the quiz not passed: no lesson to continue, and not done", () => {
     const rows = lessons.map((n) => row(n, "completed", n));
     expect(courseProgress(lessons, rows, false)).toMatchObject({
@@ -258,5 +272,40 @@ describe("courseProgress: marks, counts, done and Continue on the course page", 
       next: null,
     });
     expect(courseProgress([], [], true).finished).toBe("done");
+  });
+});
+
+// Reviewer 6 on #154: the course page says "Test out available" only for the previous-course
+// lock, which a quiz pass clears; a plan lock is not cleared by a pass (section 4.5). The
+// quiz step's state comes from the learner's own state, or, for a previous-course lock, from
+// the lock itself (a course that is done is never locked by the course before it).
+describe("courseStatus: what the course page may say of a lock and of the quiz", () => {
+  const state = (finished: CourseProgress["finished"]): CourseProgress => ({
+    marks: [],
+    done: 0,
+    total: 0,
+    finished,
+    next: null,
+  });
+
+  it("open: no test-out; the quiz passed or not from the state", () => {
+    expect(courseStatus(null, state(null))).toEqual({ testOut: false, quiz: "not-passed" });
+    expect(courseStatus(null, state("by-quiz"))).toEqual({ testOut: false, quiz: "passed" });
+    expect(courseStatus(null, state("done"))).toEqual({ testOut: false, quiz: "passed" });
+  });
+
+  it("locked by the previous course: test-out, and the quiz not passed", () => {
+    expect(courseStatus({ kind: "previous-course", courseId: "w01-a" }, null)).toEqual({
+      testOut: true,
+      quiz: "not-passed",
+    });
+  });
+
+  it("locked by the plan: no test-out, and nothing said of the quiz", () => {
+    expect(courseStatus({ kind: "plan" }, null)).toEqual({ testOut: false, quiz: null });
+  });
+
+  it("no state and no lock (nothing read): nothing said of the quiz", () => {
+    expect(courseStatus(null, null)).toEqual({ testOut: false, quiz: null });
   });
 });

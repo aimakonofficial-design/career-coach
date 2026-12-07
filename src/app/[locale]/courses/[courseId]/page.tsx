@@ -11,6 +11,7 @@ import { Link, redirect } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { auth } from "@/server/auth";
 import { courseAccess } from "@/server/course-access";
+import { courseStatus } from "@/server/progress";
 
 type Props = { params: Promise<{ locale: string; courseId: string }> };
 
@@ -43,12 +44,14 @@ export default async function CoursePage({ params }: Props) {
   // and no progress of its own: its rows are not read.
   const lock = await access.lockOf(courseId);
   const state = lock ? null : await access.courseState(courseId);
-  const screens = access.getScreens(locale, courseId);
+  const status = courseStatus(lock, state);
+  // The outline needs only the titles and their language, never a lesson's body.
+  const lessonsFrom = access.lessonsLocale(locale, courseId);
   const t = await getTranslations("course");
   // Each field says which language it is really in; the notice goes next to what is in English.
   const langOf = (field: keyof typeof course.fieldLocales) => fieldLang(course, field, locale);
   const fallback = fallbackKind(course, locale);
-  const lessonLang = screens && screens.sourceLocale !== locale ? screens.sourceLocale : undefined;
+  const lessonLang = lessonsFrom && lessonsFrom !== locale ? lessonsFrom : undefined;
   const counts = { done: state?.done ?? 0, total: state?.total ?? 0 };
   const marks = new Map(state?.marks.map(({ n, mark }) => [n, mark]));
   const next = course.lessons.find((lesson) => lesson.n === state?.next);
@@ -78,35 +81,47 @@ export default async function CoursePage({ params }: Props) {
           <p className="text-muted-foreground text-sm">
             {t("courseNumber", { week: course.week })} · {t("hours", { hours: course.hours })}
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight" lang={langOf("title")}>
+          <h1
+            className="text-2xl font-bold tracking-tight sm:text-[1.75rem]"
+            lang={langOf("title")}
+          >
             {course.title}
           </h1>
-          <p className="text-muted-foreground" lang={langOf("goal")}>
+          <p className="text-subtle-foreground" lang={langOf("goal")}>
             {course.goal}
           </p>
         </section>
         {fallback === "none" ? null : <FallbackNotice kind={fallback} />}
 
         {lock ? (
-          <section aria-label={t("yourProgress")} className={card} data-testid="course-locked">
+          <section aria-label={t("status")} className={card} data-testid="course-locked">
             <p className="flex flex-wrap gap-2">
               <span className={chip}>
                 <LockIcon aria-hidden="true" className="size-4" />
                 {t("locked")}
               </span>
-              <span className={chip}>{t("testOut")}</span>
+              {status.testOut ? <span className={chip}>{t("testOut")}</span> : null}
             </p>
             {previous ? (
               <p>
-                {t.rich("lockedBecause", {
+                {t.rich(lessonsFrom ? "lockedBecause" : "lockedNoLessons", {
                   title: previous.title,
+                  // The way on before the quiz page exists (architect's ruling on #154, 2.3).
                   course: (chunks) => (
-                    <span lang={fieldLang(previous, "title", locale)}>{chunks}</span>
+                    <Link
+                      href={`/courses/${previous.id}`}
+                      lang={fieldLang(previous, "title", locale)}
+                      className="py-3 font-medium underline underline-offset-4"
+                    >
+                      {chunks}
+                    </Link>
                   ),
                 })}
               </p>
             ) : null}
-            <p className="text-subtle-foreground text-sm">{t("testOutNote")}</p>
+            {status.testOut && lessonsFrom ? (
+              <p className="text-subtle-foreground text-sm">{t("testOutNote")}</p>
+            ) : null}
           </section>
         ) : state && (state.total > 0 || state.finished) ? (
           <section aria-label={t("yourProgress")} className={card} data-testid="course-progress">
@@ -139,10 +154,17 @@ export default async function CoursePage({ params }: Props) {
                 href={`/courses/${courseId}/lessons/${next.n}`}
                 className={cn(
                   buttonVariants({ size: "lg" }),
-                  "min-h-11 px-4 whitespace-normal sm:self-start",
+                  "min-h-11 px-4 font-semibold whitespace-normal sm:self-start",
                 )}
               >
-                {t("continue", { n: next.n })} · <span lang={lessonLang}>{next.title}</span>
+                {/* One element, so the label wraps as one line of text at 360px (designer M1). */}
+                <span>
+                  {t.rich("continue", {
+                    n: next.n,
+                    title: next.title,
+                    name: (chunks) => <span lang={lessonLang}>{chunks}</span>,
+                  })}
+                </span>
               </Link>
             ) : state.finished || state.total === 0 ? null : (
               <p className="text-subtle-foreground text-sm">{t("allLessonsDone")}</p>
@@ -154,10 +176,10 @@ export default async function CoursePage({ params }: Props) {
           <h2 id="lessons-heading" className="text-lg font-semibold">
             {t("lessons")}
           </h2>
-          {screens ? (
+          {lessonsFrom ? (
             <>
               {/* One notice is enough when the whole course is already marked as English. */}
-              {screens.sourceLocale === locale || fallback === "course" ? null : (
+              {lessonsFrom === locale || fallback === "course" ? null : (
                 <FallbackNotice kind="lessons" />
               )}
               <ol className="flex flex-col gap-1.5">
@@ -165,7 +187,7 @@ export default async function CoursePage({ params }: Props) {
                   const mark = marks.get(lesson.n);
                   const current = lesson.n === next?.n;
                   const done = mark === "done" || mark === "recheck";
-                  const status = lock ? "locked" : current ? "current" : (mark ?? "new");
+                  const label = lock ? "locked" : current ? "current" : (mark ?? "new");
                   const inside = (
                     <>
                       <span
@@ -192,7 +214,11 @@ export default async function CoursePage({ params }: Props) {
                               : "text-muted-foreground",
                         )}
                       >
-                        {t(`mark.${status}`)}
+                        {t.rich(`mark.${label}`, {
+                          note: (chunks) => (
+                            <span className="text-subtle-foreground">{chunks}</span>
+                          ),
+                        })}
                       </span>
                     </>
                   );
@@ -280,20 +306,22 @@ export default async function CoursePage({ params }: Props) {
               aria-hidden="true"
               className={cn(
                 markClass,
-                state?.finished && "bg-success border-success text-background font-bold",
+                status.quiz === "passed" && "bg-success border-success text-background font-bold",
               )}
             >
-              {state?.finished ? "✓" : "?"}
+              {status.quiz === "passed" ? "✓" : "Q"}
             </span>
             <span className="font-medium">{t("quizStep")}</span>
-            <span
-              className={cn(
-                statusClass,
-                state?.finished ? "text-success" : "text-muted-foreground",
-              )}
-            >
-              {t(state?.finished ? "quizPassed" : "quizNotPassed")}
-            </span>
+            {status.quiz ? (
+              <span
+                className={cn(
+                  statusClass,
+                  status.quiz === "passed" ? "text-success" : "text-muted-foreground",
+                )}
+              >
+                {t(status.quiz === "passed" ? "quizPassed" : "quizNotPassed")}
+              </span>
+            ) : null}
           </p>
         </section>
       </main>
