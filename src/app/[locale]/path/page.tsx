@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -106,12 +107,10 @@ export default async function PathPage({ params }: Props) {
                       {t("path.show", { count: part.courseCount })}
                     </span>
                     <span className="hidden group-open:inline">{t("path.hide")}</span>
-                    <span
+                    <ChevronDownIcon
                       aria-hidden="true"
-                      className="group-open:rotate-180 motion-safe:transition-transform"
-                    >
-                      ▾
-                    </span>
+                      className="size-4 group-open:rotate-180 motion-safe:transition-transform"
+                    />
                   </summary>
                   <ol className="border-border mt-3 ml-[7px] flex flex-col gap-2 border-l-2 pl-[22px]">
                     {part.courses.map((course) => (

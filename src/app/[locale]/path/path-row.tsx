@@ -74,7 +74,7 @@ export async function PathRow({
     <li
       className={cn(
         "hover:border-border-strong relative grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-1 rounded-lg border px-3.5 py-2.5 min-[720px]:grid-cols-[minmax(0,1fr)_auto]",
-        "before:border-border-strong before:bg-background before:absolute before:top-1/2 before:-left-[31px] before:-mt-1.5 before:size-3 before:rounded-full before:border-2",
+        "before:border-border-strong before:bg-background before:absolute before:top-1/2 before:-left-[30px] before:-mt-1.5 before:size-3 before:rounded-full before:border-2",
       )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
