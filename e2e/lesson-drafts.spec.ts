@@ -157,6 +157,7 @@ test("issue #157 case A: Next while the pass's refresh is on its way, then Back:
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
   await expect(editor(page)).toHaveValue(RIGHT);
+  await page.mouse.move(0, 0);
   await expect.poll(() => filled(page)).toEqual(["Next"]);
 });
 
@@ -176,7 +177,7 @@ test("typing is saved once, three seconds after the last change, with no page re
     if (url.pathname === lessonPath(2) && url.searchParams.has("_rsc")) refreshes.push(url.href);
   });
   await editor(page).click();
-  await page.keyboard.press("ControlOrMeta+Home");
+  await editor(page).evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(0, 0));
   const typed = "# counting down\n";
   await editor(page).pressSequentially(typed, { delay: 150 });
   const last = Date.now();
@@ -203,30 +204,28 @@ test("typing is saved once, three seconds after the last change, with no page re
   expect(page.url()).not.toContain("counting");
 });
 
-test("a reload or a closed tab before the save: the text comes back from this device and is saved", async ({
+test("a closed tab with unsaved text: it comes back from this device, over the older saved code, and is saved", async ({
   page,
   context,
 }, testInfo) => {
   test.setTimeout(120_000);
   const email = await signedIn(page, `closed-${testInfo.project.name}`);
-  // The saves are refused on the way, as if the site could not be reached.
-  await context.route("**/api/courses/*/lessons/*/code", (route) => route.abort());
   await page.goto(lessonPath(2));
-  await expect(runButton(page)).toBeEnabled();
-  await editor(page).fill(WRONG);
-  await page.reload();
-  await expect(editor(page)).toHaveValue(WRONG);
+  expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
+  // Offline, nothing reaches the site, the save on closing the tab included.
+  await context.setOffline(true);
   await editor(page).fill(RIGHT);
   await page.close();
-  expect(await storedCode(email)).toBeNull();
+  await context.setOffline(false);
+  expect((await storedCode(email))?.last_code).toBe(WRONG);
 
-  await context.unroute("**/api/courses/*/lessons/*/code");
   const again = await context.newPage();
   const saved = again.waitForResponse((response) => isSave(response.request()));
   await again.goto(lessonPath(2));
   await expect(editor(again)).toHaveValue(RIGHT);
   expect((await saved).status()).toBe(200);
   expect((await storedCode(email))?.last_code).toBe(RIGHT);
+  await expect(again.getByText(CONFLICT)).toHaveCount(0);
 });
 
 test("two devices: a save from an older version shows the conflict line, nothing is overwritten, and Use it or Keep mine settles it", async ({

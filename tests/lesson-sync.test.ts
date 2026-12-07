@@ -540,9 +540,11 @@ describe("stored: once per Run when the server stored anything, again on leaving
     await sync.report(checks(5, true), 0, tell);
     sync.refresh(tell);
     expect(stored()).toBe(0);
+    expect(sync.draft(0).passed).toBe(false);
     await sync.report(checks(5, true), 0, tell);
     sync.refresh(tell);
     expect(stored()).toBe(1);
+    expect(sync.draft(0).passed).toBe(true);
   });
 
   it("leaving drops the cache again when anything was stored on the page; a store after it, at once", async () => {
@@ -575,6 +577,7 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
       dirty: false,
       cursor: 4,
       mine: [],
+      passed: false,
     });
     expect(sync.now.text).toBe("start");
   });
@@ -646,7 +649,7 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     const sync = createLessonSync(BASE, 0, request, "starter");
     sync.open(
       reconcile(
-        { code: "mine", baseVersion: 1, dirty: true, cursor: 3, mine: [] },
+        { code: "mine", baseVersion: 1, dirty: true, cursor: 3, mine: [], passed: true },
         { code: "theirs", version: 4 },
       ),
     );
@@ -657,6 +660,7 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
       dirty: true,
       cursor: 3,
       mine: [],
+      passed: true,
     });
     sync.edit("mine2", tell);
     await settle(SAVE_AFTER_MS);
@@ -701,7 +705,7 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     const sync = createLessonSync(BASE, 1, request, "same");
     sync.open(
       reconcile(
-        { code: "same2", baseVersion: 1, dirty: true, cursor: 0, mine: [] },
+        { code: "same2", baseVersion: 1, dirty: true, cursor: 0, mine: [], passed: false },
         { code: "x", version: 3 },
       ),
     );

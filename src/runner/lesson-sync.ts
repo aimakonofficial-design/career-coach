@@ -46,6 +46,7 @@ export function createLessonSync(
   let typed = code;
   let confirmed: string | null = code;
   let conflict: Newer | null = null;
+  let passed = false;
   let stored = false;
   let storedHere = false;
   let stopped = false;
@@ -74,11 +75,11 @@ export function createLessonSync(
     },
     /** The page opens with its render and this device's draft (`reconcile`). */
     open(opening: Opening) {
-      ({ version, code: typed, confirmed, mine: unconfirmed, conflict } = opening);
+      ({ version, code: typed, confirmed, mine: unconfirmed, conflict, passed } = opening);
     },
     draft(cursor: number): Draft {
       const dirty = typed !== confirmed;
-      return { code: typed, baseVersion: version, dirty, cursor, mine: unconfirmed };
+      return { code: typed, baseVersion: version, dirty, cursor, mine: unconfirmed, passed };
     },
     /** A change is saved `SAVE_AFTER_MS` after the last one; on hiding, at once (`keepalive`). */
     edit(next: string, tell: Tell) {
@@ -230,7 +231,12 @@ export function createLessonSync(
       const answer = await sync.send("run", sent);
       const recorded =
         typeof answer !== "string" && answer.ok && answer.body.status === "completed";
-      if (sent.passed && recorded) kept(tell);
+      // Kept on the device too: Back can show a page rendered before the pass (issue #157).
+      if (sent.passed && recorded) {
+        passed = true;
+        changed(tell);
+        kept(tell);
+      }
       if (gone) return;
       if (typeof answer === "string") return sync.note(id, tell.lesson(answer), tell);
       if (!answer.ok) return sync.note(id, tell.refusal(answer.body.error), tell);

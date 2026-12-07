@@ -142,6 +142,7 @@ export function LessonWorkspace(props: Props) {
     if (editor.current?.value === props.code) {
       sync.open(opening);
       setConflict(opening.conflict);
+      if (opening.passed) pass();
       setCode(opening.code);
       caret.current = { at: opening.cursor, text: opening.code };
       if (opening.save) void sync.save(-1, opening.code, tell);

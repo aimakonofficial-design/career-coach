@@ -42,6 +42,7 @@ const draft = (over: Partial<Draft>): Draft => ({
   dirty: false,
   cursor: 2,
   mine: [],
+  passed: false,
   ...over,
 });
 const server = { code: "server", version: 3 };
@@ -58,6 +59,7 @@ describe("reconcile: the opening rule", () => {
       conflict: null,
       save: false,
       cursor: 0,
+      passed: false,
     });
   });
 
@@ -67,6 +69,7 @@ describe("reconcile: the opening rule", () => {
       version: 3,
       save: false,
       cursor: 2,
+      passed: false,
     });
     const older = reconcile(draft({ baseVersion: 2 }), server);
     expect(older).toMatchObject({ code: "server", version: 3, save: false, cursor: 2 });
@@ -82,6 +85,7 @@ describe("reconcile: the opening rule", () => {
       conflict: null,
       save: true,
       cursor: 2,
+      passed: false,
     });
   });
 
@@ -113,6 +117,7 @@ describe("reconcile: the opening rule", () => {
       conflict: { code: "server", version: 3 },
       save: false,
       cursor: 2,
+      passed: false,
     });
   });
 
@@ -125,6 +130,7 @@ describe("reconcile: the opening rule", () => {
       conflict: null,
       save: false,
       cursor: 2,
+      passed: false,
     });
     expect(reconcile(draft({ baseVersion: 5, dirty: true, mine: ["a"] }), server)).toMatchObject({
       code: "mine",
@@ -133,6 +139,17 @@ describe("reconcile: the opening rule", () => {
       mine: ["a"],
       save: true,
     });
+  });
+});
+
+describe("reconcile: a pass recorded from this device", () => {
+  it("is kept whatever the code, also when the page is an older render (issue #157, case A)", () => {
+    expect(reconcile(draft({ passed: true }), server).passed).toBe(true);
+    expect(reconcile(draft({ passed: true, baseVersion: 9 }), server).passed).toBe(true);
+    expect(reconcile(draft({ passed: true, dirty: true, baseVersion: 0 }), server).passed).toBe(
+      true,
+    );
+    expect(reconcile(null, server).passed).toBe(false);
   });
 });
 
@@ -156,6 +173,7 @@ describe("keys, reading and writing", () => {
       JSON.stringify({ ...draft({}), dirty: "no" }),
       JSON.stringify({ ...draft({}), mine: [1] }),
       JSON.stringify({ ...draft({}), mine: "a" }),
+      JSON.stringify({ ...draft({}), passed: 1 }),
     ]) {
       storage.map.set("bad", bad);
       expect(readDraft(asStorage(storage), "bad")).toBeNull();

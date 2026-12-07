@@ -1,7 +1,7 @@
 /**
  * What this device keeps of a lesson (plan phase 2, section 4.4), per user, course and lesson:
- * the code, the version it is based on, whether the server lacks it, the caret, and the texts
- * sent since the last confirmed save (the server may hold any of them).
+ * the code, the version it is based on, whether the server lacks it, the caret, the texts sent
+ * since the last confirmed save (the server may hold any of them), and a recorded pass.
  */
 export type Draft = {
   code: string;
@@ -9,6 +9,7 @@ export type Draft = {
   dirty: boolean;
   cursor: number;
   mine: string[];
+  passed: boolean;
 };
 export type Newer = { code: string; version: number };
 /** What a lesson opens with: `confirmed` is the server's text at `version`, when known. */
@@ -37,10 +38,10 @@ export const deviceKeys = (user: string, courseId: string, n: number) => ({
  * is an older render (the router's cache, issue #157): the device's record stands.
  */
 export function reconcile(draft: Draft | null, server: Newer): Opening {
-  const empty = { baseVersion: server.version, dirty: false, cursor: 0, mine: [] };
-  const { code, baseVersion: base, dirty, cursor, mine } = draft ?? { ...server, ...empty };
+  const empty = { baseVersion: server.version, dirty: false, cursor: 0, mine: [], passed: false };
+  const { code, baseVersion: base, dirty, cursor, mine, passed } = draft ?? { ...server, ...empty };
   const { version, code: theirs } = server;
-  const opening = { code, version, confirmed: theirs, mine: [], conflict: null, cursor };
+  const opening = { code, version, confirmed: theirs, mine: [], conflict: null, cursor, passed };
   if (base > version)
     return { ...opening, version: base, confirmed: dirty ? null : code, mine, save: dirty };
   if (!dirty) return { ...opening, code: theirs, save: false };
@@ -89,6 +90,7 @@ export const readDraft = (storage: Storage, key: string) =>
       whole(v.baseVersion),
       whole(v.cursor),
       typeof v.dirty === "boolean",
+      typeof v.passed === "boolean",
     ]
       .concat(Array.isArray(v.mine) && v.mine.every((t) => typeof t === "string"))
       .every(Boolean),
