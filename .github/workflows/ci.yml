@@ -175,10 +175,11 @@ jobs:
       - name: Database tests (real Postgres)
         run: pnpm test:db
 
-  # Chromium's projects in two jobs side by side (plan phase 2, section 11.8: one job passed
-  # 15 minutes, and a job that does is split, never trimmed). Each makes its own build: the
-  # first web server compiles the fixture content and builds the app, the second starts the
-  # same build as the fixture server (plan item FX1). Nothing may make either conditional.
+  # Chromium's projects in three jobs side by side (plan phase 2, section 11.8: a job that
+  # passes 15 minutes is split, never trimmed; item CI2 gave the runner's specs their own).
+  # Each makes its own build: the first web server compiles the fixture content and builds
+  # the app, the second starts the same build as the fixture server (plan item FX1). Nothing
+  # may make any of them conditional.
   e2e-desktop:
     name: Playwright desktop (with the fixture server) and Lighthouse
     runs-on: ubuntu-latest
@@ -203,8 +204,6 @@ jobs:
       # The checks below refuse a report written before this moment (a stale one).
       - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
       - run: pnpm test:e2e --project=desktop --project=fixture-desktop
-      - name: No runner test skipped (desktop)
-        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json desktop
       - name: No fixture journey skipped or retried (desktop, fixture-desktop)
         run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json desktop fixture-desktop
       - uses: actions/upload-artifact@v4
@@ -242,16 +241,46 @@ jobs:
       # The checks below refuse a report written before this moment (a stale one).
       - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
       - run: pnpm test:e2e --project=mobile --project=fixture-mobile
-      - name: No runner test skipped (mobile)
-        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json mobile
       - name: No fixture journey skipped or retried (mobile, fixture-mobile)
         run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json mobile fixture-mobile
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report-mobile, path: playwright-report, retention-days: 7 }
 
-  # The runner's spec in Firefox and WebKit (plan phase 2, section 11.4). Its own job, in
-  # parallel with Chromium's two: together they took 21.5 minutes, and plan 11.8 splits the
+  # The runner's specs in Chromium, on a desktop and on a phone (plan item CI2): with them,
+  # the desktop and mobile jobs passed 15 minutes on #137 and #142.
+  e2e-runner:
+    name: Playwright runner (Chromium, desktop and mobile)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: career_coach_ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        # No later step uses git credentials: keep the job token out of .git/config (issue #129).
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm exec playwright install --with-deps chromium
+      # The check below refuses a report written before this moment (a stale one).
+      - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - run: pnpm test:e2e --project=runner-desktop --project=runner-mobile
+      - name: No runner test skipped (Chromium, desktop and mobile)
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-desktop runner-mobile
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report-runner, path: playwright-report, retention-days: 7 }
+
+  # The runner's specs in Firefox and WebKit (plan phase 2, section 11.4). Its own job, in
+  # parallel with Chromium's: together they took 21.5 minutes, and plan 11.8 splits the
   # journeys past 15 minutes, never trims them.
   e2e-engines:
     name: Playwright runner (Firefox and WebKit)

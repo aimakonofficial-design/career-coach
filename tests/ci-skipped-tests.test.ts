@@ -151,8 +151,8 @@ describe("no runner test is skipped", () => {
   it("names the four projects", () => {
     expect([...RUNNER_PROJECTS].sort()).toEqual([
       "runner-desktop",
-      "runner-mobile",
       "runner-firefox",
+      "runner-mobile",
       "runner-webkit",
     ]);
   });
@@ -599,8 +599,10 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     ["desktop", "Desktop Chrome"],
     ["mobile", "Pixel 7"],
   ]) {
-    const project = `{ name: "${name}", testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["${device}"] } },`;
-    if (!runnerSpecs || !config.includes(project))
+    const project = new RegExp(
+      `\\{\\s*name: "${name}",\\s*testIgnore: \\[FIXTURE_SPECS, RUNNER_SPECS\\],\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\},?\\s*\\}`,
+    );
+    if (!runnerSpecs || !project.test(config))
       problems.push(
         `${name}: not a ${device} project ignoring exactly the fixture and runner specs`,
       );
@@ -691,12 +693,23 @@ describe("the Playwright jobs", () => {
       "the check step allowed to fail",
       () => [
         ci.replace(
-          "      - name: No runner test skipped (desktop)\n",
-          "      - name: No runner test skipped (desktop)\n        continue-on-error: true\n",
+          "      - name: No fixture journey skipped or retried (desktop, fixture-desktop)\n",
+          "      - name: No fixture journey skipped or retried (desktop, fixture-desktop)\n        continue-on-error: true\n",
         ),
         config,
       ],
       "e2e-desktop: has continue-on-error",
+    ],
+    [
+      "the runner job's check step allowed to fail",
+      () => [
+        ci.replace(
+          "      - name: No runner test skipped (Chromium, desktop and mobile)\n",
+          "      - name: No runner test skipped (Chromium, desktop and mobile)\n        continue-on-error: true\n",
+        ),
+        config,
+      ],
+      "e2e-runner: has continue-on-error",
     ],
     [
       "retries in CI",
@@ -1080,9 +1093,8 @@ describe("the Playwright jobs", () => {
   // Chromium pair, by its name alone.
   const projectLine = (name: string) =>
     new RegExp(`name: "${name}",\\n\\s*testMatch: RUNNER_SPECS,`);
-  const desktopProject =
-    'testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["Desktop Chrome"] }';
-  const mobileProject = 'testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["Pixel 7"] }';
+  const ignoring = (name: string) =>
+    new RegExp(`(name: "${name}",\\s*testIgnore: \\[FIXTURE_SPECS), RUNNER_SPECS\\]`);
   mutations.push(
     [
       "the runner projects limited to runner.spec.ts again (the probe's files would not run there)",
@@ -1130,18 +1142,12 @@ describe("the Playwright jobs", () => {
     ],
     [
       "desktop ignoring one pattern more",
-      () => [
-        ci,
-        config.replace(
-          desktopProject,
-          desktopProject.replace("RUNNER_SPECS]", 'RUNNER_SPECS, "lesson*.spec.ts"]'),
-        ),
-      ],
+      () => [ci, config.replace(ignoring("desktop"), '$1, RUNNER_SPECS, "lesson*.spec.ts"]')],
       "desktop: not a Desktop Chrome project ignoring exactly the fixture and runner specs",
     ],
     [
       "mobile running the runner's specs again (twice in Chromium on a phone)",
-      () => [ci, config.replace(mobileProject, mobileProject.replace(", RUNNER_SPECS]", "]"))],
+      () => [ci, config.replace(ignoring("mobile"), "$1]")],
       "mobile: not a Pixel 7 project ignoring exactly the fixture and runner specs",
     ],
   );

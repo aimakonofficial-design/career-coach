@@ -180,7 +180,7 @@ export async function runTheProbe(page: Page, testInfo: TestInfo) {
 }
 
 export type Engine = "chromium" | "firefox" | "webkit";
-/** The engine of a project: desktop and mobile are Chromium. */
+/** The engine of a project: runner-desktop and runner-mobile are Chromium. */
 export const engineOf = (project: string): Engine =>
   project === "runner-firefox" ? "firefox" : project === "runner-webkit" ? "webkit" : "chromium";
 

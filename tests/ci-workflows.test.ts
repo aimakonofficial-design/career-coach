@@ -61,7 +61,7 @@ describe("checkouts in CI (issue #129)", () => {
         .filter((step) => step.includes("uses: actions/checkout@"))
         .map((step) => ({ id, kept: !/persist-credentials: false\b/.test(step) })),
     );
-    expect(checkouts.length).toBeGreaterThanOrEqual(9);
+    expect(checkouts.length).toBeGreaterThanOrEqual(10);
     expect(checkouts.filter(({ kept }) => kept).map(({ id }) => id)).toEqual([]);
   });
 });
