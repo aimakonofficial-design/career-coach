@@ -323,12 +323,29 @@
         font-size: 0.875rem;
         font-weight: 500;
       }
+      /* The editor's text is 16px at every width: smaller text zooms the page on focus on iOS. */
       .editor {
         background: var(--background);
         border: 1px solid var(--border-strong);
         border-radius: var(--radius);
-        padding: 12px 14px;
-        min-height: 170px;
+        padding: 12px;
+        min-height: 176px;
+        font-size: 1rem;
+        line-height: 1.5;
+      }
+      .editor-keys {
+        margin: 6px 0 0;
+      }
+      /* No keyboard to speak of: the line is for screen readers only. */
+      @media (hover: none) and (pointer: coarse) {
+        .editor-keys {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
       }
       .runbar {
         display: none;
@@ -733,6 +750,7 @@ print(list(g))      # pulls whatever is left -&gt; [2]</code></pre>
             class="editor s-initial"
             tabindex="0"
             aria-label="Code editor (mock), starter code"
+            aria-describedby="editor-keys"
           ><code>def countdown(n):
     # your code here
     ...
@@ -741,6 +759,7 @@ print(list(g))      # pulls whatever is left -&gt; [2]</code></pre>
             class="editor s-failed"
             tabindex="0"
             aria-label="Code editor (mock), first attempt"
+            aria-describedby="editor-keys"
           ><code>def countdown(n):
     while n &gt;= 0:
         yield n
@@ -750,11 +769,15 @@ print(list(g))      # pulls whatever is left -&gt; [2]</code></pre>
             class="editor s-passed"
             tabindex="0"
             aria-label="Code editor (mock), passing code"
+            aria-describedby="editor-keys"
           ><code>def countdown(n):
     while n &gt; 0:
         yield n
         n -= 1
 </code></pre>
+          <p id="editor-keys" class="hint editor-keys">
+            <kbd>Tab</kbd> indents. <kbd>Esc</kbd> leaves the editor.
+          </p>
 
           <div class="runbar">
             <button class="btn btn-run" type="button" data-key="run">Run</button>

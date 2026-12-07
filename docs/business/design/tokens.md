@@ -76,7 +76,10 @@ All sizes are set in `rem`, so they scale together with the reader's browser set
 | Body                                                                                                 | 1rem (16px) / 1.55, line length capped at 62 to 66 characters                             | 400            |
 | Secondary text (eyebrows, dates, statuses, hints, chips, tags, numbers in marks and dots, key hints) | 0.875rem (14px)                                                                           | 400 to 700     |
 | Button                                                                                               | 0.9375rem (15px)                                                                          | 500 (Run: 600) |
-| **Code, editor and console (monospace)**                                                             | 0.875rem (14px) / 1.55, tab size 4                                                        | 400            |
+| **Editor (monospace)**                                                                               | 1rem (16px) / 1.5 at every width, tab size 4 (stops the zoom on focus on iOS and iPadOS)  | 400            |
+| **Console and code blocks (monospace)**                                                              | 0.875rem (14px) / 1.55, tab size 4                                                        | 400            |
+
+The key line under the lesson editor ("Tab indents. Esc leaves the editor.", with the keys as `kbd`) is secondary text in `--subtle-foreground` on `--muted`, 6.82:1 (plan item L2).
 
 ### 2.3 Spacing scale (PROPOSED: the Tailwind unit, restricted to these steps)
 
