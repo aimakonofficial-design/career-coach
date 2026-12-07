@@ -93,6 +93,7 @@
     "exampleCode": "Example code",
     "code": "Your code",
     "run": "Run",
+    "editorKeys": "Tab indents your code. Esc leaves the editor and moves to Run.",
     "done": "✓ Lesson {n} done. That is {done} of {total, plural, one {# lesson} other {# lessons}} in this course.",
     "console": {
       "title": "Console",
