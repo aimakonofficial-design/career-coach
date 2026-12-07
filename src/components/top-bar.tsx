@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 
 const link =
-  "inline-flex min-h-11 items-center px-1 underline-offset-4 hover:underline outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-[current=page]:font-semibold";
+  "inline-flex min-h-11 min-w-11 items-center justify-center px-1 underline-offset-4 hover:underline outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-[current=page]:font-semibold";
 
 /**
  * The shared top bar (plan section 7.0, item T2b): the brand mark to the path, Path, and
@@ -17,7 +17,7 @@ export async function TopBar({ on, course }: { on: "path" | "course"; course: st
       <Link
         href="/path"
         aria-label={t("nav.brand", { name })}
-        className={`${link} min-w-11 justify-center gap-2 font-semibold`}
+        className={`${link} gap-2 font-semibold`}
       >
         <span aria-hidden="true" className="bg-foreground size-3.5 rounded-[3px]" />
         <span className="hidden min-[720px]:inline">{name}</span>

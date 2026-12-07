@@ -165,13 +165,32 @@ describe("pathState: what it returns (ruling on #160, 8.2)", () => {
     const [track] = state.tracks;
     expect(track?.id).toBe("frontier");
     expect(track?.title).toBe("Frontier Research Engineer");
+    // Track files have one language, the content's base language (designer on #160, T2c).
+    expect(track?.titleLocale).toBe("en");
+    expect(Object.keys(track ?? {}).sort()).toEqual(["id", "parts", "title", "titleLocale"]);
     expect(
-      track?.parts.map(({ id, title, courseCount, open }) => [id, title, courseCount, open]),
+      track?.parts.map(({ id, title, titleLocale, courseCount, open }) => [
+        id,
+        title,
+        titleLocale,
+        courseCount,
+        open,
+      ]),
     ).toEqual([
-      ["p0", "Phase 0", 2, true],
-      ["p1", "Phase 1", 1, true],
-      ["p2", "Phase 2", 1, false],
+      ["p0", "Phase 0", "en", 2, true],
+      ["p1", "Phase 1", "en", 1, true],
+      ["p2", "Phase 2", "en", 1, false],
     ]);
+    for (const part of track?.parts ?? []) {
+      expect(Object.keys(part).sort()).toEqual([
+        "courseCount",
+        "courses",
+        "id",
+        "open",
+        "title",
+        "titleLocale",
+      ]);
+    }
     expect(track?.parts.flatMap((p) => p.courses)).toEqual([
       {
         id: "w01-a",
@@ -238,6 +257,9 @@ describe("pathState: what it returns (ruling on #160, 8.2)", () => {
     const l = learner();
     const state = await (await buildCourseAccess(l.deps)).pathState("ru");
     const [first, second] = state.tracks[0]?.parts[0]?.courses ?? [];
+    // The track's and the parts' names are the track file's, in English, on a Russian page too.
+    expect(state.tracks.map((t) => t.titleLocale)).toEqual(["en"]);
+    expect(state.tracks[0]?.parts.map((p) => p.titleLocale)).toEqual(["en", "en", "en"]);
     expect([first?.title, first?.titleLocale]).toEqual(["w01-a title ru", "ru"]);
     expect([second?.title, second?.titleLocale]).toEqual(["w02-b title en", "en"]);
     expect(state.target).toMatchObject({ title: "w01-a lesson 1 ru", titleLocale: "ru" });

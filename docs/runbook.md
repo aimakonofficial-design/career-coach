@@ -629,12 +629,13 @@ opens the database only through `e2e/database.ts`: it checks the name in the add
 connects, and asks the database its own name (`current_database()`) before anything runs.
 The journeys accept `_dev`, `_test` or `_ci`; the Lighthouse session only `_test` or `_ci`.
 
-## Lighthouse on the lesson page (plan item LH0)
+## Lighthouse on the lesson and path pages (plan items LH0 and T2c)
 
 After the public pages' run (`lighthouserc.json`), the desktop Playwright job runs
-`pnpm exec tsx scripts/ci/lighthouse-lesson.ts`: Lighthouse on Course 1's lesson 2, signed
-in, in English and Russian (`lighthouserc.lesson.json`), held to 90 for performance and
-accessibility.
+`pnpm exec tsx scripts/ci/lighthouse-lesson.ts`: Lighthouse on Course 1's lesson 2 and, since
+T2c, the path page, signed in, in English and Russian (`lighthouserc.lesson.json`), held to 90
+for performance and accessibility. The learner it makes has no activity, so the path shows
+"Start: Lesson 1" in its box, Phases 0 and 1 open.
 
 - **What it does.** It refuses to start when something already answers on port 3000 (it
   would be audited instead of the build), removes earlier reports from `.lighthouseci/`, and
@@ -649,7 +650,7 @@ accessibility.
   for an address, the best run scores under 90 in performance or accessibility, or a run has
   no such category (the public step's rule, Lighthouse CI's default "optimistic" one; the
   step checks it itself from the reports, so it does not rest on Lighthouse CI's exit code);
-  an audited page's final address or `<title>` is not the lesson's (a session the server does
+  an audited page's final address or `<title>` is not the lesson's (for the path, `path.heading` in the messages) (a session the server does
   not know ends on sign-in, whose scores alone would pass); a report is missing, extra or
   older than the run; the token appears in the output or under `.lighthouseci/`; the step is
   stopped by a signal; the clean-up fails. Any of these exits non-zero. The step's own

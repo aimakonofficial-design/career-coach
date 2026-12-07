@@ -80,3 +80,24 @@ export async function passQuiz(email: string, courseId: string) {
     expect(done.rowCount).toBe(1);
   });
 }
+
+/**
+ * The text of every visible link, button and summary whose background is the --primary token:
+ * the page's filled controls (plan section 8; the ruling on #160, 8.1: on the path, at most
+ * one, and exactly one whenever the resume target is not the path itself).
+ */
+export function filledControls(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = "var(--primary)";
+    document.body.append(probe);
+    const primary = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [...document.querySelectorAll("a, button, summary")]
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && getComputedStyle(element).backgroundColor === primary;
+      })
+      .map((element) => element.textContent?.trim());
+  });
+}

@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -11,6 +12,7 @@ import { accountPlan } from "@/server/account";
 import { auth, signOut } from "@/server/auth";
 import { courseAccess } from "@/server/course-access";
 import { PathRow } from "./path-row";
+import { WhereYouAre } from "./where-you-are";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /**
  * The path page (plan section 7.7, item T2b). Everything it shows of the learner comes from
  * one `pathState` read and the plan from `accountPlan`; tests/path-page-reads.test.ts pins
- * that it reads nothing else. The "Where you are" box, the page's one filled control, is T2c's.
+ * that it reads nothing else. Its one filled control is in the "Where you are" box (T2c).
  */
 export default async function PathPage({ params }: Props) {
   const { locale } = await params;
@@ -38,6 +40,8 @@ export default async function PathPage({ params }: Props) {
   const t = await getTranslations();
   const rows = state.tracks.flatMap((track) => track.parts.flatMap((part) => part.courses));
   const current = rows.find((row) => row.current);
+  // `lang` on a name from the track file (English) when the page is in another language.
+  const lang = (of: string) => (of === locale ? undefined : of);
   async function signOutAction() {
     "use server";
     await signOut({ redirectTo: `/${locale}/sign-in` });
@@ -52,7 +56,10 @@ export default async function PathPage({ params }: Props) {
         <section className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-bold tracking-tight sm:text-[1.75rem]">
             {state.tracks.length > 0
-              ? t("path.title", { track: state.tracks.map((track) => track.title).join(", ") })
+              ? t.rich("path.title", {
+                  track: state.tracks.map((track) => track.title).join(", "),
+                  name: (chunks) => <span lang={lang(state.tracks[0]!.titleLocale)}>{chunks}</span>,
+                })
               : t("path.heading")}
           </h1>
           <p className="text-subtle-foreground">
@@ -65,6 +72,15 @@ export default async function PathPage({ params }: Props) {
           </p>
         </section>
 
+        {state.tracks.length > 0 ? (
+          <WhereYouAre
+            target={state.target}
+            because={state.because}
+            courses={rows}
+            locale={locale}
+          />
+        ) : null}
+
         {state.tracks.flatMap((track) =>
           track.parts.map((part) => (
             <section
@@ -73,7 +89,11 @@ export default async function PathPage({ params }: Props) {
               className="flex flex-col gap-3"
             >
               <div className="border-border flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b pb-2">
-                <h2 id={`part-${track.id}-${part.id}`} className="text-lg font-bold">
+                <h2
+                  id={`part-${track.id}-${part.id}`}
+                  lang={lang(part.titleLocale)}
+                  className="text-lg font-bold"
+                >
                   {part.title}
                 </h2>
                 <p className="text-muted-foreground text-sm">
@@ -87,12 +107,10 @@ export default async function PathPage({ params }: Props) {
                       {t("path.show", { count: part.courseCount })}
                     </span>
                     <span className="hidden group-open:inline">{t("path.hide")}</span>
-                    <span
+                    <ChevronDownIcon
                       aria-hidden="true"
-                      className="group-open:rotate-180 motion-safe:transition-transform"
-                    >
-                      ▾
-                    </span>
+                      className="size-4 group-open:rotate-180 motion-safe:transition-transform"
+                    />
                   </summary>
                   <ol className="border-border mt-3 ml-[7px] flex flex-col gap-2 border-l-2 pl-[22px]">
                     {part.courses.map((course) => (

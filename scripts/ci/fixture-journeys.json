@@ -10,6 +10,7 @@
   "course-page.fixture.spec.ts › test-out: the locked course's own quiz passed with no lesson done reads Done by quiz, and its lessons open",
   "course-page.fixture.spec.ts › a locked course page holds nothing of its lessons but their titles, in its HTML or its RSC answer, in English and Russian; the same check finds them on an open lesson",
   "path.fixture.spec.ts › a locked course with lessons shows the lock, Test out available and its total; the first course's pass opens it",
+  "path.fixture.spec.ts › the path is private, no-store, and neither its HTML nor its RSC answer holds anything of the locked course's lessons, in English and Russian; the same check finds the lesson title once it opens",
   "sign-in-limit.fixture.spec.ts › the fourth email to one address in 15 minutes is not sent, and the visitor still sees the check-email page",
   "sign-in-limit.fixture.spec.ts › per client address › the eleventh from one client address in an hour is refused with the sentence; another client address is accepted",
   "sign-in-limit.fixture.spec.ts › an address Auth.js refuses (two @) is answered with the alert, not the check-email page"
