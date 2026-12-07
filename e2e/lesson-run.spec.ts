@@ -940,38 +940,53 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     await expect(editor(page)).toHaveValue(RIGHT);
   });
 
-  test("six saves without an answer, the first of them stored: the next answered Run still takes the stored one's version (review of #137)", async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(180_000);
-    const email = await signedIn(page, `save-six-unanswered-${testInfo.project.name}`);
-    await page.goto(lessonPath(2));
-    await run(page, "x = 0\n");
-    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
-    let k = 0;
-    await page.route("**/*", async (route) => {
-      const request = route.request();
-      if (request.method() !== "POST" || !request.url().endsWith("/code")) return route.fallback();
-      k += 1;
-      if (k > 6) return route.fallback();
-      // The first reaches the server and is stored, its answer never reaches the page;
-      // the next five never reach the server. All six went out from the same version.
-      if (k > 1) return route.abort();
-      await route.fetch();
-      await new Promise((resolve) => setTimeout(resolve, 10_000));
-      await route.abort().catch(() => undefined);
+  // qa's reproductions on #137: every unanswered save goes out from the same version, so
+  // the one the server stores can be any of them, the oldest included.
+  const unanswered = [
+    { name: "the first of six", plan: ["stored", ...Array<string>(5).fill("offline")] },
+    {
+      name: "the second of seven",
+      plan: ["offline", "stored", ...Array<string>(5).fill("offline")],
+    },
+  ];
+  for (const { name, plan } of unanswered) {
+    test(`saves without an answer, ${name} stored by the server: the next answered Runs are stored with no conflict (review of #137)`, async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(180_000);
+      const email = await signedIn(page, `save-unanswered-${plan.length}-${testInfo.project.name}`);
+      await page.goto(lessonPath(2));
+      await run(page, "# a\n");
+      await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("# a\n");
+      let k = 0;
+      await page.route("**/*", async (route) => {
+        const request = route.request();
+        if (request.method() !== "POST" || !request.url().endsWith("/code"))
+          return route.fallback();
+        k += 1;
+        const what = plan[k - 1];
+        if (what === undefined) return route.fallback();
+        if (what === "offline") return route.abort();
+        // Stored by the server; its answer never reaches the page.
+        await route.fetch();
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        await route.abort().catch(() => undefined);
+      });
+      const codes = plan.map((_, index) => `# p${index + 1}\n`);
+      for (const code of codes) await run(page, code);
+      const stored = codes[plan.indexOf("stored")];
+      await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(stored);
+      await expect.poll(() => k, { timeout: 30_000 }).toBe(plan.length);
+      await expect(page.locator("[data-notes]")).toContainText(CODE_UNREACHED, { timeout: 12_000 });
+      await run(page, "# fin1\n");
+      await run(page, "# fin2\n");
+      await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("# fin2\n");
+      await expect(page.locator("[data-notes]")).not.toContainText("another device");
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.reload();
+      await expect(editor(page)).toHaveValue("# fin2\n");
     });
-    for (const n of [1, 2, 3, 4, 5, 6]) await run(page, `x = ${n}\n`);
-    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 1\n");
-    await expect.poll(() => k, { timeout: 30_000 }).toBe(6);
-    await expect(page.locator("[data-notes]")).toContainText(CODE_UNREACHED, { timeout: 12_000 });
-    await run(page, RIGHT);
-    await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
-    await expect(page.locator("[data-notes]")).not.toContainText("another device");
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.reload();
-    await expect(editor(page)).toHaveValue(RIGHT);
-  });
+  }
 
   test("error output is labelled, not told apart by colour alone; the tests-fetch sentence is in the console's colour for errors", async ({
     page,
@@ -1012,11 +1027,20 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
         return { style: style.outlineStyle, width: style.outlineWidth, opacity: style.opacity };
       });
     expect(await outline()).toEqual({ style: "solid", width: "2px", opacity: "1" });
-    // The button's colours transition, so the outline reaches its colour shortly after focus.
+    // At once, not animated in from the base outline (qa on #137): read in the same task as
+    // the focus, so a transition of any length would still show its first frame.
     const foreground = await token(page, "--foreground");
-    await expect
-      .poll(() => runButton(page).evaluate((element) => getComputedStyle(element).outlineColor))
-      .toBe(foreground);
+    await editor(page).focus();
+    const first = await runButton(page).evaluate((element) => {
+      (element as HTMLElement).focus({ focusVisible: true } as FocusOptions);
+      const style = getComputedStyle(element);
+      return {
+        color: style.outlineColor,
+        width: style.outlineWidth,
+        focused: element.matches(":focus-visible"),
+      };
+    });
+    expect(first).toEqual({ color: foreground, width: "2px", focused: true });
     // While a Run is in flight Run keeps the focus, disabled, and its outline is not faded.
     await editor(page).fill("import time\ntime.sleep(3)\n");
     await runButton(page).focus();
