@@ -1000,6 +1000,21 @@ test.describe("what the server sends", () => {
       expect(response.headers()["location"], address).toBeUndefined();
       expect(response.headers()["cache-control"] ?? "", address).not.toContain("immutable");
     }
+    // The wheel's address in other letter case: not found. Only the status is pinned: Next
+    // matches header rules without regard to case, so these 404s carry the immutable header
+    // (issue #146, accepted as a known limit in W1).
+    const [wheel = ""] = Object.keys(manifest.packages.files);
+    const dir = manifest.packages.dir;
+    for (const address of [
+      `${PYODIDE_BASE}${dir}/${wheel.replace("numpy", "NUMPY")}`,
+      `${PYODIDE_BASE}${dir}/${wheel.replace(/whl$/, "WHL")}`,
+      `${PYODIDE_BASE}${dir.replace("packages", "PACKAGES")}/${wheel}`,
+      `${PYODIDE_BASE}packages-${dir.slice("packages-".length).toUpperCase()}/${wheel}`,
+    ]) {
+      const response = await request.get(address, { maxRedirects: 0 });
+      expect(response.status(), address).toBe(404);
+      expect(response.headers()["location"], address).toBeUndefined();
+    }
     // A final slash after a real file is answered, not redirected.
     for (const address of [`${PYODIDE_BASE}pyodide.mjs/`, `${WORKER_URL}/`]) {
       const response = await request.get(address, { maxRedirects: 0 });

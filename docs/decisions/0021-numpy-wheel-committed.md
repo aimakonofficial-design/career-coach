@@ -54,6 +54,9 @@ by the first journey; the ruling had left that function unread).
   real traffic, since an HTTP cache stores a response before the integrity check (not verified in
   any engine). A retry that bypasses the cache is an issue (#144) for the practice page's item
   and needs the security agent's ruling.
+- A wrongly cased spelling of the wheel's address answers 404 with the immutable header, because
+  Next matches header rules without regard to case (the core files' rule has done the same since
+  R1a); tracked in #146.
 - The secrets scan passes with nothing excluded, but it is not a control on the wheel: as read in
   gitleaks' source it does not read binary files (issue #145), and a wheel's members are
   compressed anyway. What vouches for the wheel is its SHA-256, equal to the public lock file's
