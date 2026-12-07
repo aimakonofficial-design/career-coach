@@ -27,7 +27,9 @@ function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
 export function resolveSpecifier(file: string, specifier: string | null): string | null {
   if (specifier === null) return null;
   let target = specifier;
-  if (target.startsWith("@/")) target = `src/${target.slice(2)}`;
+  // Normalised, so that `@/server/./db`, `@/server//db` and `@/server/x/../db` are the client
+  // too (security R2 on #161).
+  if (target.startsWith("@/")) target = path.posix.normalize(`src/${target.slice(2)}`);
   else if (target.startsWith(".")) {
     target = path.relative(root, path.resolve(root, path.dirname(file), target));
   }

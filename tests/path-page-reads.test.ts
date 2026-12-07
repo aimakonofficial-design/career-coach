@@ -107,6 +107,9 @@ describe("the rule on the path page's files", () => {
   it("resolves each spelling of a module to one name", () => {
     expect(resolveSpecifier(PAGE, "../../../server/db.ts")).toBe("src/server/db");
     expect(resolveSpecifier(PAGE, "@/server/db/index")).toBe("src/server/db");
+    for (const odd of ["@/server/./db", "@/server//db", "@/server/x/../db"]) {
+      expect(resolveSpecifier(PAGE, odd), odd).toBe("src/server/db");
+    }
     expect(resolveSpecifier(PAGE, "./row")).toBe("src/app/[locale]/path/row");
     expect(resolveSpecifier(PAGE, "next/link")).toBe("next/link");
     expect(memberReads(PAGE, "/* a.courseState */ 'b.lessonState'").size).toBe(0);
@@ -114,7 +117,9 @@ describe("the rule on the path page's files", () => {
 });
 
 describe("the path page, wherever it is under src/app/[locale]", () => {
-  it("every file of its folder keeps the rule (none until T2b adds the page)", () => {
+  it("is found exactly once (security R1 on #161), and every file of its folder keeps the rule", () => {
+    expect(routeFolders(localeDir, "path")).toEqual([path.join(localeDir, "path")]);
+    expect(sourceFiles(path.join(localeDir, "path")).length).toBeGreaterThan(0);
     expect(problemsUnder(root, localeDir)).toEqual([]);
   });
 

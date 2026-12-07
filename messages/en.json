@@ -235,5 +235,32 @@
     "bad_characters": "This code holds a character that cannot be saved (a null character or a broken symbol). Delete it and try again.",
     "conflict": "Newer code was saved from another device.",
     "not_configured": "Exercises that use PyTorch cannot run on this site yet. Read this lesson, then go on to the next one; you can come back and run this exercise once it is available."
+  },
+  "nav": {
+    "label": "Main",
+    "brand": "{name}: your path",
+    "path": "Path",
+    "course": "Course"
+  },
+  "path": {
+    "heading": "Your path",
+    "title": "Your path: {track}",
+    "lead": "{courses, plural, one {# course} other {# courses}} in {phases, plural, one {# phase} other {# phases}}.",
+    "noEnrolment": "Your path is made from a short questionnaire, which is not open yet.",
+    "whereYouAre": "Where you are",
+    "notStarted": "You have not started yet.",
+    "start": "Start: Lesson {n} · <name>{title}</name>",
+    "now": "Now: Course {week} · <name>{title}</name>",
+    "goToCourse": "Go to Course {week}",
+    "courseDoneNext": "Course {week} is done. Next: Course {next} · <name>{title}</name>.",
+    "allDone": "Every course in this track is done.",
+    "chipActive": "Active",
+    "chipPlanned": "Planned",
+    "lessonsTotal": "{total, plural, one {# lesson} other {# lessons}}",
+    "lessonsPreparing": "Lessons in preparation",
+    "phaseCourses": "{count, plural, one {# course} other {# courses}}",
+    "show": "Show {count, plural, one {# course} other {# courses}}",
+    "hide": "Hide the courses",
+    "account": "Account"
   }
 }

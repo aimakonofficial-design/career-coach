@@ -477,8 +477,13 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       }
     }
     // Sign out; the magic link and Google. A fourth inline action fails here: put it in
-    // src/server/actions/, behind guard().
-    expect(counts).toEqual({ "app/[locale]/page.tsx": 1, "app/[locale]/sign-in/page.tsx": 2 });
+    // src/server/actions/, behind guard(). The path page's sign out is the home page's, moved
+    // with the account block (plan item T2b); H1 replaces the home page and its copy goes.
+    expect(counts).toEqual({
+      "app/[locale]/page.tsx": 1,
+      "app/[locale]/path/page.tsx": 1,
+      "app/[locale]/sign-in/page.tsx": 2,
+    });
     expect(sources(src).length).toBeGreaterThan(30);
     // The count itself: at the top, inside a function, in .tsx; not in comments or strings.
     expect(countUseServer("a.ts", '"use server";\nexport {};')).toBe(1);

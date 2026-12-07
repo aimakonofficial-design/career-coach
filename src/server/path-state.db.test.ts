@@ -219,4 +219,39 @@ describe("pathState against a real database, with two learners (plan item T2a)",
     expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 3 });
     expect(state.because).toEqual({ kind: "mid-course" });
   });
+
+  it("with a session in another time zone, a pass and a later lesson still compare in order (reviewer F1)", async () => {
+    const { PrismaClient } = await import("@/generated/prisma/client");
+    const { PrismaPg } = await import("@prisma/adapter-pg");
+    const connectionString = process.env.DATABASE_URL;
+    const tashkent = new PrismaClient({
+      adapter: new PrismaPg({ connectionString, options: "-c TimeZone=Asia/Tashkent" }),
+    });
+    try {
+      const [zone] = await tashkent.$queryRaw<{ TimeZone: string }[]>`SHOW TimeZone`;
+      expect(zone?.TimeZone).toBe("Asia/Tashkent");
+      // The pass first, as the quiz action stores it, then a lesson of the next course.
+      await tashkent.quizAttempt.create({
+        data: {
+          userId: a,
+          courseId: "w01-p",
+          answers: [0],
+          score: 10,
+          passed: true,
+          takenAt: at(0),
+        },
+      });
+      const lessons = lessonProgressRepo(tashkent, a, contentFingerprints());
+      await lessons.recordRun("w02-p", 2, { passed: false, total: 1, failedCheck: 1 }, at(1));
+      const stored = await db.quizAttempt.findFirstOrThrow({ where: { userId: a } });
+      const row = await db.lessonProgress.findFirstOrThrow({ where: { userId: a } });
+      // Both in UTC: a few seconds apart at most, never the zone's five hours.
+      expect(Math.abs(row.updatedAt.getTime() - stored.createdAt.getTime())).toBeLessThan(60_000);
+      const state = await stateOf(a);
+      expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 2 });
+      expect(state.because).toEqual({ kind: "mid-course" });
+    } finally {
+      await tashkent.$disconnect();
+    }
+  });
 });

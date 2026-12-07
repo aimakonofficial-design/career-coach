@@ -52,17 +52,25 @@ export function filesHolding(dir: string, secret: string): string[] {
 type Expected = { url: string; title: string; runs: number };
 type Config = { ci: { collect: { url: string[]; numberOfRuns: number } } };
 
-/** Each audited address, the title its page must have (from the course files), and how often. */
+/**
+ * Each audited address, the title its page must have (from the course files, or for the path
+ * page, item T2b, from the messages), and how often.
+ */
 export function expectedPages(root: string, config: Config): Expected[] {
   const { url, numberOfRuns } = config.ci.collect;
   return url.map((address) => {
-    const match = /^http:\/\/localhost:\d+\/(en|ru)\/courses\/([\w-]+)\/lessons\/(\d+)$/.exec(
-      address,
-    );
-    if (!match) throw new Error(`${address} is not a lesson address`);
-    const [, locale = "", course = "", n = ""] = match;
+    const match =
+      /^http:\/\/localhost:\d+\/(en|ru)\/(?:courses\/([\w-]+)\/lessons\/(\d+)|path)$/.exec(address);
+    if (!match) throw new Error(`${address} is not a lesson address, nor the path`);
+    const [, locale = "", course, n = ""] = match;
     const read = (file: string) =>
-      JSON.parse(readFileSync(path.join(root, "content/courses", course, file), "utf8"));
+      JSON.parse(
+        readFileSync(path.join(root, course ? `content/courses/${course}` : "", file), "utf8"),
+      );
+    if (!course) {
+      const title = (read(`messages/${locale}.json`) as { path: { heading: string } }).path.heading;
+      return { url: address, title, runs: numberOfRuns };
+    }
     const screen = (read(`screens.${locale}.json`) as { title: string }[])[Number(n) - 1];
     const courseTitle = (read("course.json") as { title: Record<string, string> }).title[locale];
     if (!screen || !courseTitle) throw new Error(`${address} has no lesson in the course files`);

@@ -235,5 +235,32 @@
     "bad_characters": "Kodda saqlab bo‘lmaydigan belgi bor (nol belgi yoki buzilgan belgi). Uni o‘chirib, yana urinib ko‘ring.",
     "conflict": "Boshqa qurilmadan yangiroq kod saqlangan.",
     "not_configured": "PyTorch ishlatiladigan mashqlarni hozircha bu saytda ishga tushirib bo‘lmaydi. Bu darsni o‘qing va keyingisiga o‘ting; bu imkoniyat paydo bo‘lgach, mashqqa qaytib, uni ishga tushirishingiz mumkin."
+  },
+  "nav": {
+    "label": "Asosiy menyu",
+    "brand": "{name}: sizning yo‘lingiz",
+    "path": "Yo‘l",
+    "course": "Kurs"
+  },
+  "path": {
+    "heading": "Sizning yo‘lingiz",
+    "title": "Sizning yo‘lingiz: {track}",
+    "lead": "{courses, plural, other {# ta kurs}}, {phases, plural, other {# ta bosqich}}.",
+    "noEnrolment": "Yo‘lingiz qisqa so‘rovnoma asosida tuziladi; u hali ochilmagan.",
+    "whereYouAre": "Siz hozir qayerdasiz",
+    "notStarted": "Siz hali boshlamadingiz.",
+    "start": "Boshlash: {n}-dars · <name>{title}</name>",
+    "now": "Hozir: {week}-kurs · <name>{title}</name>",
+    "goToCourse": "{week}-kursga o‘tish",
+    "courseDoneNext": "{week}-kurs tugallandi. Keyingisi: {next}-kurs · <name>{title}</name>.",
+    "allDone": "Bu yo‘nalishdagi barcha kurslar tugallandi.",
+    "chipActive": "Joriy",
+    "chipPlanned": "Rejada",
+    "lessonsTotal": "{total, plural, other {# ta dars}}",
+    "lessonsPreparing": "Darslar tayyorlanmoqda",
+    "phaseCourses": "{count, plural, other {# ta kurs}}",
+    "show": "{count, plural, other {# ta kursni}} ko‘rsatish",
+    "hide": "Kurslarni yashirish",
+    "account": "Hisob"
   }
 }
