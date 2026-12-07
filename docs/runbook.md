@@ -457,8 +457,9 @@ worker reports that Python could not be loaded, and runs no code either.
 Playwright projects that run those files only: Chromium on a desktop and on a Pixel 7
 (`runner-desktop`, `runner-mobile`), Firefox (`runner-firefox`) and WebKit
 (`runner-webkit`); `desktop` and `mobile` run every other journey except the fixture
-server's. In CI there are four jobs that run side by side (plan phase 2, 11.8: a job that passes 15 minutes is split,
-never trimmed; item CI2): "Playwright desktop (with the fixture server) and Lighthouse"
+server's. In CI there are four jobs that run side by side (plan phase 2, 11.8: a job that
+passes 20 minutes on a real run is split, never trimmed, with the owner's approval; item
+CI2; decision 0022): "Playwright desktop (with the fixture server) and Lighthouse"
 (`desktop`, `fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
 `fixture-mobile`), "Playwright runner (Chromium, desktop and mobile)" (`runner-desktop`,
 `runner-mobile`) and "Playwright runner (Firefox and WebKit)". Each makes its own build.
