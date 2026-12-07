@@ -55,9 +55,18 @@ describe("resumeTarget, rule 5: no activity", () => {
     expect(target(f)).toEqual(lesson(C1, 2));
   });
 
-  it("a first course with lessons that is not open (locked) leads to its course page, never into a lesson", () => {
-    const f = facts({ open: new Set([C1]), lessons: new Map([[C2, [1]]]) });
-    expect(target(f)).toEqual(course(C2));
+  it("only an open course: the first open one with lessons, else the first open course's page; a locked course is never current", () => {
+    const f = facts({
+      open: new Set([C1, C3]),
+      lessons: new Map([
+        [C2, [1]],
+        [C3, [2]],
+      ]),
+    });
+    expect(target(f)).toEqual(lesson(C3, 2));
+    expect(target({ ...f, open: new Set([C1]) })).toEqual(course(C1));
+    // Nothing open at all (a plan lock on every course): the first course's page.
+    expect(target({ ...f, open: new Set() })).toEqual(course(C1));
   });
 
   it("enrolled, but no course has lessons: the first course's page", () => {

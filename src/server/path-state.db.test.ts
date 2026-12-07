@@ -1,0 +1,184 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Plan item T2a against a real Postgres (the architect's ruling on #160, section 4): the
+// path page's reader, `courseAccess(userId).pathState()`, over the real access layer, lock
+// rule and repositories. Rows are written straight into the database, as no page or action
+// would write them, including rows of a locked course and of a course the learner is not
+// enrolled for. Stand-ins are only the flags and the compiled content.
+const wired = vi.hoisted(() => ({ flags: [] as string[] }));
+
+vi.mock("./env", async () => {
+  const { scratchDatabaseUrl } = await import("../../tests/helpers/test-database");
+  const DATABASE_URL = scratchDatabaseUrl(process.env.DATABASE_URL);
+  return {
+    getEnv: () => ({
+      DATABASE_URL,
+      APP_ORIGIN: "https://app.example.test",
+      get FEATURE_FLAGS() {
+        return wired.flags;
+      },
+    }),
+  };
+});
+vi.mock("./content", () => {
+  // One track of three courses in two phases, each with lessons 1 to 3 (an exercise in each);
+  // a fourth course in a track nobody here is enrolled in.
+  const courses = ["w01-p", "w02-p", "w03-p", "w09-other"];
+  const has = (id: string) => courses.includes(id);
+  const lessons = [1, 2, 3];
+  return {
+    content: () => ({
+      getCourse: (_locale: string, id: string) =>
+        has(id)
+          ? {
+              id,
+              week: courses.indexOf(id) + 1,
+              title: `Title ${id}`,
+              fieldLocales: { title: "en" },
+              lessons: lessons.map((n) => ({ n, title: `Lesson ${n}`, hasExercise: true })),
+            }
+          : null,
+      getScreens: (locale: string, id: string) =>
+        has(id) ? { locale, sourceLocale: "en", screens: [] } : null,
+      getScreen: (_locale: string, id: string, n: string | number) =>
+        has(id) && lessons.includes(Number(n))
+          ? { screen: { contentHash: `hash-${n}` }, total: 3, sourceLocale: "en" }
+          : null,
+      getPractice: () => null,
+      getQuiz: () => null,
+      getTrack: (id: string) =>
+        id === "t2a-track"
+          ? {
+              id,
+              name: "Track",
+              visibility: "internal",
+              phases: [
+                { id: "a", name: "A", blurb: "", courses: ["w01-p", "w02-p"] },
+                { id: "b", name: "B", blurb: "", courses: ["w03-p"] },
+              ],
+            }
+          : null,
+    }),
+  };
+});
+
+import { courseAccess } from "./course-access";
+import { db } from "./db";
+
+describe("pathState against a real database, with two learners (plan item T2a)", () => {
+  const tag = `t2a-path-${crypto.randomUUID()}`;
+  let a = "";
+  let b = "";
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 7, 9, minute));
+  const lessonRow = (
+    userId: string,
+    courseId: string,
+    n: number,
+    status: "started" | "completed",
+    minute: number,
+  ) =>
+    db.lessonProgress.create({
+      data: {
+        userId,
+        courseId,
+        screenIndex: n,
+        status,
+        contentHash: `hash-${n}`,
+        completedAt: status === "completed" ? at(minute) : null,
+        updatedAt: at(minute),
+      },
+    });
+  const pass = (userId: string, courseId: string, minute: number) =>
+    db.quizAttempt.create({
+      data: { userId, courseId, answers: [0], score: 10, passed: true, takenAt: at(minute) },
+    });
+  const stateOf = async (userId: string) => (await courseAccess(userId)).pathState("en");
+  const rows = (state: Awaited<ReturnType<typeof stateOf>>) =>
+    state.tracks.flatMap((t) => t.parts.flatMap((p) => p.courses));
+
+  beforeAll(async () => {
+    expect(
+      (await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`)[0]!.name,
+    ).toMatch(/_(test|ci)$/);
+    a = (await db.user.create({ data: { email: `${tag}-a@example.test` } })).id;
+    b = (await db.user.create({ data: { email: `${tag}-b@example.test` } })).id;
+    for (const userId of [a, b]) {
+      await db.enrollment.create({ data: { userId, trackId: "t2a-track" } });
+    }
+  });
+  beforeEach(async () => {
+    await db.lessonProgress.deleteMany({ where: { userId: { in: [a, b] } } });
+    await db.quizAttempt.deleteMany({ where: { userId: { in: [a, b] } } });
+    wired.flags = ["course-locks"];
+  });
+  afterAll(async () => {
+    await db.user.deleteMany({ where: { email: { startsWith: tag } } });
+    await db.$disconnect();
+  });
+
+  it("a locked course with rows written into the database shows no count and is never current", async () => {
+    // A has rows in the locked w02-p, newer than any other, and in a course of no track of A's.
+    await lessonRow(a, "w01-p", 1, "completed", 1);
+    await lessonRow(a, "w02-p", 2, "started", 9);
+    await lessonRow(a, "w09-other", 1, "started", 10);
+    const state = await stateOf(a);
+    expect(
+      rows(state).map(({ id, lock, done, started, current }) => [
+        id,
+        !!lock,
+        done,
+        started,
+        current,
+      ]),
+    ).toEqual([
+      ["w01-p", false, 1, true, true],
+      ["w02-p", true, null, false, false],
+      ["w03-p", true, null, false, false],
+    ]);
+    expect(state.target).toMatchObject({ kind: "lesson", courseId: "w01-p", n: 2 });
+    expect(state.because).toEqual({ kind: "mid-course" });
+    expect(JSON.stringify(state)).not.toMatch(/w09-other|hash-/);
+  });
+
+  it("a second learner's rows and passes never appear", async () => {
+    await lessonRow(b, "w01-p", 1, "completed", 1);
+    await lessonRow(b, "w01-p", 2, "completed", 2);
+    await pass(b, "w01-p", 3);
+    await lessonRow(b, "w02-p", 1, "started", 4);
+    const mine = await stateOf(a);
+    expect(rows(mine).map(({ done, started, finished }) => [done, started, finished])).toEqual([
+      [0, false, null],
+      [null, false, null],
+      [null, false, null],
+    ]);
+    expect(mine.target).toMatchObject({ kind: "lesson", courseId: "w01-p", n: 1 });
+    expect(mine.because).toEqual({ kind: "no-activity" });
+    // B's own state is B's: w01-p done by quiz, w02-p open and current.
+    const theirs = await stateOf(b);
+    expect(
+      rows(theirs).map(({ id, finished, done, current }) => [id, finished, done, current]),
+    ).toEqual([
+      ["w01-p", "by-quiz", 2, false],
+      ["w02-p", null, 0, true],
+      ["w03-p", null, null, false],
+    ]);
+    expect(theirs.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 1 });
+  });
+
+  it("the newest pass leads to the next course; its rows count once it is open", async () => {
+    await lessonRow(a, "w01-p", 1, "started", 1);
+    await pass(a, "w01-p", 2);
+    const state = await stateOf(a);
+    expect(state.because).toEqual({ kind: "next-course", doneCourseId: "w01-p", started: false });
+    expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 1 });
+    expect(state.tracks[0]?.parts.map((p) => p.open)).toEqual([true, true]);
+  });
+
+  it("with the flag off nothing is locked and every course's rows count", async () => {
+    wired.flags = [];
+    await lessonRow(a, "w03-p", 3, "completed", 5);
+    const state = await stateOf(a);
+    expect(rows(state).map((r) => r.done)).toEqual([0, 0, 1]);
+    expect(state.target).toMatchObject({ kind: "lesson", courseId: "w03-p", n: 1 });
+  });
+});

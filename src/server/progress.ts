@@ -203,9 +203,13 @@ export function resumeTarget(facts: ResumeFacts): Resume {
       : last?.courseId;
 
   if (current === undefined) {
-    // Rule 5: the first course with lessons, in track order; no enrolment, the path.
+    // Rule 5: the first open course with lessons, in track order, else the first open course
+    // (a locked course is never the current one); no enrolment, the path.
     const all = facts.tracks.flat();
-    const first = all.find((id) => lessonsOf(id).length > 0) ?? all[0];
+    const first =
+      all.find((id) => open.has(id) && lessonsOf(id).length > 0) ??
+      all.find((id) => open.has(id)) ??
+      all[0];
     if (first === undefined) return path("no-enrolment");
     return { target: enter(first), because: { kind: "no-activity" } };
   }

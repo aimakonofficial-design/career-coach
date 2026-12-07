@@ -137,6 +137,20 @@ export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFinge
       return rows.map((row) => row.courseId);
     },
 
+    /**
+     * This learner's newest pass among the named courses, or null: the course and when it was
+     * taken (the resume target's rule 1, plan item T2a). None named, no query.
+     */
+    async latestPass(courseIds: readonly string[]) {
+      if (courseIds.length === 0) return null;
+      const row = await db.quizAttempt.findFirst({
+        where: { userId, passed: true, courseId: { in: [...courseIds] } },
+        select: { courseId: true, takenAt: true },
+        orderBy: [{ takenAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      });
+      return row && { courseId: row.courseId, at: row.takenAt };
+    },
+
     /** This learner's newest attempt on a course, or null. */
     async latest(courseId: string) {
       const row = await db.quizAttempt.findFirst({

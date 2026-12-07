@@ -37,7 +37,9 @@ const noLocks = {
     get: async () => null,
     completedCounts: async () => ({}),
     forCourse: async () => [],
+    forCourses: async () => [],
   }),
+  latestPass: async () => null,
 };
 
 /** Two tracks: an internal one with two courses and a public one that shares a course. */
@@ -885,6 +887,7 @@ describe("lockOf in the access layer (plan item T1)", () => {
       passedCourseIds,
       locksOn: () => locksOn,
       progress: noLocks.progress,
+      latestPass: noLocks.latestPass,
     });
   const previous = (courseId: string) => ({ kind: "previous-course", courseId });
 
@@ -1012,6 +1015,7 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
       trackIds: async () => trackIds,
       store: store(),
       progress: (() => repo) as unknown as Progress,
+      latestPass: noLocks.latestPass,
     });
 
   it("answers the row's status, code and version and this course's count of completed lessons, and nothing else", async () => {
