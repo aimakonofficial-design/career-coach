@@ -86,6 +86,7 @@ export function createLessonSync(
       typed = next;
       changed(tell);
       clearTimeout(timer);
+      timer = undefined;
       if (typed !== confirmed && !conflict && !stopped)
         timer = setTimeout(() => void sync.save(-1, typed, tell), SAVE_AFTER_MS);
     },
@@ -186,16 +187,16 @@ export function createLessonSync(
         if (!unconfirmed.includes(text)) unconfirmed = [...unconfirmed, text];
         changed(tell);
         let answer = await sync.send("code", { code: text, baseVersion: version }, keepalive);
-        if (
-          typeof answer !== "string" &&
-          answer.body.error === "conflict" &&
-          typeof answer.body.version === "number" &&
-          typeof answer.body.code === "string" &&
-          unconfirmed.includes(answer.body.code)
-        ) {
-          version = answer.body.version;
+        // Ours: the server holds a text sent from here, or the one it held at our version. When
+        // it already holds this one (another page of this lesson saved it), nothing is resent.
+        const own = newerOf(answer);
+        if (own && (unconfirmed.includes(own.code) || own.code === confirmed)) {
+          version = own.version;
           unconfirmed = [text];
-          answer = await sync.send("code", { code: text, baseVersion: version }, keepalive);
+          answer =
+            own.code === text
+              ? { ok: true, body: { version } }
+              : await sync.send("code", { code: text, baseVersion: version }, keepalive);
         }
         if (typeof answer !== "string" && answer.ok) kept(tell);
         if (typeof answer !== "string") conflict = newerOf(answer);

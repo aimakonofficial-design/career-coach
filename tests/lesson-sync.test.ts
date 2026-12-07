@@ -390,16 +390,49 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     ]);
   });
 
-  it("a 409 returning the very text sent (stored by another tab) is the page's own", async () => {
+  it("a 409 returning the very text sent (another page of this lesson saved it) is taken as stored: no resend, one version (qa M1 on #165)", async () => {
+    const { request, calls } = fakeFetch([conflict("same", 6)]);
+    const { tell, stored } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    sync.edit("same", tell);
+    await sync.save(0, "same", tell);
+    expect(calls).toHaveLength(1);
+    expect(sync.now.conflict).toBeNull();
+    expect(sync.draft(0)).toMatchObject({ baseVersion: 6, dirty: false, mine: [] });
+    sync.refresh(tell);
+    expect(stored()).toBe(1);
+  });
+
+  it("qa M1 on #165: the page on screen is behind because the departing page saved the same text once more; its next save is no conflict", async () => {
+    // Page B opened from the draft and saved "T" (version 1); the departing page A's save of
+    // "T" then got a 409, took version 1 and sent "T" again (version 2).
     const { request, calls } = fakeFetch([
-      conflict("same", 6),
-      { status: 200, body: { version: 7 } },
+      { status: 200, body: { version: 1 } },
+      conflict("T", 2),
+      { status: 200, body: { version: 3 } },
     ]);
     const { tell } = teller();
-    const sync = createLessonSync(BASE, 1, request);
-    await sync.save(0, "same", tell);
-    expect(calls.at(-1)?.payload).toEqual({ code: "same", baseVersion: 6 });
+    const sync = createLessonSync(BASE, 0, request, "starter");
+    sync.edit("T", tell);
+    await sync.save(-1, "T", tell);
+    sync.edit("T2", tell);
+    await sync.save(-1, "T2", tell);
     expect(sync.now.conflict).toBeNull();
+    expect(calls.map((call) => call.payload)).toEqual([
+      { code: "T", baseVersion: 0 },
+      { code: "T2", baseVersion: 1 },
+      { code: "T2", baseVersion: 2 },
+    ]);
+    expect(sync.draft(0)).toMatchObject({ code: "T2", baseVersion: 3, dirty: false });
+  });
+
+  it("a 409 with text this page never had (another device's) stays a conflict after a confirmed save", async () => {
+    const { request } = fakeFetch([{ status: 200, body: { version: 1 } }, conflict("theirs", 2)]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "starter");
+    await sync.save(-1, "T", tell);
+    await sync.save(-1, "T2", tell);
+    expect(sync.now.conflict).toEqual({ code: "theirs", version: 2 });
   });
 });
 
@@ -600,6 +633,17 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     sync.edit("ab", tell);
     await settle(SAVE_AFTER_MS);
     expect(calls).toHaveLength(1);
+  });
+
+  it("a change back to the saved text leaves no save waiting, so leaving sends nothing (reviewer S3 on #165)", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 2, request, "start");
+    sync.edit("a", tell);
+    sync.edit("start", tell);
+    sync.leave(tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(0);
   });
 
   it("a Run's save takes the place of the one waiting", async () => {
