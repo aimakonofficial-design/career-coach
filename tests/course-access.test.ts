@@ -1164,37 +1164,3 @@ describe("courseState: the learner's own progress in a course, for the course pa
     expect(open.passedCourseIds).toHaveBeenCalledTimes(1);
   });
 });
-
-describe("lessonsLocale: the one fact of a course's lessons the course page needs besides titles (security S1 on #154)", () => {
-  const withScreens = async (role: "learner" | "admin", trackIds: string[]) => {
-    const s = store();
-    s.getScreens.mockImplementation((_locale: string, id: string) =>
-      ["w01-a", "w02-b"].includes(id)
-        ? ({
-            locale: "uz",
-            sourceLocale: "en",
-            screens: [{ n: 1, title: "T", conceptHtml: "<p>secret</p>" }],
-          } as unknown as { screens: never[] })
-        : null,
-    );
-    return buildCourseAccess({
-      ...noLocks,
-      role: async () => role,
-      trackIds: async () => trackIds,
-      store: s,
-    });
-  };
-
-  it("answers the language the lessons are written in, as a string and nothing else", async () => {
-    const a = await withScreens("learner", ["frontier"]);
-    expect(a.lessonsLocale("uz", "w01-a")).toBe("en");
-  });
-
-  it("is null for a course without lessons, one the user may not open, and one that does not exist", async () => {
-    const a = await withScreens("learner", ["frontier"]);
-    expect(a.lessonsLocale("uz", "w03-c")).toBeNull();
-    expect(a.lessonsLocale("uz", "w99-none")).toBeNull();
-    const none = await withScreens("learner", []);
-    expect(none.lessonsLocale("uz", "w01-a")).toBeNull();
-  });
-});

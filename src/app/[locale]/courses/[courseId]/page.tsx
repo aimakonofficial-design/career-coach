@@ -11,7 +11,6 @@ import { Link, redirect } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { auth } from "@/server/auth";
 import { courseAccess } from "@/server/course-access";
-import { courseStatus } from "@/server/progress";
 
 type Props = { params: Promise<{ locale: string; courseId: string }> };
 
@@ -44,13 +43,12 @@ export default async function CoursePage({ params }: Props) {
   // and no progress of its own: its rows are not read.
   const lock = await access.lockOf(courseId);
   const state = lock ? null : await access.courseState(courseId);
-  const status = courseStatus(lock, state);
-  // The outline needs only the titles and their language, never a lesson's body.
-  const lessonsFrom = access.lessonsLocale(locale, courseId);
+  const screens = access.getScreens(locale, courseId);
   const t = await getTranslations("course");
   // Each field says which language it is really in; the notice goes next to what is in English.
   const langOf = (field: keyof typeof course.fieldLocales) => fieldLang(course, field, locale);
   const fallback = fallbackKind(course, locale);
+  const lessonsFrom = screens?.sourceLocale;
   const lessonLang = lessonsFrom && lessonsFrom !== locale ? lessonsFrom : undefined;
   const counts = { done: state?.done ?? 0, total: state?.total ?? 0 };
   const marks = new Map(state?.marks.map(({ n, mark }) => [n, mark]));
@@ -100,7 +98,7 @@ export default async function CoursePage({ params }: Props) {
                 <LockIcon aria-hidden="true" className="size-4" />
                 {t("locked")}
               </span>
-              {status.testOut ? <span className={chip}>{t("testOut")}</span> : null}
+              <span className={chip}>{t("testOut")}</span>
             </p>
             {previous ? (
               <p>
@@ -119,7 +117,7 @@ export default async function CoursePage({ params }: Props) {
                 })}
               </p>
             ) : null}
-            {status.testOut && lessonsFrom ? (
+            {lessonsFrom ? (
               <p className="text-subtle-foreground text-sm">{t("testOutNote")}</p>
             ) : null}
           </section>
@@ -306,22 +304,20 @@ export default async function CoursePage({ params }: Props) {
               aria-hidden="true"
               className={cn(
                 markClass,
-                status.quiz === "passed" && "bg-success border-success text-background font-bold",
+                state?.finished && "bg-success border-success text-background font-bold",
               )}
             >
-              {status.quiz === "passed" ? "✓" : "Q"}
+              {state?.finished ? "✓" : "Q"}
             </span>
             <span className="font-medium">{t("quizStep")}</span>
-            {status.quiz ? (
-              <span
-                className={cn(
-                  statusClass,
-                  status.quiz === "passed" ? "text-success" : "text-muted-foreground",
-                )}
-              >
-                {t(status.quiz === "passed" ? "quizPassed" : "quizNotPassed")}
-              </span>
-            ) : null}
+            <span
+              className={cn(
+                statusClass,
+                state?.finished ? "text-success" : "text-muted-foreground",
+              )}
+            >
+              {t(state?.finished ? "quizPassed" : "quizNotPassed")}
+            </span>
           </p>
         </section>
       </main>
