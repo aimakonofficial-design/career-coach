@@ -1,4 +1,4 @@
-import { PROBE_URL, PYODIDE_BASE } from "./protocol";
+import { PROBE_URL, PYODIDE_BASE, PYODIDE_PACKAGES_BASE } from "./protocol";
 
 /**
  * The Web Worker that runs Python in the learner's browser: plain JavaScript held as a
@@ -8,6 +8,10 @@ import { PROBE_URL, PYODIDE_BASE } from "./protocol";
  * and the probe branch's four, which the security agent ruled on (a change to that branch
  * goes back to the security agent). Streamed output (R3) changed two lines and added none:
  * the job asks the harness to stream, and the harness sends through the function it is given.
+ * numpy's wheel (W1) changed two lines and added none: its folder, and the integrity check.
+ * The folder is made absolute against the worker's own address: Pyodide resolves indexURL
+ * itself but joins a wheel's name to packageBaseUrl with new URL(name, base), which throws
+ * for a base without an origin, and then no wheel is requested at all.
  */
 export const WORKER_SOURCE = `// Runs Python in this browser. Served with its own content security policy.
 const BASE = "${PYODIDE_BASE}";
@@ -69,7 +73,7 @@ async function boot(harness) {
   self.fetch = counting();
   try {
     const { loadPyodide } = await import(BASE + "pyodide.mjs");
-    pyodide = await loadPyodide({ indexURL: BASE, stdout: quiet, stderr: quiet });
+    pyodide = await loadPyodide({ indexURL: BASE, packageBaseUrl: new URL("${PYODIDE_PACKAGES_BASE}", self.location).href, stdout: quiet, stderr: quiet });
   } finally {
     self.fetch = realFetch;
   }
@@ -86,7 +90,7 @@ async function runJob(id, parts) {
     if (mode === "compile") continue;
     // The packages the code imports, as the validator loads them. Unparsable code, or a
     // package that is not served: the harness reports it.
-    await pyodide.loadPackagesFromImports(code, { messageCallback: quiet, errorCallback: quiet }).catch(quiet);
+    await pyodide.loadPackagesFromImports(code, { messageCallback: quiet, errorCallback: quiet, checkIntegrity: true }).catch(quiet);
   }
   post({ type: "loaded", id });
   const result = JSON.parse(run(JSON.stringify(job), (stream, text, cut) => post({ type: "output", id, stream: String(stream), text: String(text), cut: cut === true })));

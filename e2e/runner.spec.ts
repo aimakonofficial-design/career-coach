@@ -8,6 +8,7 @@ import {
   PROBE_MODULE_URL,
   PROBE_URL,
   PYODIDE_BASE,
+  PYODIDE_PACKAGES_BASE,
   PYODIDE_VERSION,
   WORKER_URL,
 } from "../src/runner/protocol";
@@ -22,7 +23,11 @@ import {
 const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(
   readFileSync(path.join(root, "scripts/pyodide/core-files.json"), "utf8"),
-) as { version: string; files: Record<string, string> };
+) as {
+  version: string;
+  files: Record<string, string>;
+  packages: { dir: string; files: Record<string, string> };
+};
 
 const policy = (origin: string) =>
   `default-src 'none'; script-src ${origin}/runner/ ${origin}/pyodide/ 'wasm-unsafe-eval'; ` +
@@ -944,6 +949,18 @@ test.describe("what the server sends", () => {
         expect(body.readUInt16LE(8)).toBe(8);
       }
     }
+    // The wheels (W1): in their own folder, the listed bytes, kept for good.
+    expect(PYODIDE_PACKAGES_BASE).toBe(`${PYODIDE_BASE}${manifest.packages.dir}/`);
+    for (const [name, sha256] of Object.entries(manifest.packages.files)) {
+      const response = await request.get(`${PYODIDE_PACKAGES_BASE}${name}`, { maxRedirects: 0 });
+      expect(response.status(), name).toBe(200);
+      const headers = response.headers();
+      expect(headers["cache-control"], name).toBe("public, max-age=31536000, immutable");
+      expect(headers["x-content-type-options"], name).toBe("nosniff");
+      expect(headers["content-type"] ?? "", name).not.toContain("html");
+      const body = await response.body();
+      expect(createHash("sha256").update(body).digest("hex"), name).toBe(sha256);
+    }
   });
 
   test("nothing under /pyodide/ or /runner/ redirects, and what is not there is not cached", async ({
@@ -959,6 +976,13 @@ test.describe("what the server sends", () => {
       `/pyodide/${PYODIDE_VERSION}`,
       `/pyodide/${PYODIDE_VERSION}/`,
       `/pyodide/${PYODIDE_VERSION}/numpy.whl`,
+      // A wheel only in its listed folder, under its listed name (W1).
+      ...Object.keys(manifest.packages.files).flatMap((name) => [
+        `/pyodide/${PYODIDE_VERSION}/${name}`,
+        `/pyodide/${PYODIDE_VERSION}/packages-0000000000000000/${name}`,
+      ]),
+      `${PYODIDE_PACKAGES_BASE}other.whl`,
+      PYODIDE_PACKAGES_BASE,
       `/pyodide/${PYODIDE_VERSION}/pyodide.js`,
       `/pyodide/${PYODIDE_VERSION}/pyodide.mjs.map`,
       `/pyodide/${PYODIDE_VERSION}/package.json`,
@@ -975,6 +999,21 @@ test.describe("what the server sends", () => {
       expect(response.status(), address).toBe(404);
       expect(response.headers()["location"], address).toBeUndefined();
       expect(response.headers()["cache-control"] ?? "", address).not.toContain("immutable");
+    }
+    // The wheel's address in other letter case: not found. Only the status is pinned: Next
+    // matches header rules without regard to case, so these 404s carry the immutable header
+    // (issue #146, accepted as a known limit in W1).
+    const [wheel = ""] = Object.keys(manifest.packages.files);
+    const dir = manifest.packages.dir;
+    for (const address of [
+      `${PYODIDE_BASE}${dir}/${wheel.replace("numpy", "NUMPY")}`,
+      `${PYODIDE_BASE}${dir}/${wheel.replace(/whl$/, "WHL")}`,
+      `${PYODIDE_BASE}${dir.replace("packages", "PACKAGES")}/${wheel}`,
+      `${PYODIDE_BASE}packages-${dir.slice("packages-".length).toUpperCase()}/${wheel}`,
+    ]) {
+      const response = await request.get(address, { maxRedirects: 0 });
+      expect(response.status(), address).toBe(404);
+      expect(response.headers()["location"], address).toBeUndefined();
     }
     // A final slash after a real file is answered, not redirected.
     for (const address of [`${PYODIDE_BASE}pyodide.mjs/`, `${WORKER_URL}/`]) {

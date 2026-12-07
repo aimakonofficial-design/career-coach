@@ -8,7 +8,7 @@ import { reportMessage } from "@/lib/sentry-client";
 import { NO_INPUT, PY_HARNESS } from "@/content/py-harness";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { outcomeOf, type Outcome } from "@/runner/outcome";
-import { PYODIDE_LOAD_BYTES, type SelfTestStep } from "@/runner/protocol";
+import { PYODIDE_LOAD_BYTES, servedImportNotLoaded, type SelfTestStep } from "@/runner/protocol";
 import type { LiveOutput } from "@/runner/stream";
 
 // What the box holds at first. Code comes from typing or pasting here and from nowhere
@@ -100,6 +100,8 @@ export function RunnerCheck() {
         ? live
         : undefined;
   const cut = output !== undefined && (output.stdout.cut || output.stderr.cut);
+  // A served package (numpy, W1) that did not load: Python's line, and what to do.
+  const notLoaded = outcome?.kind === "result" ? servedImportNotLoaded(outcome.error) : null;
 
   return (
     <>
@@ -192,6 +194,9 @@ export function RunnerCheck() {
           {/* Reading the keyboard (issue #106): Python's line above, and what to do instead. */}
           {outcome?.kind === "result" && outcome.error?.type === NO_INPUT && (
             <p data-no-input>{t("noInput")}</p>
+          )}
+          {notLoaded !== null && (
+            <p data-package-not-loaded>{t("packageNotLoaded", { name: notLoaded })}</p>
           )}
         </section>
       )}

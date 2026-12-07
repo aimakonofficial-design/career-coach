@@ -13,7 +13,12 @@ vi.mock("@/server/env", async (original) => ({
 
 import { dynamic, GET } from "../src/app/runner/[version]/worker.mjs/route";
 import * as route from "../src/app/runner/[version]/worker.mjs/route";
-import { PROBE_URL, PYODIDE_VERSION, WORKER_URL } from "../src/runner/protocol";
+import {
+  PROBE_URL,
+  PYODIDE_PACKAGES_BASE,
+  PYODIDE_VERSION,
+  WORKER_URL,
+} from "../src/runner/protocol";
 import { WORKER_SOURCE } from "../src/runner/worker-source";
 
 const ORIGIN = "https://app.example.test";
@@ -181,6 +186,20 @@ describe("the worker's text", () => {
     expect(WORKER_SOURCE).not.toMatch(/importScripts|\beval\b|Function\(|https?:\/\//);
     // ASCII only: the response names no charset.
     expect(WORKER_SOURCE).toMatch(/^[\x09\x0a\x20-\x7e]*$/);
+  });
+
+  // W1 (issue #140, 3.3): the wheels' folder and the integrity check, in two edited lines.
+  it("loads packages from their own folder and checks them against the lock file, in its two lines", () => {
+    expect(WORKER_SOURCE).toContain(
+      `    pyodide = await loadPyodide({ indexURL: BASE, packageBaseUrl: new URL("${PYODIDE_PACKAGES_BASE}", self.location).href, stdout: quiet, stderr: quiet });\n`,
+    );
+    expect(WORKER_SOURCE).toContain(
+      "    await pyodide.loadPackagesFromImports(code, { messageCallback: quiet, errorCallback: quiet, checkIntegrity: true }).catch(quiet);\n",
+    );
+    expect(WORKER_SOURCE.match(/packageBaseUrl/g)).toHaveLength(1);
+    expect(WORKER_SOURCE.match(/checkIntegrity/g)).toHaveLength(1);
+    expect(WORKER_SOURCE.match(/loadPackagesFromImports|loadPackage\b/g)).toHaveLength(1);
+    expect(WORKER_SOURCE).not.toMatch(/checkIntegrity: false|lockFileURL|lockFileContents|https:/);
   });
 
   // R3 (plan 4.2 "Output"): streaming took no new line. The job asks the harness to stream,

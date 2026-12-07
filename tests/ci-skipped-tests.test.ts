@@ -92,6 +92,7 @@ describe("the runner's journeys are the pinned ones (scripts/ci/runner-journeys.
       "runner-lesson.spec.ts",
       "runner-probe-control.spec.ts",
       "runner-probe.spec.ts",
+      "runner-wheels.spec.ts",
       "runner.spec.ts",
     ]);
   });

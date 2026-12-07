@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseWorkerMessage, PROBE_URL, PYODIDE_BASE } from "../src/runner/protocol";
+import {
+  parseWorkerMessage,
+  PROBE_URL,
+  PYODIDE_BASE,
+  PYODIDE_PACKAGES_BASE,
+  WORKER_URL,
+} from "../src/runner/protocol";
 import { WORKER_SOURCE } from "../src/runner/worker-source";
 
 // The worker's text, run here with stand-ins for what a worker has: fetch, import() and
@@ -18,7 +24,7 @@ function world(
   options: {
     fetch?: Fetch;
     wasm?: boolean;
-    load?: () => Promise<unknown>;
+    load?: (config: unknown) => Promise<unknown>;
     reports?: string;
     probe?: (...args: unknown[]) => Promise<unknown>;
     emits?: unknown[][];
@@ -28,6 +34,8 @@ function world(
   const requests: string[] = [];
   const jobs: string[] = [];
   const imports: string[] = [];
+  /** What the worker hands loadPyodide and loadPackagesFromImports (W1). */
+  const given: unknown[] = [];
   let harness: string | null = null;
   const listeners: Record<string, (event: { blockedURI: string }) => void> = {};
   /** The policy in force: Pyodide's files answer; anything else is refused, and reported. */
@@ -59,9 +67,14 @@ function world(
         return JSON.stringify({ stdout: "x".repeat(250_000), stderr: "", error: null });
       },
     },
-    loadPackagesFromImports: () => Promise.resolve(),
+    loadPackagesFromImports: (_code: string, settings: unknown) => {
+      given.push(settings);
+      return Promise.resolve();
+    },
   };
   const self: Record<string, unknown> = {
+    // A worker's own address, as a browser gives it.
+    location: new URL(`http://localhost:3000${WORKER_URL}`),
     fetch,
     postMessage: (m: Posted) => posted.push(m),
     addEventListener: (type: string, listener: (event: { blockedURI: string }) => void) =>
@@ -69,7 +82,8 @@ function world(
   };
   const load =
     options.load ??
-    (async () => {
+    (async (config: unknown) => {
+      given.push(config);
       // As Pyodide does: through the global fetch, whatever it is at that moment.
       const response = await (self.fetch as Fetch)(`${PYODIDE_BASE}pyodide.asm.wasm`);
       await response.arrayBuffer();
@@ -89,7 +103,7 @@ function world(
     options.wasm === false ? undefined : {},
   );
   const send = (data: unknown) => (self.onmessage as (event: { data: unknown }) => void)({ data });
-  return { posted, requests, jobs, imports, send, self, harness: () => harness };
+  return { posted, requests, jobs, imports, given, send, self, harness: () => harness };
 }
 
 const types = (posted: Posted[]) => posted.map((message) => message.step ?? message.type);
@@ -216,6 +230,24 @@ describe("the worker's messages", () => {
     w.posted.length = 0;
     await (w.self.fetch as Fetch)(`${PYODIDE_BASE}pyodide.asm.wasm`).then((r) => r.arrayBuffer());
     expect(w.posted).toEqual([]);
+  });
+
+  it("loads packages from their folder, as an absolute address, with the integrity check on (W1)", async () => {
+    const w = world();
+    w.send(init);
+    await settle();
+    w.send({ type: "run", id: 1, parts });
+    await settle();
+    const [config, packages] = w.given as [Record<string, unknown>, Record<string, unknown>];
+    expect(config.indexURL).toBe(PYODIDE_BASE);
+    expect(config.packageBaseUrl).toBe(`http://localhost:3000${PYODIDE_PACKAGES_BASE}`);
+    expect(Object.keys(config).sort()).toEqual(["indexURL", "packageBaseUrl", "stderr", "stdout"]);
+    expect(packages.checkIntegrity).toBe(true);
+    expect(Object.keys(packages).sort()).toEqual([
+      "checkIntegrity",
+      "errorCallback",
+      "messageCallback",
+    ]);
   });
 
   it("builds the job from the parts alone, and cuts what the program printed", async () => {
