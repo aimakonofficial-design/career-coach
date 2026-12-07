@@ -88,6 +88,20 @@ describe("send: one POST, aborted after WAIT_MS, never resent", () => {
     expect(calls[0]?.payload).toEqual({ code: "x" });
   });
 
+  it("without a request function, the browser's fetch is used", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { status: "attempted" } }]);
+    vi.stubGlobal("fetch", request);
+    try {
+      await expect(createLessonSync(BASE, 0).send("run", { a: 1 })).resolves.toEqual({
+        ok: true,
+        body: { status: "attempted" },
+      });
+      expect(calls[0]?.url).toBe(`${BASE}/run`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("an answer that is not JSON reads as an empty body", async () => {
     const request = vi.fn(async () => new Response("<html>", { status: 502 }));
     const sync = createLessonSync(BASE, 0, request);
