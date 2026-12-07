@@ -75,7 +75,9 @@ export function copyWheels({ from, wheelsDir, publicDir, manifest }: WheelOption
   const { dir, files } = manifest.packages;
   const lockData = read(path.join(from, "pyodide-lock.json"));
   if (!lockData || sha256(lockData) !== manifest.files["pyodide-lock.json"]) {
-    throw new Error("pyodide-lock.json does not match the SHA-256 in core-files.json: no wheel copied");
+    throw new Error(
+      "pyodide-lock.json does not match the SHA-256 in core-files.json: no wheel copied",
+    );
   }
   const lock = JSON.parse(lockData.toString("utf8")) as {
     packages: Record<string, { file_name: string; sha256: string }>;

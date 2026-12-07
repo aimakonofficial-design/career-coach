@@ -51,6 +51,7 @@ describe("e2e/runner*.spec.ts", () => {
       "runner-lesson.spec.ts",
       "runner-probe-control.spec.ts",
       "runner-probe.spec.ts",
+      "runner-wheels.spec.ts",
       "runner.spec.ts",
     ]);
     for (const name of files) expect(runnerSpecProblems(read(name)), name).toEqual([]);

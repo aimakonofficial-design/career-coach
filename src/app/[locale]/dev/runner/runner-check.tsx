@@ -8,11 +8,7 @@ import { reportMessage } from "@/lib/sentry-client";
 import { NO_INPUT, PY_HARNESS } from "@/content/py-harness";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { outcomeOf, type Outcome } from "@/runner/outcome";
-import {
-  PYODIDE_LOAD_BYTES,
-  servedImportNotLoaded,
-  type SelfTestStep,
-} from "@/runner/protocol";
+import { PYODIDE_LOAD_BYTES, servedImportNotLoaded, type SelfTestStep } from "@/runner/protocol";
 import type { LiveOutput } from "@/runner/stream";
 
 // What the box holds at first. Code comes from typing or pasting here and from nowhere

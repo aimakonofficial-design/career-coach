@@ -145,7 +145,11 @@ describe("pnpm pyodide:copy, as a command", () => {
       readFileSync(path.join(here, "copy-assets.ts")),
     );
     // A lock file naming no wheel, and no wheel listed (W1's wheels: tests/pyodide-wheels.test.ts).
-    const files = { "a.mjs": "export {};", "b.wasm": "\0asm", "pyodide-lock.json": '{"packages":{}}' };
+    const files = {
+      "a.mjs": "export {};",
+      "b.wasm": "\0asm",
+      "pyodide-lock.json": '{"packages":{}}',
+    };
     const listed = Object.fromEntries(
       Object.entries(files).map(([name, text]) => [name, sha256(text)]),
     );

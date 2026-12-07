@@ -30,7 +30,10 @@ const sha256 = (data: string | Buffer) => createHash("sha256").update(data).dige
 const installed = path.dirname(createRequire(import.meta.url).resolve("pyodide/package.json"));
 const wheels = path.resolve(import.meta.dirname, "../scripts/pyodide/wheels");
 type Lock = {
-  packages: Record<string, { file_name: string; sha256: string; depends: string[]; imports: string[] }>;
+  packages: Record<
+    string,
+    { file_name: string; sha256: string; depends: string[]; imports: string[] }
+  >;
 };
 const lock = JSON.parse(readFileSync(path.join(installed, "pyodide-lock.json"), "utf8")) as Lock;
 
@@ -70,7 +73,9 @@ describe("the folder's name", () => {
     const text = `a.whl ${"a".repeat(64)}\nb.whl ${"b".repeat(64)}\n`;
     expect(packagesDir(files)).toBe(`packages-${sha256(text).slice(0, 16)}`);
     // A different byte in one wheel, or another set, gives another address.
-    expect(packagesDir({ "a.whl": "c".repeat(64) })).not.toBe(packagesDir({ "a.whl": "a".repeat(64) }));
+    expect(packagesDir({ "a.whl": "c".repeat(64) })).not.toBe(
+      packagesDir({ "a.whl": "a".repeat(64) }),
+    );
     expect(packagesDir({ "a.whl": "a".repeat(64) })).not.toBe(packagesDir(files));
   });
 });
@@ -108,7 +113,14 @@ describe("copyWheels", () => {
 
   it("refuses a name that is not a plain wheel name", () => {
     const w = world();
-    for (const name of ["../demo.whl", "sub/demo.whl", "/etc/hosts", "demo.zip", ".whl", "demo.whl/"]) {
+    for (const name of [
+      "../demo.whl",
+      "sub/demo.whl",
+      "/etc/hosts",
+      "demo.zip",
+      ".whl",
+      "demo.whl/",
+    ]) {
       const files = { [name]: sha256(BYTES) };
       const packages = { dir: packagesDir(files), files };
       expect(() => copyWheels({ ...w, manifest: { ...w.manifest, packages } }), name).toThrow(
@@ -123,12 +135,20 @@ describe("copyWheels", () => {
     writeFileSync(path.join(w.wheelsDir, "unknown-1.0-py3-none-any.whl"), BYTES);
     const unknown = { "unknown-1.0-py3-none-any.whl": sha256(BYTES) };
     expect(() =>
-      copyWheels({ ...w, manifest: { ...w.manifest, packages: { dir: packagesDir(unknown), files: unknown } } }),
+      copyWheels({
+        ...w,
+        manifest: { ...w.manifest, packages: { dir: packagesDir(unknown), files: unknown } },
+      }),
     ).toThrow("unknown-1.0-py3-none-any.whl is not named in pyodide-lock.json");
     const other = { [WHEEL]: sha256("another") };
     expect(() =>
-      copyWheels({ ...w, manifest: { ...w.manifest, packages: { dir: packagesDir(other), files: other } } }),
-    ).toThrow(`${WHEEL}: core-files.json lists ${sha256("another")}, pyodide-lock.json says ${sha256(BYTES)}`);
+      copyWheels({
+        ...w,
+        manifest: { ...w.manifest, packages: { dir: packagesDir(other), files: other } },
+      }),
+    ).toThrow(
+      `${WHEEL}: core-files.json lists ${sha256("another")}, pyodide-lock.json says ${sha256(BYTES)}`,
+    );
     expect(existsSync(w.out)).toBe(false);
   });
 
@@ -144,7 +164,9 @@ describe("copyWheels", () => {
   it("refuses a lock file that is not the one core-files.json pins", () => {
     const w = world();
     writeFileSync(path.join(w.from, "pyodide-lock.json"), "{}");
-    expect(() => copyWheels(w)).toThrow(/pyodide-lock\.json does not match the SHA-256 in core-files\.json/);
+    expect(() => copyWheels(w)).toThrow(
+      /pyodide-lock\.json does not match the SHA-256 in core-files\.json/,
+    );
     expect(existsSync(w.out)).toBe(false);
   });
 
@@ -221,13 +243,27 @@ describe("pnpm pyodide:copy, with wheels, as a command", () => {
     cpSync(w.from, pkg, { recursive: true });
     cpSync(w.wheelsDir, path.join(scripts, "wheels"), { recursive: true });
     const here = path.resolve(import.meta.dirname, "../scripts/pyodide");
-    writeFileSync(path.join(scripts, "copy-assets.ts"), readFileSync(path.join(here, "copy-assets.ts")));
+    writeFileSync(
+      path.join(scripts, "copy-assets.ts"),
+      readFileSync(path.join(here, "copy-assets.ts")),
+    );
     const packages =
-      change === "dir" ? { ...w.manifest.packages, dir: "packages-0000000000000000" } : w.manifest.packages;
-    writeFileSync(path.join(scripts, "core-files.json"), JSON.stringify({ ...w.manifest, packages }));
+      change === "dir"
+        ? { ...w.manifest.packages, dir: "packages-0000000000000000" }
+        : w.manifest.packages;
+    writeFileSync(
+      path.join(scripts, "core-files.json"),
+      JSON.stringify({ ...w.manifest, packages }),
+    );
     const tsx = path.resolve(import.meta.dirname, "../node_modules/.bin/tsx");
-    const run = spawnSync(tsx, [path.join(scripts, "copy-assets.ts")], { cwd: root, encoding: "utf8" });
-    return { run, packages: path.join(root, "public", "pyodide", "1.2.3", w.manifest.packages.dir) };
+    const run = spawnSync(tsx, [path.join(scripts, "copy-assets.ts")], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    return {
+      run,
+      packages: path.join(root, "public", "pyodide", "1.2.3", w.manifest.packages.dir),
+    };
   }
 
   it("exits zero and publishes the wheel when it matches", () => {
