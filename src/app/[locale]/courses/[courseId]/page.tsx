@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { LockIcon } from "lucide-react";
 import { FallbackNotice } from "@/components/content/fallback-notice";
 import { fallbackKind, fieldLang } from "@/content/fallback";
-import { LocaleSwitcher } from "@/components/locale-switcher";
+import { TopBar } from "@/components/top-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
@@ -68,15 +68,9 @@ export default async function CoursePage({ params }: Props) {
   const statusClass = "col-start-2 text-sm sm:col-start-auto";
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-8 px-4 py-6">
-      <header className="flex items-center justify-between gap-4">
-        <Link href="/" className="inline-flex min-h-11 items-center font-semibold">
-          {t("home")}
-        </Link>
-        <LocaleSwitcher href={`/courses/${courseId}`} />
-      </header>
-
-      <main className="flex flex-col gap-8">
+    <div className="flex min-h-dvh flex-col">
+      <TopBar on="course" course={courseId} />
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6">
         <section className="flex flex-col gap-3">
           <p className="text-muted-foreground text-sm">
             {t("courseNumber", { week: course.week })} · {t("hours", { hours: course.hours })}
@@ -154,7 +148,7 @@ export default async function CoursePage({ params }: Props) {
                 href={`/courses/${courseId}/lessons/${next.n}`}
                 className={cn(
                   buttonVariants({ size: "lg" }),
-                  "min-h-11 px-4 font-semibold whitespace-normal sm:self-start",
+                  "h-auto min-h-11 px-4 py-2.5 font-semibold whitespace-normal sm:self-start",
                 )}
               >
                 {/* One element, so the label wraps as one line of text at 360px (designer M1). */}
