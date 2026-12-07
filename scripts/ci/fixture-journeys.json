@@ -6,6 +6,9 @@
   "course-locks.fixture.spec.ts › the second course's tests route answers the not-found body until the first course's quiz is passed, then the tests",
   "course-locks.fixture.spec.ts › test-out: a pass of the second course's own quiz opens its tests route, with the first course untouched",
   "course-locks.fixture.spec.ts › a locked lesson address redirects to the course page, and neither its HTML nor its RSC answer holds anything of the lesson, in English and Russian",
+  "course-page.fixture.spec.ts › a locked course shows its outline, the lock and Test out available; a lesson is not a link, and clicking it leaves the reason in view; the first course's pass opens it",
+  "course-page.fixture.spec.ts › test-out: the locked course's own quiz passed with no lesson done reads Done by quiz, and its lessons open",
+  "course-page.fixture.spec.ts › a locked course page holds nothing of its lessons but their titles, in its HTML or its RSC answer, in English and Russian; the same check finds them on an open lesson",
   "sign-in-limit.fixture.spec.ts › the fourth email to one address in 15 minutes is not sent, and the visitor still sees the check-email page",
   "sign-in-limit.fixture.spec.ts › per client address › the eleventh from one client address in an hour is refused with the sentence; another client address is accepted",
   "sign-in-limit.fixture.spec.ts › an address Auth.js refuses (two @) is answered with the alert, not the check-email page"

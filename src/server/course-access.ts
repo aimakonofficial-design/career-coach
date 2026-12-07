@@ -8,7 +8,7 @@ import { content } from "./content";
 import { db } from "./db";
 import { contentFingerprints } from "./fingerprints";
 import { isEnabled } from "./flags";
-import { lockOf, type Lock } from "./progress";
+import { courseProgress, lockOf, type CourseProgress, type Lock } from "./progress";
 import { gradeQuiz, quizQuestion, type GradedQuiz, type QuizQuestion } from "./quiz";
 import { enrollmentsRepo } from "./repositories/enrollments";
 import { lessonProgressRepo } from "./repositories/lesson-progress";
@@ -81,6 +81,12 @@ export type CourseAccess = {
    * course the user may not open and for a locked one (plan section 7.5).
    */
   lessonState(courseId: string, n: number): Promise<LessonState | null>;
+  /**
+   * This user's own progress in a course, for the course page (plan item K1): each lesson's
+   * mark, the count, "Done" or "Done by quiz", and the lesson Continue leads to. Never a
+   * fingerprint. Null, reading no row, for a course the user may not open and for a locked one.
+   */
+  courseState(courseId: string): Promise<CourseProgress | null>;
 };
 
 export type LessonState = {
@@ -122,7 +128,7 @@ type Deps = {
   /** The `course-locks` flag. */
   locksOn(): boolean;
   /** This user's lesson rows; read only when a page asks for a lesson's state. */
-  progress(): Pick<ReturnType<typeof lessonProgressRepo>, "get" | "completedCounts">;
+  progress(): Pick<ReturnType<typeof lessonProgressRepo>, "get" | "completedCounts" | "forCourse">;
 };
 
 /**
@@ -235,6 +241,12 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
         version: row?.codeVersion ?? 0,
         done: counts[courseId] ?? 0,
       };
+    },
+    async courseState(courseId) {
+      if (!may(courseId) || !exists(courseId) || (await access.lockOf(courseId))) return null;
+      const lessons = store.getCourse("en", courseId)?.lessons.map((lesson) => lesson.n) ?? [];
+      const [rows, passed] = await Promise.all([deps.progress().forCourse(courseId), doneSet()]);
+      return courseProgress(lessons, rows, passed.has(courseId));
     },
   };
   return access;

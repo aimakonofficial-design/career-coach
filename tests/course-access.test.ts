@@ -33,7 +33,11 @@ type Store = Parameters<typeof buildCourseAccess>[0]["store"];
 const noLocks = {
   passedCourseIds: async () => [],
   locksOn: () => false,
-  progress: () => ({ get: async () => null, completedCounts: async () => ({}) }),
+  progress: () => ({
+    get: async () => null,
+    completedCounts: async () => ({}),
+    forCourse: async () => [],
+  }),
 };
 
 /** Two tracks: an internal one with two courses and a public one that shares a course. */
@@ -1057,5 +1061,106 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
     expect(repo.completedCounts).not.toHaveBeenCalled();
     const open = await withProgress(repo, { locksOn: true, passed: ["w01-a"] });
     expect(await open.lessonState("w02-b", 1)).toMatchObject({ done: 2 });
+  });
+});
+
+describe("courseState: the learner's own progress in a course, for the course page (plan item K1)", () => {
+  const at = new Date("2026-12-07T09:00:00Z");
+  const rows = [
+    { n: 1, status: "completed" as const, needsRecheck: false, updatedAt: at },
+    { n: 2, status: "completed" as const, needsRecheck: true, updatedAt: at },
+  ];
+  /** Courses with three lessons each (w03-c has none); the rows are this learner's. */
+  const withRows = async ({
+    role = "learner" as "learner" | "admin",
+    trackIds = ["frontier"],
+    locksOn = false,
+    passed = [] as string[],
+  } = {}) => {
+    const s = store();
+    s.getCourse.mockImplementation((_locale: string, id: string) =>
+      ["w01-a", "w02-b", "w03-c"].includes(id)
+        ? ({
+            id,
+            lessons: id === "w03-c" ? [] : [1, 2, 3].map((n) => ({ n, title: `L${n}` })),
+          } as unknown as { id: string })
+        : null,
+    );
+    const forCourse = vi.fn<(courseId: string) => Promise<typeof rows>>(async () => rows);
+    const passedCourseIds = vi.fn(async () => passed);
+    const access = await buildCourseAccess({
+      ...noLocks,
+      passedCourseIds,
+      locksOn: () => locksOn,
+      role: async () => role,
+      trackIds: async () => trackIds,
+      store: s,
+      progress: () => ({ ...noLocks.progress(), forCourse }),
+    });
+    return { access, forCourse, passedCourseIds };
+  };
+
+  it("answers this course's marks, count and Continue from this learner's rows, asking for that course only", async () => {
+    const { access, forCourse } = await withRows();
+    expect(await access.courseState("w01-a")).toEqual({
+      marks: [
+        { n: 1, mark: "done" },
+        { n: 2, mark: "recheck" },
+        { n: 3, mark: "new" },
+      ],
+      done: 2,
+      total: 3,
+      finished: null,
+      next: 3,
+    });
+    expect(forCourse).toHaveBeenCalledTimes(1);
+    expect(forCourse).toHaveBeenCalledWith("w01-a");
+  });
+
+  it("a passed quiz makes the course done, or done by quiz; a pass of another course does not", async () => {
+    const byQuiz = await withRows({ passed: ["w01-a"] });
+    expect(await byQuiz.access.courseState("w01-a")).toMatchObject({
+      finished: "by-quiz",
+      done: 2,
+      next: null,
+    });
+    const other = await withRows({ passed: ["w02-b"] });
+    expect(await other.access.courseState("w01-a")).toMatchObject({ finished: null, next: 3 });
+    // A pass of a course the user may not open counts for nothing.
+    const foreign = await withRows({ passed: ["w03-c"] });
+    expect(await foreign.access.courseState("w01-a")).toMatchObject({ finished: null });
+  });
+
+  it("a course without lessons answers an empty list, and done once its quiz is passed", async () => {
+    const { access } = await withRows({ role: "admin", trackIds: [], passed: ["w03-c"] });
+    expect(await access.courseState("w03-c")).toEqual({
+      marks: [],
+      done: 0,
+      total: 0,
+      finished: "done",
+      next: null,
+    });
+  });
+
+  it("is null, reading nothing, for a course the user may not open or the content does not have", async () => {
+    const { access, forCourse, passedCourseIds } = await withRows();
+    expect(await access.courseState("w03-c")).toBeNull();
+    expect(await access.courseState("w99-none")).toBeNull();
+    const admin = await withRows({ role: "admin", trackIds: [] });
+    expect(await admin.access.courseState("w99-none")).toBeNull();
+    expect(forCourse).not.toHaveBeenCalled();
+    expect(admin.forCourse).not.toHaveBeenCalled();
+    expect(passedCourseIds).not.toHaveBeenCalled();
+  });
+
+  it("is null, reading no row, for a locked course, and answers once it is open", async () => {
+    const locked = await withRows({ locksOn: true });
+    expect(await locked.access.lockOf("w02-b")).not.toBeNull();
+    expect(await locked.access.courseState("w02-b")).toBeNull();
+    expect(locked.forCourse).not.toHaveBeenCalled();
+    const open = await withRows({ locksOn: true, passed: ["w01-a"] });
+    expect(await open.access.courseState("w02-b")).toMatchObject({ done: 2, total: 3 });
+    // The passes are read once for the lock and the state together.
+    expect(open.passedCourseIds).toHaveBeenCalledTimes(1);
   });
 });

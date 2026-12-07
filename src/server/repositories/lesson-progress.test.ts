@@ -108,8 +108,8 @@ describe("lessonProgressRepo", () => {
       ],
     });
     expect(await list.repo.forCourse("c1")).toEqual([
-      { n: 1, status: "completed", needsRecheck: true },
-      { n: 2, status: "completed", needsRecheck: false },
+      { n: 1, status: "completed", needsRecheck: true, updatedAt: at },
+      { n: 2, status: "completed", needsRecheck: false, updatedAt: at },
     ]);
     expect(await list.repo.completedCounts(["c1", "c2"])).toEqual({ c1: 2, c2: 0 });
     expect(await fakeDb({ one: stored() }).repo.latest()).toEqual({

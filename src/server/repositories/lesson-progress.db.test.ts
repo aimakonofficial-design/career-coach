@@ -145,7 +145,7 @@ describe("lessonProgressRepo against a real database", () => {
       code: "mine",
     });
     expect(await repo(a).forCourse(course)).toEqual([
-      { n: 1, status: "completed", needsRecheck: true },
+      { n: 1, status: "completed", needsRecheck: true, updatedAt: expect.any(Date) as Date },
     ]);
     expect(await repo(a).completedCounts([course])).toEqual({ [course]: 1 });
 
@@ -235,11 +235,16 @@ describe("lessonProgressRepo against a real database", () => {
     });
 
     const list = await repo(a).forCourse(course);
-    expect(list).toEqual([
+    expect(list.map(({ n, status, needsRecheck }) => ({ n, status, needsRecheck }))).toEqual([
       { n: 1, status: "started", needsRecheck: false },
       { n: 2, status: "completed", needsRecheck: false },
       { n: 3, status: "completed", needsRecheck: false },
     ]);
+    // Each with its row's time of last change, for the course page's Continue (item K1).
+    for (const lesson of list) {
+      expect(lesson.updatedAt).toEqual((await row(a, lesson.n))?.updatedAt);
+    }
+    expect(Object.keys(list[0] ?? {}).sort()).toEqual(["n", "needsRecheck", "status", "updatedAt"]);
     const counts = await repo(a).completedCounts([course, other, "w03-untouched"]);
     expect(counts).toEqual({ [course]: 2, [other]: 0, "w03-untouched": 0 });
     expect(await repo(b).completedCounts([course, other])).toEqual({ [course]: 1, [other]: 1 });

@@ -67,3 +67,84 @@ export const fixtureScreens = (course: string, locale = "en"): Screen[] =>
       "utf8",
     ),
   ) as Screen[];
+
+/**
+ * What a fixture course's lessons hold, in one locale, as the pieces a page would show: the
+ * text cut at line ends and at HTML tags, each at least 8 characters. Titles are left out
+ * with `titles: false`, for a page that may show them (a locked course's outline).
+ */
+export function lessonPieces(course: string, locale: string, { titles = true } = {}): string[] {
+  return fixtureScreens(course, locale)
+    .flatMap((screen) => [
+      ...(titles ? [screen.title] : []),
+      screen.concept,
+      ...(screen.hook ? [screen.hook] : []),
+      ...(screen.example ? [screen.example.code, ...screen.example.explain] : []),
+      ...(screen.exercise
+        ? [
+            ...screen.exercise.instructions,
+            screen.exercise.starter,
+            screen.exercise.solution,
+            screen.exercise.tests,
+            screen.exercise.checks,
+          ]
+        : []),
+    ])
+    .flatMap((text) => text.split(/\n|<[^>]+>/))
+    .map((line) => line.trim())
+    .filter((line) => line.length >= 8);
+}
+
+/** A fixture course's fingerprints as compiled for the fixture server (`.content-fixture`). */
+export function fixtureFingerprints(course: string): string[] {
+  const compiled = (file: string) =>
+    JSON.parse(
+      readFileSync(
+        path.resolve(__dirname, `../.content-fixture/en/courses/${course}/${file}`),
+        "utf8",
+      ),
+    ) as { screens?: { contentHash: string | null }[]; tasks?: { contentHash: string }[] } & {
+      itemHashes?: string[];
+    };
+  return [
+    ...(compiled("screens.json").screens ?? []).map((screen) => screen.contentHash),
+    ...(compiled("practice.json").tasks ?? []).map((task) => task.contentHash),
+    ...(compiled("quiz.json").itemHashes ?? []),
+  ].filter((hash): hash is string => typeof hash === "string");
+}
+
+// Each piece is searched as written, as the text it stands for (entities decoded), and as a
+// page or a payload escapes it (security on #105): in HTML, text only or with quotes too; in
+// JSON, once or twice (an RSC payload inlined into a page's script is a JSON string in a JSON
+// string), with or without <, > and & written as \u escapes.
+const decode = (text: string) =>
+  text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+const htmlText = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const htmlAll = (text: string) => htmlText(text).replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+const json = (text: string) => JSON.stringify(text).slice(1, -1);
+const unicode = (text: string) =>
+  text.replace(/&/g, "\\u0026").replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+const forms = (piece: string) => {
+  const text = decode(piece);
+  return [
+    ...new Set(
+      [piece, text, htmlText(text), htmlAll(text)].flatMap((form) => [
+        form,
+        json(form),
+        json(json(form)),
+        unicode(json(form)),
+        unicode(json(json(form))),
+      ]),
+    ),
+  ];
+};
+
+/** The pieces found in `text`, however HTML or JSON escapes them. */
+export const leaked = (pieces: readonly string[], text: string) =>
+  pieces.filter((piece) => forms(piece).some((form) => text.includes(form)));

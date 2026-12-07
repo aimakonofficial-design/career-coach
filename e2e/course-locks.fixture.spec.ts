@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, fixtureScreens, test } from "./fixture-test";
+import { expect, fixtureScreens, leaked, lessonPieces, test } from "./fixture-test";
 import { grant, passQuiz, signIn, testEmail } from "./helpers";
 
 // Plan item T1, the half of its check that needed a second course with lessons (issue
@@ -68,63 +68,10 @@ test("a locked lesson address redirects to the course page, and neither its HTML
 }, testInfo) => {
   const email = await learner(page, `leak-${testInfo.project.name}`);
   // What a lesson shows or keeps, in both languages: titles, text, the example and what
-  // explains it, instructions, code, tests and checks.
-  const secrets = (locale: string) =>
-    fixtureScreens(second, locale).flatMap((screen) => [
-      screen.title,
-      screen.concept,
-      ...(screen.hook ? [screen.hook] : []),
-      ...(screen.example ? [screen.example.code, ...screen.example.explain] : []),
-      ...(screen.exercise
-        ? [
-            ...screen.exercise.instructions,
-            screen.exercise.starter,
-            screen.exercise.solution,
-            screen.exercise.tests,
-            screen.exercise.checks,
-          ]
-        : []),
-    ]);
-  // Split at line ends and at HTML tags, so a sentence with <code> in it is searched for in
-  // the pieces a page would hold.
-  const words = [...secrets("en"), ...secrets("ru")]
-    .flatMap((text) => text.split(/\n|<[^>]+>/))
-    .map((line) => line.trim())
-    .filter((line) => line.length >= 8);
+  // explains it, instructions, code, tests and checks (the pieces of e2e/fixture-test.ts).
+  const words = [...lessonPieces(second, "en"), ...lessonPieces(second, "ru")];
   expect(words.length).toBeGreaterThan(20);
-  // Each piece is searched as written, as the text it stands for (entities decoded), and as
-  // a page or a payload escapes it (security on #105): in HTML, text only or with quotes too;
-  // in JSON, once or twice (an RSC payload inlined into a page's script is a JSON string in a
-  // JSON string), with or without <, > and & written as \u escapes.
-  const decode = (text: string) =>
-    text
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;|&#39;/g, "'")
-      .replace(/&amp;/g, "&");
-  const htmlText = (text: string) =>
-    text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const htmlAll = (text: string) => htmlText(text).replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
-  const json = (text: string) => JSON.stringify(text).slice(1, -1);
-  const unicode = (text: string) =>
-    text.replace(/&/g, "\\u0026").replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
-  const forms = (piece: string) => {
-    const text = decode(piece);
-    return [
-      ...new Set(
-        [piece, text, htmlText(text), htmlAll(text)].flatMap((form) => [
-          form,
-          json(form),
-          json(json(form)),
-          unicode(json(form)),
-          unicode(json(json(form))),
-        ]),
-      ),
-    ];
-  };
-  const leaked = (text: string) =>
-    words.filter((word) => forms(word).some((form) => text.includes(form)));
+  const leakedIn = (text: string) => leaked(words, text);
 
   /** The lesson address's own answers, as a page load and as the router's RSC request. */
   const answers = async (locale: string, n: number | string) => {
@@ -147,8 +94,8 @@ test("a locked lesson address redirects to the course page, and neither its HTML
       expect(new URL(html.headers()["location"] ?? "", "http://x").pathname, where).toBe(
         `/${locale}/courses/${second}`,
       );
-      expect(leaked(htmlText), `${where}, HTML`).toEqual([]);
-      expect(leaked(rscText), `${where}, RSC`).toEqual([]);
+      expect(leakedIn(htmlText), `${where}, HTML`).toEqual([]);
+      expect(leakedIn(rscText), `${where}, RSC`).toEqual([]);
     }
     const response = await page.goto(lesson(locale, 2));
     expect(response?.status()).toBe(200);
@@ -163,15 +110,15 @@ test("a locked lesson address redirects to the course page, and neither its HTML
   ] as const) {
     const open = await answers(locale, 2);
     expect(open.html.status(), locale).toBe(200);
-    expect(leaked(open.htmlText), locale).toContain(title);
-    expect(leaked(open.rscText), locale).toContain(title);
+    expect(leakedIn(open.htmlText), locale).toContain(title);
+    expect(leakedIn(open.rscText), locale).toContain(title);
   }
   // And the pieces this check added (follow-up 2 of #104): an instruction cut at its <code>
   // and a line explaining the example are found where a lesson shows them.
   const open = await answers("en", 2);
   for (const piece of ["that returns n times n.", "is the square."]) {
     expect(words).toContain(piece);
-    expect(leaked(open.htmlText)).toContain(piece);
+    expect(leakedIn(open.htmlText)).toContain(piece);
   }
   // A sentence with a quote, &, < and > (added to the fixture for this), found however the
   // answer escapes it (security on #105).
@@ -185,7 +132,7 @@ test("a locked lesson address redirects to the course page, and neither its HTML
       ["HTML", lessonAnswers.htmlText],
       ["RSC", lessonAnswers.rscText],
     ] as const) {
-      expect(leaked(text), `${locale} ${where}`).toContain(piece);
+      expect(leakedIn(text), `${locale} ${where}`).toContain(piece);
     }
     // In the RSC answer it is there only JSON-escaped: a search for the raw text missed it.
     expect(lessonAnswers.rscText.includes(piece), locale).toBe(false);

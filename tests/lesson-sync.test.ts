@@ -52,13 +52,15 @@ function fakeFetch(answers: Answer[]) {
 function teller() {
   const notes: string[] = [];
   const completed: boolean[] = [];
+  let stored = 0;
   const tell: Tell = {
     lesson: (key) => `lesson.${key}`,
     refusal: (code) => `refusal.${typeof code === "string" ? code : "failed"}`,
     note: (text) => notes.push(text),
     completed: (latest) => completed.push(latest),
+    stored: () => (stored += 1),
   };
-  return { tell, notes, completed };
+  return { tell, notes, completed, stored: () => stored };
 }
 
 /** Lets every pending promise and timer up to `ms` run. */
@@ -435,6 +437,78 @@ describe("report: what the browser saw, sent once to the run route", () => {
     sync.setGone(true);
     await sync.report(checks(5, true), 0, tell);
     await sync.report(checks(5, true), 0, tell);
+    expect(notes).toEqual([]);
+    expect(completed).toEqual([]);
+  });
+});
+
+// Issue #157 and qa's M1 on #154: a page kept by the router's cache (the browser's Back)
+// would show what this page's server render showed before a save or a pass. `stored` tells
+// the page that the server now holds more than that render, so the page drops the cache.
+describe("stored: told once the server confirms a save or records a pass, also after the page has gone", () => {
+  it("a confirmed save, and a save confirmed after adopting its own unanswered one", async () => {
+    const { request } = fakeFetch([
+      { status: 200, body: { version: 1 } },
+      "reject",
+      { status: 409, body: { error: "conflict", version: 3, code: "b" } },
+      { status: 200, body: { version: 4 } },
+    ]);
+    const { tell, stored } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.save(0, "a", tell);
+    expect(stored()).toBe(1);
+    await sync.save(0, "b", tell);
+    expect(stored()).toBe(1);
+    await sync.save(0, "c", tell);
+    expect(stored()).toBe(2);
+  });
+
+  it("not for a refused or unanswered save", async () => {
+    const { request } = fakeFetch([
+      "reject",
+      "hang",
+      { status: 409, body: { error: "conflict", version: 3, code: "zzz" } },
+      { status: 429, body: { error: "rate_limited" } },
+    ]);
+    const { tell, stored } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.save(0, "a", tell);
+    const second = sync.save(0, "b", tell);
+    await settle(WAIT_MS);
+    await second;
+    await sync.save(0, "c", tell);
+    await sync.save(0, "d", tell);
+    expect(stored()).toBe(0);
+  });
+
+  it("a recorded pass, not a fail, a pass not recorded as completed, or a refused report", async () => {
+    const { request } = fakeFetch([
+      { status: 200, body: { status: "completed" } },
+      { status: 200, body: { status: "attempted" } },
+      { status: 429, body: { error: "rate_limited" } },
+      { status: 200, body: { status: "completed" } },
+    ]);
+    const { tell, stored } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, false), 0, tell);
+    await sync.report(checks(5, true), 0, tell);
+    await sync.report(checks(5, true), 0, tell);
+    expect(stored()).toBe(0);
+    await sync.report(checks(5, true), 0, tell);
+    expect(stored()).toBe(1);
+  });
+
+  it("after the page has gone too, while nothing is shown: the cache must still go", async () => {
+    const { request } = fakeFetch([
+      { status: 200, body: { version: 1 } },
+      { status: 200, body: { status: "completed" } },
+    ]);
+    const { tell, stored, notes, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    sync.setGone(true);
+    await sync.save(0, "a", tell);
+    await sync.report(checks(5, true), 0, tell);
+    expect(stored()).toBe(2);
     expect(notes).toEqual([]);
     expect(completed).toEqual([]);
   });

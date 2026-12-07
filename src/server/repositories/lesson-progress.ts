@@ -136,11 +136,11 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
       };
     },
 
-    /** The lessons of a course this learner has a row for, in order. */
+    /** The lessons of a course this learner has a row for, in order, with when each last changed. */
     async forCourse(courseId: string) {
       const rows = await db.lessonProgress.findMany({
         where: { userId, courseId },
-        select: { screenIndex: true, status: true, contentHash: true },
+        select: { screenIndex: true, status: true, contentHash: true, updatedAt: true },
         orderBy: { screenIndex: "asc" },
       });
       return rows
@@ -150,6 +150,7 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
           status: row.status,
           needsRecheck:
             row.status === "completed" && changed(courseId, row.screenIndex, row.contentHash),
+          updatedAt: row.updatedAt,
         }));
     },
 
