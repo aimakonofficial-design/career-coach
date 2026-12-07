@@ -83,17 +83,21 @@ export function copyWheels({ from, wheelsDir, publicDir, manifest }: WheelOption
     packages: Record<string, { file_name: string; sha256: string }>;
   };
   const locked = new Map(Object.values(lock.packages).map((p) => [p.file_name, p.sha256]));
-  const computed = packagesDir(files);
-  if (dir !== computed) {
-    throw new Error(`core-files.json names the folder ${dir}; for these wheels it is ${computed}`);
-  }
-  const verified = Object.entries(files).map(([name, listed]) => {
+  // Each listed entry against the lock file first, so a wrong hash is named as that and not
+  // as the folder name it changes; then the folder name; then the bytes.
+  for (const [name, listed] of Object.entries(files)) {
     if (!/^\w[\w.-]*\.whl$/.test(name)) throw new Error(`"${name}" is not a plain wheel file name`);
     const wanted = locked.get(name);
     if (wanted === undefined) throw new Error(`${name} is not named in pyodide-lock.json`);
     if (wanted !== listed) {
       throw new Error(`${name}: core-files.json lists ${listed}, pyodide-lock.json says ${wanted}`);
     }
+  }
+  const computed = packagesDir(files);
+  if (dir !== computed) {
+    throw new Error(`core-files.json names the folder ${dir}; for these wheels it is ${computed}`);
+  }
+  const verified = Object.entries(files).map(([name, wanted]) => {
     const data = read(path.join(wheelsDir, name));
     if (!data) {
       throw new Error(

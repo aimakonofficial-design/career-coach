@@ -163,6 +163,16 @@ describe("copyWheels", () => {
     expect(existsSync(w.out)).toBe(false);
   });
 
+  it("names a listed hash that differs from the lock's before the folder name it changes (qa on #142)", () => {
+    const w = world();
+    const files = { [WHEEL]: "0".repeat(64) };
+    const packages = { ...w.manifest.packages, files };
+    expect(() => copyWheels({ ...w, manifest: { ...w.manifest, packages } })).toThrow(
+      `${WHEEL}: core-files.json lists ${"0".repeat(64)}, pyodide-lock.json says ${sha256(BYTES)}`,
+    );
+    expect(existsSync(w.out)).toBe(false);
+  });
+
   it("refuses a lock file that is not the one core-files.json pins", () => {
     const w = world();
     writeFileSync(path.join(w.from, "pyodide-lock.json"), "{}");

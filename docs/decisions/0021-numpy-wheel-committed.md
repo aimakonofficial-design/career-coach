@@ -19,10 +19,11 @@ gets the wheel. Options weighed: (a) download it from Pyodide's CDN at build tim
 is committed. `core-files.json` lists it under `packages` with its SHA-256 and the folder name
 `packages-<16 hex>`, the first 16 hexadecimal characters of the SHA-256 of one line
 `<file name> <sha256>\n` per wheel, sorted by name. `pnpm pyodide:copy` (before `dev` and
-`build`) checks the lock file against `core-files.json`, then the folder name, then each wheel
-(a plain `.whl` name, named in the lock file, the same hash in the manifest and the lock file,
-present, its bytes matching), and only then publishes; any failure stops `dev` and `build`. It
-refuses a folder it would write into or sweep that is a link, not a real folder.
+`build`) checks the lock file against `core-files.json`; then each listed wheel's name (a plain
+`.whl` name, named in the lock file) and that its listed hash is the lock file's; then the folder
+name; then each wheel's bytes (present, matching), and only then publishes; any failure stops
+`dev` and `build`. It refuses a folder it would write into or sweep that is a link, not a
+real folder.
 
 The integrity of the bytes does not depend on how they travel: the hash comes from
 `pyodide-lock.json`, which pnpm verifies inside the npm tarball and whose own hash
@@ -57,6 +58,9 @@ by the first journey; the ruling had left that function unread).
 - A wrongly cased spelling of the wheel's address answers 404 with the immutable header, because
   Next matches header rules without regard to case (the core files' rule has done the same since
   R1a); tracked in #146.
+- Below about 400 kbit/s numpy cannot be loaded: the wheel downloads inside the Run's 60-second
+  limit, and the learner sees the generic "stopped unexpectedly" sentence, not the advice
+  (qa's measurement; issue #148, for the architect).
 - The secrets scan passes with nothing excluded, but it is not a control on the wheel: as read in
   gitleaks' source it does not read binary files (issue #145), and a wheel's members are
   compressed anyway. What vouches for the wheel is its SHA-256, equal to the public lock file's
