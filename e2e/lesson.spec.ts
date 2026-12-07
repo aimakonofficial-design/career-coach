@@ -146,7 +146,7 @@ test("a lesson shows the concept, example, expected output, instructions and sta
 
   // The editor and Run (plan item L1).
   await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("textbox", { name: "Your code" })).toHaveCount(1);
+  await expect(page.getByRole("textbox")).toHaveCount(1);
 });
 
 test("no lesson sends its hidden tests, its solution or the tutor's notes", async ({

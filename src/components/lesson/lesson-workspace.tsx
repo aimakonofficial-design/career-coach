@@ -208,8 +208,18 @@ export function LessonWorkspace(props: Props) {
         describedBy="code-keys"
         lang={props.lang}
       />
-      <p id="code-keys" className="text-subtle-foreground text-sm">
-        {t("editorKeys")}
+      {/* Read out as the editor's description; not shown where there is no keyboard. */}
+      <p
+        id="code-keys"
+        className="text-subtle-foreground text-sm [@media(hover:none)_and_(pointer:coarse)]:sr-only"
+      >
+        {t.rich("editorKeys", {
+          kbd: (key) => (
+            <kbd className="border-border-strong bg-background rounded-[4px] border px-[5px] py-px">
+              {key}
+            </kbd>
+          ),
+        })}
       </p>
       {/* An unsupported browser gets a notice and no Run (decision 0013 item 6). */}
       {withdrawn ? (

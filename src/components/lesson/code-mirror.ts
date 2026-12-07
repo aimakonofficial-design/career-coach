@@ -4,19 +4,30 @@
 // prototype draws the code in one colour, and every colour is a token, decision 0011 Q22).
 import { python } from "@codemirror/lang-python";
 import { indentUnit } from "@codemirror/language";
-import { defaultKeymap, history, historyKeymap, indentMore } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentMore,
+  isolateHistory,
+} from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap, type Command } from "@codemirror/view";
 import { INDENT } from "@/runner/editor-keys";
 
 export type EditorOptions = {
   parent: HTMLElement;
+  /** The text the page loaded with, and the textarea's text: one undo step apart. */
+  start: string;
   doc: string;
   /** The textarea's selection, kept across the swap. */
   anchor: number;
   head: number;
   /** Whether the textarea had the focus: then the editor takes it, with the caret in view. */
   focus: boolean;
+  /** The textarea's scroll position, kept when it did not have the focus. */
+  top: number;
+  left: number;
   /** For the editable element: its label, description and language. */
   attributes: Record<string, string>;
   onChange: (code: string) => void;
@@ -48,8 +59,7 @@ export function createEditor(options: EditorOptions): EditorView {
   const view = new EditorView({
     parent: options.parent,
     state: EditorState.create({
-      doc,
-      selection: EditorSelection.single(anchor, head),
+      doc: options.start,
       extensions: [
         history(),
         python(),
@@ -70,9 +80,16 @@ export function createEditor(options: EditorOptions): EditorView {
       ],
     }),
   });
+  // What was typed in the textarea is one step of the editor's history, so the first undo
+  // after the swap brings back the text the page loaded with.
+  view.dispatch({
+    changes: doc === options.start ? [] : { from: 0, to: options.start.length, insert: doc },
+    selection: EditorSelection.single(anchor, head),
+    annotations: isolateHistory.of("full"),
+  });
   if (options.focus) {
     view.focus();
     view.dispatch({ effects: EditorView.scrollIntoView(head) });
-  }
+  } else view.scrollDOM.scrollTo(options.left, options.top);
   return view;
 }

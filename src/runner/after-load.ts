@@ -35,3 +35,13 @@ export function afterLoad(page: LoadPage, then: () => void): () => void {
     if (idle !== undefined) page.cancelIdleCallback?.(idle);
   };
 }
+
+/** Runs `then` now, or, while the field is composing text (an IME), when the composition ends. */
+export function unlessComposing(
+  composing: boolean,
+  field: { addEventListener: (type: "compositionend", run: () => void, o: { once: true }) => void },
+  then: () => void,
+): void {
+  if (composing) field.addEventListener("compositionend", then, { once: true });
+  else then();
+}

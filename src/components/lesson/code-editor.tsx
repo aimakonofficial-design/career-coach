@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { reportError } from "@/lib/sentry-client";
 import { cn } from "@/lib/utils";
-import { afterLoad } from "@/runner/after-load";
+import { afterLoad, unlessComposing } from "@/runner/after-load";
 import { keyEdit } from "@/runner/editor-keys";
 
 type Props = {
@@ -31,6 +31,8 @@ export function CodeEditor(props: Props) {
   // The editor's handlers read the latest props.
   const latest = useRef(props);
   latest.current = props;
+  const start = useRef(props.value).current;
+  const composing = useRef(false);
 
   useEffect(() => {
     let gone = false;
@@ -38,25 +40,39 @@ export function CodeEditor(props: Props) {
     const swap = (chunk: typeof import("./code-mirror")) => {
       const box = area.current;
       if (gone || !box) return;
+      // Not in the middle of a composition (an IME): it would be lost with the element.
+      // (After React's own compositionend handler and the last input event.)
+      if (composing.current) return unlessComposing(true, box, () => setTimeout(() => swap(chunk)));
       const focus = document.activeElement === box;
       const backward = box.selectionDirection === "backward";
       const [from, to] = [box.selectionStart, box.selectionEnd];
       // In one task, with no paint between: the textarea goes, the editor comes in its box.
       flushSync(() => setShown("code"));
-      view = chunk.createEditor({
-        parent: host.current!,
-        doc: box.value,
-        anchor: backward ? to : from,
-        head: backward ? from : to,
-        focus,
-        attributes: {
-          "aria-labelledby": props.labelledBy,
-          "aria-describedby": props.describedBy,
-          ...(props.lang && { lang: props.lang }),
-        },
-        onChange: (code) => latest.current.onChange(code),
-        onEscape: () => latest.current.onEscape(),
-      });
+      try {
+        view = chunk.createEditor({
+          parent: host.current!,
+          start,
+          doc: box.value,
+          anchor: backward ? to : from,
+          head: backward ? from : to,
+          focus,
+          top: box.scrollTop,
+          left: box.scrollLeft,
+          attributes: {
+            "aria-labelledby": props.labelledBy,
+            "aria-describedby": props.describedBy,
+            ...(props.lang && { lang: props.lang }),
+          },
+          onChange: (code) => latest.current.onChange(code),
+          onEscape: () => latest.current.onEscape(),
+        });
+      } catch (error) {
+        // The textarea comes back with the same text (it is the page's state).
+        host.current?.replaceChildren();
+        flushSync(() => setShown("failed"));
+        if (focus) area.current?.focus();
+        reportError(error);
+      }
     };
     // The chunk is evaluated in one task and the editor made in another.
     const cancel = afterLoad(window, () => {
@@ -102,7 +118,7 @@ export function CodeEditor(props: Props) {
 
   // The same box for both, its height from the number of lines, so that the swap moves nothing.
   const box =
-    "border-border-strong bg-background min-h-44 w-full rounded-lg border font-mono text-base";
+    "border-border-strong bg-background min-h-44 lg:min-h-[230px] w-full rounded-lg border font-mono text-base";
   const lines = Math.min(24, props.value.split("\n").length + 2);
   const height = { height: `calc(${lines} * 1.5rem + 1.5rem + 2px)` };
   return (
@@ -117,7 +133,7 @@ export function CodeEditor(props: Props) {
           className={cn(
             box,
             // tokens.md 2.5: a 2px --foreground outline, 2px away.
-            "focus-visible:outline-foreground p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid",
+            "focus-visible:outline-foreground resize-none p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid",
           )}
           style={height}
           wrap="off"
@@ -125,6 +141,8 @@ export function CodeEditor(props: Props) {
           onChange={(event) => props.onChange(event.target.value)}
           onFocus={props.onFocus}
           onKeyDown={onKeyDown}
+          onCompositionStart={() => (composing.current = true)}
+          onCompositionEnd={() => (composing.current = false)}
           autoCapitalize="off"
           autoCorrect="off"
           autoComplete="off"
