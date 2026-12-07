@@ -827,8 +827,9 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       moduleSpecifiers("x.tsx", source).some(
         (specifier) => specifier !== null && /(^|\/)db(\.[cm]?[jt]sx?)?$/.test(specifier),
       );
-    // The session adapter, the access layer and the guard; and the home page, which
-    // predates the guard and reads the signed-in user's own row through usersRepo.
+    // The session adapter, the access layer and the guard; the home page, which predates
+    // the guard and reads the signed-in user's own row through usersRepo; and the account
+    // block's plan, read for the session's user only (plan item T2a, reviews of #161).
     expect(
       files
         .filter(({ source }) => reaches(source))
@@ -836,6 +837,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
         .sort(),
     ).toEqual([
       "app/[locale]/page.tsx",
+      "server/account.ts",
       "server/auth.ts",
       "server/course-access.ts",
       "server/guard.ts",
