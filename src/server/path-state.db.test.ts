@@ -64,6 +64,8 @@ vi.mock("./content", () => {
 
 import { courseAccess } from "./course-access";
 import { db } from "./db";
+import { contentFingerprints } from "./fingerprints";
+import { lessonProgressRepo } from "./repositories/lesson-progress";
 
 describe("pathState against a real database, with two learners (plan item T2a)", () => {
   const tag = `t2a-path-${crypto.randomUUID()}`;
@@ -180,5 +182,41 @@ describe("pathState against a real database, with two learners (plan item T2a)",
     const state = await stateOf(a);
     expect(rows(state).map((r) => r.done)).toEqual([0, 0, 1]);
     expect(state.target).toMatchObject({ kind: "lesson", courseId: "w03-p", n: 1 });
+  });
+
+  it("rule 4 enters the next course from its own newest row, as that course's Continue does (reviewer M1)", async () => {
+    // w02-p: lesson 3 started, lesson 1 not completed. Then w01-p is passed, the newest activity.
+    await lessonRow(a, "w02-p", 3, "started", 1);
+    await pass(a, "w01-p", 2);
+    const access = await courseAccess(a);
+    const state = await access.pathState("en");
+    expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 3 });
+    expect(state.because).toEqual({ kind: "next-course", doneCourseId: "w01-p", started: true });
+    expect((await access.courseState("w02-p"))?.next).toBe(3);
+  });
+
+  it("a pass is compared by the database's time, not taken_at, the app's clock (qa S1)", async () => {
+    // As on the fixture server: the action stores taken_at from TEST_NOW, in 2099.
+    await db.quizAttempt.create({
+      data: {
+        userId: a,
+        courseId: "w01-p",
+        answers: [0],
+        score: 10,
+        passed: true,
+        takenAt: new Date("2099-11-24T09:00:00.000Z"),
+      },
+    });
+    const [{ now }] = await db.$queryRaw<{ now: Date }[]>`SELECT timezone('UTC', now()) AS now`;
+    const stored = await db.quizAttempt.findFirstOrThrow({ where: { userId: a } });
+    expect(Math.abs(stored.createdAt.getTime() - now.getTime())).toBeLessThan(60_000);
+    // Then, through the repository, lesson 2 of w02-p passed and lesson 3 failed.
+    const lessons = lessonProgressRepo(db, a, contentFingerprints());
+    const when = new Date("2099-11-24T09:05:00.000Z");
+    await lessons.recordRun("w02-p", 2, { passed: true, total: 1, failedCheck: null }, when);
+    await lessons.recordRun("w02-p", 3, { passed: false, total: 1, failedCheck: 1 }, when);
+    const state = await stateOf(a);
+    expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 3 });
+    expect(state.because).toEqual({ kind: "mid-course" });
   });
 });

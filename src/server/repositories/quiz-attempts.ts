@@ -138,17 +138,20 @@ export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFinge
     },
 
     /**
-     * This learner's newest pass among the named courses, or null: the course and when it was
-     * taken (the resume target's rule 1, plan item T2a). None named, no query.
+     * This learner's newest pass among the named courses, or null: the course and when the row
+     * was stored (the resume target's rule 1, plan item T2a). The database's time, not
+     * `taken_at` (the app's clock, `TEST_NOW` on the fixture server), so that it compares
+     * with a lesson row's `updated_at`, which is also the database's (qa S1 on #161). None
+     * named, no query.
      */
     async latestPass(courseIds: readonly string[]) {
       if (courseIds.length === 0) return null;
       const row = await db.quizAttempt.findFirst({
         where: { userId, passed: true, courseId: { in: [...courseIds] } },
-        select: { courseId: true, takenAt: true },
-        orderBy: [{ takenAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+        select: { courseId: true, createdAt: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
-      return row && { courseId: row.courseId, at: row.takenAt };
+      return row && { courseId: row.courseId, at: row.createdAt };
     },
 
     /** This learner's newest attempt on a course, or null. */

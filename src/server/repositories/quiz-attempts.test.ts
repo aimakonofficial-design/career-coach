@@ -228,12 +228,13 @@ describe("quizAttemptsRepo", () => {
     expect(await repo.latestPass([])).toBeNull();
     expect(quizAttempt.findFirst).not.toHaveBeenCalled();
     expect(await repo.latestPass(["c1"])).toBeNull();
-    quizAttempt.findFirst.mockResolvedValueOnce({ courseId: "c2", takenAt: at });
+    quizAttempt.findFirst.mockResolvedValueOnce({ courseId: "c2", createdAt: at });
     expect(await repo.latestPass(["c1", "c2"])).toEqual({ courseId: "c2", at });
+    // The database's time of the row, never `taken_at`, the app's clock (qa S1 on #161).
     expect(quizAttempt.findFirst.mock.calls[1]?.[0]).toEqual({
       where: { userId: "u1", passed: true, courseId: { in: ["c1", "c2"] } },
-      select: { courseId: true, takenAt: true },
-      orderBy: [{ takenAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      select: { courseId: true, createdAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
   });
 });
