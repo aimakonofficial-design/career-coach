@@ -175,13 +175,13 @@ jobs:
       - name: Database tests (real Postgres)
         run: pnpm test:db
 
-  # Chromium's projects in three jobs side by side (plan phase 2, section 11.8: a job that
-  # passes 15 minutes is split, never trimmed; item CI2 gave the runner's specs their own).
-  # Each makes its own build: the first web server compiles the fixture content and builds
-  # the app, the second starts the same build as the fixture server (plan item FX1). Nothing
-  # may make any of them conditional.
+  # Playwright in six jobs side by side (plan phase 2, section 11.8; item CI3; the owner's
+  # decision of 2026-12-08): a job that passes 20 minutes on a real run is split with the
+  # owner's approval, never trimmed and never retried. Each makes its own build: the first web
+  # server compiles the fixture content and builds the app, the second starts the same build
+  # as the fixture server (plan item FX1). Nothing may make any of them conditional.
   e2e-desktop:
-    name: Playwright desktop (with the fixture server) and Lighthouse
+    name: Playwright desktop (with the fixture server)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -209,14 +209,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report-desktop, path: playwright-report, retention-days: 7 }
-      # Reuses the production build made by the Playwright web server.
-      - name: Lighthouse (performance and accessibility >= 90)
-        run: pnpm dlx @lhci/cli@0.16.1 autorun
-      # Plan items LH0 and T2c: Course 1's lesson 2 and the path, signed in, in English and
-      # Russian; also fails when the audited page is not the one asked for. Its session is made
-      # in career_coach_ci and removed.
-      - name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)
-        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts
 
   e2e-mobile:
     name: Playwright mobile (with the fixture server)
@@ -248,10 +240,12 @@ jobs:
         if: failure()
         with: { name: playwright-report-mobile, path: playwright-report, retention-days: 7 }
 
-  # The runner's specs in Chromium, on a desktop and on a phone (plan item CI2): with them,
-  # the desktop and mobile jobs passed 15 minutes on #137 and #142.
-  e2e-runner:
-    name: Playwright runner (Chromium, desktop and mobile)
+  # The runner's specs, one project per job (plan item CI3): as two jobs of two projects
+  # they passed 20 minutes (22m15s in Chromium; 20m08s, 23m01s and 23m54s in Firefox and
+  # WebKit). This one ends with Lighthouse: it makes the same build, and the desktop job is
+  # the one that grows.
+  e2e-runner-desktop:
+    name: Playwright runner (Chromium, desktop) and Lighthouse
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -273,18 +267,23 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # The check below refuses a report written before this moment (a stale one).
       - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
-      - run: pnpm test:e2e --project=runner-desktop --project=runner-mobile
-      - name: No runner test skipped (Chromium, desktop and mobile)
-        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-desktop runner-mobile
+      - run: pnpm test:e2e --project=runner-desktop
+      - name: No runner test skipped (Chromium, desktop)
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-desktop
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: playwright-report-runner, path: playwright-report, retention-days: 7 }
+        with: { name: playwright-report-runner-desktop, path: playwright-report, retention-days: 7 }
+      # Reuses the production build made by the Playwright web server.
+      - name: Lighthouse (performance and accessibility >= 90)
+        run: pnpm dlx @lhci/cli@0.16.1 autorun
+      # Plan items LH0 and T2c: Course 1's lesson 2 and the path, signed in, in English and
+      # Russian; also fails when the audited page is not the one asked for. Its session is made
+      # in career_coach_ci and removed.
+      - name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)
+        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts
 
-  # The runner's specs in Firefox and WebKit (plan phase 2, section 11.4). Its own job, in
-  # parallel with Chromium's: together they took 21.5 minutes, and plan 11.8 splits the
-  # journeys past 15 minutes, never trims them.
-  e2e-engines:
-    name: Playwright runner (Firefox and WebKit)
+  e2e-runner-mobile:
+    name: Playwright runner (Chromium, mobile)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -303,15 +302,77 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma migrate deploy
-      - run: pnpm exec playwright install --with-deps firefox webkit
+      - run: pnpm exec playwright install --with-deps chromium
       # The check below refuses a report written before this moment (a stale one).
       - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
-      - run: pnpm test:e2e --project=runner-firefox --project=runner-webkit
-      - name: No runner test skipped (Firefox, WebKit)
-        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-firefox runner-webkit
+      - run: pnpm test:e2e --project=runner-mobile
+      - name: No runner test skipped (Chromium, mobile)
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-mobile
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: playwright-report-engines, path: playwright-report, retention-days: 7 }
+        with: { name: playwright-report-runner-mobile, path: playwright-report, retention-days: 7 }
+
+  # The runner's specs in Firefox, and below in WebKit (plan phase 2, section 11.4), each
+  # installing only its own engine.
+  e2e-firefox:
+    name: Playwright runner (Firefox)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: career_coach_ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        # No later step uses git credentials: keep the job token out of .git/config (issue #129).
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm exec playwright install --with-deps firefox
+      # The check below refuses a report written before this moment (a stale one).
+      - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - run: pnpm test:e2e --project=runner-firefox
+      - name: No runner test skipped (Firefox)
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-firefox
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report-firefox, path: playwright-report, retention-days: 7 }
+
+  e2e-webkit:
+    name: Playwright runner (WebKit)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: career_coach_ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        # No later step uses git credentials: keep the job token out of .git/config (issue #129).
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm exec playwright install --with-deps webkit
+      # The check below refuses a report written before this moment (a stale one).
+      - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - run: pnpm test:e2e --project=runner-webkit
+      - name: No runner test skipped (WebKit)
+        run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-webkit
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report-webkit, path: playwright-report, retention-days: 7 }
 
   security:
     name: Secrets and dependency audit
