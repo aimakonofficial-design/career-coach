@@ -21,11 +21,11 @@ vi.mock("./env", async () => {
   };
 });
 vi.mock("./content", () => {
-  // One track of three courses in two phases, each with lessons 1 to 3 (an exercise in each);
-  // a fourth course in a track nobody here is enrolled in.
+  // One track of three courses in two phases, w01-p with lessons 1 to 8 and the others 1 to 3
+  // (an exercise in each); a fourth course in a track nobody here is enrolled in.
   const courses = ["w01-p", "w02-p", "w03-p", "w09-other"];
   const has = (id: string) => courses.includes(id);
-  const lessons = [1, 2, 3];
+  const lessonsOf = (id: string) => (id === "w01-p" ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3]);
   return {
     content: () => ({
       getCourse: (_locale: string, id: string) =>
@@ -35,14 +35,14 @@ vi.mock("./content", () => {
               week: courses.indexOf(id) + 1,
               title: `Title ${id}`,
               fieldLocales: { title: "en" },
-              lessons: lessons.map((n) => ({ n, title: `Lesson ${n}`, hasExercise: true })),
+              lessons: lessonsOf(id).map((n) => ({ n, title: `Lesson ${n}`, hasExercise: true })),
             }
           : null,
       getScreens: (locale: string, id: string) =>
         has(id) ? { locale, sourceLocale: "en", screens: [] } : null,
       getScreen: (_locale: string, id: string, n: string | number) =>
-        has(id) && lessons.includes(Number(n))
-          ? { screen: { contentHash: `hash-${n}` }, total: 3, sourceLocale: "en" }
+        has(id) && lessonsOf(id).includes(Number(n))
+          ? { screen: { contentHash: `hash-${n}` }, total: lessonsOf(id).length, sourceLocale: "en" }
           : null,
       getPractice: () => null,
       getQuiz: () => null,
@@ -88,6 +88,7 @@ describe("pathState against a real database, with two learners (plan item T2a)",
         contentHash: `hash-${n}`,
         completedAt: status === "completed" ? at(minute) : null,
         updatedAt: at(minute),
+        activityAt: at(minute),
       },
     });
   const pass = (userId: string, courseId: string, minute: number) =>
@@ -228,6 +229,54 @@ describe("pathState against a real database, with two learners (plan item T2a)",
     expect(state.because).toEqual({ kind: "mid-course" });
   });
 
+  it("qa's scenario (item ACT1; the owner, 2026-12-08): typing in a lesson never run makes it current; a draft in a completed lesson is stored and moves nothing; a Run of it does", async () => {
+    const place = async (userId: string) => {
+      const access = await courseAccess(userId);
+      const { target, because } = await access.pathState("en");
+      return { target, because, next: (await access.courseState("w01-p"))?.next };
+    };
+    const mine = lessonProgressRepo(db, a, contentFingerprints());
+    // B, a new learner, typed in lesson 5 only.
+    await lessonProgressRepo(db, b, contentFingerprints()).saveCode("w01-p", 5, "b = 1", 0);
+    const theirs = async () => {
+      const state = await stateOf(b);
+      expect(state.target).toMatchObject({ kind: "lesson", courseId: "w01-p", n: 5 });
+      expect(state.because).toEqual({ kind: "mid-course" });
+      expect(rows(state).find((c) => c.id === "w01-p")).toMatchObject({ started: true, done: 0 });
+    };
+    await theirs();
+
+    // A: lessons 2 and 3 completed, then lesson 7 typed in and never run.
+    await lessonRow(a, "w01-p", 2, "completed", 1);
+    await lessonRow(a, "w01-p", 3, "completed", 2);
+    expect(await place(a)).toMatchObject({ target: { n: 4 }, next: 4 });
+    await mine.saveCode("w01-p", 7, "a = 7", 0);
+    expect(await place(a)).toMatchObject({
+      target: { kind: "lesson", courseId: "w01-p", n: 7 },
+      because: { kind: "mid-course" },
+      next: 7,
+    });
+    // Typing in completed lesson 2: the draft is stored, the place stays.
+    expect(await mine.saveCode("w01-p", 2, "a = 2", 0)).toEqual({ saved: true, version: 1 });
+    expect(await place(a)).toMatchObject({ target: { n: 7 }, next: 7 });
+    expect(await mine.get("w01-p", 2)).toMatchObject({
+      status: "completed",
+      code: "a = 2",
+      codeVersion: 1,
+    });
+    await theirs();
+    // A Run of lesson 2 (a fail): it is the newest activity, so rule 2 leads past it.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await mine.recordRun("w01-p", 2, { passed: false, total: 1, failedCheck: 1 }, at(30));
+    expect(await place(a)).toMatchObject({
+      target: { kind: "lesson", courseId: "w01-p", n: 4 },
+      because: { kind: "mid-course" },
+      next: 4,
+    });
+    expect((await mine.get("w01-p", 2))?.status).toBe("completed");
+    await theirs();
+  });
+
   it("with a session in another time zone, a pass and a later lesson still compare in order (reviewer F1)", async () => {
     const { PrismaClient } = await import("@/generated/prisma/client");
     const { PrismaPg } = await import("@prisma/adapter-pg");
@@ -253,11 +302,22 @@ describe("pathState against a real database, with two learners (plan item T2a)",
       await lessons.recordRun("w02-p", 2, { passed: false, total: 1, failedCheck: 1 }, at(1));
       const stored = await db.quizAttempt.findFirstOrThrow({ where: { userId: a } });
       const row = await db.lessonProgress.findFirstOrThrow({ where: { userId: a } });
-      // Both in UTC: a few seconds apart at most, never the zone's five hours.
+      // Both in UTC: a few seconds apart at most, never the zone's five hours; the lesson's
+      // activity too, written by a Run and by a save (item ACT1).
       expect(Math.abs(row.updatedAt.getTime() - stored.createdAt.getTime())).toBeLessThan(60_000);
+      expect(Math.abs(row.activityAt.getTime() - stored.createdAt.getTime())).toBeLessThan(60_000);
       const state = await stateOf(a);
       expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 2 });
       expect(state.because).toEqual({ kind: "mid-course" });
+      // A save through the same session: its activity is UTC as well, and leads to lesson 3.
+      await lessons.saveCode("w02-p", 3, "x = 1", 0);
+      const saved = await db.lessonProgress.findFirstOrThrow({
+        where: { userId: a, screenIndex: 3 },
+      });
+      expect(Math.abs(saved.activityAt.getTime() - stored.createdAt.getTime())).toBeLessThan(
+        60_000,
+      );
+      expect((await stateOf(a)).target).toMatchObject({ courseId: "w02-p", n: 3 });
     } finally {
       await tashkent.$disconnect();
     }
