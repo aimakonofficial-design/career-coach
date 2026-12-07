@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Prototype: path page (awaiting owner approval)</title>
+    <title>Prototype: path page (Phase 2 revision)</title>
     <style>
       /* PROTOTYPE. Not application code. Tokens: see tokens.md. */
       :root {
@@ -89,12 +89,17 @@
         background: oklch(0.3 0 0);
       }
 
-      /* states without JavaScript. .f = free plan, week 1 (default) · .l = later, paid plan · .r = just rescheduled */
-      #later:not(:target) ~ .app .l,
-      #later:target ~ .app .f,
-      #rescheduled:not(:target) ~ .app .r,
-      #rescheduled:target ~ .app .nr {
+      /* states without JavaScript (the Phase 2 "Where you are" states; plan item T2c builds the box):
+         default = mid-course · #none = no activity · #all-lessons · #course-done · #all-done */
+      .s {
         display: none;
+      }
+      #none:target ~ .app .s-none,
+      #all-lessons:target ~ .app .s-all-lessons,
+      #course-done:target ~ .app .s-course-done,
+      #all-done:target ~ .app .s-all-done,
+      body:not(:has(:target)) .s-mid {
+        display: block;
       }
 
       .proto {
@@ -115,11 +120,13 @@
         padding: 0 6px;
         color: var(--foreground);
       }
+      /* The shared top bar as built in T2b: brand, Path, Course. H1 adds Continue (a plain link
+         to /continue). No language switch: it is in the account block. */
       .topbar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0 16px;
+        gap: 0 12px;
         padding: 0 16px;
         min-height: 56px;
         border-bottom: 1px solid var(--border);
@@ -144,7 +151,7 @@
         margin-left: auto;
         display: flex;
         flex-wrap: wrap;
-        gap: 0 16px;
+        gap: 0 12px;
         font-size: 0.9375rem;
       }
       .topbar nav a {
@@ -155,96 +162,39 @@
       }
       .topbar nav a[aria-current] {
         font-weight: 600;
-        text-decoration-thickness: 2px;
       }
-
       main {
         max-width: 1000px;
         margin: 0 auto;
         padding: 24px 16px 64px;
       }
-      .eyebrow {
-        font-size: 0.875rem;
-        color: var(--muted-foreground);
-      }
       h1 {
         font-size: 1.75rem;
         line-height: 1.2;
-        letter-spacing: -0.01em;
         margin: 4px 0 6px;
       }
       h2 {
         font-size: 1.125rem;
       }
-      .lead {
+      .lead,
+      .sub {
         color: var(--subtle-foreground);
       }
-      .muted {
-        font-size: 0.875rem;
-        color: var(--muted-foreground);
-      }
-      .top {
-        display: grid;
-        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-        gap: 16px;
-        margin-top: 20px;
-      }
       .box {
-        min-width: 0;
+        margin-top: 20px;
         border: 1px solid var(--border);
         border-radius: var(--radius);
         padding: 16px;
-      }
-      .box h2 {
-        margin-bottom: 8px;
-      }
-      .box p + p {
-        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
       }
       .now {
         border-color: var(--border-strong);
       }
-      .ahead {
-        color: var(--success);
-        font-weight: 600;
+      .now p {
+        max-width: 66ch;
       }
-      .acts {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px 12px;
-        margin: 14px 0 10px;
-      }
-      .miles {
-        list-style: none;
-        padding: 0;
-      }
-      .miles li {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 0 12px;
-        padding: 8px 0;
-        border-top: 1px solid var(--border);
-      }
-      .miles li:first-child {
-        border-top: 0;
-        padding-top: 0;
-      }
-      .miles span + span {
-        color: var(--subtle-foreground);
-      }
-      .reality {
-        margin-top: 16px;
-        background: var(--muted);
-        border-color: transparent;
-      }
-      .reality p {
-        max-width: 76ch;
-        color: var(--subtle-foreground);
-      }
-
-      /* timeline */
       .phase {
         margin-top: 36px;
       }
@@ -257,6 +207,34 @@
         padding-bottom: 8px;
         border-bottom: 1px solid var(--border);
       }
+      .count {
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+      summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        margin-top: 12px;
+        padding: 0 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        font-size: 0.9375rem;
+        font-weight: 500;
+        cursor: pointer;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      details[open] .show,
+      details:not([open]) .hide {
+        display: none;
+      }
+      details[open] .chev {
+        transform: rotate(180deg);
+      }
       .tl {
         list-style: none;
         margin: 12px 0 0 7px;
@@ -266,19 +244,22 @@
       .row {
         position: relative;
         display: grid;
-        grid-template-columns: 150px minmax(0, 1fr) auto;
-        gap: 6px 16px;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 16px;
         align-items: center;
-        min-height: 60px;
+        min-height: 56px;
         padding: 10px 14px;
         margin-top: 8px;
         border: 1px solid var(--border);
         border-radius: var(--radius);
       }
+      .row:hover {
+        border-color: var(--border-strong);
+      }
       .row::before {
         content: "";
         position: absolute;
-        left: -30px;
+        left: -31px;
         top: 50%;
         width: 12px;
         height: 12px;
@@ -287,14 +268,24 @@
         background: var(--background);
         border: 2px solid var(--border-strong);
       }
-      .dates {
-        font-size: 0.875rem;
-        color: var(--muted-foreground);
-        font-variant-numeric: tabular-nums;
-      }
       .row h3 {
         font-size: 1rem;
         font-weight: 600;
+      }
+      /* The title is the link, stretched over the row; the focus ring is on the stretch. */
+      .row h3 a {
+        text-decoration: none;
+        outline: none;
+      }
+      .row h3 a::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: var(--radius);
+      }
+      .row h3 a:focus-visible::after {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
       }
       .row .g {
         font-size: 0.875rem;
@@ -303,10 +294,7 @@
       .end {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        justify-content: flex-end;
         gap: 8px;
-        min-width: 0;
       }
       .chip {
         display: inline-flex;
@@ -337,47 +325,23 @@
         border-color: transparent;
       }
       .chip svg {
-        flex: none;
         width: 12px;
         height: 12px;
       }
-      .ms {
-        background: none;
-        border: 0;
-        min-height: 0;
-        padding: 6px 0;
-        grid-template-columns: 150px minmax(0, 1fr);
+      .account p {
+        color: var(--subtle-foreground);
+        overflow-wrap: anywhere;
       }
-      .ms::before {
-        border-radius: 0;
-        transform: rotate(45deg);
-        background: var(--foreground);
-        border-color: var(--foreground);
-      }
-      .ms strong {
-        font-weight: 600;
-      }
-      .gate {
-        margin: 12px 0 4px;
-        padding: 8px 14px;
-        border: 1px dashed var(--border-strong);
-        border-radius: var(--radius);
+      .langs {
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0 16px;
+        gap: 4px;
       }
-      .gate span {
-        flex: 1 1 240px;
-        min-width: 0;
-      }
-      .gate a {
+      .langs a {
         display: inline-flex;
         align-items: center;
         min-height: 44px;
+        padding: 0 8px;
       }
-
       @media (max-width: 719px) {
         .brand span {
           display: none;
@@ -385,25 +349,25 @@
         h1 {
           font-size: 1.5rem;
         }
-        .top {
+        .row {
           grid-template-columns: minmax(0, 1fr);
         }
-        .row,
-        .ms {
-          grid-template-columns: minmax(0, 1fr);
-        }
-        .end {
-          justify-content: flex-start;
-        }
-        .acts .btn {
+        .now .btn-primary {
           width: 100%;
         }
       }
+      @media (prefers-reduced-motion: no-preference) {
+        .chev {
+          transition: transform 0.15s;
+        }
+      }
+      /* Phase 3 (dates, pace, Reschedule and Undo, milestones, the reality check, "Locked · paid
+         plan", the plans line): removed from this revision; they return with the Phase 3 file. */
     </style>
   </head>
   <body>
-    <span class="anchor" id="free"></span><span class="anchor" id="later"></span
-    ><span class="anchor" id="rescheduled"></span>
+    <span class="anchor" id="none"></span><span class="anchor" id="all-lessons"></span
+    ><span class="anchor" id="course-done"></span><span class="anchor" id="all-done"></span>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol id="lock" viewBox="0 0 12 12">
         <rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor" />
@@ -414,376 +378,398 @@
     <div class="app">
       <nav class="proto" aria-label="Prototype states (not part of the design)">
         <span
-          >Prototype, not built. Every date, status, number and the learner on this page is a
-          placeholder. States:</span
+          >Prototype (Phase 2 revision, after the owner's answers and the designer's on #160). The
+          learner's email is a placeholder. "Where you are" states:</span
         >
-        <a href="#free">Free plan, week 1, behind</a>
-        <a href="#rescheduled">After one-click reschedule</a>
-        <a href="#later">Paid plan, week 4, ahead</a>
+        <a href="#">Mid-course</a>
+        <a href="#none">No activity</a>
+        <a href="#all-lessons">Every lesson done</a>
+        <a href="#course-done">A course done, the next open</a>
+        <a href="#all-done">Everything done</a>
       </nav>
 
       <header class="topbar">
-        <a
-          class="brand"
-          href="prototype-path.html"
-          aria-label="Product name (placeholder): your path"
-          ><i></i><span>Product name (placeholder)</span></a
+        <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+          ><i></i><span>Career Coach</span></a
         >
         <nav aria-label="Main">
           <a href="prototype-path.html" aria-current="page">Path</a>
           <a href="prototype-course.html">Course</a>
-          <a href="prototype-lesson.html">Continue lesson</a>
+          <!-- H1 adds "Continue" here: a plain link to /continue. -->
         </nav>
       </header>
 
       <main>
-        <p class="eyebrow">
-          Learner name (placeholder) · 12 hours a week (placeholder) · target date Sun 23 Jan 2028
-          (placeholder)
-        </p>
+        <!-- The eyebrow (learner, hours a week, target date) is Phase 3. -->
         <h1>Your path: Frontier Research Engineer</h1>
-        <p class="lead">
-          62 courses in 5 phases, one course a week. Every course has a start and an end date; the
-          plan moves when your week does.
-        </p>
+        <p class="lead">62 courses in 5 phases.</p>
 
-        <div class="top">
-          <section class="box now" aria-labelledby="now-h">
-            <h2 id="now-h">Where you are</h2>
-            <div class="f">
-              <p class="nr">
-                Today is Thu 19 Nov 2026 (placeholder). You have done 3 of 11 lessons in Course 1.
-                At this pace Course 1 ends on <strong>Tue 24 Nov, 2 days behind</strong> the planned
-                Sun 22 Nov.
-              </p>
-              <p class="r">
-                <strong>Plan recomputed from today.</strong> Course 1 now ends Tue 24 Nov and every
-                later date moved by 2 days. You are on plan. (Prototype: the dates in the cards
-                below are not recomputed.)
-              </p>
-              <div class="acts">
-                <a class="btn btn-primary" href="prototype-lesson.html"
-                  >Continue: Lesson 4 · Reading a huge file lazily</a
-                >
-                <button class="btn nr" type="button" data-go="rescheduled">
-                  Reschedule from today
-                </button>
-                <button class="btn r" type="button" data-go="free">Undo reschedule</button>
-              </div>
-              <p class="muted">
-                Not decided: this prototype recomputes the plan when the learner presses the button.
-                Whether it should recompute by itself, and the pace estimate and Undo shown here,
-                are open questions in the README.
-              </p>
-            </div>
-            <div class="l">
-              <p>
-                Today is Thu 10 Dec 2026 (placeholder). You started Course 4 on Thu 3 Dec; the plan
-                said Mon 7 Dec. <span class="ahead">You are 4 days ahead.</span>
-              </p>
-              <div class="acts">
-                <a class="btn btn-primary" href="prototype-lesson.html"
-                  >Continue: Course 4, Lesson 6 (placeholder)</a
-                >
-                <button class="btn" type="button" data-go="rescheduled">
-                  Reschedule from today
-                </button>
-              </div>
-              <p class="muted">
-                Not decided: whether Reschedule is offered at all to a learner who is ahead (open
-                question in the README).
-              </p>
-            </div>
-          </section>
-
-          <section class="box" aria-labelledby="ms-h">
-            <h2 id="ms-h">Milestones</h2>
-            <ul class="miles">
-              <li><span>First portfolio project public</span><span>Sun 31 Jan 2027</span></li>
-              <li><span>Start applying</span><span>Mon 8 Feb 2027</span></li>
-              <li><span>Interview prep begins</span><span>Mon 13 Dec 2027</span></li>
-            </ul>
-            <p class="muted">
-              (placeholder dates, taken from where courses 11, 13 and 57 fall in this sample plan)
+        <!-- "Where you are": built by plan item T2c. Milestones and the reality check are Phase 3. -->
+        <section class="box now" aria-labelledby="now-h">
+          <h2 id="now-h">Where you are</h2>
+          <div class="s s-mid">
+            <p>Now: Course 1 · Python that runs unattended</p>
+            <p>3 of 11 lessons done</p>
+            <p>
+              <a class="btn btn-primary" href="prototype-lesson.html"
+                >Continue: Lesson 4 · Reading a huge file lazily</a
+              >
             </p>
-          </section>
-        </div>
-
-        <section class="box reality" aria-labelledby="rc-h">
-          <h2 id="rc-h">Reality check</h2>
-          <p>
-            (placeholder) This paragraph will be written for each learner from their questionnaire
-            answers. It will say what is achievable by the target date and what would have to
-            change. No assessment is shown in this prototype, so that no claim is invented.
-          </p>
+          </div>
+          <div class="s s-none">
+            <p>You have not started yet.</p>
+            <p>
+              <a class="btn btn-primary" href="prototype-lesson.html"
+                >Start: Lesson 1 · What this week is about</a
+              >
+            </p>
+          </div>
+          <div class="s s-all-lessons">
+            <p>Now: Course 1 · Python that runs unattended</p>
+            <p>Every lesson is done. The course is done when its quiz is passed.</p>
+            <p><a class="btn btn-primary" href="prototype-course.html">Go to Course 1</a></p>
+          </div>
+          <div class="s s-course-done">
+            <p>Course 1 is done. Next: Course 2 · Async, concurrency, profiling.</p>
+            <p><a class="btn btn-primary" href="prototype-course.html">Go to Course 2</a></p>
+          </div>
+          <div class="s s-all-done">
+            <p>Every course in this track is done.</p>
+          </div>
         </section>
 
         <section class="phase" aria-labelledby="p0">
           <header>
             <h2 id="p0">Phase 0 · Foundations &amp; the stepping-stone job</h2>
-            <p class="dates">Mon 16 Nov 2026 to Sun 21 Feb 2027 · 14 courses</p>
+            <p class="count">14 courses</p>
           </header>
-          <ol class="tl">
-            <li class="row">
-              <p class="dates">16 Nov to 22 Nov 2026</p>
-              <div>
-                <h3>1 · Python that runs unattended</h3>
-                <p class="g f">3 of 11 lessons done</p>
-                <p class="g l">Finished Sat 21 Nov, 1 day early (placeholder)</p>
-              </div>
-              <div class="end">
-                <span class="chip active f">Active</span
-                ><a class="btn f" href="prototype-course.html">Open course</a
-                ><span class="chip done l">✓ Done</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">23 Nov to 29 Nov 2026</p>
-              <div>
-                <h3>2 · Async, concurrency, profiling</h3>
-                <p class="g f">Free on every plan</p>
-                <p class="g l">Finished Sat 28 Nov, 1 day early (placeholder)</p>
-              </div>
-              <div class="end">
-                <span class="chip f">Planned</span><span class="chip done l">✓ Done</span>
-              </div>
-            </li>
-          </ol>
-          <p class="gate f">
-            <span
-              >Courses 1 and 2 are free. The rest of the path opens with a paid plan; your dates and
-              progress stay as they are.</span
-            ><a href="#" data-stub>See plans</a>
-          </p>
-          <ol class="tl" start="3">
-            <li class="row">
-              <p class="dates">30 Nov to 6 Dec 2026</p>
-              <div>
-                <h3>3 · Data tooling: pandas, polars, DuckDB</h3>
-                <p class="g f">
-                  Your skill check cleared this course (placeholder). Pass it by quiz alone, or take
-                  it in full.
+          <details open>
+            <summary>
+              <span class="show">Show 14 courses</span><span class="hide">Hide the courses</span
+              ><span class="chev" aria-hidden="true">▾</span>
+            </summary>
+            <ol class="tl">
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c1-c c1-l"
+                      >1 · Python that runs unattended</a
+                    >
+                  </h3>
+                  <p class="g" id="c1-l">3 of 11 lessons done</p>
+                </div>
+                <p class="end" id="c1-c"><span class="chip active">Active</span></p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c2-c c2-l"
+                      >2 · Async, concurrency, profiling</a
+                    >
+                  </h3>
+                  <p class="g" id="c2-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c2-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
                 </p>
-                <p class="g l">Passed by quiz alone on Wed 2 Dec (placeholder)</p>
-              </div>
-              <div class="end">
-                <span class="chip tested f">Test out available</span
-                ><span class="chip done l">✓ Done by quiz</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">7 Dec to 13 Dec 2026</p>
-              <div>
-                <h3>4 · PyTorch from zero</h3>
-                <p class="g l">5 of 12 lessons done (placeholder)</p>
-              </div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip active l">Active</span
-                ><a class="btn l" href="prototype-course.html">Open course</a>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">14 Dec to 20 Dec 2026</p>
-              <div><h3>5 · Train, debug, measure</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">21 Dec to 27 Dec 2026</p>
-              <div><h3>6 · Let's build GPT, part 1</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">28 Dec 2026 to 3 Jan 2027</p>
-              <div><h3>7 · nanoGPT and tokenizers</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">4 Jan to 10 Jan 2027</p>
-              <div><h3>8 · Hugging Face stack</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">11 Jan to 17 Jan 2027</p>
-              <div><h3>9 · Build your dataset with SQL + Python</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">18 Jan to 24 Jan 2027</p>
-              <div><h3>10 · Evaluation harness</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">25 Jan to 31 Jan 2027</p>
-              <div><h3>11 · Project 1: fine-tune, evaluate, publish</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row ms">
-              <p class="dates">Sun 31 Jan 2027</p>
-              <p><strong>Milestone: first portfolio project public</strong></p>
-            </li>
-            <li class="row">
-              <p class="dates">1 Feb to 7 Feb 2027</p>
-              <div><h3>12 · Git, Docker, and a clean repo</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row ms">
-              <p class="dates">Mon 8 Feb 2027</p>
-              <p><strong>Milestone: start applying</strong></p>
-            </li>
-            <li class="row">
-              <p class="dates">8 Feb to 14 Feb 2027</p>
-              <div><h3>13 · Apply and interview, round 1</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-            <li class="row">
-              <p class="dates">15 Feb to 21 Feb 2027</p>
-              <div><h3>14 · Buffer, interviews, and Phase 1 setup</h3></div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-          </ol>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c3-c c3-l"
+                      >3 · Data tooling: pandas, polars, DuckDB</a
+                    >
+                  </h3>
+                  <p class="g" id="c3-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c3-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c4-c c4-l"
+                      >4 · PyTorch from zero</a
+                    >
+                  </h3>
+                  <p class="g" id="c4-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c4-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c5-c c5-l"
+                      >5 · Train, debug, measure</a
+                    >
+                  </h3>
+                  <p class="g" id="c5-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c5-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c6-c c6-l"
+                      >6 · Let's build GPT, part 1</a
+                    >
+                  </h3>
+                  <p class="g" id="c6-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c6-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c7-c c7-l"
+                      >7 · nanoGPT and tokenizers</a
+                    >
+                  </h3>
+                  <p class="g" id="c7-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c7-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c8-c c8-l"
+                      >8 · Hugging Face stack</a
+                    >
+                  </h3>
+                  <p class="g" id="c8-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c8-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c9-c c9-l"
+                      >9 · Build your dataset with SQL + Python</a
+                    >
+                  </h3>
+                  <p class="g" id="c9-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c9-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c10-c c10-l"
+                      >10 · Evaluation harness</a
+                    >
+                  </h3>
+                  <p class="g" id="c10-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c10-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c11-c c11-l"
+                      >11 · Project 1: fine-tune, evaluate, publish</a
+                    >
+                  </h3>
+                  <p class="g" id="c11-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c11-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c12-c c12-l"
+                      >12 · Git, Docker, and a clean repo</a
+                    >
+                  </h3>
+                  <p class="g" id="c12-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c12-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c13-c c13-l"
+                      >13 · Apply and interview, round 1</a
+                    >
+                  </h3>
+                  <p class="g" id="c13-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c13-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html" aria-describedby="c14-c c14-l"
+                      >14 · Buffer, interviews, and Phase 1 setup</a
+                    >
+                  </h3>
+                  <p class="g" id="c14-l">Lessons in preparation</p>
+                </div>
+                <p class="end" id="c14-c">
+                  <span class="chip locked"
+                    ><svg aria-hidden="true"><use href="#lock" /></svg>Locked</span
+                  ><span class="chip tested">Test out available</span>
+                </p>
+              </li>
+            </ol>
+          </details>
         </section>
-
         <section class="phase" aria-labelledby="p1">
           <header>
             <h2 id="p1">Phase 1 · Math, deep learning, train from scratch</h2>
-            <p class="dates">Mon 22 Feb to Sun 30 May 2027</p>
+            <p class="count">14 courses</p>
           </header>
-          <ol class="tl">
-            <li class="row">
-              <p class="dates">14 weeks</p>
-              <div>
-                <h3>14 courses</h3>
-                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
-              </div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-          </ol>
+          <details open>
+            <summary>
+              <span class="show">Show 14 courses</span><span class="hide">Hide the courses</span
+              ><span class="chev" aria-hidden="true">▾</span>
+            </summary>
+            <ol class="tl">
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html"
+                      >Course cards as in Phase 0 (left out of this prototype)</a
+                    >
+                  </h3>
+                </div>
+              </li>
+            </ol>
+          </details>
         </section>
         <section class="phase" aria-labelledby="p2">
           <header>
             <h2 id="p2">Phase 2 · Post-training &amp; RL</h2>
-            <p class="dates">Mon 31 May to Sun 12 Sep 2027</p>
+            <p class="count">15 courses</p>
           </header>
-          <ol class="tl">
-            <li class="row">
-              <p class="dates">15 weeks</p>
-              <div>
-                <h3>15 courses</h3>
-                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
-              </div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-          </ol>
+          <details>
+            <summary>
+              <span class="show">Show 15 courses</span><span class="hide">Hide the courses</span
+              ><span class="chev" aria-hidden="true">▾</span>
+            </summary>
+            <ol class="tl">
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html"
+                      >Course cards as in Phase 0 (left out of this prototype)</a
+                    >
+                  </h3>
+                </div>
+              </li>
+            </ol>
+          </details>
         </section>
         <section class="phase" aria-labelledby="p3">
           <header>
             <h2 id="p3">Phase 3 · Scale &amp; systems</h2>
-            <p class="dates">Mon 13 Sep to Sun 12 Dec 2027</p>
+            <p class="count">13 courses</p>
           </header>
-          <ol class="tl">
-            <li class="row">
-              <p class="dates">13 weeks</p>
-              <div>
-                <h3>13 courses</h3>
-                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
-              </div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-          </ol>
+          <details>
+            <summary>
+              <span class="show">Show 13 courses</span><span class="hide">Hide the courses</span
+              ><span class="chev" aria-hidden="true">▾</span>
+            </summary>
+            <ol class="tl">
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html"
+                      >Course cards as in Phase 0 (left out of this prototype)</a
+                    >
+                  </h3>
+                </div>
+              </li>
+            </ol>
+          </details>
         </section>
         <section class="phase" aria-labelledby="p4">
           <header>
             <h2 id="p4">Phase 4 · Interview &amp; land it</h2>
-            <p class="dates">Mon 13 Dec 2027 to Sun 23 Jan 2028</p>
+            <p class="count">6 courses</p>
           </header>
-          <ol class="tl">
-            <li class="row ms">
-              <p class="dates">Mon 13 Dec 2027</p>
-              <p><strong>Milestone: interview prep begins</strong></p>
-            </li>
-            <li class="row">
-              <p class="dates">6 weeks</p>
-              <div>
-                <h3>6 courses</h3>
-                <p class="g">Course cards as in Phase 0 (left out of this prototype)</p>
-              </div>
-              <div class="end">
-                <span class="chip locked f"
-                  ><svg aria-hidden="true"><use href="#lock" /></svg>Locked · paid plan</span
-                ><span class="chip l">Planned</span>
-              </div>
-            </li>
-          </ol>
+          <details>
+            <summary>
+              <span class="show">Show 6 courses</span><span class="hide">Hide the courses</span
+              ><span class="chev" aria-hidden="true">▾</span>
+            </summary>
+            <ol class="tl">
+              <li class="row">
+                <div>
+                  <h3>
+                    <a href="prototype-course.html"
+                      >Course cards as in Phase 0 (left out of this prototype)</a
+                    >
+                  </h3>
+                </div>
+              </li>
+            </ol>
+          </details>
+        </section>
+
+        <section class="box account" aria-labelledby="account-h">
+          <h2 id="account-h">Account</h2>
+          <p>Signed in as learner@example.com (placeholder)</p>
+          <p>Plan: Free</p>
+          <nav class="langs" aria-label="Language">
+            <a href="#" data-stub aria-current="true">English</a
+            ><a href="#" data-stub lang="ru">Русский</a
+            ><a href="#" data-stub lang="uz">O‘zbekcha</a>
+          </nav>
+          <form><button class="btn" type="button">Sign out</button></form>
         </section>
       </main>
     </div>
 
     <script>
-      /* Prototype only. Buttons with data-go change the URL fragment (the state).
-   Links marked data-stub lead to pages that are not prototyped and do nothing. */
+      /* Prototype only. Links marked data-stub lead to pages that are not prototyped and do nothing. */
       document.addEventListener("click", function (e) {
         var el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
-        if (!el) return;
-        if (el.closest("[data-stub]")) {
-          e.preventDefault();
-          return;
-        }
-        var go = el.closest("[data-go]");
-        if (go) location.hash = "#" + go.getAttribute("data-go");
+        if (el && el.closest("[data-stub]")) e.preventDefault();
       });
     </script>
   </body>
