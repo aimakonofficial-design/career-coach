@@ -633,6 +633,12 @@ accessibility.
   stopped by a signal; the clean-up fails. Any of these exits non-zero. The step's own
   messages pass through the same guard as Lighthouse CI's output before they are printed:
   a token in them is replaced, and fails the step.
+- **What it prints.** After Lighthouse CI ends, pass or fail, one line per run of each address
+  (performance, accessibility, Total Blocking Time in ms) and the best per address, so a near
+  miss shows on a passing run too. A score that is not a number prints as `none`, a missing
+  category as `missing`. Each failure line names its reason: a run without the category, no
+  run with a score, or the best run under 90. The lines hold only the configured addresses
+  and numbers, and are printed through the same guard.
 - **Clean-up.** The session and the learner are removed whatever the run did, and after
   SIGINT, SIGTERM or SIGHUP (the step sends SIGINT to Lighthouse CI's whole process
   group, on which puppeteer and Lighthouse close the Chrome each started in a group of its
