@@ -117,6 +117,7 @@
     "exampleCode": "Example code",
     "code": "Your code",
     "run": "Run",
+    "editorKeys": "<kbd>Tab</kbd> indents. <kbd>Esc</kbd> leaves the editor.",
     "done": "✓ Lesson {n} done. That is {done} of {total, plural, one {# lesson} other {# lessons}} in this course.",
     "console": {
       "title": "Console",
