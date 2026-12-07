@@ -6,7 +6,7 @@ import { editorText, grant, signIn, testEmail } from "./helpers";
 // and the caret. If the chunk fails, the textarea stays and works: Tab inserts four spaces,
 // Enter keeps the indentation and adds four spaces after a colon. Esc leaves the editor for Run.
 
-const lesson2 = "/en/courses/w01-python-unattended/lessons/2";
+const lesson2 = "/en/courses/w01-python-that-runs-unattended/lessons/2";
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
 const plain = (page: Page) => page.locator("textarea[data-editor]");
@@ -37,7 +37,13 @@ async function retype(page: Page, text: string) {
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("Delete");
   for (const [index, line] of text.split("\n").entries()) {
-    if (index > 0) await page.keyboard.press("Enter");
+    if (index > 0) {
+      // With a phone's user agent CodeMirror holds an Enter for a frame and drops it if the
+      // text changed in the last 50 ms (its path for Android keyboards, @codemirror/view 6.44,
+      // delayAndroidKey); a learner's Enter does not follow a keystroke that closely.
+      await page.waitForTimeout(100);
+      await page.keyboard.press("Enter");
+    }
     await page.keyboard.type(line.trimStart());
   }
 }
@@ -63,9 +69,12 @@ test("typed text, the caret and the focus survive the swap to CodeMirror", async
   await retype(page, "def f(x):\nreturn x");
   // The caret between "return" and " x".
   for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowLeft");
+  const before = await plain(page).boundingBox();
   release();
   await expect(swapped(page)).toBeVisible();
   await expect(plain(page)).toHaveCount(0);
+  // The editor takes the textarea's box: the swap moves nothing on the page.
+  expect(await page.locator("[data-editor=code]").boundingBox()).toEqual(before);
   // Typing goes on in CodeMirror, where the caret was.
   await page.keyboard.type("ed");
   await expect.poll(() => editorText(page)).toBe("def f(x):\n    returned x");
@@ -84,7 +93,7 @@ test("with CodeMirror's chunk blocked, the textarea stays: Tab, Enter after a co
   await plain(page).click();
   // Tab inserts four spaces at the caret.
   await retype(page, "x");
-  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowLeft"); // Home does nothing with a phone's user agent
   await page.keyboard.press("Tab");
   expect(await editorText(page)).toBe("    x");
   await expect(plain(page)).toBeFocused();
@@ -111,12 +120,13 @@ test("in CodeMirror: Tab, Enter after a colon, Esc to Run, Run passes; 16px text
   await expect(editor(page)).toHaveAccessibleDescription(/Esc leaves the editor/);
   await editor(page).click();
   await retype(page, "x");
-  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowLeft"); // Home does nothing with a phone's user agent
   await page.keyboard.press("Tab");
   await expect.poll(() => editorText(page)).toBe("    x");
   await retype(page, SOLUTION);
   await expect.poll(() => editorText(page)).toBe(SOLUTION);
   // A long line scrolls inside the editor, not the page.
+  await page.waitForTimeout(100);
   await page.keyboard.press("Enter");
   await page.keyboard.type(`# ${"long ".repeat(60)}`);
   const sideways = await page.evaluate(
