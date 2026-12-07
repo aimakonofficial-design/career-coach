@@ -979,9 +979,11 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
         return { style: style.outlineStyle, width: style.outlineWidth, opacity: style.opacity };
       });
     expect(await outline()).toEqual({ style: "solid", width: "2px", opacity: "1" });
-    expect(
-      await runButton(page).evaluate((element) => getComputedStyle(element).outlineColor),
-    ).toBe(await token(page, "--foreground"));
+    // The button's colours transition, so the outline reaches its colour shortly after focus.
+    const foreground = await token(page, "--foreground");
+    await expect
+      .poll(() => runButton(page).evaluate((element) => getComputedStyle(element).outlineColor))
+      .toBe(foreground);
     // While a Run is in flight Run keeps the focus, disabled, and its outline is not faded.
     await page.keyboard.press("Enter");
     await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
@@ -994,7 +996,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     test.setTimeout(180_000);
     await signedIn(page, `ru-plural-${testInfo.project.name}`);
     await page.goto(lessonPath(2, "ru"));
-    await editor(page).fill(RIGHT);
+    await page.getByRole("textbox", { name: "Ваш код" }).fill(RIGHT);
     await page.getByRole("button", { name: "Запустить", exact: true }).click();
     await expect(verdict(page)).toHaveText("✓ Пройдено 5 проверок из 5", { timeout: 90_000 });
   });
@@ -1011,11 +1013,12 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     try {
       const offline = await context.newPage();
       await offline.goto(lessonPath(2));
-      await expect(
-        offline.getByText(
-          "Run needs JavaScript, which is off in this browser: turn it on to check your code here.",
-        ),
-      ).toBeVisible();
+      // Playwright's text selectors skip <noscript>, so the line is found by its place.
+      const line = offline.locator("noscript > p");
+      await expect(line).toBeVisible();
+      await expect(line).toHaveText(
+        "Run needs JavaScript, which is off in this browser: turn it on to check your code here.",
+      );
     } finally {
       await context.close();
     }
