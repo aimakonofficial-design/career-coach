@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { ClearDevice } from "@/components/clear-device";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,6 +59,7 @@ export default async function SignInPage({ params, searchParams }: Props) {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-sm flex-col gap-6 px-4 py-6">
+      <ClearDevice />
       <header className="flex items-center justify-between gap-4">
         <span className="font-semibold">{tApp("name")}</span>
         <LocaleSwitcher href="/sign-in" />

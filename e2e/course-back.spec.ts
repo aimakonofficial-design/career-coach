@@ -82,5 +82,7 @@ test("issue #157: after a Run saves the code, Next and Back show the saved code,
   await expect(
     page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
   ).toBeVisible();
-  await expect(page.getByText("Newer code was saved from another device.")).toHaveCount(0);
+  await expect(
+    page.getByText("Newer code for this lesson was saved", { exact: false }),
+  ).toHaveCount(0);
 });

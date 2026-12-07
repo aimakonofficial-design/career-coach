@@ -10,6 +10,7 @@ import { tagParts } from "@/lib/tag-parts";
 import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
+import * as device from "@/runner/drafts";
 import type { Tell } from "@/runner/lesson-sync";
 import { outcomeOf } from "@/runner/outcome";
 import type { LiveOutput } from "@/runner/stream";
@@ -31,6 +32,8 @@ type Props = {
   done: number;
   total: number;
   lang?: string;
+  /** Names this user's keys on the device, and no one else's (plan 4.4). */
+  user: string;
 };
 type Tests = { tests: string; testMessages: Record<string, string> };
 
@@ -66,8 +69,14 @@ export function LessonWorkspace(props: Props) {
   const runButton = useRef<HTMLButtonElement>(null);
   const tests = useRef<Tests | null>(null);
   const final = useRef<RunnerState["phase"]>("loading");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  // This device's copy of the lesson (plan 4.4), and whether the browser keeps one at all.
+  const storage = useRef<Storage | null>(null);
+  const keys = device.deviceKeys(props.user, courseId, n);
+  const [storageOff, setStorageOff] = useState(false);
+  const [conflict, setConflict] = useState<device.Newer | null>(null);
   // The latest Run, one at a time, and its save and report (plan 7.1).
-  const sync = useLessonSync(`/api/courses/${courseId}/lessons/${n}`, props.version);
+  const sync = useLessonSync(`/api/courses/${courseId}/lessons/${n}`, props.version, props.code);
 
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
@@ -82,6 +91,12 @@ export function LessonWorkspace(props: Props) {
     // Drops the router's cached pages (Back would show them as they were); this page's
     // state is kept (issue #157).
     stored: () => router.refresh(),
+    changed: () => {
+      const at = editor.current?.selectionStart ?? 0;
+      if (storage.current && !device.write(storage.current, keys.draft, sync.draft(at)))
+        setStorageOff(true);
+      setConflict(sync.now.conflict);
+    },
   };
   const ensure = () =>
     (runner.current ??= createRunner({
@@ -118,6 +133,27 @@ export function LessonWorkspace(props: Props) {
   useEffect(() => {
     sync.setGone(false);
     setHydrated(true);
+    const store = (storage.current = device.deviceStorage());
+    if (store) device.removeOthers(store, props.user);
+    else setStorageOff(true);
+    const server = { code: props.code, version: props.version };
+    const opening = device.reconcile(store && device.readDraft(store, keys.draft), server);
+    // Never over text typed before the page could hear it (plan 4.3, L2a).
+    if (editor.current?.value === props.code) {
+      sync.open(opening);
+      setConflict(opening.conflict);
+      if (opening.passed) pass();
+      setCode(opening.code);
+      caret.current = { at: opening.cursor, text: opening.code };
+      if (opening.save) void sync.save(-1, opening.code, tell);
+    }
+    // The first render's `tell` serves the listeners: what it calls does not change.
+    const hide = () => document.hidden && sync.hide(tell);
+    const cleared = (event: StorageEvent) =>
+      (event.key === device.CLEARED || (event.key === keys.draft && !event.newValue)) &&
+      sync.stop();
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("storage", cleared);
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
     // first focus in the editor (section 4.2).
     const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -125,13 +161,23 @@ export function LessonWorkspace(props: Props) {
     if (!saveData) idle(() => sync.gone || ensure());
     void loadTests();
     return () => {
-      sync.setGone(true);
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("storage", cleared);
+      sync.leave(tell);
       runner.current?.dispose();
       runner.current = null;
     };
     // Once per lesson page: the runner and the tests are this lesson's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The caret of a restored draft, once the editor shows its text.
+  const caret = useRef<{ at: number; text: string }>(null);
+  useEffect(() => {
+    if (caret.current?.text !== code) return;
+    editor.current?.setSelectionRange(caret.current.at, caret.current.at);
+    caret.current = null;
+  }, [code]);
 
   // With Run withdrawn (an unsupported browser), Next is the one filled button (plan 8).
   const withdrawn = unsupported || phase === "unsupported";
@@ -149,6 +195,7 @@ export function LessonWorkspace(props: Props) {
   // Only a press of Run starts a run (section 4.3). Run is free again as soon as the
   // browser has the verdict; the report to the server follows on its own.
   async function run() {
+    let saved: Promise<void> | undefined;
     const started = await sync.start(
       async (id) => {
         setWaiting(true);
@@ -156,7 +203,7 @@ export function LessonWorkspace(props: Props) {
         setShown(undefined);
         setNotes([]);
         setDone(undefined);
-        void sync.save(id, code, tell);
+        saved = sync.save(id, code, tell);
         return runOnce();
       },
       (id) => {
@@ -164,7 +211,9 @@ export function LessonWorkspace(props: Props) {
         setRunCount(id);
       },
     );
-    if (started?.value && !sync.gone) void sync.report(started.value, started.id, tell);
+    if (started?.value && !sync.gone) await sync.report(started.value, started.id, tell);
+    await saved;
+    sync.refresh(tell); // one refresh for the save and the report (issue #157)
   }
 
   async function runOnce() {
@@ -201,8 +250,12 @@ export function LessonWorkspace(props: Props) {
         {t("code")}
       </h2>
       <CodeEditor
+        ref={editor}
         value={code}
-        onChange={setCode}
+        onChange={(next) => {
+          setCode(next);
+          sync.edit(next, tell);
+        }}
         onFocus={() => void ensure()}
         // Esc leaves the editor for Run, the next control (section 4.3); without Run, it only leaves.
         onEscape={() =>
@@ -258,6 +311,33 @@ export function LessonWorkspace(props: Props) {
           {t("run")}
         </Button>
       )}
+      {/* Newer code from another tab or device, and a device that keeps no copy (plan 4.4). */}
+      <div aria-live="polite" className="flex flex-col gap-3 text-sm">
+        {conflict && (
+          <div
+            role="group"
+            aria-labelledby="conflict-line"
+            className="flex flex-wrap items-center gap-3"
+          >
+            <p id="conflict-line">{t("conflict")}</p>
+            {([false, true] as const).map((keep) => (
+              <Button
+                key={String(keep)}
+                variant="outline"
+                className="h-11 px-4"
+                onClick={() => {
+                  sync.resolve(keep, tell);
+                  setCode(sync.now.text);
+                  runButton.current?.focus();
+                }}
+              >
+                {t(keep ? "keepMine" : "useIt")}
+              </Button>
+            ))}
+          </div>
+        )}
+        {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
+      </div>
       <noscript>
         <p className="text-sm">{t("noscript")}</p>
       </noscript>

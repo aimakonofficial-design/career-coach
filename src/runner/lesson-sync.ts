@@ -1,8 +1,11 @@
+import type { Draft, Newer, Opening } from "./drafts";
 import type { Outcome } from "./outcome";
 import { runReport } from "./report";
 
 /** How long a save or a report may take: then it is aborted, and the learner told. */
 export const WAIT_MS = 8_000;
+/** A save goes out this long after the last change (plan section 4.4). */
+export const SAVE_AFTER_MS = 3_000;
 /** A POST's answer, or why none came. */
 export type Sent = { ok: boolean; body: { [key: string]: unknown } } | "unreached" | "unanswered";
 /** What the page tells and does for its saves and reports. */
@@ -16,6 +19,8 @@ export type Tell = {
   completed: (latest: boolean) => void;
   /** The server confirmed a save or recorded a pass: pages cached before it are out of date. */
   stored: () => void;
+  /** What this device keeps of the lesson, or the newer code waiting for a choice, changed. */
+  changed: () => void;
 };
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -27,14 +32,32 @@ export function createLessonSync(
   base: string,
   version: number,
   request: Request = (url, init) => fetch(url, init),
+  code = "",
 ) {
   /** The saves, one after another, so each is made from the version the last one gave. */
   let saving = Promise.resolve();
-  /** The code of saves that got no answer since the last one confirmed: maybe stored. */
+  /** The code of saves sent since the last one confirmed: maybe stored. */
   let unconfirmed: string[] = [];
   let busy = false;
   let latest = 0;
   let gone = false;
+  // L3 (plan 4.4): the learner's text, the server's at `version` when known, newer code that
+  // holds every save until the learner chooses, what was stored, the device cleared.
+  let typed = code;
+  let confirmed: string | null = code;
+  let conflict: Newer | null = null;
+  let passed = false;
+  let stored = false;
+  let storedHere = false;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const changed = (tell: Tell) => {
+    if (!gone && !stopped) tell.changed();
+  };
+  const kept = (tell: Tell) => {
+    stored = storedHere = true;
+    if (gone) tell.stored();
+  };
   const sync = {
     /** The number of the latest Run. */
     get latest() {
@@ -46,6 +69,55 @@ export function createLessonSync(
     },
     setGone(value: boolean) {
       gone = value;
+    },
+    get now() {
+      return { text: typed, conflict, stopped };
+    },
+    /** The page opens with its render and this device's draft (`reconcile`). */
+    open(opening: Opening) {
+      ({ version, code: typed, confirmed, mine: unconfirmed, conflict, passed } = opening);
+    },
+    draft(cursor: number): Draft {
+      const dirty = typed !== confirmed;
+      return { code: typed, baseVersion: version, dirty, cursor, mine: unconfirmed, passed };
+    },
+    /** A change is saved `SAVE_AFTER_MS` after the last one; on hiding, at once (`keepalive`). */
+    edit(next: string, tell: Tell) {
+      typed = next;
+      changed(tell);
+      clearTimeout(timer);
+      timer = undefined;
+      if (typed !== confirmed && !conflict && !stopped)
+        timer = setTimeout(() => void sync.save(-1, typed, tell), SAVE_AFTER_MS);
+    },
+    hide(tell: Tell) {
+      if (typed !== confirmed) void sync.save(-1, typed, tell, true);
+    },
+    /** "Use it" takes the newer code; "Keep mine" saves the learner's over it. */
+    resolve(keep: boolean, tell: Tell) {
+      if (!conflict) return;
+      ({ version, code: confirmed } = conflict);
+      if (!keep) typed = confirmed;
+      conflict = null;
+      unconfirmed = [];
+      changed(tell);
+      if (typed !== confirmed) void sync.save(-1, typed, tell);
+    },
+    /** One refresh after a Run's save and report, when either was stored (issue #157). */
+    refresh(tell: Tell) {
+      if (stored && !gone) tell.stored();
+      stored = false;
+    },
+    /** The page goes: a save waiting goes now; the cache goes again (issue #157, case B). */
+    leave(tell: Tell) {
+      if (timer !== undefined) void sync.save(-1, typed, tell);
+      gone = true;
+      if (storedHere) tell.stored();
+    },
+    /** This device was cleared (sign-out in another tab): nothing more is kept or saved. */
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
     },
 
     /** A note for the Run `id`, shown only while it is the latest. */
@@ -75,7 +147,7 @@ export function createLessonSync(
      * ruling of 2026-12-02), also while its body is read: the answer, or why none came.
      * Never resent.
      */
-    async send(route: "code" | "run", payload: unknown): Promise<Sent> {
+    async send(route: "code" | "run", payload: unknown, keepalive = false): Promise<Sent> {
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), WAIT_MS);
       try {
@@ -84,6 +156,7 @@ export function createLessonSync(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
           signal: stop.signal,
+          keepalive,
         });
         const body = (await response.json().catch((error: unknown) => {
           if (stop.signal.aborted) throw error;
@@ -103,29 +176,35 @@ export function createLessonSync(
      * stays in the editor and the next Run saves it. Such a save may still have been stored,
      * raising the version: a 409 that returns the code of one of them is this page's own
      * save, so its version is taken and the save is sent once more. Any other 409 (another
-     * tab or device saved) shows its sentence and is not resolved here: the conflict line is
-     * L3's.
+     * tab or device saved) holds every save until the learner chooses (L3's conflict line).
      */
-    save(id: number, text: string, tell: Tell) {
+    save(id: number, text: string, tell: Tell, keepalive = false) {
+      clearTimeout(timer);
+      timer = undefined;
       saving = saving.then(async () => {
-        let answer = await sync.send("code", { code: text, baseVersion: version });
+        if (conflict || stopped) return;
+        // Each text kept once from when it is sent: the server may store any of them (L3).
+        if (!unconfirmed.includes(text)) unconfirmed = [...unconfirmed, text];
+        changed(tell);
+        let answer = await sync.send("code", { code: text, baseVersion: version }, keepalive);
+        // Ours: a text sent from here, or the server's at our version (qa M1 on #165).
         if (
           typeof answer !== "string" &&
           answer.body.error === "conflict" &&
           typeof answer.body.version === "number" &&
           typeof answer.body.code === "string" &&
-          unconfirmed.includes(answer.body.code)
+          (unconfirmed.includes(answer.body.code) || answer.body.code === confirmed)
         ) {
           version = answer.body.version;
-          unconfirmed = [];
-          answer = await sync.send("code", { code: text, baseVersion: version });
+          unconfirmed = [text];
+          // Another page of this lesson saved this very text: it is stored, not sent again.
+          if (answer.body.code === text) answer = { ok: true, body: { version } };
+          else answer = await sync.send("code", { code: text, baseVersion: version }, keepalive);
         }
-        if (typeof answer !== "string" && answer.ok) tell.stored();
+        if (typeof answer !== "string" && answer.ok) kept(tell);
+        if (typeof answer !== "string") conflict = newerOf(answer);
         if (gone) return;
         if (typeof answer === "string") {
-          // Each text kept once, and none dropped: every unanswered save went out from the
-          // same version, so the one the server stored can be any of them, the oldest included.
-          if (!unconfirmed.includes(text)) unconfirmed = [...unconfirmed, text];
           return sync.note(
             id,
             tell.lesson(answer === "unreached" ? "codeUnreached" : "codeUnsaved"),
@@ -134,8 +213,11 @@ export function createLessonSync(
         }
         if (answer.ok && typeof answer.body.version === "number") {
           version = answer.body.version;
+          confirmed = text;
           unconfirmed = [];
-        } else sync.note(id, tell.refusal(answer.body.error), tell);
+          changed(tell);
+        } else if (conflict) changed(tell);
+        else sync.note(id, tell.refusal(answer.body.error), tell);
       });
       return saving;
     },
@@ -153,7 +235,12 @@ export function createLessonSync(
       const answer = await sync.send("run", sent);
       const recorded =
         typeof answer !== "string" && answer.ok && answer.body.status === "completed";
-      if (sent.passed && recorded) tell.stored();
+      // Kept on the device too: Back can show a page rendered before the pass (issue #157).
+      if (sent.passed && recorded) {
+        passed = true;
+        changed(tell);
+        kept(tell);
+      }
       if (gone) return;
       if (typeof answer === "string") return sync.note(id, tell.lesson(answer), tell);
       if (!answer.ok) return sync.note(id, tell.refusal(answer.body.error), tell);
@@ -161,6 +248,13 @@ export function createLessonSync(
     },
   };
   return sync;
+}
+
+/** The newer code and version a 409 returned, if it returned both. */
+function newerOf(answer: Sent): Newer | null {
+  if (typeof answer === "string" || answer.body.error !== "conflict") return null;
+  const { code, version } = answer.body;
+  return typeof code === "string" && typeof version === "number" ? { code, version } : null;
 }
 
 export type LessonSync = ReturnType<typeof createLessonSync>;

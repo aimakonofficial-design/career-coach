@@ -152,7 +152,11 @@
     "codeUnsaved": "Kodingiz hali saqlanmadi: sayt javob bermadi. Bu sahifadan chiqmang va uni saqlash uchun «Ishga tushirish»ni yana bosing.",
     "codeUnreached": "Kodingiz hali saqlanmadi: saytga ulanib bo‘lmadi. Bu sahifadan chiqmang va uni saqlash uchun «Ishga tushirish»ni yana bosing.",
     "testsFailed": "Bu dars tekshiruvlarini yuklab bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
-    "noscript": "«Ishga tushirish» uchun JavaScript kerak, bu brauzerda u o‘chirilgan: kodingizni shu yerda tekshirish uchun uni yoqing."
+    "noscript": "«Ishga tushirish» uchun JavaScript kerak, bu brauzerda u o‘chirilgan: kodingizni shu yerda tekshirish uchun uni yoqing.",
+    "conflict": "Boshqa oynada yoki boshqa qurilmada bu darsning yangiroq kodi saqlangan.",
+    "useIt": "Yangiroq kodni olish",
+    "keepMine": "Shu yerdagi kodni qoldirish",
+    "storageOff": "Kodingiz baribir akkauntingizga saqlanadi. Bu brauzer uning nusxasini shu qurilmada saqlay olmaydi (xotirasi to‘lgan yoki o‘chirilgan)."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",

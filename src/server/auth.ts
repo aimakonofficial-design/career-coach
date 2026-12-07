@@ -3,6 +3,8 @@ import type { Provider } from "next-auth/providers";
 import Google from "next-auth/providers/google";
 import Resend from "next-auth/providers/resend";
 import { PrismaAdapter } from "@auth/prisma-adapter";
+import { cookies } from "next/headers";
+import { SIGNED_OUT, signedOutCookie } from "@/runner/drafts";
 import { db } from "./db";
 import { getEnv, isLocalStage } from "./env";
 import { sendMagicLink } from "./magic-link";
@@ -57,6 +59,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
     events: {
       async createUser({ user }) {
         if (user.id) await subscriptionsRepo(db, user.id).ensureFree();
+      },
+      // The sign-in page, where sign-out leads, then clears what the device keeps of the
+      // learner: drafts and console output (plan 4.4). Not a secret, so readable there.
+      async signOut() {
+        (await cookies()).set(SIGNED_OUT, "1", signedOutCookie(env.APP_ORIGIN));
       },
     },
   };
