@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Outcome } from "./outcome";
 import { runReport } from "./report";
 
@@ -32,15 +31,24 @@ export function createLessonSync(
   /** The code of saves that got no answer since the last one confirmed: maybe stored. */
   let unconfirmed: string[] = [];
   let busy = false;
+  let latest = 0;
+  let gone = false;
   const sync = {
     /** The number of the latest Run. */
-    latest: 0,
+    get latest() {
+      return latest;
+    },
     /** The page has gone: nothing is started or shown after that. */
-    gone: false,
+    get gone() {
+      return gone;
+    },
+    setGone(value: boolean) {
+      gone = value;
+    },
 
     /** A note for the Run `id`, shown only while it is the latest. */
     note(id: number, text: string, tell: Tell) {
-      if (id === sync.latest) tell.note(text);
+      if (id === latest) tell.note(text);
     },
 
     /**
@@ -51,7 +59,7 @@ export function createLessonSync(
     async start<T>(work: (id: number) => Promise<T>, settle: (id: number) => void) {
       if (busy) return;
       busy = true;
-      const id = ++sync.latest;
+      const id = ++latest;
       try {
         return { id, value: await work(id) };
       } finally {
@@ -110,7 +118,7 @@ export function createLessonSync(
           unconfirmed = [];
           answer = await sync.send("code", { code: text, baseVersion: version });
         }
-        if (sync.gone) return;
+        if (gone) return;
         if (typeof answer === "string") {
           // Each text kept once, and none dropped: every unanswered save went out from the
           // same version, so the one the server stored can be any of them, the oldest included.
@@ -140,18 +148,13 @@ export function createLessonSync(
       const sent = runReport(outcome);
       if (!sent) return;
       const answer = await sync.send("run", sent);
-      if (sync.gone) return;
+      if (gone) return;
       if (typeof answer === "string") return sync.note(id, tell.lesson(answer), tell);
       if (!answer.ok) return sync.note(id, tell.refusal(answer.body.error), tell);
-      if (sent.passed && answer.body.status === "completed") tell.completed(id === sync.latest);
+      if (sent.passed && answer.body.status === "completed") tell.completed(id === latest);
     },
   };
   return sync;
 }
 
 export type LessonSync = ReturnType<typeof createLessonSync>;
-
-/** The page's one `LessonSync`, made with its first render's lesson and version. */
-export function useLessonSync(base: string, version: number): LessonSync {
-  return useState(() => createLessonSync(base, version))[0];
-}

@@ -142,6 +142,21 @@ describe("send: one POST, aborted after WAIT_MS, never resent", () => {
 });
 
 describe("start: one Run at a time, and the finally path", () => {
+  it("the latest Run's number and whether the page has gone are read, not written, from outside", () => {
+    const sync = createLessonSync(BASE, 0, fakeFetch([]).request);
+    expect(() => {
+      // @ts-expect-error: read-only from outside (review of #143)
+      sync.latest = 5;
+    }).toThrow(TypeError);
+    expect(() => {
+      // @ts-expect-error: read-only from outside; setGone is the way
+      sync.gone = true;
+    }).toThrow(TypeError);
+    expect([sync.latest, sync.gone]).toEqual([0, false]);
+    sync.setGone(true);
+    expect(sync.gone).toBe(true);
+  });
+
   it("numbers the Runs, refuses a start while one is going, and settles each", async () => {
     const sync = createLessonSync(BASE, 0, fakeFetch([]).request);
     const settled: number[] = [];
@@ -252,7 +267,7 @@ describe("save: one after another, from the version the server last confirmed", 
     );
     await sync.save(1, "a", tell);
     expect(notes).toEqual([]);
-    sync.gone = true;
+    sync.setGone(true);
     await sync.save(2, "b", tell);
     expect(notes).toEqual([]);
   });
@@ -345,9 +360,9 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     const { request, calls } = fakeFetch(["reject", conflict("a", 3)]);
     const { tell } = teller();
     const sync = createLessonSync(BASE, 1, request);
-    sync.gone = true;
+    sync.setGone(true);
     await sync.save(0, "a", tell);
-    sync.gone = false;
+    sync.setGone(false);
     await sync.save(0, "b", tell);
     expect(calls).toHaveLength(2);
   });
@@ -417,7 +432,7 @@ describe("report: what the browser saw, sent once to the run route", () => {
     const { request } = fakeFetch([{ status: 200, body: { status: "completed" } }, "reject"]);
     const { tell, notes, completed } = teller();
     const sync = createLessonSync(BASE, 0, request);
-    sync.gone = true;
+    sync.setGone(true);
     await sync.report(checks(5, true), 0, tell);
     await sync.report(checks(5, true), 0, tell);
     expect(notes).toEqual([]);
