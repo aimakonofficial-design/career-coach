@@ -10,7 +10,10 @@ export const LHCI = "@lhci/cli@0.16.1";
 export const REPORTS = ".lighthouseci";
 export const TOKEN_VARIABLE = "LIGHTHOUSE_SESSION_TOKEN";
 export const TITLE_AUDIT = "lesson-document-title";
-export const MIN_SCORE = 0.9; // in performance and accessibility, every run of every address
+// In performance and accessibility, the best run of each address (Lighthouse CI's own rule).
+export const MIN_SCORE = 0.9;
+const CATEGORIES = ["performance", "accessibility"] as const;
+const BLOCKING = "total-blocking-time";
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** Passes output on line by line, the token replaced; `leaked` says whether it was there. */
@@ -78,8 +81,16 @@ type Report = {
   fetchTime?: string;
   runtimeError?: { code?: string };
   categories?: Record<string, { score?: number | null }>;
-  audits?: Record<string, { details?: { title?: unknown } }>;
+  audits?: Record<string, { details?: { title?: unknown }; numericValue?: unknown }>;
 };
+
+/** The best of the finite scores, -Infinity when there is none. */
+const best = (scores: unknown[]) =>
+  Math.max(...scores.filter((score): score is number => Number.isFinite(score)));
+
+/** A value as printed: only a finite number is shown; else why there is none. */
+const shown = (value: unknown) =>
+  Number.isFinite(value) ? String(value) : value === undefined ? "missing" : "none";
 
 /** Why the reports are not this run's audits of the lesson pages at 90 or more; [] if they are. */
 export function auditProblems(reports: Report[], expected: Expected[], since: number): string[] {
@@ -101,12 +112,17 @@ export function auditProblems(reports: Report[], expected: Expected[], since: nu
     }
     // Lighthouse CI's rule for a category's minScore when the rc sets no aggregationMethod
     // ("optimistic": @lhci/utils 0.16.1 src/assertions.js:169, :86-98): the best finite score
-    // of the runs; a run without the category fails. The step checks it itself.
-    for (const category of ["performance", "accessibility"]) {
+    // of the runs; a run without the category fails. The step checks it itself. Each reason
+    // that holds is its own line.
+    for (const category of own.length > 0 ? CATEGORIES : []) {
       const scores = own.map((report) => report.categories?.[category]?.score);
-      const best = Math.max(...scores.filter((score): score is number => Number.isFinite(score)));
-      if (own.length > 0 && (scores.includes(undefined) || !(best >= MIN_SCORE)))
-        problems.push(`${url}: ${category} ${scores.map((x) => x ?? "-")}, best < ${MIN_SCORE}`);
+      const say = (why: string) =>
+        problems.push(`${url}: ${category} ${scores.map(shown).join(", ")}: ${why}`);
+      const missing = scores.flatMap((score, i) => (score === undefined ? [i + 1] : []));
+      if (missing.length > 0) say(`run ${missing.join(", ")} has no ${category} category`);
+      const top = best(scores);
+      if (top === -Infinity) say(`no run has a ${category} score`);
+      else if (!(top >= MIN_SCORE)) say(`the best run, ${top}, is under ${MIN_SCORE}`);
     }
   }
   const known = new Set(expected.map(({ url }) => url));
@@ -117,10 +133,37 @@ export function auditProblems(reports: Report[], expected: Expected[], since: nu
   return problems;
 }
 
-/** The reports Lighthouse CI's collect step left in `dir`. */
+/**
+ * Every run's scores and Total Blocking Time, and each address's best, one line each. They
+ * hold only the configured addresses and numbers; they are printed through the token's guard.
+ */
+export function scoreLines(reports: Report[], expected: Expected[]): string[] {
+  const lines = [
+    `Lighthouse scores on the lesson pages (each address passes when its best run reaches ${MIN_SCORE} in both):`,
+  ];
+  for (const { url } of expected) {
+    const own = reports.filter((report) => report.requestedUrl === url);
+    if (own.length === 0) lines.push(`${url}: no reports`);
+    const of = (category: string) => own.map((report) => report.categories?.[category]?.score);
+    own.forEach((report, i) => {
+      const [performance, accessibility] = CATEGORIES.map((c) => report.categories?.[c]?.score);
+      const time = report.audits?.[BLOCKING]?.numericValue;
+      const blocking = typeof time === "number" ? `${Math.round(time)} ms` : shown(time);
+      lines.push(
+        `${url} run ${i + 1}: performance ${shown(performance)}, accessibility ${shown(accessibility)}, Total Blocking Time ${blocking}`,
+      );
+    });
+    if (own.length > 0)
+      lines.push(`${url} best: ${CATEGORIES.map((c) => `${c} ${shown(best(of(c)))}`).join(", ")}`);
+  }
+  return lines;
+}
+
+/** The reports Lighthouse CI's collect step left in `dir`, in the order they were written. */
 export const readReports = (dir: string): Report[] =>
   (existsSync(dir) ? readdirSync(dir) : [])
     .filter((name) => /^lhr-.*\.json$/.test(name))
+    .sort()
     .map((name) => JSON.parse(readFileSync(path.join(dir, name), "utf8")) as Report);
 
 /** Removes the reports of earlier runs, so that only this run's can be judged. */
@@ -224,7 +267,11 @@ export async function lessonLighthouse(deps: Deps): Promise<string[]> {
       if (stopped) return [];
       child = deps.spawn({ ...deps.env, [TOKEN_VARIABLE]: token });
       const outcome = await watch(child, token, deps.write);
-      return verdict(outcome, filesHolding(reports, token), readReports(reports), expected, since);
+      const found = readReports(reports);
+      const print = guardOutput(token, deps.write.out);
+      print.push(`${scoreLines(found, expected).join("\n")}\n`);
+      print.end();
+      return verdict(outcome, filesHolding(reports, token), found, expected, since);
     });
     return redact(stopped ? [`stopped by ${stopped}`, ...problems] : problems, token);
   } finally {
