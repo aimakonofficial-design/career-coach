@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { editorText, grant, signIn, testEmail } from "./helpers";
+import { editorText, grant, replaceCode, signIn, testEmail } from "./helpers";
 
 // The lesson's editor (plan item L2; plan phase 2, section 4.3): a textarea first, then
 // CodeMirror in a chunk of its own, swapped in after the page has loaded with what was typed
@@ -11,6 +13,35 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
 const plain = (page: Page) => page.locator("textarea[data-editor]");
 const swapped = (page: Page) => page.locator("[data-editor=code] .cm-content");
+const hint = (page: Page) => page.locator("#code-keys");
+const STARTER = (
+  JSON.parse(
+    readFileSync(
+      path.resolve(__dirname, "../content/courses/w01-python-that-runs-unattended/screens.en.json"),
+      "utf8",
+    ),
+  ) as { exercise: { starter: string } | null }[]
+)[1]!.exercise!.starter;
+
+/** Where the first line's text starts on the page, in either editor. */
+const firstLine = (page: Page) =>
+  page.evaluate(() => {
+    const area = document.querySelector("textarea[data-editor]");
+    const line = area ?? document.querySelector("[data-editor=code] .cm-line")!;
+    const box = line.getBoundingClientRect();
+    const style = getComputedStyle(line);
+    const edge = (side: "Left" | "Top") =>
+      parseFloat(style[`padding${side}`]) + (area ? parseFloat(style[`border${side}Width`]) : 0);
+    return { x: box.left + edge("Left"), y: box.top + (area ? edge("Top") : 0) };
+  });
+
+/** Shift+Tab leaves the editor backwards, and Tab from the control before comes back to it. */
+async function tabsAround(page: Page) {
+  await page.keyboard.press("Shift+Tab");
+  await expect(editor(page)).not.toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(editor(page)).toBeFocused();
+}
 
 async function signedIn(page: Page, name: string) {
   const email = testEmail(`editor-${name}`);
@@ -77,19 +108,85 @@ test("typed text, the caret and the focus survive the swap to CodeMirror", async
   // The caret between "return" and " x".
   for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowLeft");
   const before = await plain(page).boundingBox();
+  const line = await firstLine(page);
   release();
   await expect(swapped(page)).toBeVisible();
   await expect(plain(page)).toHaveCount(0);
-  // The editor takes the textarea's box: the swap moves nothing on the page.
+  // The editor takes the textarea's box and its first line's place: the swap moves nothing.
   expect(await page.locator("[data-editor=code]").boundingBox()).toEqual(before);
+  expect(await firstLine(page)).toEqual(line);
   // Typing goes on in CodeMirror, where the caret was.
   await page.keyboard.type("ed");
   await expect.poll(() => editorText(page)).toBe("def f(x):\n    returned x");
   await expect(editor(page)).toBeFocused();
+  // Undo goes back through the swap: first the typing in CodeMirror, then everything typed
+  // in the textarea at once, to the text the page loaded with.
+  await page.keyboard.press("ControlOrMeta+Z");
+  await expect.poll(() => editorText(page)).toBe("def f(x):\n    return x");
+  await page.keyboard.press("ControlOrMeta+Z");
+  await expect.poll(() => editorText(page)).toBe(STARTER);
 });
 
-test("with CodeMirror's chunk blocked, the textarea stays: Tab, Enter after a colon, Esc to Run, and Run passes", async ({
+test("a textarea scrolled without the focus keeps its scroll position in CodeMirror", async ({
   page,
+}, testInfo) => {
+  await signedIn(page, `scroll-${testInfo.project.name}`);
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await onEditorChunk(page, async (route, body) => {
+    await released;
+    await route.fulfill({ body, contentType: "application/javascript" });
+  });
+  await page.goto(lesson2);
+  await expect(runButton(page)).toBeEnabled();
+  const code = Array.from({ length: 80 }, (_, i) => `x${i} = ${i}`).join("\n");
+  await replaceCode(plain(page), code);
+  await plain(page).evaluate((area) => {
+    area.blur();
+    area.scrollTop = 600;
+  });
+  release();
+  await expect(swapped(page)).toBeVisible();
+  await expect
+    .poll(() => page.locator("[data-editor=code] .cm-scroller").evaluate((s) => s.scrollTop))
+    .toBe(600);
+  expect(await editorText(page)).toBe(code);
+});
+
+test("when CodeMirror cannot be made, the textarea comes back with the text and keeps working", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, `throw-${testInfo.project.name}`);
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await onEditorChunk(page, async (route, body) => {
+    await released;
+    await route.fulfill({ body, contentType: "application/javascript" });
+  });
+  await page.goto(lesson2);
+  await expect(runButton(page)).toBeEnabled();
+  await plain(page).click();
+  await retype(page, "def f(x):\nreturn x");
+  // The editor's constructor makes a MutationObserver; nothing else on the page does by then.
+  await page.evaluate(() => {
+    window.MutationObserver = class {
+      constructor() {
+        throw new Error("test: no MutationObserver");
+      }
+    } as unknown as typeof MutationObserver;
+  });
+  release();
+  await expect(plain(page)).toHaveAttribute("data-editor", "failed");
+  await expect(swapped(page)).toHaveCount(0);
+  expect(await editorText(page)).toBe("def f(x):\n    return x");
+  await expect(plain(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect(await editorText(page)).toBe("def f(x):\n    return x    ");
+});
+
+test("with CodeMirror's chunk blocked, the textarea stays: Shift+Tab out and Tab back, Tab, Enter after a colon, Esc to Run, and Run passes", async ({
+  page,
+  isMobile,
 }, testInfo) => {
   test.setTimeout(180_000);
   await signedIn(page, `blocked-${testInfo.project.name}`);
@@ -97,7 +194,10 @@ test("with CodeMirror's chunk blocked, the textarea stays: Tab, Enter after a co
   await page.goto(lesson2);
   await expect(plain(page)).toHaveAttribute("data-editor", "failed");
   await expect(swapped(page)).toHaveCount(0);
+  await expect(plain(page)).toHaveCSS("resize", "none");
+  await expect(plain(page)).toHaveCSS("min-height", isMobile ? "176px" : "230px");
   await plain(page).click();
+  await tabsAround(page);
   // Tab inserts four spaces at the caret.
   await retype(page, "x");
   await page.keyboard.press("ArrowLeft"); // Home does nothing with a phone's user agent
@@ -117,15 +217,26 @@ test("with CodeMirror's chunk blocked, the textarea stays: Tab, Enter after a co
   });
 });
 
-test("in CodeMirror: Tab, Enter after a colon, Esc to Run, Run passes; 16px text and no sideways page scroll", async ({
+test("in CodeMirror: Shift+Tab out and Tab back, Tab, Enter after a colon, Esc to Run, Run passes; 16px text, no sideways page scroll; the key line shown only with a fine pointer", async ({
   page,
+  isMobile,
 }, testInfo) => {
   test.setTimeout(180_000);
   await signedIn(page, `codemirror-${testInfo.project.name}`);
   await page.goto(lesson2);
   await expect(swapped(page)).toBeVisible();
-  await expect(editor(page)).toHaveAccessibleDescription(/Esc leaves the editor/);
+  await expect(editor(page)).toHaveAccessibleDescription("Tab indents. Esc leaves the editor.");
+  await expect(hint(page).locator("kbd")).toHaveText(["Tab", "Esc"]);
+  // On a phone (no hover, a coarse pointer) the line is for screen readers only.
+  const shown = (await hint(page).boundingBox())!.height;
+  if (isMobile) expect(shown).toBeLessThanOrEqual(1);
+  else expect(shown).toBeGreaterThan(10);
+  await expect(page.locator("[data-editor=code]")).toHaveCSS(
+    "min-height",
+    isMobile ? "176px" : "230px",
+  );
   await editor(page).click();
+  await tabsAround(page);
   await retype(page, "x");
   await page.keyboard.press("ArrowLeft"); // Home does nothing with a phone's user agent
   await page.keyboard.press("Tab");

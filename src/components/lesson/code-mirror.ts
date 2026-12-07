@@ -90,6 +90,10 @@ export function createEditor(options: EditorOptions): EditorView {
   if (options.focus) {
     view.focus();
     view.dispatch({ effects: EditorView.scrollIntoView(head) });
-  } else view.scrollDOM.scrollTo(options.left, options.top);
+  } else {
+    // After the editor's first measure, which keeps a line in place, not the scroll offset.
+    const scroll = () => view.scrollDOM.scrollTo(options.left, options.top);
+    view.requestMeasure({ read: () => null, write: scroll });
+  }
   return view;
 }

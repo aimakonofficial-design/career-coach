@@ -47,5 +47,6 @@
   "runner.spec.ts › what the server sends › every page: nosniff, a referrer policy, and no framing",
   "runner.spec.ts › what the server sends › copying Pyodide's files leaves the working tree as it was",
   "runner.spec.ts › one build, promoted › started as production with another origin: the policy names that origin, and /dev/runner is 404",
-  "runner-lesson.spec.ts › the lesson in this engine › lesson 2: a wrong submission names its check, a pass is recorded, and Next becomes the filled button"
+  "runner-lesson.spec.ts › the lesson in this engine › lesson 2: a wrong submission names its check, a pass is recorded, and Next becomes the filled button",
+  "runner-lesson.spec.ts › the lesson in this engine › the editor: CodeMirror takes over the text typed in the textarea, typing goes on in it, and Run passes (plan item L2)"
 ]

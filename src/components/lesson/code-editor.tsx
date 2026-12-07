@@ -45,7 +45,12 @@ export function CodeEditor(props: Props) {
       if (composing.current) return unlessComposing(true, box, () => setTimeout(() => swap(chunk)));
       const focus = document.activeElement === box;
       const backward = box.selectionDirection === "backward";
-      const [from, to] = [box.selectionStart, box.selectionEnd];
+      const [from, to, top, left] = [
+        box.selectionStart,
+        box.selectionEnd,
+        box.scrollTop,
+        box.scrollLeft,
+      ];
       // In one task, with no paint between: the textarea goes, the editor comes in its box.
       flushSync(() => setShown("code"));
       try {
@@ -56,8 +61,8 @@ export function CodeEditor(props: Props) {
           anchor: backward ? to : from,
           head: backward ? from : to,
           focus,
-          top: box.scrollTop,
-          left: box.scrollLeft,
+          top,
+          left,
           attributes: {
             "aria-labelledby": props.labelledBy,
             "aria-describedby": props.describedBy,
@@ -70,6 +75,7 @@ export function CodeEditor(props: Props) {
         // The textarea comes back with the same text (it is the page's state).
         host.current?.replaceChildren();
         flushSync(() => setShown("failed"));
+        area.current?.setSelectionRange(from, to, backward ? "backward" : "forward");
         if (focus) area.current?.focus();
         reportError(error);
       }
