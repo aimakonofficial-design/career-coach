@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOCK_KINDS, lockOf, type LockFacts } from "./progress";
+import { courseProgress, LOCK_KINDS, lockOf, type LessonRow, type LockFacts } from "./progress";
 
 // Plan for Phase 2, section 7.5 and 11.1: the lessons, the project and the practice of a
 // course are closed until the previous course in the track is done, or the course itself
@@ -125,5 +125,144 @@ describe("lockOf: the reasons", () => {
       ["kind"],
     ]);
     for (const reason of reasons) expect(LOCK_KINDS).toContain(reason?.kind);
+  });
+});
+
+// Plan item K1 (sections 7.0, 7.5 and 8): what the course page shows of a learner's own
+// lessons: each lesson's mark, the count, "Done" or "Done by quiz", and the lesson that
+// Continue leads to, by rule 2 of the resume target applied inside this course.
+describe("courseProgress: marks, counts, done and Continue on the course page", () => {
+  const lessons = [1, 2, 3, 4, 5];
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 7, 9, minute));
+  const row = (
+    n: number,
+    status: LessonRow["status"],
+    minute: number,
+    needsRecheck = false,
+  ): LessonRow => ({ n, status, needsRecheck, updatedAt: at(minute) });
+
+  it("before any row: every lesson is new, 0 done, and Continue leads to the first lesson", () => {
+    expect(courseProgress(lessons, [], false)).toEqual({
+      marks: [
+        { n: 1, mark: "new" },
+        { n: 2, mark: "new" },
+        { n: 3, mark: "new" },
+        { n: 4, mark: "new" },
+        { n: 5, mark: "new" },
+      ],
+      done: 0,
+      total: 5,
+      finished: null,
+      next: 1,
+    });
+  });
+
+  it("marks each lesson by its row: done, done with a re-check (still done), started, new", () => {
+    const progress = courseProgress(
+      lessons,
+      [row(1, "completed", 1), row(2, "completed", 2, true), row(3, "started", 3)],
+      false,
+    );
+    expect(progress.marks.map((mark) => mark.mark)).toEqual([
+      "done",
+      "recheck",
+      "started",
+      "new",
+      "new",
+    ]);
+    // A completion that needs a re-check counts as done (decision 0012).
+    expect(progress.done).toBe(2);
+  });
+
+  it("a row for a lesson the course no longer has is neither marked nor counted", () => {
+    const progress = courseProgress(
+      [1, 2],
+      [row(1, "completed", 1), row(7, "completed", 2)],
+      false,
+    );
+    expect(progress.marks).toEqual([
+      { n: 1, mark: "done" },
+      { n: 2, mark: "new" },
+    ]);
+    expect(progress).toMatchObject({ done: 1, total: 2, next: 2 });
+  });
+
+  it("Continue: the lesson touched last when it is not completed", () => {
+    const rows = [row(1, "completed", 1), row(4, "started", 9), row(2, "started", 3)];
+    expect(courseProgress(lessons, rows, false).next).toBe(4);
+  });
+
+  it("Continue: after a completed last lesson, the first one after it that is not completed", () => {
+    // Lesson 1 left with Next before a pass (started), lesson 2 passed last, lesson 3 done.
+    const rows = [row(1, "started", 1), row(2, "completed", 5), row(3, "completed", 2)];
+    expect(courseProgress(lessons, rows, false).next).toBe(4);
+  });
+
+  it("Continue: when every lesson after it is completed, the first one before it that is not", () => {
+    const rows = [
+      row(1, "completed", 1),
+      row(2, "started", 2),
+      row(4, "completed", 3),
+      row(5, "completed", 9),
+      row(3, "completed", 4),
+    ];
+    expect(courseProgress(lessons, rows, false).next).toBe(2);
+  });
+
+  it("Continue: a re-check still counts as completed, so it is not where Continue leads", () => {
+    const rows = [row(1, "completed", 1, true), row(2, "completed", 2, true)];
+    expect(courseProgress(lessons, rows, false).next).toBe(3);
+  });
+
+  it("Continue: of two rows with the same time, the later lesson counts as the last one", () => {
+    const rows = [row(2, "started", 4), row(3, "started", 4)];
+    expect(courseProgress(lessons, rows, false).next).toBe(3);
+  });
+
+  it("lessons given out of order are read in order, for the marks and for Continue", () => {
+    const progress = courseProgress([3, 1, 2], [row(1, "completed", 5)], false);
+    expect(progress.marks.map(({ n }) => n)).toEqual([1, 2, 3]);
+    expect(progress.next).toBe(2);
+  });
+
+  it("every lesson completed and the quiz not passed: no lesson to continue, and not done", () => {
+    const rows = lessons.map((n) => row(n, "completed", n));
+    expect(courseProgress(lessons, rows, false)).toMatchObject({
+      done: 5,
+      total: 5,
+      finished: null,
+      next: null,
+    });
+  });
+
+  it("the quiz passed with every lesson completed: Done, and no lesson to continue", () => {
+    const rows = lessons.map((n) => row(n, "completed", n, n === 2));
+    expect(courseProgress(lessons, rows, true)).toMatchObject({
+      done: 5,
+      finished: "done",
+      next: null,
+    });
+  });
+
+  it("the quiz passed without every lesson: Done by quiz, the real count, and never a lesson to continue", () => {
+    expect(courseProgress(lessons, [], true)).toMatchObject({
+      done: 0,
+      total: 5,
+      finished: "by-quiz",
+      next: null,
+    });
+    const some = courseProgress(lessons, [row(1, "completed", 1), row(2, "started", 2)], true);
+    expect(some).toMatchObject({ done: 1, finished: "by-quiz", next: null });
+  });
+
+  it("a course without lessons: nothing to count or continue; a passed quiz makes it done", () => {
+    expect(courseProgress([], [], false)).toEqual({
+      marks: [],
+      done: 0,
+      total: 0,
+      finished: null,
+      next: null,
+    });
+    expect(courseProgress([], [], true).finished).toBe("done");
   });
 });

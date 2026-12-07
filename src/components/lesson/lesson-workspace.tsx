@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { useRouter } from "@/i18n/navigation";
 import { PY_HARNESS } from "@/content/py-harness";
 import { reportMessage } from "@/lib/sentry-client";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export function LessonWorkspace(props: Props) {
   const t = useTranslations("lesson");
   const refusal = useTranslations("refusal");
   const { passed, pass } = usePassed();
+  const router = useRouter();
   const [code, setCode] = useState(props.code);
   const [phase, setPhase] = useState<RunnerState["phase"]>("loading");
   const [unsupported, setUnsupported] = useState(false);
@@ -76,6 +78,9 @@ export function LessonWorkspace(props: Props) {
       pass();
       if (latest) setDone(props.done + (props.completed ? 0 : 1));
     },
+    // Drops the router's cached pages (Back would show them as they were); this page's
+    // state is kept (issue #157).
+    stored: () => router.refresh(),
   };
   const ensure = () =>
     (runner.current ??= createRunner({
