@@ -23,7 +23,8 @@ export function afterLoad(page: LoadPage, then: () => void): () => void {
   const run = () => void (cancelled || then());
   const onLoad = () => {
     if (cancelled) return;
-    if (page.requestIdleCallback) idle = page.requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS });
+    if (page.requestIdleCallback)
+      idle = page.requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS });
     else page.setTimeout(run, 1);
   };
   if (page.document.readyState === "complete") onLoad();
