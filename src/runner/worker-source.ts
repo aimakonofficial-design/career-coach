@@ -9,6 +9,9 @@ import { PROBE_URL, PYODIDE_BASE, PYODIDE_PACKAGES_BASE } from "./protocol";
  * goes back to the security agent). Streamed output (R3) changed two lines and added none:
  * the job asks the harness to stream, and the harness sends through the function it is given.
  * numpy's wheel (W1) changed two lines and added none: its folder, and the integrity check.
+ * The folder is made absolute against the worker's own address: Pyodide resolves indexURL
+ * itself but joins a wheel's name to packageBaseUrl with new URL(name, base), which throws
+ * for a base without an origin, and then no wheel is requested at all.
  */
 export const WORKER_SOURCE = `// Runs Python in this browser. Served with its own content security policy.
 const BASE = "${PYODIDE_BASE}";
@@ -70,7 +73,7 @@ async function boot(harness) {
   self.fetch = counting();
   try {
     const { loadPyodide } = await import(BASE + "pyodide.mjs");
-    pyodide = await loadPyodide({ indexURL: BASE, packageBaseUrl: "${PYODIDE_PACKAGES_BASE}", stdout: quiet, stderr: quiet });
+    pyodide = await loadPyodide({ indexURL: BASE, packageBaseUrl: new URL("${PYODIDE_PACKAGES_BASE}", self.location).href, stdout: quiet, stderr: quiet });
   } finally {
     self.fetch = realFetch;
   }

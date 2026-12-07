@@ -191,7 +191,7 @@ describe("the worker's text", () => {
   // W1 (issue #140, 3.3): the wheels' folder and the integrity check, in two edited lines.
   it("loads packages from their own folder and checks them against the lock file, in its two lines", () => {
     expect(WORKER_SOURCE).toContain(
-      `    pyodide = await loadPyodide({ indexURL: BASE, packageBaseUrl: "${PYODIDE_PACKAGES_BASE}", stdout: quiet, stderr: quiet });\n`,
+      `    pyodide = await loadPyodide({ indexURL: BASE, packageBaseUrl: new URL("${PYODIDE_PACKAGES_BASE}", self.location).href, stdout: quiet, stderr: quiet });\n`,
     );
     expect(WORKER_SOURCE).toContain(
       "    await pyodide.loadPackagesFromImports(code, { messageCallback: quiet, errorCallback: quiet, checkIntegrity: true }).catch(quiet);\n",
