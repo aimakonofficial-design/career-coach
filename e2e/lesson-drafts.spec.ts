@@ -245,6 +245,11 @@ test("two devices: a save from an older version shows the conflict line, nothing
   expect((await typeAndWaitForSave(other, "# mine\n")).status()).toBe(409);
   await expect(conflictLine(other)).toBeVisible();
   await expect(conflictLine(other).getByRole("button")).toHaveText(["Use it", "Keep mine"]);
+  // A phone in portrait, down to 320px: no sideways scroll, and both buttons at least 44px.
+  await other.setViewportSize({ width: 320, height: 700 });
+  for (const button of await conflictLine(other).getByRole("button").all())
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await storedCode(email))?.last_code).toBe(WRONG);
   // Nothing is saved while the line waits, and it stays after a reload.
   await editor(other).fill("# mine, still\n");
