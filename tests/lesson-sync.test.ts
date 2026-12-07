@@ -1,0 +1,426 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createLessonSync, WAIT_MS, type Tell } from "../src/runner/lesson-sync";
+import type { Outcome } from "../src/runner/outcome";
+
+// The lesson page's saves and reports (plan 7.1, "Saving" and "What is reported"), apart from
+// the page: what is sent, what is told, and the remembered unanswered saves (review of #137).
+const BASE = "/api/courses/c/lessons/2";
+const empty = { text: "", cut: false };
+const checks = (total: number, passedAll: boolean): Outcome => ({
+  kind: "result",
+  stdout: empty,
+  stderr: empty,
+  error: null,
+  checks: {
+    total,
+    passed: passedAll ? total : 0,
+    failed: passedAll
+      ? null
+      : {
+          check: 1,
+          line: 1,
+          source: "assert f()",
+          type: "AssertionError",
+          message: "",
+          learnerLine: null,
+        },
+  },
+});
+
+type Answer = { status: number; body: unknown } | "reject" | "hang" | "hang-body";
+type Call = { url: string; init: RequestInit; payload: Record<string, unknown> };
+
+/** A fetch that answers each request with the next of `answers`, and records the calls. */
+function fakeFetch(answers: Answer[]) {
+  const calls: Call[] = [];
+  const request = vi.fn(async (url: string, init: RequestInit): Promise<Response> => {
+    calls.push({ url, init, payload: JSON.parse(String(init.body)) as Record<string, unknown> });
+    const answer = answers.shift() ?? { status: 200, body: {} };
+    const aborted = () =>
+      new Promise<never>((_, reject) =>
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+      );
+    if (answer === "reject") throw new TypeError("Failed to fetch");
+    if (answer === "hang") return aborted();
+    if (answer === "hang-body")
+      return { ok: true, status: 200, json: aborted } as unknown as Response;
+    return new Response(JSON.stringify(answer.body), { status: answer.status });
+  });
+  return { request, calls };
+}
+
+function teller() {
+  const notes: string[] = [];
+  const completed: boolean[] = [];
+  const tell: Tell = {
+    lesson: (key) => `lesson.${key}`,
+    refusal: (code) => `refusal.${typeof code === "string" ? code : "failed"}`,
+    note: (text) => notes.push(text),
+    completed: (latest) => completed.push(latest),
+  };
+  return { tell, notes, completed };
+}
+
+/** Lets every pending promise and timer up to `ms` run. */
+const settle = async (ms = 0) => {
+  await vi.advanceTimersByTimeAsync(ms);
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("send: one POST, aborted after WAIT_MS, never resent", () => {
+  it("posts JSON to the lesson's route and returns the answer", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { version: 3 } }]);
+    const sync = createLessonSync(BASE, 0, request);
+    await expect(sync.send("code", { code: "x" })).resolves.toEqual({
+      ok: true,
+      body: { version: 3 },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`${BASE}/code`);
+    expect(calls[0]?.init.method).toBe("POST");
+    expect(calls[0]?.init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(calls[0]?.payload).toEqual({ code: "x" });
+  });
+
+  it("without a request function, the browser's fetch is used", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { status: "attempted" } }]);
+    vi.stubGlobal("fetch", request);
+    try {
+      await expect(createLessonSync(BASE, 0).send("run", { a: 1 })).resolves.toEqual({
+        ok: true,
+        body: { status: "attempted" },
+      });
+      expect(calls[0]?.url).toBe(`${BASE}/run`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("an answer that is not JSON reads as an empty body", async () => {
+    const request = vi.fn(async () => new Response("<html>", { status: 502 }));
+    const sync = createLessonSync(BASE, 0, request);
+    await expect(sync.send("run", {})).resolves.toEqual({ ok: false, body: {} });
+  });
+
+  it("a request that cannot be sent is unreached", async () => {
+    const { request } = fakeFetch(["reject"]);
+    await expect(createLessonSync(BASE, 0, request).send("run", {})).resolves.toBe("unreached");
+  });
+
+  it("no answer within WAIT_MS is aborted and unanswered", async () => {
+    const { request, calls } = fakeFetch(["hang"]);
+    const sent = createLessonSync(BASE, 0, request).send("run", {});
+    await settle(WAIT_MS - 1);
+    expect(calls[0]?.init.signal?.aborted).toBe(false);
+    await settle(1);
+    await expect(sent).resolves.toBe("unanswered");
+    expect(calls[0]?.init.signal?.aborted).toBe(true);
+  });
+
+  it("an abort while the answer's body is read is unanswered too", async () => {
+    const { request } = fakeFetch(["hang-body"]);
+    const sent = createLessonSync(BASE, 0, request).send("code", {});
+    await settle(WAIT_MS);
+    await expect(sent).resolves.toBe("unanswered");
+  });
+
+  it("finally: the timer is cleared once an answer came or the request failed, so nothing is aborted later", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: {} }, "reject"]);
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.send("run", {});
+    await sync.send("run", {});
+    expect(vi.getTimerCount()).toBe(0);
+    await settle(WAIT_MS * 2);
+    expect(calls.map((call) => call.init.signal?.aborted)).toEqual([false, false]);
+  });
+});
+
+describe("start: one Run at a time, and the finally path", () => {
+  it("numbers the Runs, refuses a start while one is going, and settles each", async () => {
+    const sync = createLessonSync(BASE, 0, fakeFetch([]).request);
+    const settled: number[] = [];
+    let release = () => {};
+    const first = sync.start(
+      (id) => new Promise<string>((resolve) => (release = () => resolve(`run ${id}`))),
+      (id) => settled.push(id),
+    );
+    expect(sync.latest).toBe(1);
+    const work = vi.fn(async () => "never");
+    await expect(sync.start(work, (id) => settled.push(id))).resolves.toBeUndefined();
+    expect(work).not.toHaveBeenCalled();
+    expect(sync.latest).toBe(1);
+    release();
+    await expect(first).resolves.toEqual({ id: 1, value: "run 1" });
+    expect(settled).toEqual([1]);
+  });
+
+  it("a Run that throws still frees Run and settles, the error goes on, and the next Run starts", async () => {
+    const sync = createLessonSync(BASE, 0, fakeFetch([]).request);
+    const settled: number[] = [];
+    const broken = sync.start(
+      async () => {
+        throw new Error("worker broke");
+      },
+      (id) => settled.push(id),
+    );
+    await expect(broken).rejects.toThrow("worker broke");
+    expect(settled).toEqual([1]);
+    await expect(
+      sync.start(
+        async (id) => id * 10,
+        (id) => settled.push(id),
+      ),
+    ).resolves.toEqual({
+      id: 2,
+      value: 20,
+    });
+    expect(settled).toEqual([1, 2]);
+  });
+});
+
+describe("save: one after another, from the version the server last confirmed", () => {
+  it("a stored save gives the next its version; saves wait for the one before", async () => {
+    const { request, calls } = fakeFetch([
+      "hang",
+      { status: 200, body: { version: 5 } },
+      { status: 200, body: { version: 6 } },
+    ]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 4, request);
+    void sync.start(
+      async (id) => sync.save(id, "a", tell),
+      () => {},
+    );
+    void sync.save(1, "b", tell);
+    await settle();
+    expect(calls).toHaveLength(1);
+    await settle(WAIT_MS);
+    await sync.save(1, "c", tell);
+    expect(calls.map((call) => call.payload)).toEqual([
+      { code: "a", baseVersion: 4 },
+      { code: "b", baseVersion: 4 },
+      { code: "c", baseVersion: 5 },
+    ]);
+    expect(notes).toEqual(["lesson.codeUnsaved"]);
+  });
+
+  it("tells why a save got no answer, and a refusal by its sentence", async () => {
+    const { request } = fakeFetch([
+      "reject",
+      "hang",
+      { status: 429, body: { error: "rate_limited" } },
+      { status: 500, body: {} },
+    ]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.start(
+      async (id) => {
+        await sync.save(id, "a", tell);
+        const second = sync.save(id, "b", tell);
+        await settle(WAIT_MS);
+        await second;
+        await sync.save(id, "c", tell);
+        await sync.save(id, "d", tell);
+      },
+      () => {},
+    );
+    expect(notes).toEqual([
+      "lesson.codeUnreached",
+      "lesson.codeUnsaved",
+      "refusal.rate_limited",
+      "refusal.failed",
+    ]);
+  });
+
+  it("a note belongs to the latest Run only, and nothing is told after the page has gone", async () => {
+    const { request } = fakeFetch(["reject", "reject"]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.start(
+      async () => {},
+      () => {},
+    );
+    await sync.start(
+      async () => {},
+      () => {},
+    );
+    await sync.save(1, "a", tell);
+    expect(notes).toEqual([]);
+    sync.gone = true;
+    await sync.save(2, "b", tell);
+    expect(notes).toEqual([]);
+  });
+});
+
+describe("save: the remembered unanswered saves (review of #137)", () => {
+  const conflict = (code: string, version: number) => ({
+    status: 409,
+    body: { error: "conflict", code, version },
+  });
+
+  it("each text once, none dropped: a 409 returning the oldest adopts its version and sends once more", async () => {
+    const texts = ["a", "b", "a", "c", "d", "e", "f", "g"];
+    const { request, calls } = fakeFetch([
+      ...texts.map(() => "reject" as const),
+      conflict("a", 9),
+      { status: 200, body: { version: 10 } },
+    ]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    for (const text of texts) await sync.save(0, text, tell);
+    await sync.save(0, "final", tell);
+    expect(calls.slice(-2).map((call) => call.payload)).toEqual([
+      { code: "final", baseVersion: 1 },
+      { code: "final", baseVersion: 9 },
+    ]);
+    expect(notes.filter((text) => text.startsWith("refusal"))).toEqual([]);
+    // Stored: the list is cleared, so the next save goes from version 10.
+    await sync.save(0, "next", tell);
+    expect(calls.at(-1)?.payload).toEqual({ code: "next", baseVersion: 10 });
+  });
+
+  it("sends once more only once: a second 409 after adopting is a conflict", async () => {
+    const { request, calls } = fakeFetch(["reject", conflict("a", 3), conflict("z", 4)]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    await sync.save(0, "a", tell);
+    await sync.save(0, "b", tell);
+    expect(calls).toHaveLength(3);
+    expect(notes.at(-1)).toBe("refusal.conflict");
+  });
+
+  it("a 409 returning code the page never sent without an answer is a conflict: told, version kept", async () => {
+    const { request, calls } = fakeFetch([
+      "reject",
+      conflict("other device", 7),
+      { status: 200, body: { version: 2 } },
+    ]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    await sync.save(0, "a", tell);
+    await sync.save(0, "b", tell);
+    expect(calls).toHaveLength(2);
+    expect(notes.at(-1)).toBe("refusal.conflict");
+    await sync.save(0, "c", tell);
+    expect(calls.at(-1)?.payload).toEqual({ code: "c", baseVersion: 1 });
+  });
+
+  it("a stored save clears the list: a later 409 returning an earlier unanswered text is a conflict", async () => {
+    const { request, calls } = fakeFetch([
+      "reject",
+      { status: 200, body: { version: 2 } },
+      conflict("a", 5),
+    ]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    await sync.save(0, "a", tell);
+    await sync.save(0, "b", tell);
+    await sync.save(0, "c", tell);
+    expect(calls).toHaveLength(3);
+    expect(calls[2]?.payload).toEqual({ code: "c", baseVersion: 2 });
+    expect(notes.at(-1)).toBe("refusal.conflict");
+  });
+
+  it("a 409 without a usable code or version is not adopted", async () => {
+    const { request, calls } = fakeFetch([
+      "reject",
+      { status: 409, body: { error: "conflict", code: "a" } },
+      { status: 409, body: { error: "conflict", version: 3 } },
+    ]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    await sync.save(0, "a", tell);
+    await sync.save(0, "b", tell);
+    await sync.save(0, "c", tell);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("after the page has gone an unanswered save is not remembered", async () => {
+    const { request, calls } = fakeFetch(["reject", conflict("a", 3)]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    sync.gone = true;
+    await sync.save(0, "a", tell);
+    sync.gone = false;
+    await sync.save(0, "b", tell);
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe("report: what the browser saw, sent once to the run route", () => {
+  it("a Run Python never took is not reported", async () => {
+    const { request } = fakeFetch([]);
+    const { tell } = teller();
+    await createLessonSync(BASE, 0, request).report({ kind: "unavailable" }, 1, tell);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("sends the report; a recorded pass completes, for the latest Run or an earlier one", async () => {
+    const { request, calls } = fakeFetch([
+      { status: 200, body: { status: "completed" } },
+      { status: 200, body: { status: "completed" } },
+    ]);
+    const { tell, notes, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.start(
+      async () => {},
+      () => {},
+    );
+    await sync.report(checks(5, true), 1, tell);
+    await sync.start(
+      async () => {},
+      () => {},
+    );
+    await sync.report(checks(5, true), 1, tell);
+    expect(calls[0]?.url).toBe(`${BASE}/run`);
+    expect(calls[0]?.payload).toEqual({ passed: true, total: 5, failedCheck: null });
+    expect(completed).toEqual([true, false]);
+    expect(notes).toEqual([]);
+  });
+
+  it("a fail, or a pass the server did not record as completed, completes nothing", async () => {
+    const { request } = fakeFetch([
+      { status: 200, body: { status: "completed" } },
+      { status: 200, body: { status: "attempted" } },
+    ]);
+    const { tell, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, false), 0, tell);
+    await sync.report(checks(5, true), 0, tell);
+    expect(completed).toEqual([]);
+  });
+
+  it("tells why a report was not saved: no answer, unreachable, refused", async () => {
+    const { request } = fakeFetch([
+      "reject",
+      "hang",
+      { status: 429, body: { error: "rate_limited" } },
+    ]);
+    const { tell, notes, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, true), 0, tell);
+    const second = sync.report(checks(5, true), 0, tell);
+    await settle(WAIT_MS);
+    await second;
+    await sync.report(checks(5, true), 0, tell);
+    expect(notes).toEqual(["lesson.unreached", "lesson.unanswered", "refusal.rate_limited"]);
+    expect(completed).toEqual([]);
+  });
+
+  it("nothing is told or completed after the page has gone", async () => {
+    const { request } = fakeFetch([{ status: 200, body: { status: "completed" } }, "reject"]);
+    const { tell, notes, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    sync.gone = true;
+    await sync.report(checks(5, true), 0, tell);
+    await sync.report(checks(5, true), 0, tell);
+    expect(notes).toEqual([]);
+    expect(completed).toEqual([]);
+  });
+});

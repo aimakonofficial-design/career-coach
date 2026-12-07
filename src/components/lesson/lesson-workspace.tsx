@@ -8,8 +8,8 @@ import { reportMessage } from "@/lib/sentry-client";
 import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
-import { outcomeOf, type Outcome } from "@/runner/outcome";
-import { runReport } from "@/runner/report";
+import { useLessonSync, type Tell } from "@/runner/lesson-sync";
+import { outcomeOf } from "@/runner/outcome";
 import type { LiveOutput } from "@/runner/stream";
 import { usePassed } from "./lesson-pass";
 
@@ -29,10 +29,6 @@ type Props = {
 };
 type Tests = { tests: string; testMessages: Record<string, string> };
 
-/** How long a save or a report may take: then it is aborted, and the learner told. */
-const WAIT_MS = 8_000;
-/** A POST's answer, or why none came. */
-type Sent = { ok: boolean; body: { [key: string]: unknown } } | "unreached" | "unanswered";
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
 
 /**
@@ -64,23 +60,20 @@ export function LessonWorkspace(props: Props) {
   const [warm, setWarm] = useState(false);
   const runner = useRef<Runner | null>(null);
   const tests = useRef<Tests | null>(null);
-  const busy = useRef(false);
-  /** The number of the latest Run. */
-  const runs = useRef(0);
   const final = useRef<RunnerState["phase"]>("loading");
-  const version = useRef(props.version);
-  /** The saves, one after another, so each is made from the version the last one gave. */
-  const saving = useRef<Promise<void>>(Promise.resolve());
-  /** The code of saves that got no answer since the last one confirmed: maybe stored. */
-  const unconfirmed = useRef<string[]>([]);
-  /** The page has gone: nothing is started or shown after that. */
-  const gone = useRef(false);
+  // The latest Run, one at a time, and its save and report (plan 7.1).
+  const sync = useLessonSync(`/api/courses/${courseId}/lessons/${n}`, props.version);
 
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
-  /** A note for the Run `id`, shown only while it is the latest. */
-  const note = (id: number, text: string) => {
-    if (id === runs.current) setNotes((all) => [...all, text]);
+  const tell: Tell = {
+    lesson: (key) => t(key),
+    refusal: said,
+    note: (text) => setNotes((all) => [...all, text]),
+    completed: (latest) => {
+      pass();
+      if (latest) setDone(props.done + (props.completed ? 0 : 1));
+    },
   };
   const ensure = () =>
     (runner.current ??= createRunner({
@@ -115,16 +108,16 @@ export function LessonWorkspace(props: Props) {
   }
 
   useEffect(() => {
-    gone.current = false;
+    sync.gone = false;
     setHydrated(true);
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
     // first focus in the editor (section 4.2).
     const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
     const idle = window.requestIdleCallback ?? ((then: () => void) => setTimeout(then, 1));
-    if (!saveData) idle(() => gone.current || ensure());
+    if (!saveData) idle(() => sync.gone || ensure());
     void loadTests();
     return () => {
-      gone.current = true;
+      sync.gone = true;
       runner.current?.dispose();
       runner.current = null;
     };
@@ -145,116 +138,31 @@ export function LessonWorkspace(props: Props) {
     return () => clearInterval(timer);
   }, [waiting]);
 
-  /**
-   * POSTs JSON to one of the lesson's routes, aborted after `WAIT_MS` (the architect's ruling
-   * of 2026-12-02), also while its body is read: the answer, or why none came. Never resent.
-   */
-  async function send(route: "code" | "run", payload: unknown): Promise<Sent> {
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), WAIT_MS);
-    try {
-      const response = await fetch(`/api/courses/${courseId}/lessons/${n}/${route}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: stop.signal,
-      });
-      const body = await response.json().catch((error: unknown) => {
-        if (stop.signal.aborted) throw error;
-        return {};
-      });
-      return { ok: response.ok, body };
-    } catch {
-      return stop.signal.aborted ? "unanswered" : "unreached";
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  /**
-   * Saves the code for the Run `id`, after any save still on its way, from the version the
-   * server last confirmed (plan section 4.4). One that gets no answer is told; the code stays
-   * in the editor and the next Run saves it. Such a save may still have been stored, raising
-   * the version: a 409 that returns the code of one of them is this page's own save, so its
-   * version is taken and the save is sent once more. Any other 409 (another tab or device
-   * saved) shows its sentence and is not resolved here: the conflict line is L3's.
-   */
-  function save(id: number, text: string) {
-    saving.current = saving.current.then(async () => {
-      let answer = await send("code", { code: text, baseVersion: version.current });
-      if (
-        typeof answer !== "string" &&
-        answer.body.error === "conflict" &&
-        typeof answer.body.version === "number" &&
-        typeof answer.body.code === "string" &&
-        unconfirmed.current.includes(answer.body.code)
-      ) {
-        version.current = answer.body.version;
-        unconfirmed.current = [];
-        answer = await send("code", { code: text, baseVersion: version.current });
-      }
-      if (gone.current) return;
-      if (typeof answer === "string") {
-        // Each text kept once, and none dropped: every unanswered save went out from the same
-        // version, so the one the server stored can be any of them, the oldest included.
-        if (!unconfirmed.current.includes(text))
-          unconfirmed.current = [...unconfirmed.current, text];
-        return note(id, t(answer === "unreached" ? "codeUnreached" : "codeUnsaved"));
-      }
-      if (answer.ok && typeof answer.body.version === "number") {
-        version.current = answer.body.version;
-        unconfirmed.current = [];
-      } else note(id, said(answer.body.error));
-    });
-  }
-
-  /**
-   * What the browser saw, for the learner's own record: not proof (section 4.5). Sent once,
-   * after the verdict is shown and Run is free again, to the run route; the next Run sends
-   * its own. Only Next and the done card wait for the server. A recorded pass fills Next
-   * whatever has run since; notes and the done card belong to the latest Run. A report still
-   * on its way when the page goes is lost (L3's queued pass covers it).
-   */
-  async function report(outcome: Outcome, id: number) {
-    const sent = runReport(outcome);
-    if (!sent) return;
-    const answer = await send("run", sent);
-    if (gone.current) return;
-    if (typeof answer === "string") return note(id, t(answer));
-    if (!answer.ok) return note(id, said(answer.body.error));
-    if (sent.passed && answer.body.status === "completed") {
-      pass();
-      if (id === runs.current) setDone(props.done + (props.completed ? 0 : 1));
-    }
-  }
-
   // Only a press of Run starts a run (section 4.3). Run is free again as soon as the
   // browser has the verdict; the report to the server follows on its own.
   async function run() {
-    if (busy.current) return;
-    busy.current = true;
-    const id = ++runs.current;
-    setWaiting(true);
-    setLines([]);
-    setShown(undefined);
-    setNotes([]);
-    setDone(undefined);
-    save(id, code);
-    let outcome: Outcome | undefined;
-    try {
-      outcome = await runOnce();
-    } finally {
-      busy.current = false;
-      setWaiting(false);
-      setRunCount(id);
-    }
-    if (outcome && !gone.current) void report(outcome, id);
+    const started = await sync.start(
+      async (id) => {
+        setWaiting(true);
+        setLines([]);
+        setShown(undefined);
+        setNotes([]);
+        setDone(undefined);
+        void sync.save(id, code, tell);
+        return runOnce();
+      },
+      (id) => {
+        setWaiting(false);
+        setRunCount(id);
+      },
+    );
+    if (started?.value && !sync.gone) void sync.report(started.value, started.id, tell);
   }
 
   async function runOnce() {
     const found = tests.current ?? (await loadTests());
     if (typeof found === "string") return void setLines([{ text: found, code: false, bad: true }]);
-    if (gone.current) return;
+    if (sync.gone) return;
     const python = ensure();
     python.retry(); // after "Python could not be loaded" only; otherwise nothing
     const parts = [
