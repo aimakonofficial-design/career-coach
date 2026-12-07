@@ -454,13 +454,15 @@ worker reports that Python could not be loaded, and runs no code either.
 **In which browsers this is tested.** The runner's spec files, `e2e/runner*.spec.ts`
 (`runner.spec.ts`, `runner-probe.spec.ts`, `runner-probe-control.spec.ts`,
 `runner-wheels.spec.ts`), run in four
-Playwright projects: Chromium on a desktop and on a Pixel 7 (`desktop`, `mobile`), Firefox
-(`runner-firefox`) and WebKit (`runner-webkit`); the last two run those files only. In CI
-they are three jobs that run side by side (plan phase 2, 11.8: a job that passes 15 minutes
-is split, never trimmed): "Playwright desktop (with the fixture server) and Lighthouse"
+Playwright projects that run those files only: Chromium on a desktop and on a Pixel 7
+(`runner-desktop`, `runner-mobile`), Firefox (`runner-firefox`) and WebKit
+(`runner-webkit`); `desktop` and `mobile` run every other journey. In CI there are four
+jobs that run side by side (plan phase 2, 11.8: a job that passes 15 minutes is split,
+never trimmed; item CI2): "Playwright desktop (with the fixture server) and Lighthouse"
 (`desktop`, `fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
-`fixture-mobile`) and "Playwright runner (Firefox and WebKit)". Each makes its own build.
-After each run
+`fixture-mobile`), "Playwright runner (Chromium, desktop and mobile)" (`runner-desktop`,
+`runner-mobile`) and "Playwright runner (Firefox and WebKit)". Each makes its own build.
+After each runner job's run
 `scripts/ci/no-skipped-runner-tests.ts` fails the job if any runner test was skipped, did
 not run, or did not pass at its one attempt while expected to (a retry, `test.fail()` or an
 interrupted attempt fails it) in that job's projects, or if the journeys that ran in a project are not exactly
