@@ -225,6 +225,16 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
     may = (courseId) => open.has(courseId);
   }
   const exists = (id: string) => store.getCourse("en", id) !== null;
+  // A course the content no longer has (a retired one) is skipped: it neither blocks the
+  // course after it nor opens it. Worked out once per access object (security S1 on #161).
+  let present: string[][] | undefined;
+  const lockFacts = (done: ReadonlySet<string>) => ({
+    admin: role === "admin",
+    planLocked: false, // Phases 3 and 4: from the plan alone, never from progress.
+    locksOn: deps.locksOn(),
+    tracks: (present ??= orders.map((courses) => courses.filter(exists))),
+    done,
+  });
   const doneCourseIds = (passed: readonly string[]) =>
     [...new Set(passed)].filter((id) => may(id) && exists(id));
   let done: Promise<ReadonlySet<string>> | undefined;
@@ -282,18 +292,9 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
     doneCourseIds,
     async lockOf(courseId) {
       if (!may(courseId) || !exists(courseId)) return null;
-      const admin = role === "admin";
-      const locksOn = deps.locksOn();
-      return lockOf(courseId, {
-        admin,
-        planLocked: false, // Phases 3 and 4: from the plan alone, never from progress.
-        locksOn,
-        // A course the content no longer has (a retired one) is skipped: it neither
-        // blocks the course after it nor opens it.
-        tracks: orders.map((courses) => courses.filter(exists)),
-        // Read only when it can matter, so that the flag off reads nothing.
-        done: admin || !locksOn ? new Set() : await doneSet(),
-      });
+      // The passes are read only when they can matter, so that the flag off reads nothing.
+      const reads = role !== "admin" && deps.locksOn();
+      return lockOf(courseId, lockFacts(reads ? await doneSet() : new Set()));
     },
     async lessonState(courseId, n) {
       if (!may(courseId) || !exists(courseId) || (await access.lockOf(courseId))) return null;
@@ -321,13 +322,14 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
       // An admin opens every course; their path is still the tracks they are enrolled in.
       const trackIds = role === "admin" ? await deps.trackIds() : enrolled;
       const tracks = trackIds.flatMap((id) => store.getTrack(id, { internal: true }) ?? []);
-      const ids = [...new Set(tracks.flatMap((t) => t.phases.flatMap((p) => p.courses)))].filter(
-        (id) => may(id) && exists(id),
-      );
-      // First the locks and the open set; only then any row, and only of open courses.
+      const listed = new Set(tracks.flatMap((t) => t.phases.flatMap((p) => p.courses)));
+      const ids = [...listed].filter((id) => may(id) && exists(id));
+      const known = new Set(ids);
+      // First the locks and the open set, with one set of facts; only then any row, and only
+      // of open courses.
       const passed = ids.length > 0 ? await doneSet() : new Set<string>();
-      const locks = new Map<string, Lock | null>();
-      for (const id of ids) locks.set(id, await access.lockOf(id));
+      const facts = lockFacts(passed);
+      const locks = new Map(ids.map((id) => [id, lockOf(id, facts)]));
       const open = ids.filter((id) => !locks.get(id));
       const [rows, lastPass] =
         open.length === 0
@@ -337,9 +339,7 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
         ids.map((id) => [id, store.getCourse("en", id)?.lessons.map((l) => l.n) ?? []]),
       );
       const resume = resumeTarget({
-        tracks: tracks.map((t) =>
-          t.phases.flatMap((p) => p.courses).filter((id) => ids.includes(id)),
-        ),
+        tracks: tracks.map((t) => t.phases.flatMap((p) => p.courses).filter((id) => known.has(id))),
         open: new Set(open),
         lessons,
         done: passed,
@@ -379,7 +379,7 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
           : undefined;
       return {
         tracks: tracks.map((track) => {
-          const parts = track.phases.map((p) => p.courses.filter((id) => ids.includes(id)));
+          const parts = track.phases.map((p) => p.courses.filter((id) => known.has(id)));
           const opened = expandedParts(parts, currentId, passed);
           return {
             id: track.id,

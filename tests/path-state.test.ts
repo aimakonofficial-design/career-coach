@@ -322,3 +322,58 @@ describe("pathState: what it returns (ruling on #160, 8.2)", () => {
     expect(l.latestPass).not.toHaveBeenCalled();
   });
 });
+
+describe("pathState: work per call is linear in the number of courses (security S1 on #161)", () => {
+  /** A track of `n` courses in parts of ten, each course with two lessons; every lookup counted. */
+  async function lookups(n: number, role: "learner" | "admin" = "learner") {
+    const ids = Array.from({ length: n }, (_, i) => `w${String(i + 1).padStart(2, "0")}-x${i}`);
+    let calls = 0;
+    const course = (_locale: string, id: string) =>
+      ids.includes(id)
+        ? {
+            id,
+            week: 1,
+            title: id,
+            fieldLocales: { title: "en" },
+            lessons: [1, 2].map((m) => ({ n: m, title: `L${m}`, hasExercise: true })),
+          }
+        : null;
+    const parts = Array.from({ length: Math.ceil(n / 10) }, (_, p) => ({
+      id: `p${p}`,
+      name: `P${p}`,
+      blurb: "",
+      courses: ids.slice(p * 10, p * 10 + 10),
+    }));
+    const count =
+      <A extends unknown[], R>(f: (...args: A) => R) =>
+      (...args: A) => {
+        calls += 1;
+        return f(...args);
+      };
+    const s = {
+      getCourse: count(course),
+      getScreens: count((locale: string, id: string) => ({
+        locale,
+        sourceLocale: "en",
+        screens: [id],
+      })),
+      getScreen: count(() => null),
+      getTrack: count(() => ({ id: "big", name: "Big", visibility: "internal", phases: parts })),
+      getQuiz: count(() => null),
+    } as unknown as Store;
+    const access = await buildCourseAccess({
+      ...learner({ role, trackIds: ["big"], passed: ids.slice(0, n / 2) }).deps,
+      store: s,
+    });
+    calls = 0;
+    await access.pathState("en");
+    return calls;
+  }
+
+  it("at most five store lookups per course and five more, for a learner and an admin", async () => {
+    for (const role of ["learner", "admin"] as const) {
+      for (const n of [10, 60])
+        expect(await lookups(n, role), `${role} ${n}`).toBeLessThanOrEqual(5 * n + 5);
+    }
+  });
+});

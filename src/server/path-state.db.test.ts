@@ -207,9 +207,9 @@ describe("pathState against a real database, with two learners (plan item T2a)",
         takenAt: new Date("2099-11-24T09:00:00.000Z"),
       },
     });
-    const [{ now }] = await db.$queryRaw<{ now: Date }[]>`SELECT timezone('UTC', now()) AS now`;
+    const [clock] = await db.$queryRaw<{ now: Date }[]>`SELECT timezone('UTC', now()) AS now`;
     const stored = await db.quizAttempt.findFirstOrThrow({ where: { userId: a } });
-    expect(Math.abs(stored.createdAt.getTime() - now.getTime())).toBeLessThan(60_000);
+    expect(Math.abs(stored.createdAt.getTime() - clock!.now.getTime())).toBeLessThan(60_000);
     // Then, through the repository, lesson 2 of w02-p passed and lesson 3 failed.
     const lessons = lessonProgressRepo(db, a, contentFingerprints());
     const when = new Date("2099-11-24T09:05:00.000Z");
