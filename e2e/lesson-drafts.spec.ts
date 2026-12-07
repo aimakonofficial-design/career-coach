@@ -1,11 +1,15 @@
 import { readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
+import { withTestDatabase } from "./database";
+import { MAGIC_LINK_DIR } from "../playwright.config";
 import { grant, signIn, testEmail } from "./helpers";
 
-// Plan for Phase 2, item L3 (sections 4.4 and 8, "The editor remembers"; issue #157): the
-// lesson's draft on this device, the saves to the server and the version that decides between
-// them, and the client router's cache after a save or a pass.
+// Plan for Phase 2, item L3 (sections 4.4 and 8, "The editor remembers"; journey 3; issue
+// #157): the lesson's draft on this device, the saves to the server and the version that
+// decides between them, the conflict line, clearing at sign-out, and the client router's
+// cache after a save or a pass.
 const course = "w01-python-that-runs-unattended";
 const lessonPath = (n: number, locale = "en") => `/${locale}/courses/${course}/lessons/${n}`;
 const screens = JSON.parse(
@@ -14,10 +18,20 @@ const screens = JSON.parse(
 const STARTER = screens[1]?.exercise?.starter ?? "";
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
+const CONFLICT = "Newer code was saved from another device.";
+const STORAGE_OFF =
+  "This browser cannot keep a copy of your code on this device (its storage is full or turned off). Your code is still saved to your account a few seconds after you stop typing, and with every Run. To keep a copy here as well, allow this site to store data or free some space.";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
 const consoleBox = (page: Page) => page.getByTestId("console");
+const conflictLine = (page: Page) => page.getByRole("group", { name: CONFLICT });
+const isSave = (request: { method(): string; url(): string }) =>
+  request.method() === "POST" &&
+  new URL(request.url()).pathname === `/api/courses/${course}/lessons/2/code`;
+/** The site's keys on this device. */
+const siteKeys = (page: Page) =>
+  page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("cc:")));
 
 async function signedIn(page: Page, name: string) {
   const email = testEmail(`drafts-${name}`);
@@ -25,6 +39,17 @@ async function signedIn(page: Page, name: string) {
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await grant(email, { track: "frontier" });
   return email;
+}
+
+/** A second device: its own browser context, signed in as the same learner. */
+async function secondDevice(browser: Browser, email: string, contextOptions: object) {
+  const context = await browser.newContext(contextOptions);
+  const page = await context.newPage();
+  // The first sign-in's link is used: the helper must wait for the new one.
+  await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
+  await signIn(page, email);
+  await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  return page;
 }
 
 /** Types the code and presses Run, then waits until that run has ended. */
@@ -36,6 +61,24 @@ async function run(page: Page, code: string) {
     timeout: 90_000,
   });
   await page.mouse.move(0, 0);
+}
+
+/** Replaces the code and waits for the save that follows the pause. */
+async function typeAndWaitForSave(page: Page, code: string) {
+  const saved = page.waitForResponse((response) => isSave(response.request()));
+  await editor(page).fill(code);
+  return saved;
+}
+
+async function storedCode(email: string) {
+  return withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ last_code: string | null; code_version: number }>(
+      `SELECT p.last_code, p.code_version FROM lesson_progress p JOIN users u ON u.id = p.user_id
+       WHERE u.email = $1 AND p.course_id = $2 AND p.screen_index = 2`,
+      [email, course],
+    );
+    return rows[0] ?? null;
+  });
 }
 
 /** The text of every visible link and button whose background is the --primary token. */
@@ -94,7 +137,7 @@ test("issue #157 case B: Next while the save's refresh is on its way, then Back:
   await expect(editor(page)).toHaveValue(WRONG);
   await run(page, RIGHT);
   await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toBeVisible();
-  await expect(page.getByText("Newer code was saved from another device.")).toHaveCount(0);
+  await expect(page.getByText(CONFLICT)).toHaveCount(0);
 });
 
 test("issue #157 case A: Next while the pass's refresh is on its way, then Back: the lesson is done", async ({
@@ -103,11 +146,11 @@ test("issue #157 case A: Next while the pass's refresh is on its way, then Back:
   test.setTimeout(180_000);
   await signedIn(page, `case-a-${testInfo.project.name}`);
   await page.goto(lessonPath(2));
-  // The save's refresh goes through; the pass's is held.
-  const held = await holdRefreshes(page, 2);
+  // A passing Run makes one refresh now (save and report together): it is held.
+  const held = await holdRefreshes(page, 1);
   await run(page, RIGHT);
   await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toBeVisible();
-  await expect.poll(held.seen).toBeGreaterThanOrEqual(2);
+  await expect.poll(held.seen).toBe(1);
   await page.getByRole("link", { name: "Next" }).click();
   await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
   held.release();
@@ -115,4 +158,180 @@ test("issue #157 case A: Next while the pass's refresh is on its way, then Back:
   await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
   await expect(editor(page)).toHaveValue(RIGHT);
   await expect.poll(() => filled(page)).toEqual(["Next"]);
+});
+
+test("typing is saved once, three seconds after the last change, with no page refresh; reloaded, the code and the caret are there", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const email = await signedIn(page, `typing-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  const saves: number[] = [];
+  const refreshes: string[] = [];
+  page.on("request", (request) => {
+    if (isSave(request)) saves.push(Date.now());
+    const url = new URL(request.url());
+    // A refresh asks for the page itself (Next's prefetches ask for the pages it links to).
+    if (url.pathname === lessonPath(2) && url.searchParams.has("_rsc")) refreshes.push(url.href);
+  });
+  await editor(page).click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  const typed = "# counting down\n";
+  await editor(page).pressSequentially(typed, { delay: 150 });
+  const last = Date.now();
+  await expect.poll(() => saves.length, { timeout: 10_000 }).toBe(1);
+  expect(saves[0]! - last).toBeGreaterThanOrEqual(2_500);
+  await page.waitForTimeout(4_000);
+  expect(saves).toHaveLength(1);
+  expect(refreshes).toEqual([]);
+  expect((await storedCode(email))?.last_code).toBe(typed + STARTER);
+
+  await page.reload();
+  await expect(editor(page)).toHaveValue(typed + STARTER);
+  await expect
+    .poll(() => editor(page).evaluate((box: HTMLTextAreaElement) => box.selectionStart))
+    .toBe(typed.length);
+  // The code is the server's too: without this device's copy it comes back the same.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(editor(page)).toHaveValue(typed + STARTER);
+  // Undo after a reload gives nothing the learner did not type (plan 4.3, L2a).
+  await editor(page).click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor(page)).toHaveValue(typed + STARTER);
+  expect(page.url()).not.toContain("counting");
+});
+
+test("a reload or a closed tab before the save: the text comes back from this device and is saved", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const email = await signedIn(page, `closed-${testInfo.project.name}`);
+  // The saves are refused on the way, as if the site could not be reached.
+  await context.route("**/api/courses/*/lessons/*/code", (route) => route.abort());
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  await editor(page).fill(WRONG);
+  await page.reload();
+  await expect(editor(page)).toHaveValue(WRONG);
+  await editor(page).fill(RIGHT);
+  await page.close();
+  expect(await storedCode(email)).toBeNull();
+
+  await context.unroute("**/api/courses/*/lessons/*/code");
+  const again = await context.newPage();
+  const saved = again.waitForResponse((response) => isSave(response.request()));
+  await again.goto(lessonPath(2));
+  await expect(editor(again)).toHaveValue(RIGHT);
+  expect((await saved).status()).toBe(200);
+  expect((await storedCode(email))?.last_code).toBe(RIGHT);
+});
+
+test("two devices: a save from an older version shows the conflict line, nothing is overwritten, and Use it or Keep mine settles it", async ({
+  page,
+  browser,
+  contextOptions,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `devices-${testInfo.project.name}`);
+  const other = await secondDevice(browser, email, contextOptions);
+  await page.goto(lessonPath(2));
+  await other.goto(lessonPath(2));
+  await expect(runButton(other)).toBeEnabled();
+
+  // This device saves first; the other, still on version 0, saves after a pause: refused.
+  expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
+  expect((await typeAndWaitForSave(other, "# mine\n")).status()).toBe(409);
+  await expect(conflictLine(other)).toBeVisible();
+  await expect(conflictLine(other).getByRole("button")).toHaveText(["Use it", "Keep mine"]);
+  expect((await storedCode(email))?.last_code).toBe(WRONG);
+  // Nothing is saved while the line waits, and it stays after a reload.
+  await editor(other).fill("# mine, still\n");
+  await other.reload();
+  await expect(editor(other)).toHaveValue("# mine, still\n");
+  await expect(conflictLine(other)).toBeVisible();
+  expect((await storedCode(email))?.last_code).toBe(WRONG);
+
+  // Use it: the newer code; the next Run saves and passes with no conflict.
+  await conflictLine(other).getByRole("button", { name: "Use it" }).click();
+  await expect(editor(other)).toHaveValue(WRONG);
+  await expect(conflictLine(other)).toHaveCount(0);
+  await run(other, RIGHT);
+  await expect(other.getByText("✓ Lesson 2 done.", { exact: false })).toBeVisible();
+  await expect(other.getByText(CONFLICT)).toHaveCount(0);
+  expect((await storedCode(email))?.last_code).toBe(RIGHT);
+
+  // Keep mine, on the first device: its text over the newer one.
+  expect((await typeAndWaitForSave(page, "# first device\n")).status()).toBe(409);
+  await conflictLine(page).getByRole("button", { name: "Keep mine" }).click();
+  await expect(conflictLine(page)).toHaveCount(0);
+  await expect.poll(async () => (await storedCode(email))?.last_code).toBe("# first device\n");
+  await other.reload();
+  await expect(editor(other)).toHaveValue("# first device\n");
+  await expect(conflictLine(other)).toHaveCount(0);
+  await other.context().close();
+});
+
+test("sign-out removes what this device keeps; another learner's copies go when a lesson opens; a tab left open stops keeping one", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await signedIn(page, `signout-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
+  await editor(page).fill(WRONG);
+  await page.reload();
+  await expect(editor(page)).toHaveValue(WRONG);
+  // One copy: this learner's, under a name that is not their account's id.
+  await expect.poll(() => siteKeys(page)).toEqual([expect.stringMatching(/^cc:draft:[\w-]{16}:/)]);
+
+  // Sign out in another tab of the same browser.
+  const home = await context.newPage();
+  await home.goto("/en");
+  await home.getByRole("button", { name: "Sign out" }).click();
+  await expect(home).toHaveURL(/\/en\/sign-in$/);
+  await expect.poll(() => siteKeys(home)).toEqual([]);
+  await expect
+    .poll(async () => (await context.cookies()).map((cookie) => cookie.name))
+    .not.toContain("cc-signed-out");
+  // The lesson still open there keeps nothing more on the device.
+  await editor(page).fill(RIGHT);
+  await page.waitForTimeout(500);
+  expect(await siteKeys(home)).toEqual([]);
+});
+
+test("where the browser keeps nothing (storage switched off, or full), one line says so and the code is still saved", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const email = await signedIn(page, `storage-${testInfo.project.name}`);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+  });
+  await page.goto(lessonPath(2));
+  await expect(page.getByText(STORAGE_OFF)).toBeVisible();
+  expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
+  expect((await storedCode(email))?.last_code).toBe(WRONG);
+
+  const full = await page.context().newPage();
+  await full.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await full.goto(lessonPath(2));
+  await expect(editor(full)).toHaveValue(WRONG);
+  await expect(full.getByText(STORAGE_OFF)).toHaveCount(0);
+  await editor(full).fill(RIGHT);
+  await expect(full.getByText(STORAGE_OFF)).toBeVisible();
+  // Nothing scrolls sideways with the line shown.
+  expect(await full.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
