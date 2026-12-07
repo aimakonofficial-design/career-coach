@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -104,16 +104,16 @@ describe("the runner's journeys are the pinned ones (scripts/ci/runner-journeys.
       `runner-webkit › ${first}: missing (pinned in scripts/ci/runner-journeys.json)`,
       `runner-webkit › ${first} (renamed): not in scripts/ci/runner-journeys.json`,
     ]);
-    expect(unpinnedRunnerTests(pinnedReport("expected", rest), ["desktop"])).toEqual([
-      `desktop › ${first}: missing (pinned in scripts/ci/runner-journeys.json)`,
-      `desktop: ${rest.length} runner journeys ran, ${RUNNER_JOURNEYS.length} are pinned`,
+    expect(unpinnedRunnerTests(pinnedReport("expected", rest), ["runner-desktop"])).toEqual([
+      `runner-desktop › ${first}: missing (pinned in scripts/ci/runner-journeys.json)`,
+      `runner-desktop: ${rest.length} runner journeys ran, ${RUNNER_JOURNEYS.length} are pinned`,
     ]);
   });
 
   it("a journey moved to another file, or filtered out of one project, is noticed", () => {
     const moved = RUNNER_JOURNEYS.map((name, i) => (i === 0 ? `runner-moved.spec.ts › x` : name));
-    expect(unpinnedRunnerTests(pinnedReport("expected", moved), ["mobile"])).toContain(
-      `mobile › ${RUNNER_JOURNEYS[0]}: missing (pinned in scripts/ci/runner-journeys.json)`,
+    expect(unpinnedRunnerTests(pinnedReport("expected", moved), ["runner-mobile"])).toContain(
+      `runner-mobile › ${RUNNER_JOURNEYS[0]}: missing (pinned in scripts/ci/runner-journeys.json)`,
     );
     const filtered = pinnedReport();
     const spec = filtered.suites[0]?.suites?.[0]?.specs[0];
@@ -150,8 +150,8 @@ describe("the runner's journeys are the pinned ones (scripts/ci/runner-journeys.
 describe("no runner test is skipped", () => {
   it("names the four projects", () => {
     expect([...RUNNER_PROJECTS].sort()).toEqual([
-      "desktop",
-      "mobile",
+      "runner-desktop",
+      "runner-mobile",
       "runner-firefox",
       "runner-webkit",
     ]);
@@ -166,20 +166,29 @@ describe("no runner test is skipped", () => {
   // reports a failure as "expected"; an interrupted attempt is not a pass.
   it("refuses a retried, expected-to-fail or interrupted runner test", () => {
     for (const [entry, label] of [
-      [test("mobile", "flaky", { results: [{ status: "failed" }, { status: "passed" }] }), "flaky"],
       [
-        test("mobile", "expected", { expectedStatus: "failed", results: [{ status: "failed" }] }),
+        test("runner-mobile", "flaky", { results: [{ status: "failed" }, { status: "passed" }] }),
+        "flaky",
+      ],
+      [
+        test("runner-mobile", "expected", {
+          expectedStatus: "failed",
+          results: [{ status: "failed" }],
+        }),
         "test.fail()",
       ],
-      [test("mobile", "unexpected", { results: [{ status: "interrupted" }] }), "interrupted"],
       [
-        test("mobile", "expected", { results: [{ status: "interrupted" }] }),
+        test("runner-mobile", "unexpected", { results: [{ status: "interrupted" }] }),
+        "interrupted",
+      ],
+      [
+        test("runner-mobile", "expected", { results: [{ status: "interrupted" }] }),
         "interrupted, as expected",
       ],
     ] as const) {
-      const tests = everywhere().map((one) => (one.projectName === "mobile" ? entry : one));
+      const tests = everywhere().map((one) => (one.projectName === "runner-mobile" ? entry : one));
       expect(skippedRunnerTests(report([everywhere(), tests])), label).toEqual([
-        "mobile › runner.spec.ts › /dev/runner › case 1: retried or not passed at the first attempt",
+        "runner-mobile › runner.spec.ts › /dev/runner › case 1: retried or not passed at the first attempt",
       ]);
     }
   });
@@ -194,14 +203,14 @@ describe("no runner test is skipped", () => {
 
   it("counts a test marked to be skipped, or with any skipped attempt, as skipped", () => {
     const marked = everywhere();
-    marked[0] = test("desktop", "expected", { expectedStatus: "skipped" });
+    marked[0] = test("runner-desktop", "expected", { expectedStatus: "skipped" });
     const attempt = everywhere();
-    attempt[1] = test("mobile", "expected", {
+    attempt[1] = test("runner-mobile", "expected", {
       results: [{ status: "skipped" }, { status: "passed" }],
     });
     expect(skippedRunnerTests(report([marked, attempt]))).toEqual([
-      "desktop › runner.spec.ts › /dev/runner › case 0: skipped",
-      "mobile › runner.spec.ts › /dev/runner › case 1: skipped",
+      "runner-desktop › runner.spec.ts › /dev/runner › case 0: skipped",
+      "runner-mobile › runner.spec.ts › /dev/runner › case 1: skipped",
     ]);
   });
 
@@ -220,20 +229,24 @@ describe("no runner test is skipped", () => {
   it("checks only the projects it is given, and refuses none or an unknown one", () => {
     const tests = everywhere();
     tests[3] = test("runner-webkit", "skipped");
-    expect(skippedRunnerTests(report([tests]), ["desktop", "mobile"])).toEqual([]);
+    expect(skippedRunnerTests(report([tests]), ["runner-desktop", "runner-mobile"])).toEqual([]);
     expect(skippedRunnerTests(report([tests]), ["runner-firefox", "runner-webkit"])).toEqual([
       "runner-webkit › runner.spec.ts › /dev/runner › case 0: skipped",
     ]);
     expect(skippedRunnerTests(report([everywhere()]), [])).toEqual(["no projects named"]);
-    expect(skippedRunnerTests(report([everywhere()]), ["desktop", "runner-chrome"])).toEqual([
-      "unknown projects: runner-chrome",
+    expect(skippedRunnerTests(report([everywhere()]), ["runner-desktop", "runner-chrome"])).toEqual(
+      ["unknown projects: runner-chrome"],
+    );
+    // Plan item CI2: desktop and mobile no longer run the runner's specs.
+    expect(skippedRunnerTests(report([everywhere()]), ["desktop", "mobile"])).toEqual([
+      "unknown projects: desktop, mobile",
     ]);
   });
 
   it("tells the log how many runner tests ran in each project", () => {
-    const tests = everywhere().filter((entry) => entry.projectName !== "mobile");
+    const tests = everywhere().filter((entry) => entry.projectName !== "runner-mobile");
     expect(runnerTestCounts(report([everywhere(), tests]), RUNNER_PROJECTS)).toBe(
-      "desktop 2, mobile 1, runner-firefox 2, runner-webkit 2",
+      "runner-desktop 2, runner-mobile 1, runner-firefox 2, runner-webkit 2",
     );
   });
 });
@@ -247,9 +260,9 @@ describe("the report it reads is this run's", () => {
   const pinned = ["runner.spec.ts › /dev/runner › case 0"];
 
   it("accepts a report written after the run began, and summarises it", () => {
-    expect(checkRunnerReport(fresh, ["desktop"], started, pinned)).toEqual({
+    expect(checkRunnerReport(fresh, ["runner-desktop"], started, pinned)).toEqual({
       problems: [],
-      summary: "desktop 1 (1 pinned)",
+      summary: "runner-desktop 1 (1 pinned)",
     });
   });
 
@@ -261,7 +274,7 @@ describe("the report it reads is this run's", () => {
       [fresh, later],
       [JSON.stringify({ ...report([everywhere()]), stats: {} }), now()],
     ] as const) {
-      expect(checkRunnerReport(text, ["desktop"], started, pinned).problems).toEqual([
+      expect(checkRunnerReport(text, ["runner-desktop"], started, pinned).problems).toEqual([
         "the Playwright report is older than this run (or has no start time): run the tests again",
       ]);
     }
@@ -269,19 +282,19 @@ describe("the report it reads is this run's", () => {
 
   it("refuses without the run's start time, without a report (and says when one is written), and with one that is not JSON", () => {
     for (const started of [undefined, "", "soon", "0"]) {
-      expect(checkRunnerReport(fresh, ["desktop"], started).problems[0]).toMatch(
+      expect(checkRunnerReport(fresh, ["runner-desktop"], started).problems[0]).toMatch(
         /^E2E_STARTED_AT is not set/,
       );
     }
-    expect(checkRunnerReport(null, ["desktop"], now()).problems).toEqual([
+    expect(checkRunnerReport(null, ["runner-desktop"], now()).problems).toEqual([
       "no Playwright JSON report: it is written only when the run has CI=1",
     ]);
-    expect(checkRunnerReport("{", ["desktop"], now()).problems).toEqual([
+    expect(checkRunnerReport("{", ["runner-desktop"], now()).problems).toEqual([
       "the Playwright report is not JSON",
     ]);
     // JSON, but not a report: a readable refusal, not a TypeError.
     for (const text of ["null", "7", '"report"', "[]"]) {
-      expect(checkRunnerReport(text, ["desktop"], now()).problems, text).toEqual([
+      expect(checkRunnerReport(text, ["runner-desktop"], now()).problems, text).toEqual([
         "the Playwright report is not a JSON object",
       ]);
     }
@@ -302,10 +315,10 @@ describe("the report it reads is this run's", () => {
     writeFileSync(clean, JSON.stringify(pinnedReport()));
     const ok = runWith(clean);
     expect(ok.status, ok.stderr).toBe(0);
-    expect(ok.stdout).toContain("desktop, mobile, runner-firefox, runner-webkit");
+    expect(ok.stdout).toContain("runner-desktop, runner-mobile, runner-firefox, runner-webkit");
     const n = RUNNER_JOURNEYS.length;
     expect(ok.stdout).toContain(
-      `desktop ${n}, mobile ${n}, runner-firefox ${n}, runner-webkit ${n} (${n} pinned)`,
+      `runner-desktop ${n}, runner-mobile ${n}, runner-firefox ${n}, runner-webkit ${n} (${n} pinned)`,
     );
     expect(runWith(clean, []).status).toBe(1);
 
@@ -314,7 +327,7 @@ describe("the report it reads is this run's", () => {
     writeFileSync(short, JSON.stringify(pinnedReport("expected", RUNNER_JOURNEYS.slice(1))));
     const missing = runWith(short);
     expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain(`desktop › ${RUNNER_JOURNEYS[0]}: missing`);
+    expect(missing.stderr).toContain(`runner-desktop › ${RUNNER_JOURNEYS[0]}: missing`);
 
     const skipped = path.join(dir, "skipped.json");
     writeFileSync(skipped, JSON.stringify(pinnedReport("skipped")));
@@ -368,7 +381,7 @@ const packageJson = readFileSync(path.resolve(import.meta.dirname, "../package.j
 
 /**
  * What would quietly switch the Playwright gate off, or let a flaky journey pass on a
- * second try. Empty when the three jobs and the configuration are as they must be.
+ * second try. Empty when the four jobs and the configuration are as they must be.
  */
 function playwrightGateProblems(ci: string, config: string, pkg = packageJson): string[] {
   const problems: string[] = [];
@@ -400,11 +413,10 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
       id: "e2e-desktop",
       engines: "chromium",
       projects: ["desktop", "fixture-desktop"],
-      checks: [runnerCheck("desktop"), fixtureCheck("desktop fixture-desktop")],
+      checks: [fixtureCheck("desktop fixture-desktop")],
       // Every step from the start time on, exactly: nothing between the run and its checks,
       // no env:, shell: or working-directory: on them, the upload the only step with an if:.
       after: [
-        checkStep("No runner test skipped (desktop)", runnerCheck("desktop")),
         checkStep(
           "No fixture journey skipped or retried (desktop, fixture-desktop)",
           fixtureCheck("desktop fixture-desktop"),
@@ -418,14 +430,27 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
       id: "e2e-mobile",
       engines: "chromium",
       projects: ["mobile", "fixture-mobile"],
-      checks: [runnerCheck("mobile"), fixtureCheck("mobile fixture-mobile")],
+      checks: [fixtureCheck("mobile fixture-mobile")],
       after: [
-        checkStep("No runner test skipped (mobile)", runnerCheck("mobile")),
         checkStep(
           "No fixture journey skipped or retried (mobile, fixture-mobile)",
           fixtureCheck("mobile fixture-mobile"),
         ),
         upload("playwright-report-mobile"),
+      ],
+    },
+    // Plan item CI2: the runner's specs in Chromium, on a desktop and on a phone.
+    {
+      id: "e2e-runner",
+      engines: "chromium",
+      projects: ["runner-desktop", "runner-mobile"],
+      checks: [runnerCheck("runner-desktop runner-mobile")],
+      after: [
+        checkStep(
+          "No runner test skipped (Chromium, desktop and mobile)",
+          runnerCheck("runner-desktop runner-mobile"),
+        ),
+        upload("playwright-report-runner"),
       ],
     },
     {
@@ -537,10 +562,17 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
   const scripts = (JSON.parse(pkg) as { scripts?: Record<string, string> }).scripts ?? {};
   if (scripts["test:e2e"] !== "playwright test")
     problems.push("package.json's test:e2e is not exactly `playwright test`");
-  // The runner's four projects, and the fixture server's two (plan item FX1).
-  const every = [...RUNNER_PROJECTS, "fixture-desktop", "fixture-mobile"].sort();
+  // Every journey but the runner's and the fixture server's, the runner's four projects
+  // (plan item CI2), and the fixture server's two (plan item FX1).
+  const every = [
+    "desktop",
+    "mobile",
+    ...RUNNER_PROJECTS,
+    "fixture-desktop",
+    "fixture-mobile",
+  ].sort();
   if (JSON.stringify(named) !== JSON.stringify(every))
-    problems.push(`the jobs run ${named.join(", ")}, not the six projects`);
+    problems.push(`the jobs run ${named.join(", ")}, not the eight projects`);
   if (!/^\s*retries: isCI \? 0 : \d+,$/m.test(config)) problems.push("CI retries are not 0");
   if (!/^\s*workers: isCI \? 1 : undefined,$/m.test(config)) problems.push("CI workers are not 1");
   if (
@@ -548,29 +580,94 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     !config.includes('["json", { outputFile: E2E_RESULTS }]')
   )
     problems.push("the JSON report is not written where the check reads it");
+  // The runner's specs, by their name alone: the four runner projects match them, and
+  // desktop and mobile ignore them, so each file runs in exactly one project of each pair.
+  const runnerSpecs = config.includes('export const RUNNER_SPECS = "runner*.spec.ts";');
   for (const [name, device] of [
+    ["runner-desktop", "Desktop Chrome"],
+    ["runner-mobile", "Pixel 7"],
     ["runner-firefox", "Desktop Firefox"],
     ["runner-webkit", "Desktop Safari"],
   ]) {
     const project = new RegExp(
-      `name: "${name}",\\s*testMatch: "runner\\*\\.spec\\.ts",\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\}`,
+      `name: "${name}",\\s*testMatch: RUNNER_SPECS,\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\},\\s*testIgnore: FIXTURE_SPECS,\\s*\\}`,
     );
-    if (!project.test(config))
+    if (!runnerSpecs || !project.test(config))
       problems.push(`${name}: not a ${device} project limited to the runner's specs`);
+  }
+  for (const [name, device] of [
+    ["desktop", "Desktop Chrome"],
+    ["mobile", "Pixel 7"],
+  ]) {
+    const project = `{ name: "${name}", testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["${device}"] } },`;
+    if (!runnerSpecs || !config.includes(project))
+      problems.push(
+        `${name}: not a ${device} project ignoring exactly the fixture and runner specs`,
+      );
   }
   return problems;
 }
 
 // Plan 11.8: past 15 minutes the journeys are split into parallel jobs, never trimmed.
 // With Firefox and WebKit the one job took 21.5 minutes, so it became two; Chromium's then
-// passed 15 minutes with the fixture server's projects (#102), so it is two as well.
+// passed 15 minutes with the fixture server's projects (#102), so it is two as well. On #137
+// and #142 those two passed 15 minutes again, so Chromium's runner journeys have a job of
+// their own (plan item CI2).
 describe("the Playwright jobs", () => {
   const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
   const config = readFileSync(path.resolve(import.meta.dirname, "../playwright.config.ts"), "utf8");
 
-  it("run, check and gate all six projects in three jobs (each checked after its run), with Lighthouse, no retries and one worker", () => {
+  it("run, check and gate all eight projects in four jobs (each checked after its run), with Lighthouse, no retries and one worker", () => {
     expect(playwrightGateProblems(ci, config)).toEqual([]);
   });
+
+  // Plan item CI2: checked against the files on disk and Playwright's own selection, not
+  // against the configuration's text. Every spec file runs in exactly the projects of its
+  // kind: a fixture spec in the fixture server's two, a runner spec in the runner's four
+  // (so in exactly one of desktop and runner-desktop, and one of mobile and runner-mobile),
+  // and every other spec in desktop and mobile.
+  it("every spec file on disk runs in exactly one project of each pair, by its name alone", () => {
+    const root = path.resolve(import.meta.dirname, "..");
+    const listed = spawnSync(
+      process.execPath,
+      [
+        path.join(root, "node_modules/@playwright/test/cli.js"),
+        "test",
+        "--list",
+        "--reporter=json",
+      ],
+      { cwd: root, encoding: "utf8", env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: "" } },
+    );
+    expect(listed.status, listed.stderr).toBe(0);
+    type Listed = { file: string; specs?: Spec[]; suites?: Listed[] };
+    const projectsOf = new Map<string, Set<string>>();
+    const walk = (suites: Listed[] = []) => {
+      for (const suite of suites) {
+        for (const spec of suite.specs ?? []) {
+          const seen = projectsOf.get(spec.file) ?? new Set<string>();
+          for (const entry of spec.tests) seen.add(entry.projectName);
+          projectsOf.set(spec.file, seen);
+        }
+        walk(suite.suites);
+      }
+    };
+    walk((JSON.parse(listed.stdout) as { suites?: Listed[] }).suites);
+    const onDisk = readdirSync(path.join(root, "e2e"))
+      .filter((name) => name.endsWith(".spec.ts"))
+      .sort();
+    expect(
+      onDisk.filter((name) => /^runner[\w-]*\.spec\.ts$/.test(name)).length,
+    ).toBeGreaterThanOrEqual(5);
+    expect([...projectsOf.keys()].sort()).toEqual(onDisk);
+    for (const file of onDisk) {
+      const expected = file.endsWith(".fixture.spec.ts")
+        ? ["fixture-desktop", "fixture-mobile"]
+        : /^runner[\w-]*\.spec\.ts$/.test(file)
+          ? ["runner-desktop", "runner-firefox", "runner-mobile", "runner-webkit"]
+          : ["desktop", "mobile"];
+      expect([...(projectsOf.get(file) ?? [])].sort(), file).toEqual(expected);
+    }
+  }, 60_000);
 
   // Each change below would switch part of the gate off and leave CI green; each is seen.
   const mutations: [string, () => [string, string], string][] = [
@@ -633,7 +730,7 @@ describe("the Playwright jobs", () => {
     [
       "the fixture server's project dropped from the desktop job",
       () => [ci.replace(" --project=fixture-desktop\n", "\n"), config],
-      "the jobs run desktop, fixture-mobile, mobile, runner-firefox, runner-webkit, not the six projects",
+      "the jobs run desktop, fixture-mobile, mobile, runner-desktop, runner-firefox, runner-mobile, runner-webkit, not the eight projects",
     ],
     [
       "the run's start time not recorded",
@@ -668,6 +765,7 @@ describe("the Playwright jobs", () => {
   // The split of Chromium's journeys (plan 11.8): nothing it moved may fall out of the gate.
   const mobileRun = "- run: pnpm test:e2e --project=mobile --project=fixture-mobile\n";
   const desktopRun = "- run: pnpm test:e2e --project=desktop --project=fixture-desktop\n";
+  const runnerRun = "- run: pnpm test:e2e --project=runner-desktop --project=runner-mobile\n";
   const check = (script: string, projects: string) =>
     `        run: pnpm exec tsx scripts/ci/${script}.ts .tmp/e2e-results.json ${projects}\n`;
   const lighthouse =
@@ -736,14 +834,41 @@ describe("the Playwright jobs", () => {
       "e2e-desktop: Lighthouse does not run",
     ],
     [
-      "the runner check missing after the mobile job",
-      () => [ci.replace(check("no-skipped-runner-tests", "mobile"), ""), config],
-      "e2e-mobile: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json mobile after the run",
+      "the runner check missing after the runner job",
+      () => [
+        ci.replace(check("no-skipped-runner-tests", "runner-desktop runner-mobile"), ""),
+        config,
+      ],
+      "e2e-runner: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-desktop runner-mobile after the run",
     ],
     [
-      "the runner check missing after the desktop job",
-      () => [ci.replace(check("no-skipped-runner-tests", "desktop"), ""), config],
-      "e2e-desktop: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json desktop after the run",
+      "the runner check narrowed to one of the runner job's projects",
+      () => [
+        ci.replace(
+          check("no-skipped-runner-tests", "runner-desktop runner-mobile"),
+          check("no-skipped-runner-tests", "runner-desktop"),
+        ),
+        config,
+      ],
+      "e2e-runner: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-desktop runner-mobile after the run",
+    ],
+    [
+      "a project dropped from the runner job",
+      () => [ci.replace(runnerRun, "- run: pnpm test:e2e --project=runner-desktop\n"), config],
+      "e2e-runner: does not run --project=runner-desktop --project=runner-mobile",
+    ],
+    [
+      "the runner's Chromium projects moved into the desktop job",
+      () => [
+        ci
+          .replace(runnerRun, "- run: pnpm test:e2e\n")
+          .replace(
+            desktopRun,
+            desktopRun.replace("\n", " --project=runner-desktop --project=runner-mobile\n"),
+          ),
+        config,
+      ],
+      "e2e-desktop: does not run --project=desktop --project=fixture-desktop",
     ],
     [
       "the fixture check missing after the desktop job",
@@ -769,15 +894,26 @@ describe("the Playwright jobs", () => {
     [
       "a check moved before the run",
       () => {
-        const line = check("no-skipped-runner-tests", "mobile");
+        const line = check("no-skipped-runner-tests", "runner-desktop runner-mobile");
+        return [
+          ci.replace(line, "").replace(runnerRun, `- name: early\n${line}      ${runnerRun}`),
+          config,
+        ];
+      },
+      "e2e-runner: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json runner-desktop runner-mobile after the run",
+    ],
+    [
+      "the fixture check moved before the run",
+      () => {
+        const line = check("no-skipped-fixture-tests", "mobile fixture-mobile");
         return [
           ci.replace(line, "").replace(mobileRun, `- name: early\n${line}      ${mobileRun}`),
           config,
         ];
       },
-      "e2e-mobile: does not run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json mobile after the run",
+      "e2e-mobile: does not run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json mobile fixture-mobile after the run",
     ],
-    ...(["e2e-desktop", "e2e-mobile"] as const).flatMap(
+    ...(["e2e-desktop", "e2e-mobile", "e2e-runner"] as const).flatMap(
       (id): [string, () => [string, string], string][] => [
         [
           `the job ${id} made conditional`,
@@ -800,7 +936,7 @@ describe("the Playwright jobs", () => {
       ],
     ),
     [
-      "a fourth job running Playwright",
+      "a fifth job running Playwright",
       () => [
         ci.replace(
           "  security:\n",
@@ -808,14 +944,15 @@ describe("the Playwright jobs", () => {
         ),
         config,
       ],
-      "the Playwright jobs are e2e-desktop, e2e-engines, e2e-mobile, e2e-more, not e2e-desktop, e2e-engines, e2e-mobile",
+      "the Playwright jobs are e2e-desktop, e2e-engines, e2e-mobile, e2e-more, e2e-runner, not e2e-desktop, e2e-engines, e2e-mobile, e2e-runner",
     ],
   );
   // Security on #105: a check is matched as a whole step, not as a piece of text.
   const pinned = (id: string) =>
     `${id}: the steps from the start time on are not exactly the pinned ones`;
   const fixtureMobile = check("no-skipped-fixture-tests", "mobile fixture-mobile");
-  const runnerDesktop = check("no-skipped-runner-tests", "desktop");
+  const runnerChromium = check("no-skipped-runner-tests", "runner-desktop runner-mobile");
+  const fixtureDesktop = check("no-skipped-fixture-tests", "desktop fixture-desktop");
   mutations.push(
     [
       "if: failure() on a fixture check step",
@@ -824,8 +961,8 @@ describe("the Playwright jobs", () => {
     ],
     [
       "if: failure() on a runner check step",
-      () => [ci.replace(runnerDesktop, `        if: failure()\n${runnerDesktop}`), config],
-      "e2e-desktop: has an if:",
+      () => [ci.replace(runnerChromium, `        if: failure()\n${runnerChromium}`), config],
+      "e2e-runner: has an if:",
     ],
     [
       "a check commented out, with run: 'true' beside it",
@@ -841,10 +978,29 @@ describe("the Playwright jobs", () => {
     [
       "the start time overridden on a check step",
       () => [
-        ci.replace(runnerDesktop, `        env: { E2E_STARTED_AT: 1 }\n${runnerDesktop}`),
+        ci.replace(fixtureDesktop, `        env: { E2E_STARTED_AT: 1 }\n${fixtureDesktop}`),
         config,
       ],
       pinned("e2e-desktop"),
+    ],
+    [
+      "the start time overridden on the runner job's check step",
+      () => [
+        ci.replace(runnerChromium, `        env: { E2E_STARTED_AT: 1 }\n${runnerChromium}`),
+        config,
+      ],
+      pinned("e2e-runner"),
+    ],
+    [
+      "a step between the runner job's run and its check that overwrites the report",
+      () => [
+        ci.replace(
+          runnerRun,
+          `${runnerRun}      - run: cp old-report.json .tmp/e2e-results.json\n`,
+        ),
+        config,
+      ],
+      pinned("e2e-runner"),
     ],
     [
       "a step between the run and its checks that overwrites the report",
@@ -867,6 +1023,33 @@ describe("the Playwright jobs", () => {
         config,
       ],
       pinned("e2e-engines"),
+    ],
+    [
+      "permissions: write-all on e2e-runner",
+      () => [
+        ci.replace(jobHead("e2e-runner"), "  e2e-runner:\n    permissions: write-all\n    name: "),
+        config,
+      ],
+      "e2e-runner: has its own permissions:",
+    ],
+    [
+      "a job-level env: on e2e-runner",
+      () => [
+        ci.replace(jobHead("e2e-runner"), "  e2e-runner:\n    env: { CI: '' }\n    name: "),
+        config,
+      ],
+      "e2e-runner: has its own env:",
+    ],
+    [
+      "the runner job installing another engine",
+      () => {
+        const body = jobOf(ci, "e2e-runner");
+        return [
+          ci.replace(body, body.replace("--with-deps chromium\n", "--with-deps firefox\n")),
+          config,
+        ];
+      },
+      "e2e-runner: does not install chromium",
     ],
     [
       "permissions: write-all on e2e-mobile",
@@ -893,11 +1076,75 @@ describe("the Playwright jobs", () => {
       "e2e-desktop: has its own env:",
     ],
   );
-  mutations.push([
-    "the engines' projects limited to runner.spec.ts again (the probe's files would not run there)",
-    () => [ci, config.replaceAll('testMatch: "runner*.spec.ts"', 'testMatch: "runner.spec.ts"')],
-    "runner-firefox: not a Desktop Firefox project limited to the runner's specs",
-  ]);
+  // The projects (plan item CI2): each runner spec file runs in exactly one project of each
+  // Chromium pair, by its name alone.
+  const projectLine = (name: string) =>
+    new RegExp(`name: "${name}",\\n\\s*testMatch: RUNNER_SPECS,`);
+  const desktopProject =
+    'testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["Desktop Chrome"] }';
+  const mobileProject = 'testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["Pixel 7"] }';
+  mutations.push(
+    [
+      "the runner projects limited to runner.spec.ts again (the probe's files would not run there)",
+      () => [
+        ci,
+        config.replace(
+          'export const RUNNER_SPECS = "runner*.spec.ts";',
+          'export const RUNNER_SPECS = "runner.spec.ts";',
+        ),
+      ],
+      "runner-firefox: not a Desktop Firefox project limited to the runner's specs",
+    ],
+    [
+      "runner-desktop matching less than the runner's specs",
+      () => [
+        ci,
+        config.replace(
+          projectLine("runner-desktop"),
+          'name: "runner-desktop",\n      testMatch: "runner.spec.ts",',
+        ),
+      ],
+      "runner-desktop: not a Desktop Chrome project limited to the runner's specs",
+    ],
+    [
+      "runner-mobile not on a phone",
+      () => [
+        ci,
+        config.replace(
+          /(name: "runner-mobile",\n\s*testMatch: RUNNER_SPECS,\n\s*use: \{ \.\.\.devices\[)"Pixel 7"/,
+          '$1"Desktop Chrome"',
+        ),
+      ],
+      "runner-mobile: not a Pixel 7 project limited to the runner's specs",
+    ],
+    [
+      "runner-desktop dropped from the configuration",
+      () => [
+        ci,
+        config.replace(
+          projectLine("runner-desktop"),
+          'name: "runner-gone",\n      testMatch: RUNNER_SPECS,',
+        ),
+      ],
+      "runner-desktop: not a Desktop Chrome project limited to the runner's specs",
+    ],
+    [
+      "desktop ignoring one pattern more",
+      () => [
+        ci,
+        config.replace(
+          desktopProject,
+          desktopProject.replace("RUNNER_SPECS]", 'RUNNER_SPECS, "lesson*.spec.ts"]'),
+        ),
+      ],
+      "desktop: not a Desktop Chrome project ignoring exactly the fixture and runner specs",
+    ],
+    [
+      "mobile running the runner's specs again (twice in Chromium on a phone)",
+      () => [ci, config.replace(mobileProject, mobileProject.replace(", RUNNER_SPECS]", "]"))],
+      "mobile: not a Pixel 7 project ignoring exactly the fixture and runner specs",
+    ],
+  );
   it.each([
     "playwright test --grep-invert fixture",
     "playwright test --pass-with-no-tests",
