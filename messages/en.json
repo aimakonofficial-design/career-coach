@@ -58,7 +58,6 @@
     "lessonNotTranslated": "This lesson is not translated yet; it is shown in English."
   },
   "course": {
-    "home": "Career Coach",
     "courseNumber": "Course {week}",
     "hours": "{hours} hours",
     "progress": "Lessons done",
@@ -244,9 +243,16 @@
   },
   "path": {
     "heading": "Your path",
-    "title": "Your path: {track}",
+    "title": "Your path: <name>{track}</name>",
     "lead": "{courses, plural, one {# course} other {# courses}} in {phases, plural, one {# phase} other {# phases}}.",
     "noEnrolment": "Your path is made from a short questionnaire, which is not open yet.",
+    "whereYouAre": "Where you are",
+    "notStarted": "You have not started yet.",
+    "start": "Start: Lesson {n} · <name>{title}</name>",
+    "now": "Now: Course {week} · <name>{title}</name>",
+    "goToCourse": "Go to Course {week}",
+    "courseDoneNext": "Course {week} is done. Next: Course {next} · <name>{title}</name>.",
+    "allDone": "Every course in this track is done.",
     "chipActive": "Active",
     "chipPlanned": "Planned",
     "lessonsTotal": "{total, plural, one {# lesson} other {# lessons}}",

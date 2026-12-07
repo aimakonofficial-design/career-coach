@@ -7,6 +7,8 @@ import type { PathCourse } from "@/server/course-access";
 const chip =
   "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm font-medium";
 const quiet = "border-border-strong text-subtle-foreground";
+/** Ends a chip or the line for a screen reader: "Active. 3 of 11 lessons done." (T2c). */
+const stop = <span className="sr-only">.</span>;
 
 /**
  * One course on the path (plan section 7.7; the designer's answers on #160): the title is the
@@ -28,10 +30,12 @@ export async function PathRow({
         <span key="lock" className={cn(chip, "bg-muted text-subtle-foreground border-transparent")}>
           <LockIcon aria-hidden="true" className="size-3.5" />
           {t("course.locked")}
+          {stop}
         </span>,
         course.lock.kind === "previous-course" ? (
           <span key="test" className={cn(chip, quiet, "border-dashed")}>
             {t("course.testOut")}
+            {stop}
           </span>
         ) : null,
       ]
@@ -56,6 +60,7 @@ export async function PathRow({
                     ? "course.mark.started"
                     : "path.chipPlanned",
               )}
+          {stop}
         </span>,
       ];
   const line =
@@ -87,6 +92,7 @@ export async function PathRow({
         </h3>
         <p id={`${id}-line`} className="text-muted-foreground text-sm">
           {line}
+          {stop}
         </p>
       </div>
       <p id={`${id}-chips`} className="flex flex-wrap gap-2">
