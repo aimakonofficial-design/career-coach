@@ -259,7 +259,7 @@
       .row::before {
         content: "";
         position: absolute;
-        left: -31px;
+        left: -30px; /* centred on the 2px line (T2c, measured at full size) */
         top: 50%;
         width: 12px;
         height: 12px;
@@ -401,6 +401,10 @@
 
       <main>
         <!-- The eyebrow (learner, hours a week, target date) is Phase 3. -->
+        <!-- Built (T2c): on ru and uz pages the track name here and the part names below carry
+             lang="en" (the track file has one language), as do course and lesson titles that
+             fall back to English. Each chip and the line under a row end with a full stop for
+             screen readers only ("Active. 3 of 11 lessons done."). -->
         <h1>Your path: Frontier Research Engineer</h1>
         <p class="lead">62 courses in 5 phases.</p>
 
@@ -446,7 +450,20 @@
           <details open>
             <summary>
               <span class="show">Show 14 courses</span><span class="hide">Hide the courses</span
-              ><span class="chev" aria-hidden="true">▾</span>
+              ><svg
+                class="chev"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </summary>
             <ol class="tl">
               <li class="row">
@@ -666,7 +683,20 @@
           <details open>
             <summary>
               <span class="show">Show 14 courses</span><span class="hide">Hide the courses</span
-              ><span class="chev" aria-hidden="true">▾</span>
+              ><svg
+                class="chev"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </summary>
             <ol class="tl">
               <li class="row">
@@ -689,7 +719,20 @@
           <details>
             <summary>
               <span class="show">Show 15 courses</span><span class="hide">Hide the courses</span
-              ><span class="chev" aria-hidden="true">▾</span>
+              ><svg
+                class="chev"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </summary>
             <ol class="tl">
               <li class="row">
@@ -712,7 +755,20 @@
           <details>
             <summary>
               <span class="show">Show 13 courses</span><span class="hide">Hide the courses</span
-              ><span class="chev" aria-hidden="true">▾</span>
+              ><svg
+                class="chev"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </summary>
             <ol class="tl">
               <li class="row">
@@ -735,7 +791,20 @@
           <details>
             <summary>
               <span class="show">Show 6 courses</span><span class="hide">Hide the courses</span
-              ><span class="chev" aria-hidden="true">▾</span>
+              ><svg
+                class="chev"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </summary>
             <ol class="tl">
               <li class="row">
