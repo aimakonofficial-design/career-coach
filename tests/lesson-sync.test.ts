@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLessonSync, WAIT_MS, type Tell } from "../src/runner/lesson-sync";
+import { reconcile } from "../src/runner/drafts";
+import { createLessonSync, SAVE_AFTER_MS, WAIT_MS, type Tell } from "../src/runner/lesson-sync";
 import type { Outcome } from "../src/runner/outcome";
 
 // The lesson page's saves and reports (plan 7.1, "Saving" and "What is reported"), apart from
@@ -53,14 +54,16 @@ function teller() {
   const notes: string[] = [];
   const completed: boolean[] = [];
   let stored = 0;
+  let changed = 0;
   const tell: Tell = {
     lesson: (key) => `lesson.${key}`,
     refusal: (code) => `refusal.${typeof code === "string" ? code : "failed"}`,
     note: (text) => notes.push(text),
     completed: (latest) => completed.push(latest),
     stored: () => (stored += 1),
+    changed: () => (changed += 1),
   };
-  return { tell, notes, completed, stored: () => stored };
+  return { tell, notes, completed, stored: () => stored, changed: () => changed };
 }
 
 /** Lets every pending promise and timer up to `ms` run. */
@@ -309,23 +312,26 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     await sync.save(0, "a", tell);
     await sync.save(0, "b", tell);
     expect(calls).toHaveLength(3);
-    expect(notes.at(-1)).toBe("refusal.conflict");
+    expect(sync.conflict).toEqual({ code: "z", version: 4 });
+    expect(notes).toEqual(["lesson.codeUnreached"]);
   });
 
-  it("a 409 returning code the page never sent without an answer is a conflict: told, version kept", async () => {
-    const { request, calls } = fakeFetch([
-      "reject",
-      conflict("other device", 7),
-      { status: 200, body: { version: 2 } },
-    ]);
-    const { tell, notes } = teller();
+  it("a 409 returning code the page never sent is a conflict: version kept, and every save held until the learner chooses", async () => {
+    const { request, calls } = fakeFetch(["reject", conflict("other device", 7)]);
+    const { tell, notes, changed } = teller();
     const sync = createLessonSync(BASE, 1, request);
     await sync.save(0, "a", tell);
     await sync.save(0, "b", tell);
     expect(calls).toHaveLength(2);
-    expect(notes.at(-1)).toBe("refusal.conflict");
+    expect(notes).toEqual(["lesson.codeUnreached"]);
+    expect(sync.conflict).toEqual({ code: "other device", version: 7 });
+    expect(changed()).toBeGreaterThan(0);
+    sync.edit("c", tell);
+    sync.hide(tell);
     await sync.save(0, "c", tell);
-    expect(calls.at(-1)?.payload).toEqual({ code: "c", baseVersion: 1 });
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(2);
+    expect(sync.draft(0)).toMatchObject({ code: "c", baseVersion: 1, dirty: true });
   });
 
   it("a stored save clears the list: a later 409 returning an earlier unanswered text is a conflict", async () => {
@@ -341,32 +347,52 @@ describe("save: the remembered unanswered saves (review of #137)", () => {
     await sync.save(0, "c", tell);
     expect(calls).toHaveLength(3);
     expect(calls[2]?.payload).toEqual({ code: "c", baseVersion: 2 });
-    expect(notes.at(-1)).toBe("refusal.conflict");
+    expect(sync.conflict).toEqual({ code: "a", version: 5 });
+    expect(notes).toEqual(["lesson.codeUnreached"]);
   });
 
-  it("a 409 without a usable code or version is not adopted", async () => {
+  it("a 409 without a usable code or version is not adopted, and is told by its sentence", async () => {
     const { request, calls } = fakeFetch([
       "reject",
       { status: 409, body: { error: "conflict", code: "a" } },
       { status: 409, body: { error: "conflict", version: 3 } },
     ]);
-    const { tell } = teller();
+    const { tell, notes } = teller();
     const sync = createLessonSync(BASE, 1, request);
     await sync.save(0, "a", tell);
     await sync.save(0, "b", tell);
     await sync.save(0, "c", tell);
     expect(calls).toHaveLength(3);
+    expect(sync.conflict).toBeNull();
+    expect(notes.slice(1)).toEqual(["refusal.conflict", "refusal.conflict"]);
   });
 
-  it("after the page has gone an unanswered save is not remembered", async () => {
-    const { request, calls } = fakeFetch(["reject", conflict("a", 3)]);
+  it("a text is remembered from the moment it is sent, so the device knows it (L3): a save still on its way when the page goes", async () => {
+    const { request, calls } = fakeFetch(["hang", conflict("a", 3), { status: 200, body: { version: 4 } }]);
     const { tell } = teller();
     const sync = createLessonSync(BASE, 1, request);
+    const first = sync.save(0, "a", tell);
+    await settle();
+    expect(sync.draft(0).mine).toEqual(["a"]);
     sync.setGone(true);
-    await sync.save(0, "a", tell);
+    await settle(WAIT_MS);
+    await first;
     sync.setGone(false);
     await sync.save(0, "b", tell);
-    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.payload)).toEqual([
+      { code: "a", baseVersion: 1 },
+      { code: "b", baseVersion: 1 },
+      { code: "b", baseVersion: 3 },
+    ]);
+  });
+
+  it("a 409 returning the very text sent (stored by another tab) is the page's own", async () => {
+    const { request, calls } = fakeFetch([conflict("same", 6), { status: 200, body: { version: 7 } }]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 1, request);
+    await sync.save(0, "same", tell);
+    expect(calls.at(-1)?.payload).toEqual({ code: "same", baseVersion: 6 });
+    expect(sync.conflict).toBeNull();
   });
 });
 
@@ -444,9 +470,12 @@ describe("report: what the browser saw, sent once to the run route", () => {
 
 // Issue #157 and qa's M1 on #154: a page kept by the router's cache (the browser's Back)
 // would show what this page's server render showed before a save or a pass. `stored` tells
-// the page that the server now holds more than that render, so the page drops the cache.
-describe("stored: told once the server confirms a save or records a pass, also after the page has gone", () => {
-  it("a confirmed save, and a save confirmed after adopting its own unanswered one", async () => {
+// the page that the server now holds more than that render, so the page drops the cache: once
+// after a Run's save and report (`refresh`), never per save after a pause, and again when the
+// page goes (`leave`), since a navigation discards a refresh on its way (Next 15.5,
+// `app-router-instance.js`, `dispatchAction`).
+describe("stored: once per Run when the server stored anything, again on leaving, and after the page has gone", () => {
+  it("a confirmed save, and a save confirmed after adopting its own unanswered one; one refresh for both", async () => {
     const { request } = fakeFetch([
       { status: 200, body: { version: 1 } },
       "reject",
@@ -456,10 +485,17 @@ describe("stored: told once the server confirms a save or records a pass, also a
     const { tell, stored } = teller();
     const sync = createLessonSync(BASE, 0, request);
     await sync.save(0, "a", tell);
+    expect(stored()).toBe(0);
+    sync.refresh(tell);
+    expect(stored()).toBe(1);
+    sync.refresh(tell);
     expect(stored()).toBe(1);
     await sync.save(0, "b", tell);
+    sync.refresh(tell);
     expect(stored()).toBe(1);
     await sync.save(0, "c", tell);
+    await sync.report(checks(5, true), 0, tell);
+    sync.refresh(tell);
     expect(stored()).toBe(2);
   });
 
@@ -478,6 +514,8 @@ describe("stored: told once the server confirms a save or records a pass, also a
     await second;
     await sync.save(0, "c", tell);
     await sync.save(0, "d", tell);
+    sync.refresh(tell);
+    sync.leave(tell);
     expect(stored()).toBe(0);
   });
 
@@ -493,23 +531,192 @@ describe("stored: told once the server confirms a save or records a pass, also a
     await sync.report(checks(5, false), 0, tell);
     await sync.report(checks(5, true), 0, tell);
     await sync.report(checks(5, true), 0, tell);
+    sync.refresh(tell);
     expect(stored()).toBe(0);
+    expect(sync.draft(0).passed).toBe(false);
     await sync.report(checks(5, true), 0, tell);
+    sync.refresh(tell);
     expect(stored()).toBe(1);
+    expect(sync.draft(0).passed).toBe(true);
   });
 
-  it("after the page has gone too, while nothing is shown: the cache must still go", async () => {
+  it("leaving drops the cache again when anything was stored on the page; a store after it, at once", async () => {
     const { request } = fakeFetch([
       { status: 200, body: { version: 1 } },
       { status: 200, body: { status: "completed" } },
     ]);
     const { tell, stored, notes, completed } = teller();
     const sync = createLessonSync(BASE, 0, request);
-    sync.setGone(true);
     await sync.save(0, "a", tell);
-    await sync.report(checks(5, true), 0, tell);
+    sync.refresh(tell);
+    sync.leave(tell);
     expect(stored()).toBe(2);
+    expect(sync.gone).toBe(true);
+    await sync.report(checks(5, true), 0, tell);
+    expect(stored()).toBe(3);
+    sync.refresh(tell);
+    expect(stored()).toBe(3);
     expect(notes).toEqual([]);
     expect(completed).toEqual([]);
+  });
+});
+
+describe("drafts: the text, the save after a pause, on hiding and on leaving (L3)", () => {
+  it("starts from the page's code: not dirty until it changes", () => {
+    const sync = createLessonSync(BASE, 2, fakeFetch([]).request, "start");
+    expect(sync.draft(4)).toEqual({
+      code: "start",
+      baseVersion: 2,
+      dirty: false,
+      cursor: 4,
+      mine: [],
+      passed: false,
+    });
+    expect(sync.text).toBe("start");
+  });
+
+  it("a change is kept on the device at once and saved SAVE_AFTER_MS after the last change", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { version: 3 } }]);
+    const { tell, changed, stored } = teller();
+    const sync = createLessonSync(BASE, 2, request, "start");
+    sync.edit("a", tell);
+    expect(changed()).toBe(1);
+    await settle(SAVE_AFTER_MS - 1);
+    sync.edit("ab", tell);
+    await settle(SAVE_AFTER_MS - 1);
+    expect(calls).toHaveLength(0);
+    await settle(1);
+    expect(calls.map((call) => call.payload)).toEqual([{ code: "ab", baseVersion: 2 }]);
+    expect(sync.draft(0)).toMatchObject({ code: "ab", baseVersion: 3, dirty: false, mine: [] });
+    expect(stored()).toBe(0);
+    sync.edit("start", tell);
+    sync.edit("ab", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a Run's save takes the place of the one waiting", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { version: 3 } }]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 2, request, "start");
+    sync.edit("a", tell);
+    await sync.save(1, "a", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("hidden: unsaved text goes now with keepalive; saved text sends nothing", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { version: 3 } }]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 2, request, "start");
+    sync.hide(tell);
+    await settle();
+    expect(calls).toHaveLength(0);
+    sync.edit("a", tell);
+    sync.hide(tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.init.keepalive).toBe(true);
+  });
+
+  it("leaving with a save waiting sends it now; the device knows the text went out", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { version: 3 } }]);
+    const { tell, stored, changed } = teller();
+    const sync = createLessonSync(BASE, 2, request, "start");
+    sync.edit("a", tell);
+    const before = changed();
+    sync.leave(tell);
+    expect(changed()).toBe(before + 1);
+    expect(sync.draft(0).mine).toEqual(["a"]);
+    await settle();
+    expect(calls.map((call) => call.payload)).toEqual([{ code: "a", baseVersion: 2 }]);
+    expect(calls[0]?.init.keepalive).toBe(false);
+    expect(stored()).toBe(1);
+    expect(changed()).toBe(before + 1);
+  });
+
+  it("opens with the device's record: version, text, the texts sent and a waiting conflict", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "starter");
+    sync.open(
+      reconcile(
+        { code: "mine", baseVersion: 1, dirty: true, cursor: 3, mine: [], passed: true },
+        { code: "theirs", version: 4 },
+      ),
+    );
+    expect(sync.conflict).toEqual({ code: "theirs", version: 4 });
+    expect(sync.draft(3)).toEqual({
+      code: "mine",
+      baseVersion: 1,
+      dirty: true,
+      cursor: 3,
+      mine: [],
+      passed: true,
+    });
+    sync.edit("mine2", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("Use it: the newer code and its version, nothing saved", async () => {
+    const { request, calls } = fakeFetch([{ status: 409, body: { error: "conflict", code: "theirs", version: 4 } }]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 1, request, "start");
+    await sync.save(0, "mine", tell);
+    sync.resolve(false, tell);
+    expect(sync.conflict).toBeNull();
+    expect(sync.text).toBe("theirs");
+    expect(sync.draft(0)).toMatchObject({ code: "theirs", baseVersion: 4, dirty: false });
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+    sync.resolve(false, tell);
+    expect(sync.text).toBe("theirs");
+  });
+
+  it("Keep mine: the learner's text saved from the newer version", async () => {
+    const { request, calls } = fakeFetch([
+      { status: 409, body: { error: "conflict", code: "theirs", version: 4 } },
+      { status: 200, body: { version: 5 } },
+    ]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 1, request, "start");
+    sync.edit("mine", tell);
+    await sync.save(0, "mine", tell);
+    sync.resolve(true, tell);
+    await settle();
+    expect(calls.at(-1)?.payload).toEqual({ code: "mine", baseVersion: 4 });
+    expect(sync.draft(0)).toMatchObject({ code: "mine", baseVersion: 5, dirty: false });
+  });
+
+  it("Keep mine with the same text as the newer code saves nothing", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 1, request, "same");
+    sync.open(
+      reconcile(
+        { code: "same2", baseVersion: 1, dirty: true, cursor: 0, mine: [], passed: false },
+        { code: "x", version: 3 },
+      ),
+    );
+    sync.edit("x", tell);
+    sync.resolve(true, tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("stopped (the device was cleared under the page): nothing kept or saved", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 1, request, "start");
+    sync.edit("a", tell);
+    sync.stop();
+    expect(sync.stopped).toBe(true);
+    sync.edit("ab", tell);
+    sync.hide(tell);
+    await sync.save(0, "ab", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(0);
+    expect(changed()).toBe(1);
   });
 });
