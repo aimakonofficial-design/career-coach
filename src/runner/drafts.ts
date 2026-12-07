@@ -22,8 +22,10 @@ export type Opening = Omit<Draft, "baseVersion" | "dirty"> & {
 
 /** Every key this site keeps on a device starts so; sign-out removes them all. */
 const PREFIX = "cc:";
-/** The cookie set at sign-out, for the sign-in page to clear the device. */
+/** Set at sign-out (30 days; Secure on https), for the sign-in page to clear the device. */
 export const SIGNED_OUT = "cc-signed-out";
+export const signedOutCookie = (origin = "") =>
+  ({ path: "/", maxAge: 2_592_000, sameSite: "lax", secure: origin.startsWith("https:") }) as const;
 /** Written and removed by a clearing, so that other tabs stop keeping drafts. */
 export const CLEARED = `${PREFIX}cleared`;
 

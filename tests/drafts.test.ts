@@ -6,6 +6,7 @@ import {
   deviceStorage,
   readDraft,
   reconcile,
+  signedOutCookie,
   removeOthers,
   write,
   type Draft,
@@ -249,5 +250,18 @@ describe("clearing", () => {
     vi.stubGlobal("window", { localStorage: full, sessionStorage: fakeStorage() });
     clearDevice();
     expect(full.map.size).toBe(0);
+  });
+});
+
+describe("the sign-out cookie (security S2 and S3 on #165)", () => {
+  it("lasts 30 days, for the whole site, and is Secure on an https origin only", () => {
+    expect(signedOutCookie("https://app.example.test")).toEqual({
+      path: "/",
+      maxAge: 30 * 24 * 60 * 60,
+      sameSite: "lax",
+      secure: true,
+    });
+    expect(signedOutCookie("http://localhost:3000").secure).toBe(false);
+    expect(signedOutCookie().secure).toBe(false);
   });
 });

@@ -319,7 +319,7 @@ export function LessonWorkspace(props: Props) {
             aria-labelledby="conflict-line"
             className="flex flex-wrap items-center gap-3"
           >
-            <p id="conflict-line">{refusal("conflict")}</p>
+            <p id="conflict-line">{t("conflict")}</p>
             {([false, true] as const).map((keep) => (
               <Button
                 key={String(keep)}
@@ -336,7 +336,7 @@ export function LessonWorkspace(props: Props) {
             ))}
           </div>
         )}
-        {storageOff && <p>{t("storageOff")}</p>}
+        {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
       </div>
       <noscript>
         <p className="text-sm">{t("noscript")}</p>
