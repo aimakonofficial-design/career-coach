@@ -1071,8 +1071,8 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
 describe("courseState: the learner's own progress in a course, for the course page (plan item K1)", () => {
   const at = new Date("2026-12-07T09:00:00Z");
   const rows = [
-    { n: 1, status: "completed" as const, needsRecheck: false, updatedAt: at },
-    { n: 2, status: "completed" as const, needsRecheck: true, updatedAt: at },
+    { n: 1, status: "completed" as const, needsRecheck: false, activityAt: at },
+    { n: 2, status: "completed" as const, needsRecheck: true, activityAt: at },
   ];
   /** Courses with three lessons each (w03-c has none); the rows are this learner's. */
   const withRows = async ({

@@ -21,7 +21,7 @@ const row = (
   n: number,
   status: ResumeRow["status"],
   minute: number,
-): ResumeRow => ({ courseId, n, status, updatedAt: at(minute) });
+): ResumeRow => ({ courseId, n, status, activityAt: at(minute) });
 const completed = (courseId: string, ns: number[], minute = 0) =>
   ns.map((n) => row(courseId, n, "completed", minute));
 
@@ -179,6 +179,27 @@ describe("resumeTarget, rule 2: inside the current course, not done", () => {
     expect(target(f)).toEqual(lesson(C1, 1));
   });
 
+  it("activity, not the row's last change (item ACT1; the owner, 2026-12-08): a draft in a completed lesson moves nothing, a Run does", () => {
+    // Lessons 2 and 3 completed, then lesson 7 typed in and never run.
+    const typed = [...completed(C1, [2], 1), ...completed(C1, [3], 2), row(C1, 7, "started", 5)];
+    expect(resumeTarget(facts({ rows: typed }))).toEqual({
+      target: lesson(C1, 7),
+      because: { kind: "mid-course" },
+    });
+    // A Run of completed lesson 2 makes it the newest activity: rule 2, the first after it.
+    const ran = [...completed(C1, [2], 9), ...completed(C1, [3], 2), row(C1, 7, "started", 5)];
+    expect(resumeTarget(facts({ rows: ran }))).toEqual({
+      target: lesson(C1, 4),
+      because: { kind: "mid-course" },
+    });
+  });
+
+  it("a resume row carries `activityAt` and no `updatedAt` (item ACT1)", () => {
+    // @ts-expect-error rule 1 orders by activity, never by the row's last change
+    const old: ResumeRow = { courseId: C1, n: 1, status: "started", updatedAt: at(1) };
+    expect(old).toBeDefined();
+  });
+
   it("a completion that needs a re-check is completed: the repository's status, nothing else", () => {
     // `needsRecheck` is not in a resume row at all: a re-check is a completed row.
     const f = facts({ rows: [row(C1, 1, "completed", 1), row(C1, 2, "completed", 2)] });
@@ -193,7 +214,7 @@ describe("resumeTarget enters a course as its own Continue does (reviewer M1 on 
       [...(f.lessons.get(courseId) ?? [])],
       f.rows
         .filter((r) => r.courseId === courseId)
-        .map((r) => ({ n: r.n, status: r.status, updatedAt: r.updatedAt, needsRecheck: false })),
+        .map((r) => ({ n: r.n, status: r.status, activityAt: r.activityAt, needsRecheck: false })),
       f.done.has(courseId),
     ).next;
   const cases: [string, ResumeFacts][] = [
@@ -223,6 +244,16 @@ describe("resumeTarget enters a course as its own Continue does (reviewer M1 on 
         done: new Set([C1]),
         rows: [row(C2, 3, "completed", 4)],
         lastPass: { courseId: C1, at: at(5) },
+      }),
+    ],
+    [
+      "ACT1: lessons 2 and 3 completed, then lesson 7 typed in",
+      facts({ rows: [...completed(C1, [2, 3], 1), row(C1, 7, "started", 5)] }),
+    ],
+    [
+      "ACT1: then completed lesson 2 run",
+      facts({
+        rows: [...completed(C1, [2], 9), ...completed(C1, [3], 1), row(C1, 7, "started", 5)],
       }),
     ],
     [

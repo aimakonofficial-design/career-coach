@@ -10,6 +10,8 @@ const fingerprints = {
     courseId === "c1" ? (["print-now", null] as const)[n - 1] : undefined,
 };
 const at = new Date("2026-11-22T09:00:00.000Z");
+/** A row's last activity, unlike its last change (item ACT1). */
+const later = new Date("2026-11-22T09:30:00.000Z");
 
 /** A client that records every call and answers what it is given. */
 function fakeDb(answers: { raw?: Row[]; one?: Row | null; many?: Row[] } = {}) {
@@ -42,6 +44,7 @@ const stored = (over: Row = {}): Row => ({
   completedAt: null,
   createdAt: at,
   updatedAt: at,
+  activityAt: later,
   ...over,
 });
 
@@ -69,6 +72,16 @@ describe("lessonProgressRepo", () => {
       status: "completed",
     });
     expect(lessonProgress.findFirst.mock.calls[0]?.[0].where).toEqual({ userId: "u1" });
+    // The readers of a learner's place answer and order by activity, never the last change
+    // (item ACT1); `get` keeps the row's own `updatedAt`.
+    expect(lessonProgress.findMany.mock.calls[0]?.[0]).toMatchObject({
+      select: { screenIndex: true, status: true, contentHash: true, activityAt: true },
+    });
+    expect(lessonProgress.findFirst.mock.calls[0]?.[0]).toEqual({
+      where: { userId: "u1" },
+      select: { courseId: true, screenIndex: true, status: true, activityAt: true },
+      orderBy: { activityAt: "desc" },
+    });
     expect(one).toEqual({
       n: 1,
       status: "started",
@@ -108,15 +121,15 @@ describe("lessonProgressRepo", () => {
       ],
     });
     expect(await list.repo.forCourse("c1")).toEqual([
-      { n: 1, status: "completed", needsRecheck: true, updatedAt: at },
-      { n: 2, status: "completed", needsRecheck: false, updatedAt: at },
+      { n: 1, status: "completed", needsRecheck: true, activityAt: later },
+      { n: 2, status: "completed", needsRecheck: false, activityAt: later },
     ]);
     expect(await list.repo.completedCounts(["c1", "c2"])).toEqual({ c1: 2, c2: 0 });
     expect(await fakeDb({ one: stored() }).repo.latest()).toEqual({
       courseId: "c1",
       n: 1,
       status: "started",
-      updatedAt: at,
+      activityAt: later,
     });
   });
 
@@ -148,6 +161,12 @@ describe("lessonProgressRepo", () => {
     expect(text).toMatch(/"code_version" = p\."code_version" \+ 1/);
     expect(text).toMatch(/CASE WHEN p\."status" = 'completed'\s+THEN p\."content_hash"/);
     expect(text).toMatch(/WHERE p\."code_version" <= \?/);
+    // Activity (item ACT1): set when the row is created or not completed, never on a
+    // completed one, decided from the row's own status in the same statement.
+    expect(text).toMatch(/"created_at", "updated_at", "activity_at"\)/);
+    expect(text).toMatch(
+      /"activity_at" = CASE WHEN p\."status" = 'completed'\s+THEN p\."activity_at" ELSE EXCLUDED\."activity_at" END/,
+    );
     for (const part of ["u1", "c1", "mine", "print-now"]) expect(text).not.toContain(part);
     expect(values.slice(1)).toEqual(["u1", "c1", 1, "print-now", "print('mine')", 4]);
     expect(lessonProgress.findUnique).not.toHaveBeenCalled();
@@ -195,6 +214,10 @@ describe("lessonProgressRepo", () => {
     expect(text).toMatch(
       /CASE WHEN EXCLUDED\."status" = 'completed' OR p\."status" <> 'completed'\s+THEN EXCLUDED\."content_hash" ELSE p\."content_hash" END/,
     );
+    // A Run (and a reading) is always activity, on the database's clock (item ACT1).
+    expect(text).toMatch(/"created_at", "updated_at", "activity_at"\)/);
+    expect(text).toMatch(/"activity_at" = EXCLUDED\."activity_at"/);
+    expect(text).not.toMatch(/CASE WHEN p\."status" = 'completed'\s+THEN p\."activity_at"/);
     for (const part of ["u1", "c1", "print-now", "2026"]) expect(text).not.toContain(part);
     const lastRun = JSON.stringify({
       passed: true,
@@ -314,11 +337,11 @@ describe("what the repository refuses has a type, so no caller reads a message (
     expect(lessonProgress.findMany).not.toHaveBeenCalled();
     // A re-check is a completed row; a lesson or course the content lacks is left out.
     expect(await repo.forCourses(["c1", "c9"])).toEqual([
-      { courseId: "c1", n: 1, status: "completed", updatedAt: at },
+      { courseId: "c1", n: 1, status: "completed", activityAt: later },
     ]);
     expect(lessonProgress.findMany.mock.calls[0]?.[0]).toEqual({
       where: { userId: "u1", courseId: { in: ["c1", "c9"] } },
-      select: { courseId: true, screenIndex: true, status: true, updatedAt: true },
+      select: { courseId: true, screenIndex: true, status: true, activityAt: true },
     });
   });
 });

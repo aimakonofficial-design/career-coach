@@ -141,7 +141,7 @@ export function quizAttemptsRepo(db: Db, userId: string, fingerprints: QuizFinge
      * This learner's newest pass among the named courses, or null: the course and when the row
      * was stored (the resume target's rule 1, plan item T2a). `created_at`, which Prisma binds
      * from the app process's real clock, never `TEST_NOW`; not `taken_at`, which is `clock.now()`
-     * and is in 2099 on the fixture server (qa S1 on #161). A lesson row's `updated_at` is the
+     * and is in 2099 on the fixture server (qa S1 on #161). A lesson row's `activity_at` is the
      * database's `timezone('UTC', now())`, so the two compare across the skew between the app's
      * and the database's clocks, whatever the session's time zone (reviewer F1 on #161). None
      * named, no query.
