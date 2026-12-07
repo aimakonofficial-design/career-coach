@@ -99,3 +99,29 @@ export function consoleLines(
     { key: "noChecks", tone: "dim" },
   ];
 }
+
+/** What the console's status region shows: the verdict, or what is happening instead. */
+export type ConsoleStatus =
+  | { kind: "loading" }
+  | { kind: "running" }
+  | { kind: "line"; line: ConsoleLine }
+  | { kind: "nothing" };
+
+/**
+ * The status region and the lines under it (section 7.2): while a Run is going, only the
+ * loading or running line; after it, the verdict and then the rest; before any, "nothing".
+ */
+export function consoleView(
+  lines: ConsoleLine[],
+  run: { waiting: boolean; loading: boolean },
+): { status: ConsoleStatus; rest: ConsoleLine[] } {
+  const [head, ...rest] = lines;
+  const status: ConsoleStatus = run.loading
+    ? { kind: "loading" }
+    : run.waiting
+      ? { kind: "running" }
+      : head
+        ? { kind: "line", line: head }
+        : { kind: "nothing" };
+  return { status, rest: run.waiting ? [] : rest };
+}

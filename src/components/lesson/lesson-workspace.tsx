@@ -8,10 +8,12 @@ import { reportMessage } from "@/lib/sentry-client";
 import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
-import { useLessonSync, type Tell } from "@/runner/lesson-sync";
+import type { Tell } from "@/runner/lesson-sync";
 import { outcomeOf } from "@/runner/outcome";
 import type { LiveOutput } from "@/runner/stream";
+import { LessonConsole } from "./lesson-console";
 import { usePassed } from "./lesson-pass";
+import { useLessonSync } from "./use-lesson-sync";
 
 type Props = {
   courseId: string;
@@ -28,8 +30,6 @@ type Props = {
   lang?: string;
 };
 type Tests = { tests: string; testMessages: Record<string, string> };
-
-const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
 
 /**
  * The right pane of a lesson with an exercise (plan phase 2, sections 4.2 and 7.1 to 7.2):
@@ -108,7 +108,7 @@ export function LessonWorkspace(props: Props) {
   }
 
   useEffect(() => {
-    sync.gone = false;
+    sync.setGone(false);
     setHydrated(true);
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
     // first focus in the editor (section 4.2).
@@ -117,7 +117,7 @@ export function LessonWorkspace(props: Props) {
     if (!saveData) idle(() => sync.gone || ensure());
     void loadTests();
     return () => {
-      sync.gone = true;
+      sync.setGone(true);
       runner.current?.dispose();
       runner.current = null;
     };
@@ -180,39 +180,11 @@ export function LessonWorkspace(props: Props) {
     return outcome;
   }
 
-  const [head, ...rest] = lines;
   // Section titles of the lesson panes (tokens.md 2.2), as on the rest of the page.
   const heading = "text-foreground text-base font-bold";
   // tokens.md 2.5: a 2px --foreground outline, 2px away.
   const focus =
     "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid";
-  const line = (item: ConsoleLine, index: number) =>
-    "key" in item ? (
-      <p key={index} className={TONE[item.tone]}>
-        {item.key === "noInput"
-          ? t.rich("console.noInput", { code: (chunks) => <code lang="en">{chunks}</code> })
-          : t(`console.${item.key}`, item.values)}
-      </p>
-    ) : "label" in item ? (
-      <p key={index} className="flex gap-2 pl-4">
-        <span className="text-console-dim w-20 flex-none">{t(`console.${item.label}`)}</span>
-        <span lang="en" className="min-w-0 wrap-anywhere">
-          {item.text}
-        </span>
-      </p>
-    ) : (
-      <p
-        key={index}
-        lang={item.code ? "en" : undefined}
-        className={cn(
-          item.code && "pl-4",
-          item.bad && TONE.bad,
-          "wrap-anywhere whitespace-pre-wrap",
-        )}
-      >
-        {item.text}
-      </p>
-    );
   const loading = waiting && phase === "loading" && !warm;
 
   return (
@@ -270,45 +242,14 @@ export function LessonWorkspace(props: Props) {
       <h2 id="console-title" className={heading}>
         {t("console.title")}
       </h2>
-      <section
-        aria-labelledby="console-title"
-        className="bg-console text-console-foreground min-h-24 rounded-lg p-3 font-mono text-sm"
-        data-testid="console"
-        data-runs={runCount}
-      >
-        {/* What the program printed: a log that is not read out line by line. */}
-        <div role="log" aria-live="off" className="wrap-anywhere whitespace-pre-wrap">
-          {shown?.stdout.text}
-          {/* Error output is labelled, not told apart by colour alone. */}
-          {shown?.stderr.text && (
-            <span className="text-console-dim">
-              <span className="block">{t("console.stderr")}</span>
-              {shown.stderr.text}
-            </span>
-          )}
-        </div>
-        {(shown?.stdout.cut || shown?.stderr.cut) && (
-          <p className="text-console-dim">{t("console.cut")}</p>
-        )}
-        {/* The verdict, announced once. */}
-        <div role="status" data-verdict>
-          {loading ? (
-            <p>
-              {t.rich("console.loading", {
-                seconds,
-                count: (chunks) => <span aria-hidden="true">{chunks}</span>,
-              })}
-            </p>
-          ) : waiting ? (
-            <p className="text-console-dim">{t("console.running")}</p>
-          ) : head ? (
-            line(head, 0)
-          ) : (
-            <p className="text-console-dim">{t("console.nothingRun")}</p>
-          )}
-        </div>
-        {!waiting && rest.map((item, index) => line(item, index + 1))}
-      </section>
+      <LessonConsole
+        runs={runCount}
+        shown={shown}
+        lines={lines}
+        waiting={waiting}
+        loading={loading}
+        seconds={seconds}
+      />
       {/* Refusals and the done card: one polite region, there from the start. */}
       <div aria-live="polite" className="flex flex-col gap-3" data-notes>
         {done !== undefined && (
