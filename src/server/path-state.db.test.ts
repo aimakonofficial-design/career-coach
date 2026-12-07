@@ -42,7 +42,11 @@ vi.mock("./content", () => {
         has(id) ? { locale, sourceLocale: "en", screens: [] } : null,
       getScreen: (_locale: string, id: string, n: string | number) =>
         has(id) && lessonsOf(id).includes(Number(n))
-          ? { screen: { contentHash: `hash-${n}` }, total: lessonsOf(id).length, sourceLocale: "en" }
+          ? {
+              screen: { contentHash: `hash-${n}` },
+              total: lessonsOf(id).length,
+              sourceLocale: "en",
+            }
           : null,
       getPractice: () => null,
       getQuiz: () => null,
