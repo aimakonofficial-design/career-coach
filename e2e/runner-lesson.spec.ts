@@ -3,9 +3,9 @@ import { withTestDatabase } from "./database";
 import { grant, replaceCode, signIn, testEmail } from "./helpers";
 
 // The lesson in every engine (qa and the reviewer on #131): named `runner-*` so that the
-// Firefox and WebKit projects run it as well as desktop and mobile, and pinned in
-// scripts/ci/runner-journeys.json. WebKit has no requestIdleCallback, so the page's fallback
-// that starts Python is exercised there.
+// four runner projects run it (Chromium on a desktop and a phone, Firefox, WebKit), and
+// pinned in scripts/ci/runner-journeys.json. WebKit has no requestIdleCallback, so the
+// page's fallback that starts Python is exercised there.
 const lesson = "/en/courses/w01-python-that-runs-unattended/lessons/2";
 const WRONG = "def countdown(n):\n    while n >= 0:\n        yield n\n        n -= 1\n";
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";

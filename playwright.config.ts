@@ -13,6 +13,10 @@ const isCI = Boolean(process.env.CI);
 export const MAIN_URL = baseURL;
 export const FIXTURE_URL = `http://localhost:${port + 1}`;
 export const FIXTURE_SPECS = "**/*.fixture.spec.ts";
+// The runner's specs (plan 11.4) run in their own four projects: Chromium on a desktop and
+// on a phone, Firefox and WebKit. desktop and mobile ignore them, so each spec file runs in
+// exactly one project of each Chromium pair (plan item CI2; tests/ci-skipped-tests.test.ts).
+export const RUNNER_SPECS = "runner*.spec.ts";
 /**
  * The fixture server's fixed clock (TEST_NOW). Far in the future (SI1): the main server, on
  * the real clock, deletes sign-in counts whose window started a day before its own time,
@@ -71,18 +75,35 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
   // SPEC section 14: journeys must pass on desktop and on a phone in portrait.
   projects: [
-    { name: "desktop", testIgnore: FIXTURE_SPECS, use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", testIgnore: FIXTURE_SPECS, use: { ...devices["Pixel 7"] } },
-    // The runner in the other two engines (plan phase 2, section 11.4): its spec only.
+    {
+      name: "desktop",
+      testIgnore: [FIXTURE_SPECS, RUNNER_SPECS],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    { name: "mobile", testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["Pixel 7"] } },
+    // The runner's specs in Chromium (in CI their own job, plan item CI2) and in the other
+    // two engines (plan phase 2, section 11.4).
+    {
+      name: "runner-desktop",
+      testMatch: RUNNER_SPECS,
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: FIXTURE_SPECS,
+    },
+    {
+      name: "runner-mobile",
+      testMatch: RUNNER_SPECS,
+      use: { ...devices["Pixel 7"] },
+      testIgnore: FIXTURE_SPECS,
+    },
     {
       name: "runner-firefox",
-      testMatch: "runner*.spec.ts",
+      testMatch: RUNNER_SPECS,
       use: { ...devices["Desktop Firefox"] },
       testIgnore: FIXTURE_SPECS,
     },
     {
       name: "runner-webkit",
-      testMatch: "runner*.spec.ts",
+      testMatch: RUNNER_SPECS,
       use: { ...devices["Desktop Safari"] },
       testIgnore: FIXTURE_SPECS,
     },

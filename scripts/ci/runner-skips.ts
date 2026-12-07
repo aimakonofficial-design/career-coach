@@ -1,10 +1,11 @@
 /**
  * Fails CI if any test of the runner's spec files (e2e/runner*.spec.ts) was skipped, did
  * not run, or did not pass at its first and only attempt, in any of the four Playwright
- * projects (plan phase 2, section 11.4), or if the journeys that ran are not exactly the
- * pinned ones. Reads the JSON reporter's output. The four run in three CI jobs (plan 11.8:
- * a job that passes 15 minutes is split), so each job names the projects it ran; together
- * they must name all four (tests/ci-skipped-tests.test.ts).
+ * projects that run them (plan phase 2, section 11.4: Chromium on a desktop and on a phone,
+ * Firefox, WebKit), or if the journeys that ran are not exactly the pinned ones. Reads the
+ * JSON reporter's output. The four run in two CI jobs (plan 11.8: a job that passes 15
+ * minutes is split; item CI2), so each job names the projects it ran; together they must
+ * name all four (tests/ci-skipped-tests.test.ts).
  *
  * The pinned list, scripts/ci/runner-journeys.json, names every runner journey as
  * "file › describe › title". A journey deleted, renamed, moved to another file or filtered
@@ -15,7 +16,12 @@
  */
 import journeys from "./runner-journeys.json";
 
-export const RUNNER_PROJECTS = ["desktop", "mobile", "runner-firefox", "runner-webkit"] as const;
+export const RUNNER_PROJECTS = [
+  "runner-desktop",
+  "runner-mobile",
+  "runner-firefox",
+  "runner-webkit",
+] as const;
 export const RUNNER_JOURNEYS: readonly string[] = journeys;
 const LIST = "scripts/ci/runner-journeys.json";
 /** The runner's spec files, by name: e2e/runner.spec.ts, e2e/runner-probe.spec.ts, ... */
@@ -128,7 +134,7 @@ export function unpinnedRunnerTests(
   return problems;
 }
 
-/** How many runner tests ran in each project, for the log: "desktop 69, mobile 69". */
+/** How many runner tests ran in each project, for the log: "runner-desktop 49, runner-mobile 49". */
 export function runnerTestCounts(report: Report, projects: readonly string[]): string {
   const tests = runnerSpecs(report.suites).flatMap(({ spec }) => spec.tests ?? []);
   return projects
