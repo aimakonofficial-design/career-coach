@@ -49,6 +49,9 @@ const MAX_VERSION = 2_147_483_647;
  * exercise has changed since; it still counts as done) or `changedSinceStarted`. A lesson
  * the content no longer has is never written, listed or counted. Whether the learner may
  * open the course is the caller's question (`courseAccess`), asked before any call.
+ *
+ * `activity_at` orders a learner's place (item ACT1; the owner, 2026-12-08): a Run's report and
+ * a reading always set it, a save only on a lesson that is not completed; `updated_at` is any change.
  */
 export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonFingerprints) {
   if (!userId) throw new Error("lessonProgressRepo requires a user id");
@@ -87,10 +90,11 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
     >`
       INSERT INTO "lesson_progress" AS p
         ("id", "user_id", "course_id", "screen_index", "content_hash", "status", "attempts",
-         "last_run", "first_run_at", "completed_at", "created_at", "updated_at")
+         "last_run", "first_run_at", "completed_at", "created_at", "updated_at", "activity_at")
       VALUES (${crypto.randomUUID()}, ${userId}, ${courseId}, ${n}, ${hash},
         ${status}::"LessonStatus", ${run ? 1 : 0}, ${run && JSON.stringify(run)}::jsonb,
-        ${run && at}, ${completes ? at : null}, timezone('UTC', now()), timezone('UTC', now()))
+        ${run && at}, ${completes ? at : null}, timezone('UTC', now()), timezone('UTC', now()),
+        timezone('UTC', now()))
       ON CONFLICT ("user_id", "course_id", "screen_index") DO UPDATE SET
         "attempts" = p."attempts" + EXCLUDED."attempts",
         "last_run" = COALESCE(EXCLUDED."last_run", p."last_run"),
@@ -100,7 +104,8 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
           THEN EXCLUDED."content_hash" ELSE p."content_hash" END,
         "status" = CASE WHEN EXCLUDED."status" = 'completed'
           THEN EXCLUDED."status" ELSE p."status" END,
-        "updated_at" = EXCLUDED."updated_at"
+        "updated_at" = EXCLUDED."updated_at",
+        "activity_at" = EXCLUDED."activity_at"
       RETURNING "status", "completed_at", "content_hash"`;
     const row = rows[0];
     if (!row) throw new Error("lessonProgressRepo: the row was not returned");
@@ -136,11 +141,11 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
       };
     },
 
-    /** The lessons of a course this learner has a row for, in order, with when each last changed. */
+    /** The lessons of a course this learner has a row for, in order, with each one's last activity. */
     async forCourse(courseId: string) {
       const rows = await db.lessonProgress.findMany({
         where: { userId, courseId },
-        select: { screenIndex: true, status: true, contentHash: true, updatedAt: true },
+        select: { screenIndex: true, status: true, contentHash: true, activityAt: true },
         orderBy: { screenIndex: "asc" },
       });
       return rows
@@ -150,7 +155,7 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
           status: row.status,
           needsRecheck:
             row.status === "completed" && changed(courseId, row.screenIndex, row.contentHash),
-          updatedAt: row.updatedAt,
+          activityAt: row.activityAt,
         }));
     },
 
@@ -172,14 +177,14 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
     /**
      * This learner's rows in the named courses, and only those, for the path page and the
      * resume target (plan item T2a): which lesson, its status (a completion that needs a
-     * re-check is "completed") and when it last changed. No fingerprint. The caller names
+     * re-check is "completed") and its last activity. No fingerprint. The caller names
      * only courses the learner may open now (`courseAccess().pathState`); none, no query.
      */
     async forCourses(courseIds: readonly string[]) {
       if (courseIds.length === 0) return [];
       const rows = await db.lessonProgress.findMany({
         where: { userId, courseId: { in: [...courseIds] } },
-        select: { courseId: true, screenIndex: true, status: true, updatedAt: true },
+        select: { courseId: true, screenIndex: true, status: true, activityAt: true },
       });
       return rows
         .filter((row) => fingerprints.lesson(row.courseId, row.screenIndex) !== undefined)
@@ -187,26 +192,26 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
           courseId: row.courseId,
           n: row.screenIndex,
           status: row.status,
-          updatedAt: row.updatedAt,
+          activityAt: row.activityAt,
         }));
     },
 
     /**
-     * The lesson this learner touched last, for the place to continue from. It is not
+     * The lesson of this learner's last activity, for the place to continue from. It is not
      * checked against the content or the learner's access: the caller does both.
      */
     async latest() {
       const row = await db.lessonProgress.findFirst({
         where: { userId },
-        select: { courseId: true, screenIndex: true, status: true, updatedAt: true },
-        orderBy: { updatedAt: "desc" },
+        select: { courseId: true, screenIndex: true, status: true, activityAt: true },
+        orderBy: { activityAt: "desc" },
       });
       if (!row) return null;
       return {
         courseId: row.courseId,
         n: row.screenIndex,
         status: row.status,
-        updatedAt: row.updatedAt,
+        activityAt: row.activityAt,
       };
     },
 
@@ -215,7 +220,8 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
      * on every save; a save made from an older version than the row's is refused and
      * answered with the newer code (plan section 4.4). One atomic statement, so of two
      * parallel saves from the same version exactly one is stored. A completed lesson keeps
-     * its stored fingerprint; a started one takes the content's.
+     * its stored fingerprint; a started one takes the content's. A save is activity only on a
+     * lesson that is not completed (or has no row): a draft never makes a completed lesson current.
      */
     async saveCode(
       courseId: string,
@@ -232,15 +238,17 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
       const rows = await db.$queryRaw<{ code_version: number }[]>`
         INSERT INTO "lesson_progress" AS p
           ("id", "user_id", "course_id", "screen_index", "content_hash", "last_code",
-           "code_version", "created_at", "updated_at")
+           "code_version", "created_at", "updated_at", "activity_at")
         VALUES (${crypto.randomUUID()}, ${userId}, ${courseId}, ${n}, ${hash}, ${code}, 1,
-          timezone('UTC', now()), timezone('UTC', now()))
+          timezone('UTC', now()), timezone('UTC', now()), timezone('UTC', now()))
         ON CONFLICT ("user_id", "course_id", "screen_index") DO UPDATE SET
           "last_code" = EXCLUDED."last_code",
           "code_version" = p."code_version" + 1,
           "content_hash" = CASE WHEN p."status" = 'completed'
             THEN p."content_hash" ELSE EXCLUDED."content_hash" END,
-          "updated_at" = EXCLUDED."updated_at"
+          "updated_at" = EXCLUDED."updated_at",
+          "activity_at" = CASE WHEN p."status" = 'completed'
+            THEN p."activity_at" ELSE EXCLUDED."activity_at" END
         WHERE p."code_version" <= ${baseVersion}
         RETURNING "code_version"`;
       const saved = rows[0];

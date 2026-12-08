@@ -379,3 +379,108 @@ test("where the browser keeps nothing (storage switched off, or full), one line 
   // Nothing scrolls sideways with the line shown.
   expect(await full.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+/** Test setup, as the course-progress journeys write it: a completed row `minutes` ago. */
+async function completedRow(email: string, n: number, minutes: number) {
+  await withTestDatabase(async (client) => {
+    const done = await client.query(
+      `INSERT INTO lesson_progress (id, user_id, course_id, screen_index, status, completed_at,
+         updated_at, activity_at)
+       SELECT gen_random_uuid()::text, id, $2, $3, 'completed', timezone('UTC', now()),
+         timezone('UTC', now()) - make_interval(mins => $4),
+         timezone('UTC', now()) - make_interval(mins => $4)
+       FROM users WHERE email = $1`,
+      [email, course, n, minutes],
+    );
+    expect(done.rowCount).toBe(1);
+  });
+}
+
+test("what counts as activity (item ACT1; the owner, 2026-12-08): typing in a lesson never run makes it current; typing in a completed lesson keeps the draft and moves nothing; a Run of it does", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `activity-${testInfo.project.name}`);
+  const box = page.getByRole("main").getByRole("region", { name: "Where you are" });
+  const pathRow = page
+    .getByRole("main")
+    .locator("li")
+    .filter({ has: page.locator(`a[href$="/courses/${course}"]`) });
+  const lessonRow = (n: number) =>
+    page.locator('section[aria-labelledby="lessons-heading"] ol > li').nth(n - 1);
+  const continueLink = page.getByRole("link", { name: /^Continue: Lesson/ });
+  /** The path's box and the course page's Continue both lead to lesson `n`. */
+  const bothLeadTo = async (n: number, title: string) => {
+    await page.goto("/en/path");
+    await expect(box.getByRole("link")).toHaveText(`Continue: Lesson ${n} · ${title}`);
+    await expect(box.getByRole("link")).toHaveAttribute("href", new RegExp(`${lessonPath(n)}$`));
+    await expect(pathRow).toContainText("Active");
+    await page.goto(`/en/courses/${course}`);
+    await expect(continueLink).toHaveText(`Continue: Lesson ${n} · ${title}`);
+    await expect(lessonRow(n)).toContainText("Current · continue");
+    await expect(page.locator('[aria-current="step"]')).toHaveCount(1);
+  };
+  const saveOf = (n: number) =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === `/api/courses/${course}/lessons/${n}/code`,
+    );
+
+  // Lessons 2 and 3 completed: the place is lesson 4.
+  await completedRow(email, 2, 20);
+  await completedRow(email, 3, 10);
+  await bothLeadTo(4, "Reading a huge file lazily");
+  // A wrapped label is centred like a one-line one (#167).
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(
+    await continueLink
+      .locator("span")
+      .first()
+      .evaluate((s) => getComputedStyle(s).textAlign),
+  ).toBe("center");
+  await page.goto("/en/path");
+  expect(
+    await box
+      .getByRole("link")
+      .locator("span")
+      .first()
+      .evaluate((s) => getComputedStyle(s).textAlign),
+  ).toBe("center");
+  await page.setViewportSize(testInfo.project.use.viewport ?? { width: 1280, height: 720 });
+
+  await test.step("typing in a lesson that is not completed and was never run makes it current", async () => {
+    await page.goto(lessonPath(7));
+    await expect(runButton(page)).toBeEnabled();
+    const saved = saveOf(7);
+    await editor(page).fill("# typed, never run\n");
+    expect((await saved).status()).toBe(200);
+    await bothLeadTo(7, "Tests: the smallest check that would catch the bug");
+    await expect(lessonRow(2)).toContainText("Done");
+  });
+
+  await test.step("typing in completed lesson 2 stores the draft and moves nothing (qa's scenario)", async () => {
+    await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
+    const saved = saveOf(2);
+    await editor(page).fill(WRONG);
+    expect((await saved).status()).toBe(200);
+    await bothLeadTo(7, "Tests: the smallest check that would catch the bug");
+    expect(await storedCode(email)).toEqual({ last_code: WRONG, code_version: 1 });
+    await page.goto(lessonPath(2));
+    await expect(editor(page)).toHaveValue(WRONG);
+  });
+
+  await test.step("a Run of completed lesson 2 does: the first lesson after it not completed", async () => {
+    await expect(runButton(page)).toBeEnabled();
+    const reported = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === `/api/courses/${course}/lessons/2/run`,
+    );
+    await run(page, WRONG);
+    expect((await reported).status()).toBe(200);
+    await bothLeadTo(4, "Reading a huge file lazily");
+    await expect(lessonRow(2)).toContainText("Done");
+  });
+});

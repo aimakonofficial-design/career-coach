@@ -427,6 +427,8 @@ test("a learner who is not enrolled gets not-found for a lesson, exactly as for 
   ]) {
     const response = await page.goto(address);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+    // The title streams after the body: wait for it, so the read below never sees "" (#167).
+    await expect(page).toHaveTitle(/Career Coach/);
     const html = await page.content();
     expect(html).not.toContain("Python that runs unattended");
     expect(html).not.toContain("countdown");

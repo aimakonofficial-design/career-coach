@@ -84,7 +84,7 @@ export async function PathRow({
             aria-describedby={`${id}-chips ${id}-line`}
             className="focus-visible:after:outline-foreground outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2"
           >
-            {course.week} ·{" "}
+            {`${course.week} · `}
             <span lang={course.titleLocale === locale ? undefined : course.titleLocale}>
               {course.title}
             </span>

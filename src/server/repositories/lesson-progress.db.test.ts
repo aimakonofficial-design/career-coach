@@ -145,7 +145,7 @@ describe("lessonProgressRepo against a real database", () => {
       code: "mine",
     });
     expect(await repo(a).forCourse(course)).toEqual([
-      { n: 1, status: "completed", needsRecheck: true, updatedAt: expect.any(Date) as Date },
+      { n: 1, status: "completed", needsRecheck: true, activityAt: expect.any(Date) as Date },
     ]);
     expect(await repo(a).completedCounts([course])).toEqual({ [course]: 1 });
 
@@ -227,11 +227,11 @@ describe("lessonProgressRepo against a real database", () => {
     await repo(b).recordRun(course, 1, pass, at);
     await db.lessonProgress.updateMany({
       where: { userId: b },
-      data: { updatedAt: new Date(Date.now() + 3_600_000) },
+      data: { activityAt: new Date(Date.now() + 3_600_000) },
     });
     await db.lessonProgress.updateMany({
       where: { userId: a, courseId: course, screenIndex: 2 },
-      data: { updatedAt: new Date(Date.now() + 60_000) },
+      data: { activityAt: new Date(Date.now() + 60_000) },
     });
 
     const list = await repo(a).forCourse(course);
@@ -240,11 +240,16 @@ describe("lessonProgressRepo against a real database", () => {
       { n: 2, status: "completed", needsRecheck: false },
       { n: 3, status: "completed", needsRecheck: false },
     ]);
-    // Each with its row's time of last change, for the course page's Continue (item K1).
+    // Each with its row's last activity, for the course page's Continue (items K1, ACT1).
     for (const lesson of list) {
-      expect(lesson.updatedAt).toEqual((await row(a, lesson.n))?.updatedAt);
+      expect(lesson.activityAt).toEqual((await row(a, lesson.n))?.activityAt);
     }
-    expect(Object.keys(list[0] ?? {}).sort()).toEqual(["n", "needsRecheck", "status", "updatedAt"]);
+    expect(Object.keys(list[0] ?? {}).sort()).toEqual([
+      "activityAt",
+      "n",
+      "needsRecheck",
+      "status",
+    ]);
     const counts = await repo(a).completedCounts([course, other, "w03-untouched"]);
     expect(counts).toEqual({ [course]: 2, [other]: 0, "w03-untouched": 0 });
     expect(await repo(b).completedCounts([course, other])).toEqual({ [course]: 1, [other]: 1 });
@@ -270,7 +275,11 @@ describe("lessonProgressRepo against a real database", () => {
       "status",
       "updatedAt",
     ]);
-    expect(Object.keys(latest ?? {}).sort()).toEqual(["courseId", "n", "status", "updatedAt"]);
+    expect(Object.keys(latest ?? {}).sort()).toEqual(["activityAt", "courseId", "n", "status"]);
+    const both = await repo(a).forCourses([course, other]);
+    expect(both.map((r) => Object.keys(r).sort())).toEqual(
+      both.map(() => ["activityAt", "courseId", "n", "status"]),
+    );
     const everything = JSON.stringify([one, list, counts, latest, await repo(a).get(course, 1)]);
     expect(everything).not.toMatch(/print-|other-one|[hH]ash/);
 
@@ -279,6 +288,125 @@ describe("lessonProgressRepo against a real database", () => {
     expect((await repo(a).forCourse(course)).map((l) => l.n)).toEqual([1, 2]);
     expect(await repo(a).completedCounts([course])).toEqual({ [course]: 1 });
     expect(await repo(a).get(course, 3)).toBeNull();
+  });
+
+  describe("which writes are activity (item ACT1; the owner, 2026-12-08)", () => {
+    const old = new Date("2026-01-01T00:00:00.000Z");
+    /** The database's clock, which every write uses. */
+    const clock = async () =>
+      (await db.$queryRaw<{ now: Date }[]>`SELECT timezone('UTC', now()) AS now`)[0]!.now;
+    /** Puts a row's activity and last change back to a known old time. */
+    const age = (userId: string, n: number) =>
+      db.lessonProgress.updateMany({
+        where: { userId, courseId: course, screenIndex: n },
+        data: { activityAt: old, updatedAt: old },
+      });
+    const near = async (date: Date) =>
+      expect(Math.abs(date.getTime() - (await clock()).getTime())).toBeLessThan(60_000);
+
+    it("a save with no row creates it, started, with its activity", async () => {
+      await repo(a).saveCode(course, 1, "x = 1", 0);
+      const created = await row(a, 1);
+      expect(created.status).toBe("started");
+      await near(created.activityAt);
+      expect(created.activityAt).toEqual(created.updatedAt);
+    });
+
+    it("a save to a started lesson advances its activity", async () => {
+      await repo(a).saveCode(course, 1, "x = 1", 0);
+      await repo(a).recordRun(course, 3, fail, at);
+      await age(a, 1);
+      await age(a, 3);
+      await repo(a).saveCode(course, 1, "x = 2", 1);
+      await repo(a).saveCode(course, 3, "y = 2", 0);
+      for (const n of [1, 3]) await near((await row(a, n)).activityAt);
+    });
+
+    it("a save to a completed lesson, also one that needs a re-check, stores the draft and leaves its activity", async () => {
+      await repo(a).recordRun(course, 1, pass, at);
+      await age(a, 1);
+      expect(await repo(a).saveCode(course, 1, "draft", 0)).toEqual({ saved: true, version: 1 });
+      let stored = await row(a, 1);
+      expect(stored).toMatchObject({ lastCode: "draft", codeVersion: 1, activityAt: old });
+      await near(stored.updatedAt);
+
+      content[course]![0] = "print-one-changed";
+      expect((await repo(a).get(course, 1))?.needsRecheck).toBe(true);
+      await age(a, 1);
+      expect(await repo(a).saveCode(course, 1, "draft 2", 1)).toEqual({ saved: true, version: 2 });
+      stored = await row(a, 1);
+      expect(stored).toMatchObject({ lastCode: "draft 2", codeVersion: 2, activityAt: old });
+      await near(stored.updatedAt);
+      expect(await repo(a).latest()).toMatchObject({ n: 1, activityAt: old });
+    });
+
+    it("a refused save writes nothing", async () => {
+      for (const status of ["started", "completed"]) {
+        await db.lessonProgress.deleteMany({ where: { userId: a } });
+        await repo(a).saveCode(course, 1, "x = 1", 0);
+        await repo(a).saveCode(course, 1, "x = 2", 1);
+        if (status === "completed") await repo(a).recordRun(course, 1, pass, at);
+        await age(a, 1);
+        const before = await row(a, 1);
+        expect((await repo(a).saveCode(course, 1, "stale", 1)).saved).toBe(false);
+        expect(await row(a, 1)).toEqual(before);
+      }
+    });
+
+    it("a Run's report on a completed lesson, failing, not reaching the checks or passing, advances it each time, and the lesson stays completed", async () => {
+      await repo(a).recordRun(course, 1, pass, at);
+      const reports = [fail, { passed: false, total: null, failedCheck: null }, pass];
+      for (const report of reports) {
+        await age(a, 1);
+        await repo(a).recordRun(course, 1, report, later);
+        const stored = await row(a, 1);
+        expect(stored.status, JSON.stringify(report)).toBe("completed");
+        await near(stored.activityAt);
+      }
+    });
+
+    it("marking a lesson read sets it, also a second time", async () => {
+      await repo(a).markRead(course, 2, at);
+      await near((await row(a, 2)).activityAt);
+      await age(a, 2);
+      await repo(a).markRead(course, 2, later);
+      await near((await row(a, 2)).activityAt);
+    });
+
+    it("a save and a report, in both orders and in parallel: on a started lesson both count; on a completed one the report always does and the save never", async () => {
+      const orders: [string, (v: number) => Promise<unknown>][] = [
+        ["save, then report", async (v) => [await save(v), await report()]],
+        ["report, then save", async (v) => [await report(), await save(v)]],
+        ["together", (v) => Promise.all([save(v), report()])],
+        ["together, report first", (v) => Promise.all([report(), save(v)])],
+      ];
+      let reported = old;
+      const save = (v: number) => repo(a).saveCode(course, 1, `x = ${v}`, v);
+      const report = async () => {
+        await repo(a).recordRun(course, 1, fail, later);
+        reported = (await row(a, 1)).activityAt;
+      };
+      for (const completed of [false, true]) {
+        for (const [name, order] of orders) {
+          for (let round = 0; round < (name.startsWith("together") ? 10 : 1); round += 1) {
+            await db.lessonProgress.deleteMany({ where: { userId: a } });
+            await repo(a).saveCode(course, 1, "x = 0", 0);
+            if (completed) await repo(a).recordRun(course, 1, pass, at);
+            await age(a, 1);
+            const start = await clock();
+            await order(1);
+            const stored = await row(a, 1);
+            const label = `${completed ? "completed" : "started"}, ${name}`;
+            expect(stored.codeVersion, label).toBe(2);
+            expect(stored.activityAt.getTime(), label).toBeGreaterThanOrEqual(start.getTime());
+            // The save that came after the report did not move a completed lesson's activity.
+            if (completed && name === "report, then save") {
+              expect(stored.activityAt, label).toEqual(reported);
+            }
+          }
+        }
+      }
+    });
   });
 
   it("the migration's CHECK constraints", async () => {

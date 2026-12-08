@@ -58,7 +58,8 @@ export type LessonRow = {
   n: number;
   status: "started" | "completed";
   needsRecheck: boolean;
-  updatedAt: Date;
+  /** The learner's last activity in the lesson (item ACT1), never the row's last change. */
+  activityAt: Date;
 };
 
 /** "recheck": completed, but the exercise has changed since; it still counts as done. */
@@ -77,8 +78,8 @@ export type CourseProgress = {
 
 /**
  * What the course page shows of a learner's own lessons (plan item K1). Continue follows
- * rule 2 of the resume target (plan section 7.0) inside this course: the lesson touched
- * last if it is not completed, else the first after it that is not, else the first before
+ * rule 2 of the resume target (plan section 7.0) inside this course: the lesson of the last
+ * activity if it is not completed, else the first after it that is not, else the first before
  * it. No row: the first lesson. A course that is done, or whose lessons are all completed,
  * has no lesson to continue (rules 3 and 4 lead elsewhere). Self-reported (section 4.5).
  */
@@ -105,11 +106,11 @@ export function courseProgress(
   const done = lessons.length - open.length;
   let last: LessonRow | undefined;
   for (const row of byN.values()) {
-    const time = row.updatedAt.getTime();
+    const time = row.activityAt.getTime();
     if (
       !last ||
-      time > last.updatedAt.getTime() ||
-      (time === last.updatedAt.getTime() && row.n > last.n)
+      time > last.activityAt.getTime() ||
+      (time === last.activityAt.getTime() && row.n > last.n)
     )
       last = row;
   }
@@ -178,7 +179,7 @@ export function resumeTarget(facts: ResumeFacts): Resume {
   facts.tracks.flat().forEach((id, i) => position.set(id, position.get(id) ?? i));
   /** Newer; at the same time, the later course in track order, then the later lesson. */
   const newer = (r: ResumeRow, than: ResumeRow | undefined) => {
-    const time = r.updatedAt.getTime() - (than?.updatedAt.getTime() ?? -Infinity);
+    const time = r.activityAt.getTime() - (than?.activityAt.getTime() ?? -Infinity);
     if (time !== 0 || !than) return time > 0;
     const order = (position.get(r.courseId) ?? -1) - (position.get(than.courseId) ?? -1);
     return order !== 0 ? order > 0 : r.n > than.n;
@@ -210,7 +211,7 @@ export function resumeTarget(facts: ResumeFacts): Resume {
   for (const r of rows) if (newer(r, last)) last = r;
   const pass = facts.lastPass && open.has(facts.lastPass.courseId) ? facts.lastPass : null;
   const current =
-    pass && (!last || pass.at.getTime() >= last.updatedAt.getTime())
+    pass && (!last || pass.at.getTime() >= last.activityAt.getTime())
       ? pass.courseId
       : last?.courseId;
 
