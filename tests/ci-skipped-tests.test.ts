@@ -484,6 +484,13 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
       ],
     },
   ] as const;
+  const pinnedActions = [
+    "- uses: actions/checkout@v4",
+    "- uses: pnpm/action-setup@v4",
+    "- uses: actions/setup-node@v4",
+    "- uses: actions/upload-artifact@v4",
+  ];
+  const checkout = stepText("uses: actions/checkout@v4", "with: { persist-credentials: false }");
   const startStep = stepText('run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"');
   // Exactly these jobs run Playwright: another one, or one more run, is not part of the gate.
   const jobIds = [...ci.slice(ci.search(/^jobs:$/m)).matchAll(/^ {2}([\w-]+):\n/gm)].map(
@@ -517,10 +524,22 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
       )
     )
       problems.push(`${id}: has an if:`);
-    // Nothing at the job's level that changes what its steps see or may do.
-    for (const key of ["permissions", "env", "defaults", "container"]) {
+    // Nothing at the job's level that changes what its steps see or may do; no matrix, which
+    // would run the job more than once or with a project left out (reviewer on #170).
+    for (const key of ["permissions", "env", "defaults", "container", "strategy"]) {
       if (new RegExp(`^ {4}${key}:`, "m").test(body)) problems.push(`${id}: has its own ${key}:`);
     }
+    // Security on #170: exactly these actions, at these tags, and the checkout leaves no job
+    // token in .git/config (issue #129).
+    const actions = codeLines(body)
+      .filter((line) => /^\s*(?:-\s+)?uses:/.test(line))
+      .map((line) => line.trim());
+    if (JSON.stringify(actions) !== JSON.stringify(pinnedActions))
+      problems.push(`${id}: uses ${actions.join(", ")}, not exactly the pinned actions`);
+    if (!steps.includes(checkout))
+      problems.push(
+        `${id}: its checkout is not exactly the pinned one (persist-credentials: false)`,
+      );
     const from = steps.indexOf(startStep);
     const tail = [
       startStep,
@@ -1232,6 +1251,73 @@ describe("the Playwright jobs", () => {
         config,
       ],
       "e2e-desktop: has its own env:",
+    ],
+  );
+  // Reviewer and security on #170: no matrix, the pinned actions, the token kept off disk.
+  mutations.push(
+    [
+      "a matrix on the WebKit job",
+      () => [
+        ci.replace(
+          jobHead("e2e-webkit"),
+          "  e2e-webkit:\n    strategy:\n      matrix: { shard: [1, 2] }\n    name: ",
+        ),
+        config,
+      ],
+      "e2e-webkit: has its own strategy:",
+    ],
+    [
+      "actions/checkout@v4 replaced by another action in the Firefox job",
+      () => {
+        const body = jobOf(ci, "e2e-firefox");
+        return [
+          ci.replace(
+            body,
+            body.replace("- uses: actions/checkout@v4\n", "- uses: someone/checkout@v4\n"),
+          ),
+          config,
+        ];
+      },
+      [
+        "e2e-firefox: uses - uses: someone/checkout@v4, - uses: pnpm/action-setup@v4, - uses: actions/setup-node@v4, - uses: actions/upload-artifact@v4, not exactly the pinned actions",
+        "e2e-firefox: its checkout is not exactly the pinned one (persist-credentials: false)",
+      ],
+    ],
+    [
+      "an action's tag moved in the mobile job",
+      () => {
+        const body = jobOf(ci, "e2e-mobile");
+        return [
+          ci.replace(body, body.replace("actions/setup-node@v4\n", "actions/setup-node@main\n")),
+          config,
+        ];
+      },
+      "e2e-mobile: uses - uses: actions/checkout@v4, - uses: pnpm/action-setup@v4, - uses: actions/setup-node@main, - uses: actions/upload-artifact@v4, not exactly the pinned actions",
+    ],
+    [
+      "persist-credentials: false removed in the runner-mobile job",
+      () => {
+        const body = jobOf(ci, "e2e-runner-mobile");
+        return [
+          ci.replace(body, body.replace("        with: { persist-credentials: false }\n", "")),
+          config,
+        ];
+      },
+      "e2e-runner-mobile: its checkout is not exactly the pinned one (persist-credentials: false)",
+    ],
+    [
+      "persist-credentials set to true in the desktop job",
+      () => {
+        const body = jobOf(ci, "e2e-desktop");
+        return [
+          ci.replace(
+            body,
+            body.replace("persist-credentials: false }", "persist-credentials: true }"),
+          ),
+          config,
+        ];
+      },
+      "e2e-desktop: its checkout is not exactly the pinned one (persist-credentials: false)",
     ],
   );
   // The projects (plan item CI2): each runner spec file runs in exactly one project of each
