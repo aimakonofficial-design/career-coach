@@ -73,7 +73,9 @@ export function LessonWorkspace(props: Props) {
   const editor = useRef<HTMLTextAreaElement>(null);
   // This device's copy of the lesson (plan 4.4), and whether the browser keeps one at all.
   const storage = useRef<Storage | null>(null);
-  const keys = device.deviceKeys(props.user, courseId, n);
+  // The first render's user, as the sync's: a refresh under another session must not move
+  // this page's draft under that user's name (qa M1 on #171).
+  const [keys] = useState(() => device.deviceKeys(props.user, courseId, n));
   const [storageOff, setStorageOff] = useState(false);
   const [conflict, setConflict] = useState<device.Newer | null>(null);
   const [foreign, setForeign] = useState(false);
