@@ -91,6 +91,17 @@ test("a new learner's path: parts, rows, chips and lines, every row a link, one 
   await expect(row(page, C1).getByRole("link")).toHaveAccessibleName(
     "1 · Python that runs unattended",
   );
+  // Chrome's own name keeps the space after the dot too (it read "1 ·Python…"; #167).
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as {
+    nodes: { role?: { value: string }; name?: { value: string } }[];
+  };
+  expect(
+    nodes
+      .filter((node) => node.role?.value === "link" && /^\d+ ·/.test(node.name?.value ?? ""))
+      .slice(0, 2)
+      .map((node) => node.name?.value),
+  ).toEqual(["1 · Python that runs unattended", "2 · Async, concurrency, profiling"]);
   await expect(row(page, C1).getByRole("link")).toHaveAccessibleDescription(
     /^Active ?\. 11 lessons ?\.$/,
   );
