@@ -10,7 +10,7 @@ const course = "w01-python-that-runs-unattended";
 const lesson2 = `/en/courses/${course}/lessons/2`;
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
 const OTHER_USER =
-  "You signed in to another account in another tab, so this page no longer saves anything. Copy your code if you need it, then reload the page.";
+  "This page has stopped saving because another tab is now signed in to a different account. Copy any code you want to keep, then reload the page.";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const consoleBox = (page: Page) => page.getByTestId("console");
@@ -64,21 +64,24 @@ test("issue #166: A's lesson tab, with B signed in in another tab, saves and rec
   await editor(page).fill(RIGHT);
   expect(await (await refused).json()).toEqual({ error: "other_user" });
   await expect(page.getByText(OTHER_USER)).toBeVisible();
-  // A Run still checks the code in this browser; its report is refused the same way.
-  const report = page.waitForResponse((response) => response.url().endsWith("/lessons/2/run"));
+  // From the line on, nothing is sent: a Run checks the code in this browser only, and
+  // neither its save nor its report goes out (security SF1 on #171); typing sends nothing.
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (/\/lessons\/2\/(code|run)$/.test(new URL(request.url()).pathname)) sent.push(request.url());
+  });
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(consoleBox(page)).toHaveAttribute("data-runs", "1", { timeout: 90_000 });
-  expect((await report).status()).toBe(403);
+  await expect(page.locator("[data-verdict]")).toHaveText("✓ 5 of 5 checks passed");
   await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toHaveCount(0);
   await expect(page.getByText(OTHER_USER)).toHaveCount(1);
-  // Typing more sends nothing at all.
-  let sent = 0;
-  page.on("request", (request) => {
-    if (request.url().endsWith("/lessons/2/code")) sent += 1;
-  });
   await editor(page).fill(`${RIGHT}# more\n`);
   await page.waitForTimeout(4_000);
-  expect(sent).toBe(0);
+  expect(sent).toEqual([]);
+  // The line is a framed notice, and nothing scrolls sideways at 320px.
+  await expect(page.getByText(OTHER_USER)).toHaveClass(/border-danger/);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   // Nothing in B's account: no code, no pass, no place; and A's is untouched.
   expect(await rows(b)).toEqual([]);
   expect(await rows(a)).toEqual([]);

@@ -346,7 +346,11 @@ export function LessonWorkspace(props: Props) {
           </div>
         )}
         {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
-        {foreign && <p className="text-danger">{refusal("other_user")}</p>}
+        {foreign && (
+          <p className="border-danger bg-danger-soft text-danger rounded-lg border p-3">
+            {refusal("other_user")}
+          </p>
+        )}
       </div>
       <noscript>
         <p className="text-sm">{t("noscript")}</p>
