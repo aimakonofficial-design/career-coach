@@ -975,7 +975,12 @@ describe("this page's draft removed by another page (security SF5 on #171)", () 
       const { tell, changed } = teller();
       const sync = createLessonSync(BASE, 0, request, "start");
       await setUp(sync, tell);
-      await sync.heard(tell);
+      // What the page is told while it hears the removal: once, already stopped, so the page
+      // removes its draft and never writes it back (qa on #173: a tab held by a conflict wrote
+      // it back, sent nothing and said nothing).
+      const seen: unknown[] = [];
+      await sync.heard({ ...tell, changed: () => seen.push(sync.now.halted) });
+      expect(seen).toEqual(["stopped"]);
       expect(calls).toHaveLength(1);
       expect(sync.now.halted).toBe("stopped");
       const told = changed();

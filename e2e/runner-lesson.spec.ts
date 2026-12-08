@@ -330,7 +330,13 @@ test.describe("the lesson in this engine", () => {
     await other.getByRole("button", { name: "Run", exact: true }).click();
     expect((await saved).status()).toBe(200);
     expect((await reported).status()).toBe(200);
-    await refreshed;
+    // Read in full, shown, and the prefetches after it settled: a reload during them is
+    // aborted in Firefox (qa on #173).
+    await (await refreshed).finished();
+    await other.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await other.waitForLoadState("networkidle");
     await other.reload();
     await expect(editorOf(other)).toHaveValue("# B lesson 5 second\n");
     const codes = (email: string) =>
