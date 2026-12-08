@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
-# Reads changed file paths on stdin, one per line, and prints "true" when the job
-# that runs course code must run, "false" otherwise (owner decision, 2026-11-21:
-# run it only when the content, the runner or the validator change; a nightly run
-# on main covers everything else). When in doubt the answer is "true".
+# Reads changed file paths on stdin, one per line, and prints "true" when the job that runs
+# course code must run, "false" otherwise. It runs for the content, the validator, the harness
+# and the code that executes Python (the owner's decision 1b of 2026-12-08, decision 0025; the
+# list awaits his yes), and for nothing else: not for scripts/ci/, ci.yml or the unit tests of
+# the content code, which that job never runs. The nightly full run on main covers the rest.
+# When in doubt the answer is "true".
 set -euo pipefail
 
 # Git puts a path with unusual characters in double quotes: allow for the quote.
-pattern='^"?(content/'
-pattern+='|scripts/content/|src/content/|scripts/ci/'
-# The validator reads the list of locales from here.
+# 1, 2: the content and the fixture content. 3, 4: the validator, the harness and the code
+# that executes Python.
+pattern='^"?(content/|tests/fixtures/content/|scripts/content/|src/content/'
+# 5: the validator reads the list of locales from here.
 pattern+='|src/i18n/locales\.ts"?$'
-pattern+='|tests/fixtures/content/|tests/stubs/|tests/content-|tests/py-harness|tests/verify-wheels'
-pattern+='|tests/.*\.pyodide\.test\.ts"?$'
+# 6: what `pnpm test:content` runs, the one helper it imports and the stub it aliases.
+pattern+='|tests/.*\.pyodide\.test\.ts"?$|tests/py-harness-session\.ts"?$|tests/stubs/'
+# 7: how those tests and the validator are compiled and resolved.
 pattern+='|vitest\.pyodide\.config\.mts"?$|tsconfig\.json"?$'
+# 8: Pyodide's version and packages, tsx, vitest and ajv (a patch changes the lock file too).
 pattern+='|package\.json"?$|pnpm-lock\.yaml"?$|pnpm-workspace\.yaml"?$'
-pattern+='|\.github/workflows/(ci|content-exec|content-nightly)\.yml"?$)'
+# 9: the job's own steps.
+pattern+='|\.github/workflows/content-exec\.yml"?$)'
 
 # Read everything first (so nothing upstream is cut off), and drop carriage returns.
 input="$(tr -d '\r')"
