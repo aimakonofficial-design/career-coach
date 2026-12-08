@@ -43,6 +43,7 @@ describe("json and refusal", () => {
       rate_limited: 429,
       not_found: 404,
       failed: 500,
+      other_user: 403,
       no_fetch_metadata: 403,
     };
     for (const [error, status] of Object.entries(statuses) as [GuardError, number][]) {

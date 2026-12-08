@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -100,4 +101,18 @@ export function filledControls(page: Page) {
       })
       .map((element) => element.textContent?.trim());
   });
+}
+
+/**
+ * The user tag a lesson page sends with every write, for an e2e user: what
+ * src/server/user-tag.ts makes of the account's id (issue #166).
+ */
+export async function userTagOf(email: string) {
+  const id = await withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [
+      email,
+    ]);
+    return rows[0]?.id ?? "";
+  });
+  return createHash("sha256").update(id).digest("base64url").slice(0, 16);
 }

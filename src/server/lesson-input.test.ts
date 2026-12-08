@@ -11,7 +11,9 @@ import {
 
 // Plan item A1: what the lesson actions and routes accept, checked before any repository
 // call (plan sections 4.4 and 4.5; the conditions on issue #44).
-const lesson = { courseId: "w01-python-that-runs-unattended", n: 2 };
+// A lesson, and the page's user tag that every write carries (issue #166): 16 base64url.
+const place = { courseId: "w01-python-that-runs-unattended", n: 2 };
+const lesson = { ...place, user: "A1b2C3d4E5f6G7h-" };
 const ok = (schema: { safeParse(v: unknown): { success: boolean } }, value: unknown) =>
   schema.safeParse(value).success;
 
@@ -78,7 +80,7 @@ describe("codeProblem: what may be stored as code", () => {
 describe("the schemas", () => {
   it("a course id is checked for its form, a lesson number for its range", () => {
     expect(ok(lessonInput, lesson)).toBe(true);
-    expect(ok(lessonInput, { courseId: "w99-none", n: 9999 })).toBe(true);
+    expect(ok(lessonInput, { ...lesson, courseId: "w99-none", n: 9999 })).toBe(true);
     const bad = [
       { ...lesson, courseId: "W01-a" },
       { ...lesson, courseId: "w1-a" },
@@ -101,7 +103,7 @@ describe("the schemas", () => {
   it("every object is strict: a fingerprint, or any other extra field, refuses the request", () => {
     const run = { ...lesson, passed: true, total: 3, failedCheck: null };
     const save = { ...lesson, code: "x = 1", baseVersion: 0 };
-    const tests = { ...lesson, locale: "en" };
+    const tests = { ...place, locale: "en" };
     for (const [schema, value] of [
       [lessonInput, lesson],
       [runInput, run],
@@ -182,14 +184,35 @@ describe("the schemas", () => {
 
   it("the tests route: one of the site's locales, and a number taken from the path's digits", () => {
     for (const locale of ["en", "ru", "uz"])
-      expect(ok(testsInput, { ...lesson, locale })).toBe(true);
+      expect(ok(testsInput, { ...place, locale })).toBe(true);
     for (const locale of ["de", "EN", "", null, undefined, ["en"]]) {
-      expect(ok(testsInput, { ...lesson, locale })).toBe(false);
+      expect(ok(testsInput, { ...place, locale })).toBe(false);
     }
     expect([pathNumber("1"), pathNumber("11"), pathNumber("9999")]).toEqual([1, 11, 9999]);
     for (const text of ["0", "01", "10000", "1.5", "-1", "1e3", " 2", "2 ", "0x2", "two", ""]) {
       expect(pathNumber(text), text).toBeNaN();
-      expect(ok(testsInput, { ...lesson, n: pathNumber(text), locale: "en" })).toBe(false);
+      expect(ok(testsInput, { ...place, n: pathNumber(text), locale: "en" })).toBe(false);
     }
+  });
+});
+
+describe("the user tag (issue #166)", () => {
+  it("every lesson write needs it, 16 base64url characters and nothing else", () => {
+    const run = { passed: false, total: 3, failedCheck: 1 };
+    for (const user of [
+      undefined,
+      "",
+      "A1b2C3d4E5f6G7h",
+      "A1b2C3d4E5f6G7h-x",
+      "A1b2C3d4E5f6G7h=",
+      7,
+    ]) {
+      expect(ok(lessonInput, { ...lesson, user }), String(user)).toBe(false);
+      expect(ok(saveCodeInput, { ...lesson, user, code: "x", baseVersion: 0 })).toBe(false);
+      expect(ok(runInput, { ...lesson, user, ...run })).toBe(false);
+    }
+    expect(ok(lessonInput, lesson)).toBe(true);
+    expect(ok(saveCodeInput, { ...lesson, code: "x", baseVersion: 0 })).toBe(true);
+    expect(ok(runInput, { ...lesson, ...run })).toBe(true);
   });
 });

@@ -87,6 +87,10 @@ vi.mock("./content", () => {
 import { POST } from "../app/api/courses/[courseId]/lessons/[n]/code/route";
 import { recordRun as callRunRoute } from "../../tests/helpers/run-route";
 import { markRead } from "./actions/lesson";
+import { userTag } from "./user-tag";
+
+/** The lesson page's user tag for whoever is signed in now (issue #166). */
+const me = () => userTag(wired.userId ?? "");
 import { db } from "./db";
 
 /** The run route (part 3a), answered in the shape the `recordRun` action had. */
@@ -97,7 +101,7 @@ describe("the lesson actions, the run route and the code route against a real da
   const tag = `a1-actions-${crypto.randomUUID()}`;
   let a = "";
   let b = "";
-  const lesson = (n: number, courseId = COURSE) => ({ courseId, n });
+  const lesson = (n: number, courseId = COURSE) => ({ courseId, n, user: me() });
   const pass = { passed: true, total: 3, failedCheck: null as number | null };
   const fail = { passed: false, total: 3, failedCheck: 2 as number | null };
   const rows = (userId: string) =>
@@ -107,7 +111,8 @@ describe("the lesson actions, the run route and the code route against a real da
   const post = (n: number, body: unknown, courseId = COURSE) => {
     wired.headers = { origin: ORIGIN, "content-type": "application/json" };
     const url = `${ORIGIN}/api/courses/${courseId}/lessons/${n}/code`;
-    const init = { method: "POST", headers: wired.headers, body: JSON.stringify(body) };
+    const sent = JSON.stringify({ user: me(), ...(body as object) });
+    const init = { method: "POST", headers: wired.headers, body: sent };
     return POST(new Request(url, init), { params: Promise.resolve({ courseId, n: String(n) }) });
   };
   const answer = async (response: Promise<Response>) => {
@@ -226,6 +231,32 @@ describe("the lesson actions, the run route and the code route against a real da
     ]);
     expect(await rows(a)).toEqual([]);
     expect(wired.captured).toEqual([]);
+  });
+
+  it("issue #166: a page of learner a, with b's session, writes nothing into b's account; a save from above the row's version is refused (S4)", async () => {
+    expect(await answer(post(2, { code: "a = 1", baseVersion: 0 }))).toEqual([200, { version: 1 }]);
+    expect(await answer(post(2, { code: "a = 9", baseVersion: 5 }))).toEqual([
+      409,
+      { error: "conflict", version: 1, code: "a = 1" },
+    ]);
+    const aTag = me();
+    wired.userId = b;
+    const refused = [403, { error: "other_user" }];
+    expect(await answer(post(2, { code: "a's text", baseVersion: 0, user: aTag }))).toEqual(
+      refused,
+    );
+    expect(await recordRun({ ...lesson(2), ...pass, user: aTag })).toEqual({
+      ok: false,
+      error: "other_user",
+    });
+    wired.headers = { origin: ORIGIN };
+    expect(await markRead({ ...lesson(1), user: aTag })).toEqual({
+      ok: false,
+      error: "other_user",
+    });
+    expect(await rows(b)).toEqual([]);
+    expect(await db.rateLimit.count({ where: { userId: b } })).toBe(0);
+    expect(await row(a, 2)).toMatchObject({ lastCode: "a = 1", codeVersion: 1 });
   });
 
   it("the code route: versions rise, a stale save gets the newer code, and each learner has their own row", async () => {

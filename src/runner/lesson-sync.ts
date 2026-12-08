@@ -6,6 +6,8 @@ import { runReport } from "./report";
 export const WAIT_MS = 8_000;
 /** A save goes out this long after the last change (plan section 4.4). */
 export const SAVE_AFTER_MS = 3_000;
+/** The most texts remembered as sent without an answer (issue #166). */
+export const MINE = 20;
 /** A POST's answer, or why none came. */
 export type Sent = { ok: boolean; body: { [key: string]: unknown } } | "unreached" | "unanswered";
 /** What the page tells and does for its saves and reports. */
@@ -33,6 +35,8 @@ export function createLessonSync(
   version: number,
   request: Request = (url, init) => fetch(url, init),
   code = "",
+  /** The page's user tag, sent with every write (issue #166). */
+  user?: string,
 ) {
   /** The saves, one after another, so each is made from the version the last one gave. */
   let saving = Promise.resolve();
@@ -50,9 +54,18 @@ export function createLessonSync(
   let stored = false;
   let storedHere = false;
   let stopped = false;
+  /** The server said the session is another user's: this page writes nothing more. */
+  let foreign = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const changed = (tell: Tell) => {
     if (!gone && !stopped) tell.changed();
+  };
+  const refusedAs = (answer: Sent, tell: Tell) => {
+    if (typeof answer === "string" || answer.body.error !== "other_user") return false;
+    foreign = stopped = true;
+    clearTimeout(timer);
+    if (!gone) tell.changed();
+    return true;
   };
   const kept = (tell: Tell) => {
     stored = storedHere = true;
@@ -71,7 +84,7 @@ export function createLessonSync(
       gone = value;
     },
     get now() {
-      return { text: typed, conflict, stopped };
+      return { text: typed, conflict, stopped, foreign };
     },
     /** The page opens with its render and this device's draft (`reconcile`). */
     open(opening: Opening) {
@@ -147,14 +160,14 @@ export function createLessonSync(
      * ruling of 2026-12-02), also while its body is read: the answer, or why none came.
      * Never resent.
      */
-    async send(route: "code" | "run", payload: unknown, keepalive = false): Promise<Sent> {
+    async send(route: "code" | "run", payload: object, keepalive = false): Promise<Sent> {
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), WAIT_MS);
       try {
         const response = await request(`${base}/${route}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(user === undefined ? payload : { ...payload, user }),
           signal: stop.signal,
           keepalive,
         });
@@ -184,7 +197,8 @@ export function createLessonSync(
       saving = saving.then(async () => {
         if (conflict || stopped) return;
         // Each text kept once from when it is sent: the server may store any of them (L3).
-        if (!unconfirmed.includes(text)) unconfirmed = [...unconfirmed, text];
+        // At most the last MINE texts: a long time offline must not fill the device.
+        if (!unconfirmed.includes(text)) unconfirmed = [...unconfirmed, text].slice(-MINE);
         changed(tell);
         let answer = await sync.send("code", { code: text, baseVersion: version }, keepalive);
         // Ours: a text sent from here, or the server's at our version (qa M1 on #165).
@@ -203,7 +217,7 @@ export function createLessonSync(
         }
         if (typeof answer !== "string" && answer.ok) kept(tell);
         if (typeof answer !== "string") conflict = newerOf(answer);
-        if (gone) return;
+        if (refusedAs(answer, tell) || gone) return;
         if (typeof answer === "string") {
           return sync.note(
             id,
@@ -231,8 +245,12 @@ export function createLessonSync(
      */
     async report(outcome: Outcome, id: number, tell: Tell) {
       const sent = runReport(outcome);
-      if (!sent) return;
+      // After other_user nothing more goes out. A page stopped only by a storage event (a
+      // sign-out, or another user's lesson page, in another tab) still reports, so that the
+      // server's answer says why (reviewer M1 on #171).
+      if (!sent || foreign) return;
       const answer = await sync.send("run", sent);
+      if (refusedAs(answer, tell)) return;
       const recorded =
         typeof answer !== "string" && answer.ok && answer.body.status === "completed";
       // Kept on the device too: Back can show a page rendered before the pass (issue #157).

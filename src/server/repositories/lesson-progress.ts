@@ -249,7 +249,7 @@ export function lessonProgressRepo(db: Db, userId: string, fingerprints: LessonF
           "updated_at" = EXCLUDED."updated_at",
           "activity_at" = CASE WHEN p."status" = 'completed'
             THEN p."activity_at" ELSE EXCLUDED."activity_at" END
-        WHERE p."code_version" <= ${baseVersion}
+        WHERE p."code_version" = ${baseVersion}
         RETURNING "code_version"`;
       const saved = rows[0];
       if (saved) return { saved: true, version: saved.code_version };

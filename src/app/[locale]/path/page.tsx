@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { FreshOnReturn } from "@/components/fresh-on-return";
 import { TopBar } from "@/components/top-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { isLocale } from "@/i18n/locales";
@@ -52,6 +53,7 @@ export default async function PathPage({ params }: Props) {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar on="path" course={current?.id ?? null} />
+      <FreshOnReturn render={crypto.randomUUID()} />
       <main className="mx-auto flex w-full max-w-[1000px] flex-col gap-8 px-4 pt-6 pb-16">
         <section className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-bold tracking-tight sm:text-[1.75rem]">

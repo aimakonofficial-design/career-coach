@@ -12,7 +12,13 @@ const perMinute = (bucket: string, max: number) => ({ bucket, max, windowSeconds
 
 /** Marks a lesson that has no exercise as read, which completes it. */
 export const markRead = guard(
-  { name: "markRead", schema: lessonInput, limit: perMinute("markRead", 30), courseId },
+  {
+    name: "markRead",
+    schema: lessonInput,
+    limit: perMinute("markRead", 30),
+    courseId,
+    userTag: (input) => input.user,
+  },
   async ({ repos, access, input }) => {
     const found = access.getScreen("en", input.courseId, input.n);
     if (!found) return refuse("not_found");

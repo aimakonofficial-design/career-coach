@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { LockIcon } from "lucide-react";
 import { FallbackNotice } from "@/components/content/fallback-notice";
 import { fallbackKind, fieldLang } from "@/content/fallback";
+import { FreshOnReturn } from "@/components/fresh-on-return";
 import { TopBar } from "@/components/top-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { isLocale } from "@/i18n/locales";
@@ -70,6 +71,7 @@ export default async function CoursePage({ params }: Props) {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar on="course" course={courseId} />
+      <FreshOnReturn render={crypto.randomUUID()} />
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6">
         <section className="flex flex-col gap-3">
           <p className="text-muted-foreground text-sm">
