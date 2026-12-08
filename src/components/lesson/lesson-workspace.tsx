@@ -75,8 +75,10 @@ export function LessonWorkspace(props: Props) {
   const keys = device.deviceKeys(props.user, courseId, n);
   const [storageOff, setStorageOff] = useState(false);
   const [conflict, setConflict] = useState<device.Newer | null>(null);
+  const [foreign, setForeign] = useState(false);
   // The latest Run, one at a time, and its save and report (plan 7.1).
-  const sync = useLessonSync(`/api/courses/${courseId}/lessons/${n}`, props.version, props.code);
+  const base = `/api/courses/${courseId}/lessons/${n}`;
+  const sync = useLessonSync(base, props.version, props.code, props.user);
 
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
@@ -93,9 +95,12 @@ export function LessonWorkspace(props: Props) {
     stored: () => router.refresh(),
     changed: () => {
       const at = editor.current?.selectionStart ?? 0;
-      if (storage.current && !device.write(storage.current, keys.draft, sync.draft(at)))
+      const { conflict, foreign } = sync.now;
+      // Another user's session: nothing more of this page is kept (issue #166).
+      if (storage.current && !foreign && !device.write(storage.current, keys.draft, sync.draft(at)))
         setStorageOff(true);
-      setConflict(sync.now.conflict);
+      setConflict(conflict);
+      setForeign(foreign);
     },
   };
   const ensure = () =>
@@ -337,6 +342,7 @@ export function LessonWorkspace(props: Props) {
           </div>
         )}
         {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
+        {foreign && <p className="text-danger">{refusal("other_user")}</p>}
       </div>
       <noscript>
         <p className="text-sm">{t("noscript")}</p>

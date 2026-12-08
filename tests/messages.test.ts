@@ -52,6 +52,7 @@ describe("every refusal an action or a route can answer, and the torch runner's 
     rate_limited: true,
     not_found: true,
     failed: true,
+    other_user: true,
     no_fetch_metadata: true,
     too_large: true,
     bad_characters: true,

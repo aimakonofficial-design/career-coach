@@ -15,6 +15,7 @@ const record = guard(
     schema: runInput,
     limit: { bucket: "recordRun", max: 30, windowSeconds: 60 },
     courseId: (input) => input.courseId,
+    userTag: (input) => input.user,
   },
   async ({ repos, access, input }) => {
     if (!access.getScreen("en", input.courseId, input.n)) return refuse("not_found");

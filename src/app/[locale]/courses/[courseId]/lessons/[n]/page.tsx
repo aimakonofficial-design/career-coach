@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -13,6 +12,7 @@ import { isLocale } from "@/i18n/locales";
 import { Link, redirect } from "@/i18n/navigation";
 import { auth } from "@/server/auth";
 import { courseAccess } from "@/server/course-access";
+import { userTag } from "@/server/user-tag";
 
 type Props = { params: Promise<{ locale: string; courseId: string; n: string }> };
 
@@ -121,7 +121,7 @@ export default async function LessonPage({ params }: Props) {
               total={found.total}
               lang={state?.code ? undefined : lang}
               // The device's keys are named by this, not by the account's id (plan 4.4).
-              user={createHash("sha256").update(session.user.id).digest("base64url").slice(0, 16)}
+              user={userTag(session.user.id)}
             />
           </div>
         ) : (

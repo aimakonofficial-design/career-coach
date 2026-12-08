@@ -15,6 +15,7 @@ const STATUS: Record<GuardError, number> = {
   rate_limited: 429,
   not_found: 404,
   failed: 500,
+  other_user: 403,
   no_fetch_metadata: 403,
 };
 /** Reasons a route that hides what exists answers alike: one 404 with one body. */
