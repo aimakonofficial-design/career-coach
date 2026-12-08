@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -105,7 +105,7 @@ beforeAll(() => {
       '  "pr view") cat "$FAKE_GH/head" ;;',
       '  "run list") cat "$FAKE_GH/run" ;;',
       '  "run view") cat "$FAKE_GH/jobs" ;;',
-      '  "issue list") cat "$FAKE_GH/issues" ;;',
+      '  "issue list") [ ! -e "$FAKE_GH/issues-fail" ] || exit 1; cat "$FAKE_GH/issues" ;;',
       '  *) echo "fake gh: $*" >&2; exit 2 ;;',
       "esac",
       "",
@@ -206,6 +206,16 @@ describe("merge-ready.sh before a merge", () => {
     const { status, out } = ready(["4"], { head: sha.sneaky, jobs: jobs(all) });
     expect(status).toBe(1);
     expect(out).toContain("Playwright");
+  });
+
+  it("refuses when gh cannot list the issues, instead of reading that as none", () => {
+    writeFileSync(path.join(fake, "issues-fail"), "");
+    try {
+      const { status } = ready(["2"], { head: sha.code });
+      expect(status).not.toBe(0);
+    } finally {
+      rmSync(path.join(fake, "issues-fail"));
+    }
   });
 
   it("an issue whose title only contains the nightly's does not block", () => {
