@@ -100,7 +100,8 @@ test("reviewer M1 on #171: B opens a lesson in another tab first, which stops A'
   await grant(a, { track: "frontier" });
   await page.goto(lesson2);
   await expect(page.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
-  // A's draft is on the device (its save is held back, so A's account gets no row either).
+  // A's draft is on the device; its saves are refused on the way until B is in, so A's
+  // account gets no row either.
   await page.route("**/lessons/2/code", (route) => route.abort());
   await editor(page).fill("# a's draft\n");
   await expect
@@ -108,7 +109,6 @@ test("reviewer M1 on #171: B opens a lesson in another tab first, which stops A'
       page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cc:draft:"))),
     )
     .toHaveLength(1);
-  await page.unroute("**/lessons/2/code");
 
   // B signs in in another tab and opens a lesson: B's page removes A's draft, and A's tab,
   // hearing it, stops keeping and saving, with nothing shown yet.
@@ -118,6 +118,7 @@ test("reviewer M1 on #171: B opens a lesson in another tab first, which stops A'
   await grant(b, { track: "frontier" });
   await other.goto(lesson2);
   await expect(other.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
+  await page.unroute("**/lessons/2/code");
 
   const sent: string[] = [];
   page.on("request", (request) => {
