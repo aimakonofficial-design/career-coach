@@ -81,8 +81,8 @@ function ready(
     cwd: clone,
     encoding: "utf8",
     env: {
+      ...process.env,
       PATH: `${path.join(fake, "bin")}:${process.env.PATH}`,
-      HOME: process.env.HOME,
       FAKE_GH: fake,
     },
   });

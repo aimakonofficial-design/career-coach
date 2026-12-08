@@ -38,7 +38,8 @@ function decide(env: Record<string, string>) {
   const result = spawnSync("bash", [script], {
     cwd: repo,
     encoding: "utf8",
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, GITHUB_OUTPUT: output, ...env },
+    // Nothing from the parent's environment decides the answer.
+    env: { ...process.env, EVENT_NAME: "", BASE: "", GITHUB_OUTPUT: output, ...env },
   });
   expect(result.status, result.stderr).toBe(0);
   const outputs = Object.fromEntries(
@@ -145,7 +146,7 @@ describe("what needs to run", () => {
     const result = spawnSync("bash", [script], {
       cwd: repo,
       encoding: "utf8",
-      env: { PATH: process.env.PATH, ...pr() },
+      env: { ...process.env, GITHUB_OUTPUT: "", ...pr() },
     });
     expect(result.status).not.toBe(0);
   });
