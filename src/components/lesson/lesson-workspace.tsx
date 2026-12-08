@@ -7,6 +7,7 @@ import { useRouter } from "@/i18n/navigation";
 import { PY_HARNESS } from "@/content/py-harness";
 import { reportMessage } from "@/lib/sentry-client";
 import { tagParts } from "@/lib/tag-parts";
+import { markStored } from "@/components/fresh-on-return";
 import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
@@ -72,11 +73,15 @@ export function LessonWorkspace(props: Props) {
   const editor = useRef<HTMLTextAreaElement>(null);
   // This device's copy of the lesson (plan 4.4), and whether the browser keeps one at all.
   const storage = useRef<Storage | null>(null);
-  const keys = device.deviceKeys(props.user, courseId, n);
+  // The first render's user, as the sync's: a refresh under another session must not move
+  // this page's draft under that user's name (qa M1 on #171).
+  const [keys] = useState(() => device.deviceKeys(props.user, courseId, n));
   const [storageOff, setStorageOff] = useState(false);
   const [conflict, setConflict] = useState<device.Newer | null>(null);
+  const [foreign, setForeign] = useState(false);
   // The latest Run, one at a time, and its save and report (plan 7.1).
-  const sync = useLessonSync(`/api/courses/${courseId}/lessons/${n}`, props.version, props.code);
+  const base = `/api/courses/${courseId}/lessons/${n}`;
+  const sync = useLessonSync(base, props.version, props.code, props.user);
 
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
@@ -90,12 +95,18 @@ export function LessonWorkspace(props: Props) {
     },
     // Drops the router's cached pages (Back would show them as they were); this page's
     // state is kept (issue #157).
-    stored: () => router.refresh(),
+    stored: () => {
+      markStored();
+      router.refresh();
+    },
     changed: () => {
       const at = editor.current?.selectionStart ?? 0;
-      if (storage.current && !device.write(storage.current, keys.draft, sync.draft(at)))
+      const { conflict, foreign } = sync.now;
+      // Another user's session: nothing more of this page is kept (issue #166).
+      if (storage.current && !foreign && !device.write(storage.current, keys.draft, sync.draft(at)))
         setStorageOff(true);
-      setConflict(sync.now.conflict);
+      setConflict(conflict);
+      setForeign(foreign);
     },
   };
   const ensure = () =>
@@ -337,6 +348,11 @@ export function LessonWorkspace(props: Props) {
           </div>
         )}
         {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
+        {foreign && (
+          <p className="border-danger bg-danger-soft text-danger rounded-lg border p-3">
+            {refusal("other_user")}
+          </p>
+        )}
       </div>
       <noscript>
         <p className="text-sm">{t("noscript")}</p>

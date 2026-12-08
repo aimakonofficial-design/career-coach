@@ -8,7 +8,9 @@ export function ClearDevice() {
   useEffect(() => {
     if (!document.cookie.split("; ").includes(`${SIGNED_OUT}=1`)) return;
     clearDevice();
-    document.cookie = `${SIGNED_OUT}=; Max-Age=0; Path=/; SameSite=Lax`;
+    // With the attributes it was set with (security R2 on #166): Secure on https.
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${SIGNED_OUT}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
   }, []);
   return null;
 }

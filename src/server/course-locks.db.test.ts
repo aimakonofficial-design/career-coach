@@ -99,10 +99,14 @@ import { recordRun as callRunRoute } from "../../tests/helpers/run-route";
 import { markRead } from "./actions/lesson";
 import { submitQuiz } from "./actions/quiz";
 import { db } from "./db";
+import { userTag } from "./user-tag";
+
+/** The lesson page's user tag for whoever is signed in now (issue #166). */
+const me = () => userTag(wired.userId ?? "");
 
 /** The run route (part 3a), answered in the shape the `recordRun` action had. */
 const recordRun = (input: { courseId: string; n: number } & Record<string, unknown>) =>
-  callRunRoute(input, ORIGIN);
+  callRunRoute({ user: me(), ...input }, ORIGIN);
 
 describe("the course lock against a real database (plan item T1)", () => {
   const tag = `t1-locks-${crypto.randomUUID()}`;
@@ -111,7 +115,7 @@ describe("the course lock against a real database (plan item T1)", () => {
   const wrong = [1, 1, 1, 1, 1, 1, "no", "no", "no", "no"];
   const read = (courseId: string) => {
     wired.headers = { origin: ORIGIN };
-    return markRead({ courseId, n: 1 });
+    return markRead({ courseId, n: 1, user: me() });
   };
   const quiz = (courseId: string, answers: unknown[]) => {
     wired.headers = { origin: ORIGIN };
@@ -120,7 +124,7 @@ describe("the course lock against a real database (plan item T1)", () => {
   const save = async (courseId: string) => {
     wired.headers = { origin: ORIGIN, "content-type": "application/json" };
     const url = `${ORIGIN}/api/courses/${courseId}/lessons/2/code`;
-    const body = JSON.stringify({ code: "x = 1\n", baseVersion: 0 });
+    const body = JSON.stringify({ code: "x = 1\n", baseVersion: 0, user: me() });
     const response = await POST(
       new Request(url, { method: "POST", headers: wired.headers, body }),
       {

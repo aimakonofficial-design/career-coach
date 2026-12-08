@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { grant, signIn, testEmail } from "./helpers";
+import { grant, signIn, testEmail, userTagOf } from "./helpers";
 
 // Plan item A1, journey 6 of the Phase 2 plan (section 11.6); its locked case is on the
 // fixture server, in e2e/course-locks.fixture.spec.ts: the tests route and the code route, asked by a real
@@ -59,6 +59,7 @@ async function learner(page: Page, name: string, enrolled = true) {
   await signIn(page, email);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   if (enrolled) await grant(email, { track: "frontier" });
+  return email;
 }
 
 const NOT_FOUND: Answer = {
@@ -269,19 +270,19 @@ test("the 121st request for tests in a minute is refused, with the instant to tr
 test("the code route saves what the learner's browser sends, refuses a stale save with the newer code, and refuses a request that is not the site's own", async ({
   page,
 }) => {
-  await learner(page, "code");
+  // Every write carries the page's user tag (issue #166).
+  const user = await userTagOf(await learner(page, "code"));
+  const save = (url: string, body: object) => ask(page, url, { user, ...body });
   await page.goto(lessonPath(2));
   const stored = '</textarea><script>alert("x")</script>\nprint("привет \u{1F600}")\n';
-  expect(await ask(page, codeUrl(2), { code: stored, baseVersion: 0 })).toEqual({
+  expect(await save(codeUrl(2), { code: stored, baseVersion: 0 })).toEqual({
     status: 200,
     body: '{"version":1}',
     cache: "private, no-store",
     cors: null,
   });
-  expect((await ask(page, codeUrl(2), { code: "x = 2", baseVersion: 1 })).body).toBe(
-    '{"version":2}',
-  );
-  const stale = await ask(page, codeUrl(2), { code: "x = old", baseVersion: 1 });
+  expect((await save(codeUrl(2), { code: "x = 2", baseVersion: 1 })).body).toBe('{"version":2}');
+  const stale = await save(codeUrl(2), { code: "x = old", baseVersion: 1 });
   expect(stale.status).toBe(409);
   expect(JSON.parse(stale.body)).toEqual({ error: "conflict", version: 2, code: "x = 2" });
 
@@ -296,7 +297,7 @@ test("the code route saves what the learner's browser sends, refuses a stale sav
     [codeUrl(2, "w99-none"), { code: "x", baseVersion: 0 }, 404, "not_found"],
   ];
   for (const [url, body, status, error] of refused) {
-    const answer = await ask(page, url, body);
+    const answer = await save(url, body as object);
     expect([answer.status, answer.body], `${url} ${error}`).toEqual([
       status,
       `{"error":"${error}"}`,
@@ -321,7 +322,5 @@ test("the code route saves what the learner's browser sends, refuses a stale sav
   });
   expect(form.status()).toBe(415);
   // Nothing of that was stored: the next save from the browser still follows version 2.
-  expect((await ask(page, codeUrl(2), { code: "x = 3", baseVersion: 2 })).body).toBe(
-    '{"version":3}',
-  );
+  expect((await save(codeUrl(2), { code: "x = 3", baseVersion: 2 })).body).toBe('{"version":3}');
 });

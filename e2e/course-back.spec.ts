@@ -82,7 +82,48 @@ test("issue #157: after a Run saves the code, Next and Back show the saved code,
   await expect(
     page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
   ).toBeVisible();
-  await expect(
-    page.getByText("Newer code for this lesson was saved", { exact: false }),
-  ).toHaveCount(0);
+  // No conflict line, whatever its wording: the workspace's only group is that line's.
+  await expect(page.getByTestId("workspace").getByRole("group")).toHaveCount(0);
+});
+
+test("issue #157: Back twice at once after a pass, while every lesson page's refresh is still on its way: the course page is fetched again and shows the pass", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await learner(page, `twice-${testInfo.project.name}`);
+  await page.goto(`/en/courses/${course}`);
+  await expect(page.getByText("0 of 11 lessons done")).toBeVisible();
+  await page.getByRole("link", { name: /^Continue: Lesson 1/ }).click();
+  await expect(page).toHaveURL(/\/lessons\/1$/);
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(/\/lessons\/2$/);
+  // From now on the lessons' refreshes do not come back before both Backs are made.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/lessons\/[12]\?_rsc=/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  await run(page, RIGHT);
+  await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toBeVisible();
+  // What the course page asks of the server from here on, prefetches aside. A refresh asks
+  // from the root ("refetch" on the root of the router's tree); a restore that lacks a
+  // page asks for that page only.
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    const headers = request.headers();
+    if (url.pathname !== `/en/courses/${course}` || !url.searchParams.has("_rsc")) return;
+    if (headers["next-router-prefetch"]) return;
+    const tree = decodeURIComponent(headers["next-router-state-tree"] ?? "");
+    asked.push(tree.endsWith(',"refetch"]') ? "refresh" : "other");
+  });
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/courses/${course}$`));
+  await expect(page.getByText("1 of 11 lessons done")).toBeVisible();
+  // Shown from the cache, then fetched again exactly once (FreshOnReturn), and no more.
+  await page.waitForTimeout(3_000);
+  expect(asked).toEqual(["refresh"]);
+  release();
 });

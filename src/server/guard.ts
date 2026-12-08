@@ -18,6 +18,7 @@ import { rateLimitRepo } from "./repositories/rate-limit";
 import { reviewItemsRepo } from "./repositories/review-items";
 import { subscriptionsRepo } from "./repositories/subscriptions";
 import { usersRepo } from "./repositories/users";
+import { userTag } from "./user-tag";
 
 export type GuardError =
   | "forbidden_origin"
@@ -26,6 +27,7 @@ export type GuardError =
   | "rate_limited"
   | "not_found"
   | "failed"
+  | "other_user" // the page was opened by another user of this browser (issue #166)
   | "no_fetch_metadata"; // from `authorize` only: not a supported browser
 
 type Refused = { ok: false; error: GuardError; retryAt?: string };
@@ -123,6 +125,8 @@ export type GuardOptions<S extends z.ZodType> = {
    * must still be one the user may open. tests/import-rules.test.ts lists who sets it.
    */
   openWhenLocked?: true;
+  /** A lesson page's write: the page's user tag, which must be the session's (issue #166). */
+  userTag?: (input: z.output<S>) => string;
 };
 
 /** What the guard needs from outside. Only tests pass their own (see `createGuard`). */
@@ -202,6 +206,9 @@ async function check<S extends z.ZodType>(
 
   const parsed = options.schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
+  if (options.userTag && options.userTag(parsed.data) !== userTag(userId)) {
+    return { ok: false, error: "other_user" };
+  }
 
   const { bucket, max, windowSeconds } = options.limit;
   const limiter = rateLimitRepo(deps.db, userId);

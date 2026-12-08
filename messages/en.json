@@ -234,6 +234,7 @@
     "rate_limited": "Too many requests in a short time. Wait a minute, then try again.",
     "not_found": "This lesson is not available. Go back to the course and open the lesson from there.",
     "failed": "Something went wrong on our side and this was not saved. Try again in a moment.",
+    "other_user": "This page has stopped saving because another tab is now signed in to a different account. Copy any code you want to keep, then reload the page.",
     "no_fetch_metadata": "This browser is too old for the exercises. Update it, or open the site in a current Chrome, Edge, Firefox or Safari.",
     "too_large": "This code is too long to save: the limit is 50,000 characters. Shorten it and try again.",
     "bad_characters": "This code holds a character that cannot be saved (a null character or a broken symbol). Delete it and try again.",

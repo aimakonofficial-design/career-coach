@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reconcile } from "../src/runner/drafts";
-import { createLessonSync, SAVE_AFTER_MS, WAIT_MS, type Tell } from "../src/runner/lesson-sync";
+import {
+  createLessonSync,
+  MINE,
+  SAVE_AFTER_MS,
+  WAIT_MS,
+  type Tell,
+} from "../src/runner/lesson-sync";
 import type { Outcome } from "../src/runner/outcome";
 
 // The lesson page's saves and reports (plan 7.1, "Saving" and "What is reported"), apart from
@@ -772,5 +778,91 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     await settle(SAVE_AFTER_MS);
     expect(calls).toHaveLength(0);
     expect(changed()).toBe(1);
+  });
+});
+
+describe("the page's user tag and another user's session (issue #166)", () => {
+  const TAG = "A1b2C3d4E5f6G7h-";
+  const otherUser = { status: 403, body: { error: "other_user" } };
+
+  it("every save and report carries the tag", async () => {
+    const { request, calls } = fakeFetch([
+      { status: 200, body: { version: 1 } },
+      { status: 200, body: { status: "attempted" } },
+    ]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start", TAG);
+    await sync.save(1, "a", tell);
+    await sync.report(checks(5, false), 1, tell);
+    expect(calls.map((call) => call.payload.user)).toEqual([TAG, TAG]);
+  });
+
+  it("other_user on a save: the page stops, says so once, and sends nothing more", async () => {
+    const { request, calls } = fakeFetch([otherUser]);
+    const { tell, notes, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start", TAG);
+    sync.edit("a", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(sync.now).toMatchObject({ foreign: true, stopped: true });
+    expect(notes).toEqual([]);
+    const told = changed();
+    sync.edit("ab", tell);
+    sync.hide(tell);
+    await sync.save(1, "ab", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+    expect(changed()).toBe(told);
+  });
+
+  it("other_user on a report: nothing completes, no note of its own, and saves stop too", async () => {
+    const { request, calls } = fakeFetch([otherUser]);
+    const { tell, notes, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start", TAG);
+    await sync.start(
+      async () => {},
+      () => {},
+    );
+    await sync.report(checks(5, true), 1, tell);
+    expect([completed, notes, sync.now.foreign]).toEqual([[], [], true]);
+    await sync.save(1, "x", tell);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("after other_user the page sends nothing more, its reports included (security SF1 on #171)", async () => {
+    const { request, calls } = fakeFetch([otherUser]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start", TAG);
+    sync.edit("a", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+    await sync.report(checks(5, true), 0, tell);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a page stopped only by a storage event still sends its next report, so the server's answer says why (reviewer M1 on #171)", async () => {
+    const { request, calls } = fakeFetch([otherUser]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start", TAG);
+    sync.stop();
+    sync.edit("a", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(0);
+    await sync.report(checks(5, true), 0, tell);
+    expect(calls.map((call) => call.url)).toEqual([`${BASE}/run`]);
+    expect(sync.now.foreign).toBe(true);
+    expect(changed()).toBe(1);
+    await sync.report(checks(5, true), 0, tell);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("the texts sent without an answer are capped at MINE, the newest kept", async () => {
+    const { request } = fakeFetch(Array.from({ length: MINE + 5 }, () => "reject" as const));
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    for (let i = 0; i < MINE + 5; i += 1) await sync.save(-1, `t${i}`, tell);
+    const mine = sync.draft(0).mine;
+    expect(mine).toHaveLength(MINE);
+    expect(mine.at(-1)).toBe(`t${MINE + 4}`);
+    expect(mine[0]).toBe("t5");
   });
 });

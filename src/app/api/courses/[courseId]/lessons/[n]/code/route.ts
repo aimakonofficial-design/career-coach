@@ -13,6 +13,7 @@ const save = guard(
     schema: saveCodeInput,
     limit: { bucket: "lessonCode", max: 60, windowSeconds: 60 },
     courseId: (input) => input.courseId,
+    userTag: (input) => input.user,
   },
   async ({ repos, access, input }) => {
     const found = access.getScreen("en", input.courseId, input.n);

@@ -65,6 +65,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       async signOut() {
         (await cookies()).set(SIGNED_OUT, "1", signedOutCookie(env.APP_ORIGIN));
       },
+      // A sign-in ends the marker, so that a later visit to the sign-in page clears nothing
+      // (security R1 on #166), removed with the attributes it was set with.
+      async signIn() {
+        (await cookies()).set(SIGNED_OUT, "", { ...signedOutCookie(env.APP_ORIGIN), maxAge: 0 });
+      },
     },
   };
 });

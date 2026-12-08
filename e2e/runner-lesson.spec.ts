@@ -1,6 +1,9 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { MAGIC_LINK_DIR } from "../playwright.config";
 import { withTestDatabase } from "./database";
-import { grant, signIn, testEmail } from "./helpers";
+import { grant, readMagicLink, signIn, testEmail, userTagOf } from "./helpers";
 
 // The lesson in every engine (qa and the reviewer on #131): named `runner-*` so that the
 // four runner projects run it (Chromium on a desktop and a phone, Firefox, WebKit), and
@@ -176,5 +179,79 @@ test.describe("the lesson in this engine", () => {
     await editor.focus();
     await page.keyboard.press("ControlOrMeta+z");
     await expect(editor).toHaveValue(`def x${WRONG.slice(4)}`);
+  });
+
+  test("qa M1 on #171: a page rendered for A and refreshed under B's session keeps A's draft under A's name; after a reload B's page neither shows nor saves A's text", async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const a = testEmail(`runner-reload-a-${testInfo.project.name}`);
+    const b = testEmail(`runner-reload-b-${testInfo.project.name}`);
+    const editor = page.getByRole("textbox", { name: "Your code" });
+    const lesson3 = lesson.replace(/2$/, "3");
+    await signIn(page, a);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(a, { track: "frontier" });
+    await page.goto(lesson);
+    await expect(runButton(page)).toBeEnabled();
+    // B signs in in another tab, by a link asked for elsewhere.
+    const asker = await browser.newContext();
+    const ask = await asker.newPage();
+    await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(b)}.txt`), { force: true });
+    await ask.goto("/en/sign-in");
+    await ask.locator("#email").fill(b);
+    await ask.locator('form:has(#email) button[type="submit"]').click();
+    await expect(ask).toHaveURL(/check-email/);
+    await asker.close();
+    const other = await context.newPage();
+    await other.goto(await readMagicLink(b));
+    await expect(other.getByTestId("signed-in-as")).toContainText(b);
+    await grant(b, { track: "frontier" });
+    await page.bringToFront();
+    // A's tab is refused and stops; Next opens lesson 3, rendered for B, and B saves there.
+    await editor.fill("# A typed after B signed in\n");
+    await expect(page.locator("p.border-danger")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page).toHaveURL(new RegExp(`${lesson3}$`));
+    await expect(runButton(page)).toBeEnabled();
+    const saved3 = page.waitForResponse((r) => r.url().endsWith("/lessons/3/code"));
+    await editor.fill("# lesson 3 after Next\n");
+    expect((await saved3).status()).toBe(200);
+    // Back: lesson 2 as rendered for A, which leaving lesson 3 then refreshes under B.
+    const refreshed = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === lesson && new URL(r.url()).searchParams.has("_rsc"),
+    );
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${lesson}$`));
+    await refreshed;
+    await page.waitForTimeout(500);
+    const refused = page.waitForResponse((r) => r.url().endsWith("/lessons/2/code"));
+    await editor.fill("# lesson 2 after Back\n");
+    expect((await refused).status()).toBe(403);
+    // A's text is kept, if at all, under A's name only: never under B's.
+    const bDraft = `cc:draft:${await userTagOf(b)}:w01-python-that-runs-unattended:2`;
+    expect(await page.evaluate((key) => localStorage.getItem(key) ?? "", bDraft)).not.toContain(
+      "after Back",
+    );
+    // The reload is B's page: it shows neither A's text nor saves it.
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/lessons/2/code")) sent.push(r.postData() ?? "");
+    });
+    await page.reload();
+    await expect(runButton(page)).toBeEnabled();
+    await page.waitForTimeout(4_000);
+    await expect(editor).not.toHaveValue(/after Back/);
+    expect(sent.join("")).not.toContain("after Back");
+    const bRows = await withTestDatabase(async (client) => {
+      const { rows } = await client.query<{ last_code: string | null }>(
+        `SELECT p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id WHERE u.email = $1`,
+        [b],
+      );
+      return rows.map((row) => row.last_code ?? "");
+    });
+    expect(bRows.join("")).not.toContain("after Back");
   });
 });
