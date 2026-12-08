@@ -106,9 +106,24 @@ test("issue #157: Back twice at once after a pass, while every lesson page's ref
   });
   await run(page, RIGHT);
   await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toBeVisible();
+  // What the course page asks of the server from here on, prefetches aside. A refresh asks
+  // from the root ("refetch" on the root of the router's tree); a restore that lacks a
+  // page asks for that page only.
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    const headers = request.headers();
+    if (url.pathname !== `/en/courses/${course}` || !url.searchParams.has("_rsc")) return;
+    if (headers["next-router-prefetch"]) return;
+    const tree = decodeURIComponent(headers["next-router-state-tree"] ?? "");
+    asked.push(tree.endsWith(',"refetch"]') ? "refresh" : "other");
+  });
   await page.goBack();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/courses/${course}$`));
   await expect(page.getByText("1 of 11 lessons done")).toBeVisible();
+  // Shown from the cache, then fetched again exactly once (FreshOnReturn), and no more.
+  await page.waitForTimeout(3_000);
+  expect(asked).toEqual(["refresh"]);
   release();
 });
