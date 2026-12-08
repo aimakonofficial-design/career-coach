@@ -824,36 +824,59 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     }
   });
 
-  it("every guarded write to a lesson row names the page's user tag (issue #166; security SF2 on #171)", () => {
-    // Every method of the repository is a write or a read, so a new write cannot slip past.
+  it("every guarded handler in a file that touches lesson rows names the page's user tag (issue #166; security SF2 and SF4 on #171)", () => {
+    // Every method of the repository, async or not, is a write or a read, so a new write
+    // cannot slip past unclassified.
     const WRITES = ["markRead", "recordRun", "saveCode"];
     const READS = ["completedCounts", "forCourse", "forCourses", "get", "latest"];
+    const KEYWORDS = ["if", "for", "while", "switch", "catch", "return", "super"];
+    const methodsOf = (repo: string) =>
+      [...repo.matchAll(/^ {4}(?:async\s+)?([a-zA-Z]\w*)\s*\(/gm)]
+        .map((found) => found[1]!)
+        .filter((name) => !KEYWORDS.includes(name));
     const repo = readFileSync(path.join(server, "repositories/lesson-progress.ts"), "utf8");
-    const methods = [...repo.matchAll(/^ {4}async ([a-zA-Z]+)\(/gm)].map((found) => found[1]);
-    expect(methods.sort()).toEqual([...WRITES, ...READS].sort());
-    const write = new RegExp(`lessonProgress\\.(${WRITES.join("|")})\\(`);
-    /** The guard() calls of a file that write a lesson row: each with or without userTag. */
-    const writers = (source: string) =>
+    expect(methodsOf(repo).sort()).toEqual([...WRITES, ...READS].sort());
+    // Mutation: a new write method that is not async is still found, and fails the list.
+    const added = repo.replace(/^ {4}async markRead\(/m, "    eraseAll() {},\n    async markRead(");
+    expect(methodsOf(added)).toContain("eraseAll");
+
+    // A file that names `lessonProgress` at all (directly, by an alias such as `const lessons
+    // = repos.lessonProgress`, by destructuring, or with brackets as `["saveCode"]` on it)
+    // must name `userTag` in every guard() call, unless it is listed here as read-only.
+    // Not closed by a text rule: a handler that hands `repos` to a helper in another module,
+    // which writes there without naming `lessonProgress` in this file. Review catches that.
+    const READ_ONLY: string[] = [];
+    /** Each guard() call of the file: whether it names userTag. */
+    const tagged = (source: string) =>
       source
+        // Comments do not count: "made by guard()" in a comment is not a call.
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "")
         .split(/\bguard\(/)
         .slice(1)
-        .filter((call) => write.test(call))
         .map((call) => /\buserTag\s*:/.test(call));
     const production = sources(src)
       .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
-      .filter(({ name }) => !/\.test\.tsx?$/.test(name) && name !== "server/guard.ts");
-    const found = production.filter(({ source }) => writers(source).length > 0);
-    expect(found.map(({ name }) => name).sort()).toEqual([
+      .filter(({ name }) => !/\.test\.tsx?$/.test(name) && name !== "server/guard.ts")
+      .filter(({ name }) => !name.startsWith("generated/"));
+    const touching = production.filter(
+      ({ source }) => /\blessonProgress\b/.test(source) && tagged(source).length > 0,
+    );
+    expect(touching.map(({ name }) => name).sort()).toEqual([
       "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/run/route.ts",
       "server/actions/lesson.ts",
     ]);
-    for (const { name, source } of found) expect(writers(source), name).not.toContain(false);
-    // The mutation: the same action without its userTag is caught.
-    const lesson = found.find(({ name }) => name === "server/actions/lesson.ts")!.source;
+    for (const { name, source } of touching) {
+      if (!READ_ONLY.includes(name)) expect(tagged(source), name).not.toContain(false);
+    }
+    // Mutations: the action without its userTag, and a new handler writing through an alias.
+    const lesson = touching.find(({ name }) => name === "server/actions/lesson.ts")!.source;
     const without = lesson.replace(/\n\s*userTag: \(input\) => input\.user,/, "");
     expect(without).not.toBe(lesson);
-    expect(writers(without)).toContain(false);
+    expect(tagged(without)).toContain(false);
+    const aliased = `${lesson}\nexport const wipe = guard({ name: "wipe", schema, limit, courseId }, async ({ repos }) => {\n  const lessons = repos.lessonProgress;\n  return lessons["saveCode"]("c", 1, "", 0);\n});\n`;
+    expect(tagged(aliased)).toContain(false);
   });
 
   it("only these modules import the database client, and none passes it on (condition N1 on item A1)", () => {

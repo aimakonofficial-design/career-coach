@@ -245,8 +245,10 @@ export function createLessonSync(
      */
     async report(outcome: Outcome, id: number, tell: Tell) {
       const sent = runReport(outcome);
-      // A stopped page (another user's session, or the device cleared) sends nothing.
-      if (!sent || stopped) return;
+      // After other_user nothing more goes out. A page stopped only by a storage event (a
+      // sign-out, or another user's lesson page, in another tab) still reports, so that the
+      // server's answer says why (reviewer M1 on #171).
+      if (!sent || foreign) return;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
       const recorded =

@@ -87,6 +87,65 @@ test("issue #166: A's lesson tab, with B signed in in another tab, saves and rec
   expect(await rows(a)).toEqual([]);
 });
 
+test("reviewer M1 on #171: B opens a lesson in another tab first, which stops A's tab without a word; A's next Run is refused, and from then on the tab says why and sends nothing", async ({
+  page,
+  context,
+  browser,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const a = testEmail(`stopped-a-${testInfo.project.name}`);
+  const b = testEmail(`stopped-b-${testInfo.project.name}`);
+  await signIn(page, a);
+  await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  await grant(a, { track: "frontier" });
+  await page.goto(lesson2);
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
+  // A's draft is on the device (its save is held back, so A's account gets no row either).
+  await page.route("**/lessons/2/code", (route) => route.abort());
+  await editor(page).fill("# a's draft\n");
+  await expect
+    .poll(() =>
+      page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cc:draft:"))),
+    )
+    .toHaveLength(1);
+  await page.unroute("**/lessons/2/code");
+
+  // B signs in in another tab and opens a lesson: B's page removes A's draft, and A's tab,
+  // hearing it, stops keeping and saving, with nothing shown yet.
+  const other = await context.newPage();
+  await other.goto(await linkFor(browser, b));
+  await expect(other.getByTestId("signed-in-as")).toContainText(b);
+  await grant(b, { track: "frontier" });
+  await other.goto(lesson2);
+  await expect(other.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
+
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/lessons\/2\/(code|run)$/.test(path)) sent.push(path.split("/").at(-1)!);
+  });
+  // Typing in A's tab sends nothing, and nothing says so (the stopped-tab line is L3b-2's).
+  await editor(page).fill(RIGHT);
+  await page.waitForTimeout(4_000);
+  expect(sent).toEqual([]);
+  await expect(page.getByText(OTHER_USER)).toHaveCount(0);
+  // A's Run: its report goes out, is refused as another user's, and the notice shows.
+  const refused = page.waitForResponse((response) => response.url().endsWith("/lessons/2/run"));
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(consoleBox(page)).toHaveAttribute("data-runs", "1", { timeout: 90_000 });
+  expect((await refused).status()).toBe(403);
+  await expect(page.getByText(OTHER_USER)).toBeVisible();
+  await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toHaveCount(0);
+  // From the notice on, nothing more is sent.
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(consoleBox(page)).toHaveAttribute("data-runs", "2", { timeout: 90_000 });
+  await editor(page).fill(`${RIGHT}# more\n`);
+  await page.waitForTimeout(4_000);
+  expect(sent).toEqual(["run"]);
+  expect(await rows(a)).toEqual([]);
+  expect(await rows(b)).toEqual([]);
+});
+
 test("security R1 on #166: a sign-in ends the sign-out marker, so the sign-in page later clears nothing", async ({
   page,
   context,
