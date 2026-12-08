@@ -30,6 +30,7 @@ vi.mock("./env", () => ({
 vi.mock("@sentry/nextjs", () => ({ captureException: wired.captureException }));
 
 import { createGuard, guard, type GuardDeps } from "./guard";
+import { userTag } from "./user-tag";
 
 const ORIGIN = "https://app.example.test";
 const at = new Date("2026-11-21T10:00:42.500Z");
@@ -540,5 +541,41 @@ describe("guard: as action files import it", () => {
     const [error, hint] = wired.captureException.mock.calls[0] as unknown as [Error, unknown];
     expect(error.message).toBe("unlucky");
     expect(hint).toEqual({ tags: { action: "wired" } });
+  });
+});
+
+describe("guard: the page's user tag (issue #166)", () => {
+  const tagged = z.object({ courseId: z.string(), n: z.number(), user: z.string() });
+  const make = () => {
+    const w = world();
+    const run = w.made(
+      { ...w.options, schema: tagged, userTag: (parsed: z.output<typeof tagged>) => parsed.user },
+      w.handler,
+    );
+    return { ...w, run };
+  };
+
+  it("the session's own tag goes on to the handler", async () => {
+    const w = make();
+    expect(await w.run({ ...input, user: userTag("u1") })).toEqual({ ok: true, data: "done" });
+    expect(w.handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("another user's tag is other_user, before the limit, the access check and the handler", async () => {
+    const w = make();
+    expect(await w.run({ ...input, user: userTag("u2") })).toEqual({
+      ok: false,
+      error: "other_user",
+    });
+    expect(w.queryRaw).not.toHaveBeenCalled();
+    expect(w.deps.courseAccess).not.toHaveBeenCalled();
+    expect(w.handler).not.toHaveBeenCalled();
+  });
+
+  it("the tag is a hash: 16 base64url characters, not the id, the same for the same user", () => {
+    expect(userTag("u1")).toMatch(/^[\w-]{16}$/);
+    expect(userTag("u1")).toBe(userTag("u1"));
+    expect(userTag("u1")).not.toContain("u1");
+    expect(userTag("u2")).not.toBe(userTag("u1"));
   });
 });

@@ -160,7 +160,8 @@ describe("lessonProgressRepo", () => {
     expect(text).toMatch(/ON CONFLICT \("user_id", "course_id", "screen_index"\) DO UPDATE/);
     expect(text).toMatch(/"code_version" = p\."code_version" \+ 1/);
     expect(text).toMatch(/CASE WHEN p\."status" = 'completed'\s+THEN p\."content_hash"/);
-    expect(text).toMatch(/WHERE p\."code_version" <= \?/);
+    // Only from the row's own version (issue #166, S4): a version above it is refused too.
+    expect(text).toMatch(/WHERE p\."code_version" = \?/);
     // Activity (item ACT1): set when the row is created or not completed, never on a
     // completed one, decided from the row's own status in the same statement.
     expect(text).toMatch(/"created_at", "updated_at", "activity_at"\)/);

@@ -123,14 +123,18 @@ import { markRead } from "@/server/actions/lesson";
 import * as actions from "@/server/actions/lesson";
 import * as runRoute from "../src/app/api/courses/[courseId]/lessons/[n]/run/route";
 import { recordRun as callRunRoute } from "./helpers/run-route";
+import { userTag } from "@/server/user-tag";
+
+/** The lesson page's user tag for the session's user, sent with every write (issue #166). */
+const U1 = userTag("u1");
 
 /** The run route (part 3a: `recordRun` is no longer an action), answered as the action was. */
 const recordRun = (input: { courseId: string; n: number } & Record<string, unknown>) =>
   callRunRoute(input, ORIGIN);
 const BROWSER = { "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors" };
 const POSTED = { origin: ORIGIN, "content-type": "application/json" };
-const lesson = (n: number, courseId = COURSE) => ({ courseId, n });
-const pass = { passed: true, total: 3, failedCheck: null };
+const lesson = (n: number, courseId = COURSE) => ({ courseId, n, user: U1 });
+const pass = { passed: true, total: 3, failedCheck: null, user: U1 };
 /** Statements sent to lesson_progress (the limiter's are left out). */
 const writes = () => wired.sql.filter(({ text }) => text.includes('"lesson_progress"'));
 const limiterHits = () => wired.sql.filter(({ text }) => text.includes('"rate_limits"'));
@@ -281,7 +285,9 @@ describe("markRead (a server action) and recordRun (the run route)", () => {
     expect(JSON.stringify(result)).not.toMatch(/fingerprint|hash/i);
     const { values } = writes()[0]!;
     expect(values).toContain("fingerprint-of-2");
-    expect(values).toContain(JSON.stringify({ ...pass, at: "2026-11-22T09:00:30.000Z" }));
+    // The report is stored without the tag, which is the session's and no part of the run.
+    const report = { passed: true, total: 3, failedCheck: null };
+    expect(values).toContain(JSON.stringify({ ...report, at: "2026-11-22T09:00:30.000Z" }));
 
     wired.rows = [{ status: "started", completed_at: null, content_hash: "fingerprint-of-2" }];
     expect(await recordRun({ ...lesson(2), passed: false, total: 3, failedCheck: null })).toEqual({
@@ -548,7 +554,7 @@ describe("POST /api/courses/<id>/lessons/<n>/code", () => {
   ) => {
     wired.headers = headers;
     const url = `${ORIGIN}/api/courses/${courseId}/lessons/${n}/code`;
-    const text = raw ? (body as string) : JSON.stringify(body);
+    const text = raw ? (body as string) : JSON.stringify({ user: U1, ...(body as object) });
     return POST(new Request(url, { method: "POST", headers, body: text }), {
       params: Promise.resolve({ courseId, n: String(n) }),
     });
@@ -721,7 +727,7 @@ describe("the course lock on the lesson actions and routes (plan item T1)", () =
   const code = (courseId: string, n = 2) => {
     wired.headers = POSTED;
     const url = `${ORIGIN}/api/courses/${courseId}/lessons/${n}/code`;
-    const body = JSON.stringify({ code: "x = 1\n", baseVersion: 0 });
+    const body = JSON.stringify({ code: "x = 1\n", baseVersion: 0, user: U1 });
     return POST(new Request(url, { method: "POST", headers: POSTED, body }), {
       params: Promise.resolve({ courseId, n: String(n) }),
     });
@@ -826,5 +832,48 @@ describe("the course lock on the lesson actions and routes (plan item T1)", () =
     } finally {
       reads.mockRestore();
     }
+  });
+});
+
+describe("the page's user tag on every lesson write (issue #166, S1)", () => {
+  const codePost = (body: object) => {
+    wired.headers = POSTED;
+    const url = `${ORIGIN}/api/courses/${COURSE}/lessons/2/code`;
+    return POST(new Request(url, { method: "POST", headers: POSTED, body: JSON.stringify(body) }), {
+      params: Promise.resolve({ courseId: COURSE, n: "2" }),
+    });
+  };
+  const runPost = (body: object) => {
+    wired.headers = POSTED;
+    const url = `${ORIGIN}/api/courses/${COURSE}/lessons/2/run`;
+    return runRoute.POST(
+      new Request(url, { method: "POST", headers: POSTED, body: JSON.stringify(body) }),
+      { params: Promise.resolve({ courseId: COURSE, n: "2" }) },
+    );
+  };
+
+  it("another user's tag: the code route, the run route and markRead answer other_user (403), before the limit, and write nothing", async () => {
+    const other = userTag("u2");
+    expect(other).not.toBe(U1);
+    const code = await codePost({ code: "x = 1", baseVersion: 0, user: other });
+    expect([code.status, await code.json()]).toEqual([403, { error: "other_user" }]);
+    const run = await runPost({ passed: true, total: 3, failedCheck: null, user: other });
+    expect([run.status, await run.json()]).toEqual([403, { error: "other_user" }]);
+    expect(await markRead({ courseId: COURSE, n: 1, user: other })).toEqual({
+      ok: false,
+      error: "other_user",
+    });
+    expect(wired.sql).toEqual([]);
+  });
+
+  it("no tag, or one of another form, is refused as invalid; the right tag is accepted", async () => {
+    for (const user of [undefined, "", "x".repeat(16) + "=", U1.slice(1), 42]) {
+      expect((await codePost({ code: "x", baseVersion: 0, user })).status, String(user)).toBe(400);
+      expect((await runPost({ passed: false, total: 3, failedCheck: 1, user })).status).toBe(400);
+      expect((await markRead({ courseId: COURSE, n: 1, user })).ok).toBe(false);
+    }
+    expect(wired.sql).toEqual([]);
+    wired.rows = [{ code_version: 1 }];
+    expect((await codePost({ code: "x", baseVersion: 0, user: U1 })).status).toBe(200);
   });
 });
