@@ -104,10 +104,11 @@ export function LessonWorkspace(props: Props) {
     changed: () => {
       const at = editor.current?.selectionStart ?? 0;
       const { conflict, halted } = sync.now;
-      // Another user's session: this page's draft goes too, so that the removal by that
-      // user's page stands (issue #166; L3b-2a). The line tells the learner to copy the code.
-      if (halted === "other_user") storage.current?.removeItem(keys.draft);
-      else if (halted !== "stopped" && storage.current) {
+      // Another user's session, or a sign-out: this page's draft goes too, so that the removal
+      // by that user's page or the clearing stands (issue #166; L3b-2a). The line tells the
+      // learner to copy the code.
+      if (halted === "other_user" || halted === "stopped") storage.current?.removeItem(keys.draft);
+      else if (storage.current) {
         if (!device.write(storage.current, keys.draft, sync.draft(at))) setStorageOff(true);
       }
       setConflict(conflict);

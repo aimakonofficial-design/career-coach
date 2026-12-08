@@ -157,8 +157,8 @@
     "useIt": "Use the newer code",
     "keepMine": "Keep the code shown here",
     "storageOff": "Your code is still saved to your account. This browser can't also keep a copy on this device (its storage is full or turned off).",
-    "stopped": "This page has stopped saving because you signed out or switched accounts in another tab. Copy any code you want to keep, then reload the page.",
-    "signedOut": "You are signed out, so this page has stopped saving. Sign in again, then reload this page."
+    "stopped": "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.",
+    "signedOut": "This page has stopped saving because you are signed out. Sign in again, then reload this page."
   },
   "devRunner": {
     "title": "Runner check",

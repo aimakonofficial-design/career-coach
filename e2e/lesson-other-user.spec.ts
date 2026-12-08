@@ -10,7 +10,7 @@ const course = "w01-python-that-runs-unattended";
 const lesson2 = `/en/courses/${course}/lessons/2`;
 const RIGHT = "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n";
 const SIGNED_OUT =
-  "You are signed out, so this page has stopped saving. Sign in again, then reload this page.";
+  "This page has stopped saving because you are signed out. Sign in again, then reload this page.";
 const OTHER_USER =
   "This page has stopped saving because another tab is now signed in to a different account. Copy any code you want to keep, then reload the page.";
 

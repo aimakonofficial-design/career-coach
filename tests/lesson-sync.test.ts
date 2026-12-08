@@ -900,6 +900,89 @@ describe("this page's draft removed by another page (security SF5 on #171)", () 
     await sync.heard(tell);
     expect([calls.length, changed()]).toEqual([0, told]);
   });
+
+  it("signed out, then the device cleared: the page stops keeping its draft (reviewer M1 on #173)", async () => {
+    const { request } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    await sync.save(1, "a", tell);
+    expect(sync.now.halted).toBe("signed_out");
+    sync.stop(tell);
+    expect(sync.now.halted).toBe("stopped");
+    const told = changed();
+    sync.edit("ab", tell);
+    expect(changed()).toBe(told);
+  });
+
+  it("the removal heard before the clearing: written back, its save answered 401, so the page stops and keeps nothing (reviewer M1 on #173; security SF7)", async () => {
+    const { request, calls } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("typed", tell);
+    await sync.heard(tell);
+    expect(calls).toHaveLength(1);
+    // Without an announced clearing (or with it lost), the 401 itself says a sign-out did it.
+    expect(sync.now.halted).toBe("stopped");
+    const told = changed();
+    sync.stop(tell);
+    sync.edit("more", tell);
+    expect(changed()).toBe(told);
+  });
+
+  it("a later 401, after a written-back draft's save could not be sent, stops the page too", async () => {
+    const { request } = fakeFetch(["reject", { status: 401, body: { error: "signed_out" } }]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("typed", tell);
+    await sync.heard(tell);
+    expect(sync.now.halted).toBeNull();
+    sync.edit("typed more", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(sync.now.halted).toBe("stopped");
+  });
+
+  it("a 401 with no removal heard is a signed-out page, which keeps its draft", async () => {
+    const { request } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("typed", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(sync.now.halted).toBe("signed_out");
+  });
+
+  for (const [state, setUp] of [
+    [
+      "signed out",
+      async (sync: ReturnType<typeof createLessonSync>, tell: Tell) => {
+        await sync.save(1, "a", tell);
+        sync.edit("ab", tell);
+      },
+    ],
+    [
+      "holding a conflict",
+      async (sync: ReturnType<typeof createLessonSync>, tell: Tell) => {
+        await sync.save(1, "a", tell);
+        sync.edit("ab", tell);
+      },
+    ],
+  ] as const) {
+    it(`${state}: no save can follow, so nothing is written back, and the page stops keeping its draft (security SF8)`, async () => {
+      const first =
+        state === "signed out"
+          ? { status: 401, body: { error: "signed_out" } }
+          : { status: 409, body: { error: "conflict", code: "theirs", version: 4 } };
+      const { request, calls } = fakeFetch([first]);
+      const { tell, changed } = teller();
+      const sync = createLessonSync(BASE, 0, request, "start");
+      await setUp(sync, tell);
+      await sync.heard(tell);
+      expect(calls).toHaveLength(1);
+      expect(sync.now.halted).toBe("stopped");
+      const told = changed();
+      sync.edit("abc", tell);
+      expect(changed()).toBe(told);
+    });
+  }
 });
 
 describe("the page's user tag and another user's session (issue #166)", () => {

@@ -103,7 +103,10 @@ const siteKeys = (storage: Storage) =>
     key.startsWith(PREFIX),
   );
 
-/** At the start of a session: removes what is kept for any other user (section 4.4). */
+/**
+ * Removes what is kept for any other user (section 4.4), once the server has answered a page
+ * as the session's own user (L3b-2a): never from a page that may be another user's render.
+ */
 export function removeOthers(storage: Storage, user: string) {
   for (const key of siteKeys(storage))
     if (key !== CLEARED && key.split(":")[2] !== user) storage.removeItem(key);

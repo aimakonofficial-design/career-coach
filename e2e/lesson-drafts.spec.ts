@@ -23,7 +23,7 @@ const STORAGE_OFF =
   "Your code is still saved to your account. This browser can't also keep a copy on this device (its storage is full or turned off).";
 const USE = "Use the newer code";
 const STOPPED =
-  "This page has stopped saving because you signed out or switched accounts in another tab. Copy any code you want to keep, then reload the page.";
+  "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.";
 const KEEP = "Keep the code shown here";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });

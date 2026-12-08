@@ -31,6 +31,7 @@ export type Tell = {
  * said the session is gone (401) or another user's (`other_user`).
  */
 export type Halt = "stopped" | "signed_out" | "other_user";
+const RANK: Record<Halt, number> = { signed_out: 1, stopped: 2, other_user: 3 };
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
@@ -63,14 +64,19 @@ export function createLessonSync(
   /** Set once a page stops: nothing is sent after it (L3b-2a). */
   let halted: Halt | null = null;
   let ours = false;
+  /** Another page removed this page's draft and it was written back (security SF7). */
+  let rewritten = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   // After a 401 the draft is still kept: signing in again and reloading brings it back.
   const changed = (tell: Tell) => {
     if (!gone && (halted === null || halted === "signed_out")) tell.changed();
   };
-  /** Only other_user replaces another reason: the two lines never stack. */
+  /**
+   * A later reason replaces an earlier one only when it says more: `stopped` (the device was
+   * cleared; the draft goes) over `signed_out`, `other_user` over both. One line at a time.
+   */
   const halt = (why: Halt, tell: Tell) => {
-    if (halted !== null && (halted === why || why !== "other_user")) return;
+    if (halted !== null && RANK[why] <= RANK[halted]) return;
     halted = why;
     clearTimeout(timer);
     if (!gone) tell.changed();
@@ -83,7 +89,9 @@ export function createLessonSync(
       tell.ours();
     }
     const why = answer.body.error;
-    if (why === "other_user" || why === "signed_out") halt(why, tell);
+    // A written-back draft and then a 401: a sign-out removed it, its clearing unheard.
+    if (why === "signed_out") halt(rewritten ? "stopped" : why, tell);
+    if (why === "other_user") halt(why, tell);
     return why === "other_user" || why === "signed_out";
   };
   const kept = (tell: Tell) => {
@@ -152,11 +160,16 @@ export function createLessonSync(
     },
     /**
      * Another page removed this page's draft (security SF5 on #171): unsaved text is written
-     * back and saved at once, so the server says whose session it is; after other_user the
-     * page stops and removes its draft itself, so this does not go on.
+     * back only when a save follows at once, so the server says whose session it is. After
+     * other_user, or a 401, the page stops and removes its draft itself.
      */
     heard(tell: Tell) {
+      if (halted === "stopped" || halted === "other_user") return saving;
+      // No save can follow (signed out, or a newer code waiting for a choice): the page
+      // writes nothing back and stops keeping its draft (security SF8).
+      if (halted || conflict) halt("stopped", tell);
       if (halted || typed === confirmed) return saving;
+      rewritten = true;
       changed(tell);
       return sync.save(-1, typed, tell);
     },
