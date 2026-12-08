@@ -85,3 +85,30 @@ test("issue #157: after a Run saves the code, Next and Back show the saved code,
   // No conflict line, whatever its wording: the workspace's only group is that line's.
   await expect(page.getByTestId("workspace").getByRole("group")).toHaveCount(0);
 });
+
+test("issue #157: Back twice at once after a pass, while every lesson page's refresh is still on its way: the course page is fetched again and shows the pass", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await learner(page, `twice-${testInfo.project.name}`);
+  await page.goto(`/en/courses/${course}`);
+  await expect(page.getByText("0 of 11 lessons done")).toBeVisible();
+  await page.getByRole("link", { name: /^Continue: Lesson 1/ }).click();
+  await expect(page).toHaveURL(/\/lessons\/1$/);
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(/\/lessons\/2$/);
+  // From now on the lessons' refreshes do not come back before both Backs are made.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/lessons\/[12]\?_rsc=/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  await run(page, RIGHT);
+  await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/courses/${course}$`));
+  await expect(page.getByText("1 of 11 lessons done")).toBeVisible();
+  release();
+});

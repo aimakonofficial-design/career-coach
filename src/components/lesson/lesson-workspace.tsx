@@ -7,6 +7,7 @@ import { useRouter } from "@/i18n/navigation";
 import { PY_HARNESS } from "@/content/py-harness";
 import { reportMessage } from "@/lib/sentry-client";
 import { tagParts } from "@/lib/tag-parts";
+import { markStored } from "@/components/fresh-on-return";
 import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
@@ -92,7 +93,10 @@ export function LessonWorkspace(props: Props) {
     },
     // Drops the router's cached pages (Back would show them as they were); this page's
     // state is kept (issue #157).
-    stored: () => router.refresh(),
+    stored: () => {
+      markStored();
+      router.refresh();
+    },
     changed: () => {
       const at = editor.current?.selectionStart ?? 0;
       const { conflict, foreign } = sync.now;
