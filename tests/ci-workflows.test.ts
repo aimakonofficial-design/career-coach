@@ -673,7 +673,7 @@ function nightlyProblems(nightly: string, mergeReady: string): string[] {
     problems.push(
       "content-nightly.yml: report's issue title is not the one the merge script reads",
     );
-  if (!mergeReady.includes(`NIGHTLY_TITLE="${NIGHTLY_TITLE}"`))
+  if (!mergeReady.includes(`NIGHTLY_TITLES=("${NIGHTLY_TITLE}" `))
     problems.push("merge-ready.sh: does not refuse on the nightly's issue title");
   return problems;
 }

@@ -697,21 +697,46 @@ CI does not run on a push to `main`. A pull request merges only when the latest 
 merged into it and CI is green on that exact commit. One merge at a time, by the one who
 merges:
 
-1. `scripts/ci/merge-ready.sh <pr>`. It refuses unless `main`'s tip is in the pull request's
-   head, the newest CI run of that head (pull request event) has finished with every job a
-   success, and no issue "nightly: the full run failed on main" is open. A skipped job is
-   accepted only where `main`'s own copy of the filter allows it: the six Playwright jobs and
-   the migrations job when every changed file is markdown outside `content/` and
-   `tests/fixtures/` (`scripts/ci/docs-only.sh`), the course-code job when its filter says it
-   is not needed (`scripts/ci/content-exec-needed.sh`). It never reads a title, a body or a
-   branch name.
+1. Run `main`'s copy of the script, never the pull request's:
+   `git fetch origin main && git show origin/main:scripts/ci/merge-ready.sh | bash -s -- <pr>`
+   (or the same file from a checkout of `origin/main`). A pull request can change its own copy
+   of the script; `main`'s copy is the one that was reviewed and merged. It refuses unless:
+   - the pull request is based on `main`, and `main`'s tip, fetched by name at that moment, is
+     in the pull request's head, which is the head on origin;
+   - the newest CI run of that head and branch (pull request event) has finished, holds every
+     job that `main`'s `ci.yml` names, and each job is a success. A skipped job is accepted
+     only where `main`'s own copy of the filter allows it: the six Playwright jobs and the
+     migrations job when every changed file is markdown outside `content/` and
+     `tests/fixtures/` (`scripts/ci/docs-only.sh`), the course-code job when its filter says
+     it is not needed (`scripts/ci/content-exec-needed.sh`);
+   - the run was not re-run, or re-run once for the Lighthouse job alone (the owner's rule of
+     2026-12-07). A re-run keeps the jobs it did not re-run with their first start time, and
+     the script compares those times with the first attempt's; it refuses when it cannot tell
+     and prints the first attempt's result, which is reported with the second;
+   - no open issue is found by the nightly reporter's own search, under its title now or
+     before CI4 ("content: nightly code execution failed on main");
+   - the latest finished run of "Nightly on main" on `main` succeeded and started less than 36
+     hours ago (scheduled runs start hours late). Until the first full nightly, the
+     course-code-only nightly counts. A failed nightly cannot be waived: it is a hard stop.
+     No nightly in 36 hours, or none at all, is refused too; only the owner can waive that,
+     and then the script is run again with `NIGHTLY_WAIVER="<his words and date>"`, which it
+     prints in its answer.
+
+   It also warns, without refusing, when the pull request changes `.github/workflows/` or
+   `scripts/ci/`, naming the files: that run was decided by the pull request's own copy. Each
+   failure of `gh` is a refusal with its reason. It prints no title, body or comment.
+
 2. If it says `main` is not merged in: merge `main` into the branch (never a rebase), push
    once, and wait for CI on that commit. Fold the merge into a fix round's push when one is
    still due. Ready pull requests that change only markdown go first; their runs are cheap.
 3. Run the merge command it prints: `gh pr merge <pr> --squash --match-head-commit <head>`.
-4. Right after, run the check it prints: `scripts/ci/merge-ready.sh --after <head> <main-tip>`.
+4. Right after, run the check it prints, again `main`'s copy:
+   `git show origin/main:scripts/ci/merge-ready.sh | bash -s -- --after <head> <main-tip>`.
    It proves that `main`'s new commit has the tip seen in step 1 as its parent and exactly
    the tree CI tested. If it refuses, that is a hard stop: report both hashes to the owner.
+
+The pull request that brings the script (#172) is checked by hand against the same list,
+since `main` has no copy yet.
 
 Two pull requests ready at once: merge one; the other merges `main` in and waits for green
 again. A skipped job reports "Success" to GitHub's status checks (GitHub's documentation), so

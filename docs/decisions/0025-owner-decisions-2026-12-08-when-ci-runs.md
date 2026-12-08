@@ -50,13 +50,30 @@ it (`workflow_call`), not on a push.
 - On the nightly the event is `schedule`, so "What needs to run?" answers "everything" and the
   secrets scan reads `main`'s history at the tested commit (`MAIN_SHA`); a `push` event is
   now refused by the scan as unknown.
-- "Latest main merged in and green on that exact commit" is enforced at merge time by
-  `scripts/ci/merge-ready.sh` (the runbook, "Merging a pull request"), not by a CI job: main's
-  tip is in the head; the newest pull-request run of that head finished with every job a
-  success, or skipped only where main's own copies of the filters allow it; no nightly
-  failure issue is open. After the merge, `--after` proves that main's new commit has the tip
-  seen as its parent and the tree CI tested. A difference is a hard stop. Merges are one at a
-  time. Tried on the merge of #170: main 6791870 has the tree of the tested head 87f07f7.
+- "Latest main merged in and green on that exact commit" is enforced at merge time by `main`'s
+  copy of `scripts/ci/merge-ready.sh` (the runbook, "Merging a pull request"), not by a CI
+  job. Before the merge it refuses unless: the pull request is based on `main` and holds
+  `main`'s tip, fetched by name; the newest pull-request run of that head and branch has
+  finished with every job named in `main`'s `ci.yml`, each a success or skipped only where
+  `main`'s own copies of the filters allow it; the run was not re-run, or re-run once for the
+  Lighthouse job alone (the owner's rule of 2026-12-07; the first result is printed to be
+  reported); no open issue is found by the nightly reporter's own search, under its title now
+  or before CI4; and the latest finished nightly run on `main` succeeded less than 36 hours
+  ago. A failed nightly cannot be waived; a missing or older one is refused unless the owner
+  waives it, and the script is run with `NIGHTLY_WAIVER="<his words and date>"`, which it
+  prints. It warns when the pull request changes `.github/workflows/` or `scripts/ci/`. After
+  the merge, `--after` proves that `main`'s new commit has the tip seen as its parent and the
+  tree CI tested. A difference is a hard stop. Merges are one at a time. Tried on the merge of
+  #170: `main` 6791870 has the tree of the tested head 87f07f7.
+- A re-run is told from the jobs' start times: on run 48056740952 (2026-12-08), after the
+  Lighthouse job alone was re-run, attempt 2 listed every other job with attempt 1's start
+  time and the re-run job with a new one. That is one observed run; when the times cannot tell,
+  the script refuses.
+- The pull request that brings the script, #172, cannot be checked by it: `main` then has no
+  `docs-only.sh` and still names the job "Does course code need to run?". It is checked by
+  hand against the same list. It changes `content-exec.yml` (the header comment), which is on
+  the course-code list before and after, so its final run executes course code through the
+  changed `ci.yml`.
 - A skipped job reports "Success" to GitHub's status checks and does not block a merge even
   when it is required (GitHub's documentation, "Using conditions to control job execution").
   So required checks alone could not tell a skip from a pass; the script reads each job's
@@ -94,6 +111,13 @@ rules", the two lines `needs: changes` and `if: needs.changes.outputs.full != 'f
 **(d) Cancel on a newer push** was already in place (`cancel-in-progress` for pull requests,
 grouped by the pull request's ref); it is now pinned by the gate test. The nightly's call is
 never cancelled by it. A cancelled run's minutes up to the cancel are still billed.
+
+**Secrets.** A direct push to `main` (none is planned; merges are squash-merges of pull
+requests) is no longer scanned at once: its history is scanned on the next pull request's run
+and by the nightly (security's review of #172, section 6).
+
+**The first night.** qa's nine-point checklist for the first nightly full run is a comment on
+#172; the first run is reported against it, not started by hand.
 
 **What each gate checks is unchanged.** What changes is when: `main` itself is tested at night
 and by the tree check after each merge; `pnpm audit` on `main` shows a new advisory on the
