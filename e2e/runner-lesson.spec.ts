@@ -318,11 +318,19 @@ test.describe("the lesson in this engine", () => {
     const reported = other.waitForResponse((r) => r.url().endsWith("/lessons/5/run"), {
       timeout: 90_000,
     });
+    // The refresh that follows a stored save, awaited before the reload, which it would abort;
+    // asked for before the Run, since it can follow the report at once.
+    const refreshed = other.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === lesson5 &&
+        new URL(r.url()).searchParams.has("_rsc") &&
+        !r.request().headers()["next-router-prefetch"],
+      { timeout: 90_000 },
+    );
     await other.getByRole("button", { name: "Run", exact: true }).click();
     expect((await saved).status()).toBe(200);
     expect((await reported).status()).toBe(200);
-    // The refresh that follows a stored save, before the reload, which it would abort.
-    await other.waitForResponse((r) => new URL(r.url()).searchParams.has("_rsc"));
+    await refreshed;
     await other.reload();
     await expect(editorOf(other)).toHaveValue("# B lesson 5 second\n");
     const codes = (email: string) =>
