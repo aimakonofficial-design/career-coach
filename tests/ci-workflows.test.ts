@@ -99,7 +99,8 @@ describe("the secrets scan (issue #61)", () => {
   it("takes the range from the event's commit hashes through env", () => {
     expect(security).toContain("BASE_SHA: ${{ github.event.pull_request.base.sha }}");
     expect(security).toContain("HEAD_SHA: ${{ github.event.pull_request.head.sha }}");
-    expect(security).toContain("PUSH_SHA: ${{ github.sha }}");
+    expect(security).toContain("MAIN_SHA: ${{ github.sha }}");
+    expect(security).not.toContain("PUSH_SHA");
     expect(security).toContain("EVENT_NAME: ${{ github.event_name }}");
     expect(runBlocks(security).some((run) => run.includes("scripts/ci/secrets-scan.sh"))).toBe(
       true,
@@ -619,6 +620,142 @@ describe("the link status in CI (plan item LK1)", () => {
       "name: x\non: [pull_request]\njobs:\n  sneak:\n    steps:\n      - uses: actions/cache@v4\n        with: { path: x, key: link-status-x }\n";
     expect(linkStatusProblems(withFile("new.yml", extra))).toContain(
       "new.yml › sneak: names a link-status- key",
+    );
+  });
+});
+
+/**
+ * Plan item CI4 (decision 0025): CI no longer runs on a push to main; "Nightly on main" calls
+ * the whole of ci.yml once a night (course code included) and a separate job, which checks
+ * nothing out and can only write issues, opens the issue whose title the merge script
+ * refuses on. Empty when all of that holds.
+ */
+const NIGHTLY_TITLE = "nightly: the full run failed on main";
+function nightlyProblems(nightly: string, mergeReady: string): string[] {
+  const problems: string[] = [];
+  const code = (text: string) =>
+    text.split("\n").filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  const head = code(nightly.slice(0, nightly.search(/^jobs:$/m)));
+  const expectedHead = [
+    "name: Nightly on main",
+    "on:",
+    "  schedule:",
+    '    - cron: "41 2 * * *"',
+    "  workflow_dispatch:",
+    "permissions:",
+    "  contents: read",
+    "concurrency:",
+    "  group: content-nightly",
+    "  cancel-in-progress: true",
+  ];
+  if (JSON.stringify(head) !== JSON.stringify(expectedHead))
+    problems.push("content-nightly.yml: its name, triggers, permissions or concurrency changed");
+  const all = jobs(nightly);
+  if (JSON.stringify(all.map(({ id }) => id)) !== JSON.stringify(["full", "report"]))
+    problems.push("content-nightly.yml: its jobs are not exactly full and report");
+  const full = code(all.find(({ id }) => id === "full")?.body ?? "");
+  const expectedFull = [
+    "    name: Full run on main",
+    "    uses: ./.github/workflows/ci.yml",
+    "    permissions:",
+    "      contents: read",
+  ];
+  if (JSON.stringify(full) !== JSON.stringify(expectedFull))
+    problems.push("content-nightly.yml: full does not call ci.yml with contents: read only");
+  const report = all.find(({ id }) => id === "report")?.body ?? "";
+  if (!/^ {4}needs: full\n {4}if: failure\(\)\n/m.test(report))
+    problems.push("content-nightly.yml: report does not run on full's failure");
+  if (!/^ {4}permissions:\n {6}issues: write\n(?! {6})/m.test(report) || /contents:/.test(report))
+    problems.push("content-nightly.yml: report holds more than issues: write");
+  if (/uses:/.test(report))
+    problems.push("content-nightly.yml: report checks out or uses an action");
+  if (!report.includes(`title="${NIGHTLY_TITLE}"`))
+    problems.push(
+      "content-nightly.yml: report's issue title is not the one the merge script reads",
+    );
+  if (!mergeReady.includes(`NIGHTLY_TITLE="${NIGHTLY_TITLE}"`))
+    problems.push("merge-ready.sh: does not refuse on the nightly's issue title");
+  return problems;
+}
+
+describe("the nightly full run on main (plan item CI4)", () => {
+  const nightly = workflows.find(({ name }) => name === "content-nightly.yml")!.text;
+  const mergeReady = readFileSync(
+    path.resolve(import.meta.dirname, "../scripts/ci/merge-ready.sh"),
+    "utf8",
+  );
+
+  it("calls ci.yml with contents: read, and reports a failure without checking anything out", () => {
+    expect(nightlyProblems(nightly, mergeReady)).toEqual([]);
+  });
+
+  const mutations: [string, string, string, string][] = [
+    [
+      "the call aimed at the course-code workflow only",
+      "uses: ./.github/workflows/ci.yml",
+      "uses: ./.github/workflows/content-exec.yml",
+      "content-nightly.yml: full does not call ci.yml with contents: read only",
+    ],
+    [
+      "the call given write access",
+      "      contents: read\n\n  report:",
+      "      contents: write\n\n  report:",
+      "content-nightly.yml: full does not call ci.yml with contents: read only",
+    ],
+    [
+      "a second called job",
+      "\n  report:\n",
+      "\n  again:\n    uses: ./.github/workflows/content-exec.yml\n\n  report:\n",
+      "content-nightly.yml: its jobs are not exactly full and report",
+    ],
+    [
+      "the schedule removed",
+      '    - cron: "41 2 * * *"\n',
+      "",
+      "content-nightly.yml: its name, triggers, permissions or concurrency changed",
+    ],
+    [
+      "the workflow given write access",
+      "permissions:\n  contents: read\n",
+      "permissions:\n  contents: write\n",
+      "content-nightly.yml: its name, triggers, permissions or concurrency changed",
+    ],
+    [
+      "the report run always",
+      "    if: failure()\n",
+      "    if: always()\n",
+      "content-nightly.yml: report does not run on full's failure",
+    ],
+    [
+      "the report given contents: read",
+      "      issues: write\n",
+      "      issues: write\n      contents: read\n",
+      "content-nightly.yml: report holds more than issues: write",
+    ],
+    [
+      "the report checking out the repository",
+      "    steps:\n",
+      "    steps:\n      - uses: actions/checkout@v4\n",
+      "content-nightly.yml: report checks out or uses an action",
+    ],
+    [
+      "the issue's title changed",
+      `title="${NIGHTLY_TITLE}"`,
+      'title="nightly failed"',
+      "content-nightly.yml: report's issue title is not the one the merge script reads",
+    ],
+  ];
+  it.each(mutations)("notices %s", (_, from, to, problem) => {
+    const mutated = nightly.replace(from, to);
+    expect(mutated).not.toBe(nightly);
+    expect(nightlyProblems(mutated, mergeReady)).toContain(problem);
+  });
+
+  it("notices the merge script no longer reading the title", () => {
+    const mutated = mergeReady.replace(NIGHTLY_TITLE, "something else");
+    expect(mutated).not.toBe(mergeReady);
+    expect(nightlyProblems(nightly, mutated)).toContain(
+      "merge-ready.sh: does not refuse on the nightly's issue title",
     );
   });
 });
