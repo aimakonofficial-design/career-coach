@@ -1,8 +1,10 @@
-name: Content nightly
+name: Nightly on main
 
-# Runs all course code on main every night, whatever changed during the day, and
-# opens an issue when it fails (owner decision, 2026-11-21). Pull requests run the
-# same job only when the content, the runner or the validator change.
+# Runs everything a pull request runs, on main, every night, whatever changed during the day:
+# the whole of ci.yml, course code included (plan item CI4; decision 0025: CI no longer runs
+# on a push to main). Opens an issue when it fails, which is a hard stop: nothing merges
+# until the owner has answered (scripts/ci/merge-ready.sh refuses while it is open). The
+# file keeps its name.
 on:
   schedule:
     - cron: "41 2 * * *"
@@ -16,18 +18,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  exec:
-    name: Content code execution
-    uses: ./.github/workflows/content-exec.yml
+  full:
+    name: Full run on main
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
   report:
     name: Open an issue when the nightly run fails
-    needs: exec
+    needs: full
     if: failure()
     runs-on: ubuntu-latest
-    # A separate job: the one that runs course code must not be able to write anything.
+    # A separate job: the jobs that run code from the repository must not be able to write.
     # This one checks nothing out and runs no code from the repository.
     permissions:
       issues: write
@@ -36,8 +38,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          title="content: nightly code execution failed on main"
-          body="The nightly run of all course code failed on main. Open the run for the validator's report, fix the content or the runner, and close this issue when a nightly run is green again.
+          title="nightly: the full run failed on main"
+          body="The nightly full run failed on main. This is a hard stop: nothing merges until the owner has answered. Open the run to see which job failed, fix it in a pull request, and close this issue when a nightly run is green again.
 
           Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"

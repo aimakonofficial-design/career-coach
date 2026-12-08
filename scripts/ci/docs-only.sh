@@ -6,15 +6,12 @@
 # "false", and every job runs. The list of what counts is here and nowhere else.
 set -euo pipefail
 
-# Read everything first, so nothing upstream is cut off.
-input="$(cat)"
-count=0
-while IFS= read -r path; do
-  [ -n "$path" ] || continue
-  case "$path" in
-    '"'* | content/* | tests/fixtures/*) echo false && exit 0 ;;
-    *.md) count=$((count + 1)) ;;
-    *) echo false && exit 0 ;;
-  esac
-done <<<"$input"
-if [ "$count" -gt 0 ]; then echo true; else echo false; fi
+# Read everything first, so nothing upstream is cut off; blank lines are not paths.
+paths="$(grep -v '^$' || true)"
+if [ -z "$paths" ] ||
+  grep -Eq '^("|content/|tests/fixtures/)' <<<"$paths" ||
+  grep -vEq '\.md$' <<<"$paths"; then
+  echo false
+else
+  echo true
+fi
