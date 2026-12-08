@@ -3,9 +3,9 @@
  * not run, or did not pass at its first and only attempt, in any of the four Playwright
  * projects that run them (plan phase 2, section 11.4: Chromium on a desktop and on a phone,
  * Firefox, WebKit), or if the journeys that ran are not exactly the pinned ones. Reads the
- * JSON reporter's output. The four run in two CI jobs (plan 11.8: a job that passes 15
- * minutes is split; item CI2), so each job names the projects it ran; together they must
- * name all four (tests/ci-skipped-tests.test.ts).
+ * JSON reporter's output. The four run in four CI jobs, one each (plan 11.8: a job that
+ * passes 20 minutes is split; item CI3), so each job names the project it ran; together
+ * they must name all four (tests/ci-skipped-tests.test.ts).
  *
  * The pinned list, scripts/ci/runner-journeys.json, names every runner journey as
  * "file › describe › title". A journey deleted, renamed, moved to another file or filtered

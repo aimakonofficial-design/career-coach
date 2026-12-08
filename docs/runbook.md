@@ -457,12 +457,14 @@ worker reports that Python could not be loaded, and runs no code either.
 Playwright projects that run those files only: Chromium on a desktop and on a Pixel 7
 (`runner-desktop`, `runner-mobile`), Firefox (`runner-firefox`) and WebKit
 (`runner-webkit`); `desktop` and `mobile` run every other journey except the fixture
-server's. In CI there are four jobs that run side by side (plan phase 2, 11.8: a job that
+server's. In CI there are six jobs that run side by side (plan phase 2, 11.8: a job that
 passes 20 minutes on a real run is split, never trimmed, with the owner's approval; item
-CI2; decision 0022): "Playwright desktop (with the fixture server) and Lighthouse"
-(`desktop`, `fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
-`fixture-mobile`), "Playwright runner (Chromium, desktop and mobile)" (`runner-desktop`,
-`runner-mobile`) and "Playwright runner (Firefox and WebKit)". Each makes its own build.
+CI3; decisions 0022 and 0024): "Playwright desktop (with the fixture server)" (`desktop`,
+`fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
+`fixture-mobile`), "Playwright runner (Chromium, desktop) and Lighthouse"
+(`runner-desktop`), "Playwright runner (Chromium, mobile)" (`runner-mobile`), "Playwright
+runner (Firefox)" (`runner-firefox`) and "Playwright runner (WebKit)" (`runner-webkit`).
+Each makes its own build and installs only its own engine.
 After each runner job's run
 `scripts/ci/no-skipped-runner-tests.ts` fails the job if any runner test was skipped, did
 not run, or did not pass at its one attempt while expected to (a retry, `test.fail()` or an
@@ -631,11 +633,13 @@ The journeys accept `_dev`, `_test` or `_ci`; the Lighthouse session only `_test
 
 ## Lighthouse on the lesson and path pages (plan items LH0 and T2c)
 
-After the public pages' run (`lighthouserc.json`), the desktop Playwright job runs
+After the public pages' run (`lighthouserc.json`), the job `e2e-runner-desktop` (the
+runner's Chromium desktop journeys; plan item CI3) runs
 `pnpm exec tsx scripts/ci/lighthouse-lesson.ts`: Lighthouse on Course 1's lesson 2 and, since
 T2c, the path page, signed in, in English and Russian (`lighthouserc.lesson.json`), held to 90
 for performance and accessibility. The learner it makes has no activity, so the path shows
-"Start: Lesson 1" in its box, Phases 0 and 1 open.
+"Start: Lesson 1" in its box, Phases 0 and 1 open. Both Lighthouse steps run there, after
+that job's Playwright run and its check, on the build that run made.
 
 - **What it does.** It refuses to start when something already answers on port 3000 (it
   would be audited instead of the build), removes earlier reports from `.lighthouseci/`, and
