@@ -1,8 +1,9 @@
 name: Content code execution
 
 # The job that runs course code: the Pyodide tests and `pnpm content:validate`
-# with execution. Called by CI when the content, the runner or the validator
-# changed, and by the nightly workflow on main (owner decision, 2026-11-21).
+# with execution. Called by CI on a pull request when the content, the validator,
+# the harness or the code that executes Python changed (scripts/ci/content-exec-needed.sh;
+# decisions 0010 and 0025), and so in the nightly full run on main, which calls CI.
 on:
   workflow_call:
 
