@@ -61,6 +61,7 @@ function teller() {
   const completed: boolean[] = [];
   let stored = 0;
   let changed = 0;
+  let ours = 0;
   const tell: Tell = {
     lesson: (key) => `lesson.${key}`,
     refusal: (code) => `refusal.${typeof code === "string" ? code : "failed"}`,
@@ -68,8 +69,16 @@ function teller() {
     completed: (latest) => completed.push(latest),
     stored: () => (stored += 1),
     changed: () => (changed += 1),
+    ours: () => (ours += 1),
   };
-  return { tell, notes, completed, stored: () => stored, changed: () => changed };
+  return {
+    tell,
+    notes,
+    completed,
+    stored: () => stored,
+    changed: () => changed,
+    ours: () => ours,
+  };
 }
 
 /** Lets every pending promise and timer up to `ms` run. */
@@ -765,19 +774,131 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     expect(calls).toHaveLength(0);
   });
 
-  it("stopped (the device was cleared under the page): nothing kept or saved", async () => {
+  it("stopped (the device was cleared under the page): said at once, nothing kept or sent, a Run's report included (L3b-2a items 2 and 4)", async () => {
     const { request, calls } = fakeFetch([]);
     const { tell, changed } = teller();
     const sync = createLessonSync(BASE, 1, request, "start");
     sync.edit("a", tell);
-    sync.stop();
-    expect(sync.now.stopped).toBe(true);
+    expect(changed()).toBe(1);
+    sync.stop(tell);
+    // The page is told at the moment it stops, so its line shows then, not at the next Run.
+    expect(sync.now.halted).toBe("stopped");
+    expect(changed()).toBe(2);
     sync.edit("ab", tell);
     sync.hide(tell);
     await sync.save(0, "ab", tell);
+    // The same account signed in again elsewhere would record this pass without its code.
+    await sync.report(checks(5, true), 0, tell);
     await settle(SAVE_AFTER_MS);
     expect(calls).toHaveLength(0);
-    expect(changed()).toBe(1);
+    expect(changed()).toBe(2);
+    // Stopped once: a second clearing says nothing more.
+    sync.stop(tell);
+    expect(changed()).toBe(2);
+  });
+
+  it("signed out (a 401): no note of its own; the page says it once, keeps the draft and sends nothing more (L3b-2a item 3)", async () => {
+    const { request, calls } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+    const { tell, changed, notes, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    await sync.save(1, "a", tell);
+    expect(sync.now.halted).toBe("signed_out");
+    expect(notes).toEqual([]);
+    const told = changed();
+    // The draft is still kept on the device: signing in again and reloading brings it back.
+    sync.edit("ab", tell);
+    expect(changed()).toBe(told + 1);
+    sync.hide(tell);
+    await sync.save(2, "ab", tell);
+    await sync.report(checks(5, true), 2, tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+    expect(completed).toEqual([]);
+  });
+
+  it("a 401 on a report stops the saves too", async () => {
+    const { request, calls } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    await sync.report(checks(5, true), 0, tell);
+    expect([sync.now.halted, notes]).toEqual(["signed_out", []]);
+    await sync.save(1, "x", tell);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("ours: told once, at the first answer that proves the session is this page's user", async () => {
+    const { request } = fakeFetch([
+      { status: 403, body: { error: "forbidden_origin" } },
+      { status: 200, body: { version: 1 } },
+      { status: 200, body: { status: "attempted" } },
+      { status: 200, body: { version: 2 } },
+    ]);
+    const { tell, ours } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    await sync.save(1, "a", tell);
+    expect(ours()).toBe(0);
+    await sync.save(1, "b", tell);
+    expect(ours()).toBe(1);
+    await sync.report(checks(5, false), 1, tell);
+    await sync.save(2, "c", tell);
+    expect(ours()).toBe(1);
+  });
+
+  it("a report's 200 is ours too", async () => {
+    const { request } = fakeFetch([{ status: 200, body: { status: "attempted" } }]);
+    const { tell, ours } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    await sync.report(checks(5, false), 1, tell);
+    expect(ours()).toBe(1);
+  });
+});
+
+describe("this page's draft removed by another page (security SF5 on #171)", () => {
+  const otherUser = { status: 403, body: { error: "other_user" } };
+
+  it("with unsaved text: written back at once and saved at once, so the server says whose session it is", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { version: 1 } }]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("typed", tell);
+    const told = changed();
+    await sync.heard(tell);
+    expect(changed()).toBeGreaterThan(told);
+    expect(calls.map((call) => call.payload.code)).toEqual(["typed"]);
+    expect(sync.now.halted).toBeNull();
+  });
+
+  it("with nothing unsaved: nothing to write back, nothing sent", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    await sync.heard(tell);
+    await settle(SAVE_AFTER_MS);
+    expect([calls.length, changed()]).toEqual([0, 0]);
+  });
+
+  it("no loop: once its save is refused as another user's, the page stops, and a later removal is neither written back nor answered", async () => {
+    const { request, calls } = fakeFetch([otherUser]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("typed", tell);
+    await sync.heard(tell);
+    expect(sync.now.halted).toBe("other_user");
+    const told = changed();
+    for (let i = 0; i < 3; i += 1) await sync.heard(tell);
+    await settle(SAVE_AFTER_MS);
+    expect([calls.length, changed()]).toEqual([1, told]);
+  });
+
+  it("a stopped page writes nothing back", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("typed", tell);
+    sync.stop(tell);
+    const told = changed();
+    await sync.heard(tell);
+    expect([calls.length, changed()]).toEqual([0, told]);
   });
 });
 
@@ -803,7 +924,7 @@ describe("the page's user tag and another user's session (issue #166)", () => {
     const sync = createLessonSync(BASE, 0, request, "start", TAG);
     sync.edit("a", tell);
     await settle(SAVE_AFTER_MS);
-    expect(sync.now).toMatchObject({ foreign: true, stopped: true });
+    expect(sync.now.halted).toBe("other_user");
     expect(notes).toEqual([]);
     const told = changed();
     sync.edit("ab", tell);
@@ -823,7 +944,7 @@ describe("the page's user tag and another user's session (issue #166)", () => {
       () => {},
     );
     await sync.report(checks(5, true), 1, tell);
-    expect([completed, notes, sync.now.foreign]).toEqual([[], [], true]);
+    expect([completed, notes, sync.now.halted]).toEqual([[], [], "other_user"]);
     await sync.save(1, "x", tell);
     expect(calls).toHaveLength(1);
   });
@@ -839,21 +960,21 @@ describe("the page's user tag and another user's session (issue #166)", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("a page stopped only by a storage event still sends its next report, so the server's answer says why (reviewer M1 on #171)", async () => {
-    const { request, calls } = fakeFetch([otherUser]);
-    const { tell, changed } = teller();
-    const sync = createLessonSync(BASE, 0, request, "start", TAG);
-    sync.stop();
-    sync.edit("a", tell);
-    await settle(SAVE_AFTER_MS);
-    expect(calls).toHaveLength(0);
-    await sync.report(checks(5, true), 0, tell);
-    expect(calls.map((call) => call.url)).toEqual([`${BASE}/run`]);
-    expect(sync.now.foreign).toBe(true);
-    expect(changed()).toBe(1);
-    await sync.report(checks(5, true), 0, tell);
-    expect(calls).toHaveLength(1);
-  });
+  for (const [first, second] of [
+    [{ status: 401, body: { error: "signed_out" } }, otherUser],
+    [otherUser, { status: 401, body: { error: "signed_out" } }],
+  ]) {
+    it(`a save and a report on their way, answered ${first!.status} then ${second!.status}: one line, other_user's (they never stack)`, async () => {
+      const { request, calls } = fakeFetch([first!, second!]);
+      const { tell } = teller();
+      const sync = createLessonSync(BASE, 0, request, "start", TAG);
+      const saved = sync.save(1, "a", tell);
+      const reported = sync.report(checks(5, true), 1, tell);
+      await Promise.all([saved, reported]);
+      expect(calls).toHaveLength(2);
+      expect(sync.now.halted).toBe("other_user");
+    });
+  }
 
   it("the texts sent without an answer are capped at MINE, the newest kept", async () => {
     const { request } = fakeFetch(Array.from({ length: MINE + 5 }, () => "reject" as const));

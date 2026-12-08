@@ -21,9 +21,16 @@ export type Tell = {
   completed: (latest: boolean) => void;
   /** The server confirmed a save or recorded a pass: pages cached before it are out of date. */
   stored: () => void;
-  /** What this device keeps of the lesson, or the newer code waiting for a choice, changed. */
+  /** What this device keeps of the lesson, the newer code waiting for a choice, or `halted`. */
   changed: () => void;
+  /** Once, at the first answer that shows the session is this page's user (security SF5). */
+  ours: () => void;
 };
+/**
+ * Why the page stopped saving: the device was cleared by a sign-out in another tab; the server
+ * said the session is gone (401) or another user's (`other_user`).
+ */
+export type Halt = "stopped" | "signed_out" | "other_user";
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
@@ -53,19 +60,31 @@ export function createLessonSync(
   let passed = false;
   let stored = false;
   let storedHere = false;
-  let stopped = false;
-  /** The server said the session is another user's: this page writes nothing more. */
-  let foreign = false;
+  /** Set once a page stops: nothing is sent after it (L3b-2a). */
+  let halted: Halt | null = null;
+  let ours = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // After a 401 the draft is still kept: signing in again and reloading brings it back.
   const changed = (tell: Tell) => {
-    if (!gone && !stopped) tell.changed();
+    if (!gone && (halted === null || halted === "signed_out")) tell.changed();
   };
-  const refusedAs = (answer: Sent, tell: Tell) => {
-    if (typeof answer === "string" || answer.body.error !== "other_user") return false;
-    foreign = stopped = true;
+  /** Only other_user replaces another reason: the two lines never stack. */
+  const halt = (why: Halt, tell: Tell) => {
+    if (halted !== null && (halted === why || why !== "other_user")) return;
+    halted = why;
     clearTimeout(timer);
     if (!gone) tell.changed();
-    return true;
+  };
+  /** True when the answer stopped the page. */
+  const refusedAs = (answer: Sent, tell: Tell) => {
+    if (typeof answer === "string") return false;
+    if (answer.ok && !ours) {
+      ours = true;
+      tell.ours();
+    }
+    const why = answer.body.error;
+    if (why === "other_user" || why === "signed_out") halt(why, tell);
+    return why === "other_user" || why === "signed_out";
   };
   const kept = (tell: Tell) => {
     stored = storedHere = true;
@@ -84,7 +103,7 @@ export function createLessonSync(
       gone = value;
     },
     get now() {
-      return { text: typed, conflict, stopped, foreign };
+      return { text: typed, conflict, halted };
     },
     /** The page opens with its render and this device's draft (`reconcile`). */
     open(opening: Opening) {
@@ -100,7 +119,7 @@ export function createLessonSync(
       changed(tell);
       clearTimeout(timer);
       timer = undefined;
-      if (typed !== confirmed && !conflict && !stopped)
+      if (typed !== confirmed && !conflict && !halted)
         timer = setTimeout(() => void sync.save(-1, typed, tell), SAVE_AFTER_MS);
     },
     hide(tell: Tell) {
@@ -127,10 +146,19 @@ export function createLessonSync(
       gone = true;
       if (storedHere) tell.stored();
     },
-    /** This device was cleared (sign-out in another tab): nothing more is kept or saved. */
-    stop() {
-      stopped = true;
-      clearTimeout(timer);
+    /** This device was cleared (sign-out in another tab): nothing more is kept or sent. */
+    stop(tell: Tell) {
+      halt("stopped", tell);
+    },
+    /**
+     * Another page removed this page's draft (security SF5 on #171): unsaved text is written
+     * back and saved at once, so the server says whose session it is; after other_user the
+     * page stops and removes its draft itself, so this does not go on.
+     */
+    heard(tell: Tell) {
+      if (halted || typed === confirmed) return saving;
+      changed(tell);
+      return sync.save(-1, typed, tell);
     },
 
     /** A note for the Run `id`, shown only while it is the latest. */
@@ -195,7 +223,7 @@ export function createLessonSync(
       clearTimeout(timer);
       timer = undefined;
       saving = saving.then(async () => {
-        if (conflict || stopped) return;
+        if (conflict || halted) return;
         // Each text kept once from when it is sent: the server may store any of them (L3).
         // At most the last MINE texts: a long time offline must not fill the device.
         if (!unconfirmed.includes(text)) unconfirmed = [...unconfirmed, text].slice(-MINE);
@@ -245,10 +273,9 @@ export function createLessonSync(
      */
     async report(outcome: Outcome, id: number, tell: Tell) {
       const sent = runReport(outcome);
-      // After other_user nothing more goes out. A page stopped only by a storage event (a
-      // sign-out, or another user's lesson page, in another tab) still reports, so that the
-      // server's answer says why (reviewer M1 on #171).
-      if (!sent || foreign) return;
+      // A stopped page sends nothing: after a sign-out elsewhere, the same account signed in
+      // again would record a pass without its code (L3b-2a; its line says why at once).
+      if (!sent || halted) return;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
       const recorded =

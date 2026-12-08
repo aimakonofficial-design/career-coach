@@ -111,14 +111,17 @@ export function removeOthers(storage: Storage, user: string) {
 
 /** At sign-out: removes everything this site keeps on the device, in both storages. */
 export function clearDevice() {
+  // Told first: a tab must hear the clearing before its draft goes, or it would write the
+  // draft back as one removed by another user's page (L3b-2a).
+  const storage = deviceStorage();
+  const told = storage !== null && write(storage, CLEARED, Date.now());
   for (const name of ["localStorage", "sessionStorage"] as const) {
     try {
-      const storage = window[name];
-      for (const key of siteKeys(storage)) storage.removeItem(key);
+      const each = window[name];
+      for (const key of siteKeys(each)) if (key !== CLEARED) each.removeItem(key);
     } catch {
       // Switched off: nothing is kept there.
     }
   }
-  const storage = deviceStorage();
-  if (storage && write(storage, CLEARED, Date.now())) storage.removeItem(CLEARED);
+  if (told) storage.removeItem(CLEARED);
 }
