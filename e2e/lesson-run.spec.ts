@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { grant, signIn, testEmail } from "./helpers";
+import { grant, signIn, testEmail, userTagOf } from "./helpers";
 
 // Plan for Phase 2, item L1 (sections 7.1, 7.2 and 8): the lesson's editor, Run, console,
 // verdict and completion, on Course 1 as it is, on a desktop and on a phone.
@@ -568,7 +568,14 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
       status: "started",
       last_run: { passed: false, total: null, failedCheck: null },
     });
-    expect(JSON.parse(reports[0]!)).toEqual({ passed: false, total: null, failedCheck: null });
+    // With the page's user tag (issue #166), and nothing else.
+    const user = await userTagOf(email);
+    expect(JSON.parse(reports[0]!)).toEqual({
+      passed: false,
+      total: null,
+      failedCheck: null,
+      user,
+    });
     await run(page, WRONG);
     await run(page, RIGHT);
     await expect.poll(async () => (await progressRow(email, 2))?.status).toBe("completed");
@@ -576,10 +583,12 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     expect(row.attempts).toBe(3);
     expect(row.first_run_at!.getTime()).toBeLessThanOrEqual(row.completed_at!.getTime());
     expect(reports).toHaveLength(3);
-    // Each report is exactly the three fields, of their types: nothing of the code or errors.
+    // Each report is exactly the three fields, of their types, and the page's user tag:
+    // nothing of the code or errors.
     for (const sent of reports) {
       const body = JSON.parse(sent) as Record<string, unknown>;
-      expect(Object.keys(body).sort()).toEqual(["failedCheck", "passed", "total"]);
+      expect(Object.keys(body).sort()).toEqual(["failedCheck", "passed", "total", "user"]);
+      expect(body.user).toBe(user);
       expect(typeof body.passed).toBe("boolean");
       expect(body.total === null || Number.isInteger(body.total)).toBe(true);
       expect(body.failedCheck === null || Number.isInteger(body.failedCheck)).toBe(true);
