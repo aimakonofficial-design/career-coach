@@ -108,7 +108,7 @@ const row = (courseId: string, n: number, status: ResumeRow["status"], minute: n
   courseId,
   n,
   status,
-  updatedAt: at(minute),
+  activityAt: at(minute),
 });
 
 describe("pathState: the order of reads (ruling on #160, section 4)", () => {

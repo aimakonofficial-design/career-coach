@@ -51,7 +51,11 @@ The owner's words:
   "Playwright runner (WebKit)". The owner holds those settings.
 - `CLAUDE.md` still says "three jobs" in two places. It is the owner's file; the proposed
   wording goes to him with CI3's pull request, and it is not edited until he approves.
-- The activity rule is built by its own plan item, ACT1 (resume rule 1, plan 7.0; section
-  4.4), not by CI3. Its consequences are recorded there when it is built.
-- Issue #167's fix, and its follow-ups, go with the next pull request that touches those files.
-  CI3 does not touch them: the Lighthouse step it moves keeps its name byte for byte.
+- The activity rule is built by its own plan item, ACT1 (#169), not by CI3: the column
+  `lesson_progress.activity_at`, set by a Run's report, a reading and a save to a lesson that
+  is not completed, orders the resume rule and the course page (plan 7.0, resume rule 1; "As
+  built (ACT1)" in section 4.4).
+- Issue #167's fix and its follow-ups go with the next pull request that touches those files.
+  ACT1 (#169) took the title wait, the centred wrapped labels and the journey for the next
+  course already started. CI3 does not rename the Lighthouse step #167 mentions: the step moves
+  byte for byte.

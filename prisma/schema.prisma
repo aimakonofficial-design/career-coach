@@ -178,7 +178,9 @@ enum LessonStatus {
 // is self-reported by the learner's browser: never the basis for anything shown as verified.
 // `last_run` is { passed, total, failedCheck, at }; `total` is null when the run did not
 // reach the checks. The CHECK constraints are in the
-// migration (Prisma does not model them).
+// migration (Prisma does not model them). `activity_at` is the learner's last activity in the
+// lesson (a Run's report, a reading, a save to a lesson that is not completed; item ACT1), which
+// orders a learner's place; `updated_at` is any change, a draft in a completed lesson included.
 model LessonProgress {
   id          String       @id @default(cuid())
   userId      String       @map("user_id")
@@ -194,11 +196,12 @@ model LessonProgress {
   completedAt DateTime?    @map("completed_at")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
+  activityAt  DateTime     @default(now()) @map("activity_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, courseId, screenIndex])
-  @@index([userId, updatedAt(sort: Desc)])
+  @@index([userId, activityAt(sort: Desc)])
   @@map("lesson_progress")
 }
 

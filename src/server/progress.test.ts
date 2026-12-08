@@ -147,7 +147,7 @@ describe("courseProgress: marks, counts, done and Continue on the course page", 
     status: LessonRow["status"],
     minute: number,
     needsRecheck = false,
-  ): LessonRow => ({ n, status, needsRecheck, updatedAt: at(minute) });
+  ): LessonRow => ({ n, status, needsRecheck, activityAt: at(minute) });
 
   it("before any row: every lesson is new, 0 done, and Continue leads to the first lesson", () => {
     expect(courseProgress(lessons, [], false)).toEqual({
@@ -220,6 +220,23 @@ describe("courseProgress: marks, counts, done and Continue on the course page", 
   it("Continue: a re-check still counts as completed, so it is not where Continue leads", () => {
     const rows = [row(1, "completed", 1, true), row(2, "completed", 2, true)];
     expect(courseProgress(lessons, rows, false).next).toBe(3);
+  });
+
+  it("Continue follows activity, not the row's last change (item ACT1; the owner, 2026-12-08)", () => {
+    // Lessons 2 and 3 completed, lesson 7 typed in and never run: a draft saved to completed
+    // lesson 2 afterwards is not activity, so lesson 2 keeps its older time and Continue is 7.
+    const seven = [1, 2, 3, 4, 5, 6, 7, 8];
+    const typed = [row(2, "completed", 1), row(3, "completed", 2), row(7, "started", 5)];
+    expect(courseProgress(seven, typed, false).next).toBe(7);
+    // A Run of lesson 2 is: it is the newest, so the first lesson after it not completed.
+    const ran = [row(2, "completed", 9), row(3, "completed", 2), row(7, "started", 5)];
+    expect(courseProgress(seven, ran, false).next).toBe(4);
+  });
+
+  it("a lesson row carries `activityAt` and no `updatedAt` (item ACT1)", () => {
+    // @ts-expect-error the readers answer activity, never the row's last change
+    const old: LessonRow = { n: 1, status: "started", needsRecheck: false, updatedAt: at(1) };
+    expect(old).toBeDefined();
   });
 
   it("Continue: of two rows with the same time, the later lesson counts as the last one", () => {

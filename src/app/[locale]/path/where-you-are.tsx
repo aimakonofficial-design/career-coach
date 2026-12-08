@@ -89,7 +89,7 @@ export async function WhereYouAre({
           )}
         >
           {/* One element, so the label wraps as one line of text (as on the course page). */}
-          <span>{action.label}</span>
+          <span className="text-center">{action.label}</span>
         </Link>
       ) : null}
     </section>
