@@ -824,6 +824,38 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     }
   });
 
+  it("every guarded write to a lesson row names the page's user tag (issue #166; security SF2 on #171)", () => {
+    // Every method of the repository is a write or a read, so a new write cannot slip past.
+    const WRITES = ["markRead", "recordRun", "saveCode"];
+    const READS = ["completedCounts", "forCourse", "forCourses", "get", "latest"];
+    const repo = readFileSync(path.join(server, "repositories/lesson-progress.ts"), "utf8");
+    const methods = [...repo.matchAll(/^ {4}async ([a-zA-Z]+)\(/gm)].map((found) => found[1]);
+    expect(methods.sort()).toEqual([...WRITES, ...READS].sort());
+    const write = new RegExp(`lessonProgress\\.(${WRITES.join("|")})\\(`);
+    /** The guard() calls of a file that write a lesson row: each with or without userTag. */
+    const writers = (source: string) =>
+      source
+        .split(/\bguard\(/)
+        .slice(1)
+        .filter((call) => write.test(call))
+        .map((call) => /\buserTag\s*:/.test(call));
+    const production = sources(src)
+      .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
+      .filter(({ name }) => !/\.test\.tsx?$/.test(name) && name !== "server/guard.ts");
+    const found = production.filter(({ source }) => writers(source).length > 0);
+    expect(found.map(({ name }) => name).sort()).toEqual([
+      "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
+      "app/api/courses/[courseId]/lessons/[n]/run/route.ts",
+      "server/actions/lesson.ts",
+    ]);
+    for (const { name, source } of found) expect(writers(source), name).not.toContain(false);
+    // The mutation: the same action without its userTag is caught.
+    const lesson = found.find(({ name }) => name === "server/actions/lesson.ts")!.source;
+    const without = lesson.replace(/\n\s*userTag: \(input\) => input\.user,/, "");
+    expect(without).not.toBe(lesson);
+    expect(writers(without)).toContain(false);
+  });
+
   it("only these modules import the database client, and none passes it on (condition N1 on item A1)", () => {
     const files = sources(src)
       .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))

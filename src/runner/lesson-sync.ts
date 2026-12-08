@@ -245,7 +245,8 @@ export function createLessonSync(
      */
     async report(outcome: Outcome, id: number, tell: Tell) {
       const sent = runReport(outcome);
-      if (!sent) return;
+      // A stopped page (another user's session, or the device cleared) sends nothing.
+      if (!sent || stopped) return;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
       const recorded =

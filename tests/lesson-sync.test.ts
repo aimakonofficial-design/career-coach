@@ -828,6 +828,22 @@ describe("the page's user tag and another user's session (issue #166)", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("a stopped page sends no report: after other_user, and after a sign-out elsewhere (security SF1 on #171)", async () => {
+    const { request, calls } = fakeFetch([otherUser]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start", TAG);
+    sync.edit("a", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+    await sync.report(checks(5, true), 0, tell);
+    expect(calls).toHaveLength(1);
+    const cleared = fakeFetch([]);
+    const other = createLessonSync(BASE, 0, cleared.request, "start", TAG);
+    other.stop();
+    await other.report(checks(5, false), 0, tell);
+    expect(cleared.calls).toHaveLength(0);
+  });
+
   it("the texts sent without an answer are capped at MINE, the newest kept", async () => {
     const { request } = fakeFetch(Array.from({ length: MINE + 5 }, () => "reject" as const));
     const { tell } = teller();
