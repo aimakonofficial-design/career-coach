@@ -14,17 +14,24 @@ On 7 December CI used 3,366 job-minutes in 43 runs. Thirteen of those were full 
 
 The owner's words:
 
-> "1. Spend, approved changes to when gates run (what each gate checks stays the same):
+> "1\. Spend, approved changes to when gates run (what each gate checks stays the same):
+>
 > a. No full CI run on main after a merge. A pull request merges only when the latest main is
 > merged into it and CI is green on that exact commit. The nightly full run on main stays, and
 > a failure there is a hard stop.
+>
 > b. Course-code job: trigger only on content/, the validator, the harness and the code that
 > executes Python. A change to journey pin lists or other files under scripts/ci/ does not
 > trigger it. Propose the exact path list and wait for my yes before merging.
+>
 > c. A pull request that changes only .md files runs format, lint and the content rules, not
 > Playwright, Lighthouse or course code.
+>
 > d. Cancel a run when a newer commit is pushed to the same pull request.
-> Build a to d as one small CI pull request with the usual reviews, security included. 2. The hold is lifted once #171 merges. Push the CLAUDE.md change together with the CI pull
+>
+> Build a to d as one small CI pull request with the usual reviews, security included.
+>
+> 2\. The hold is lifted once #171 merges. Push the CLAUDE.md change together with the CI pull
 > request above, not on its own."
 
 ## Consequences
