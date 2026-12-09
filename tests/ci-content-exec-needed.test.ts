@@ -9,10 +9,10 @@ const needed = (...files: string[]) => {
   return result.stdout.trim();
 };
 
-// Plan item CI4 (the owner's decision 1b of 2026-12-08, decision 0025): the job runs for the
-// content, the validator, the harness and the code that executes Python, and for nothing
-// else. The list awaits the owner's yes (question 2); it lives in one place,
-// scripts/ci/content-exec-needed.sh.
+// Plan item CI4 (the owner's decisions 1b of 2026-12-08 and 2026-12-09, decision 0025): the
+// job runs for a path only if its own commands execute or import it, or read it as the
+// content they check. The list lives in one place, scripts/ci/content-exec-needed.sh;
+// tests/ci-content-exec-graph.test.ts proves it against the job's import graph.
 describe("does a change need the job that runs course code?", () => {
   it.each([
     // 1. content, and its schemas
@@ -22,23 +22,31 @@ describe("does a change need the job that runs course code?", () => {
     // 2. the fixture content the job validates and the Pyodide tests copy
     ["tests/fixtures/content/courses/w01-fixture-course/quiz.en.json"],
     ["tests/fixtures/content/e2e/courses/w02-fixture-second/screens.ru.json"],
-    // 3. the validator and the code that executes Python
+    // 3. the validator and the code that executes Python, file by file
+    ["scripts/content/validate.ts"],
+    ["scripts/content/discover.ts"],
+    ["scripts/content/report.ts"],
+    ["scripts/content/link-status.ts"],
     ["scripts/content/pyodide-pool.ts"],
     ["scripts/content/execute.ts"],
     ["scripts/content/pyodide-worker.mjs"],
+    ["scripts/content/python-parse.ts"],
+    ["scripts/content/assert-scan-worker.mjs"],
     ["scripts/content/verify-wheels.ts"],
-    // 4. the validator's rules and the harness
+    // 4. the validator's rules and the harness, file by file, and every rule
     ["src/content/py-harness.ts"],
+    ["src/content/types.ts"],
+    ["src/content/schema-validator.ts"],
     ["src/content/rules/quiz.ts"],
+    ["src/content/rules/a-new-rule.ts"],
     // 5. the validator reads the list of locales from here
     ["src/i18n/locales.ts"],
-    // 6. what `pnpm test:content` runs: any Pyodide test, its one helper, the stub it aliases
+    // 6. what `pnpm test:content` runs: any Pyodide test and its one helper
     ["tests/content-execute.pyodide.test.ts"],
     ["tests/pyodide-pool.pyodide.test.ts"],
     ["tests/anything.pyodide.test.ts"],
     ["tests/sub/folder/x.pyodide.test.ts"],
     ["tests/py-harness-session.ts"],
-    ["tests/stubs/server-only.ts"],
     // 7. how those tests and the validator are compiled and resolved
     ["vitest.pyodide.config.mts"],
     ["tsconfig.json"],
@@ -46,6 +54,8 @@ describe("does a change need the job that runs course code?", () => {
     ["package.json"],
     ["pnpm-lock.yaml"],
     ["pnpm-workspace.yaml"],
+    // 8b. `pnpm install` runs `prisma generate`, which executes this file
+    ["prisma.config.ts"],
     // 9. the job's own steps
     [".github/workflows/content-exec.yml"],
   ])("yes for %s", (file) => {
@@ -69,6 +79,21 @@ describe("does a change need the job that runs course code?", () => {
     ["scripts/pyodide/core-files.json"],
     ["public/robots.txt"],
     ["patches/x.patch"],
+    // Nothing the job runs imports these (2026-12-09 trace).
+    ["tests/stubs/server-only.ts"],
+    ["scripts/content/build.ts"],
+    ["scripts/content/check-urls.ts"],
+    ["scripts/content/kept-ids.ts"],
+    ["scripts/content/out-dir.ts"],
+    ["scripts/content/a-new-script.ts"],
+    ["src/content/compile.ts"],
+    ["src/content/compiled.ts"],
+    ["src/content/deliverable-id.ts"],
+    ["src/content/fallback.ts"],
+    ["src/content/fingerprint.ts"],
+    ["src/content/sanitize.ts"],
+    ["src/content/types.ts.bak"],
+    ["prisma/schema.prisma"],
   ])("no for %s", (file) => {
     expect(needed(file)).toBe("false");
     expect(needed("README.md", file, "src/app/[locale]/page.tsx")).toBe("false");
