@@ -626,7 +626,7 @@ describe("stored: once per Run when the server stored anything, again on leaving
   });
 
   it("a pass recorded after the page has gone is kept on the device, so Back shows it (reviewer M1 on #174)", async () => {
-    let answer = (_: Response) => {};
+    let answer: (response: Response) => void = () => {};
     const request = vi.fn(() => new Promise<Response>((done) => (answer = done)));
     const { tell, changed, refreshed, completed } = teller();
     const sync = createLessonSync(BASE, 0, request);
@@ -642,7 +642,7 @@ describe("stored: once per Run when the server stored anything, again on leaving
   });
 
   it("not after a halt: a page stopped before the pass's answer keeps nothing more", async () => {
-    let answer = (_: Response) => {};
+    let answer: (response: Response) => void = () => {};
     const request = vi.fn(() => new Promise<Response>((done) => (answer = done)));
     const { tell, changed } = teller();
     const sync = createLessonSync(BASE, 0, request);
