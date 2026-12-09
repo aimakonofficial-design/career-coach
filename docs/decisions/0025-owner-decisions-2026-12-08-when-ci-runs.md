@@ -1,7 +1,7 @@
 # 0025: Owner decisions of 2026-12-08: when the CI gates run
 
-Date: 2026-12-08. Status: decided by the owner; three points of how it is built await his
-answers (below). Recorded with plan item CI4. Amends decision 0010, items 2 and 4.
+Date: 2026-12-08; the owner's answers of 2026-12-09 are under "Answers". Status: decided by the
+owner. Recorded with plan item CI4. Amends decision 0010, items 2 and 4.
 
 ## Context
 
@@ -44,9 +44,8 @@ it (`workflow_call`), not on a push.
   whole of `ci.yml`, course code included, once; its own course-code call is gone. A failure
   opens or updates the issue "nightly: the full run failed on main", from a separate job that
   checks nothing out and can only write issues. That issue is a hard stop.
-  **Awaiting the owner (question 1):** the nightly's spend, about 80 job-minutes a night more
-  than before, every night. If he says no, the nightly goes back to calling the course-code
-  workflow only, one line in `content-nightly.yml`.
+  The owner approved its spend, about 80 job-minutes a night more than before, on 2026-12-09
+  (answer 1a).
 - On the nightly the event is `schedule`, so "What needs to run?" answers "everything" and the
   secrets scan reads `main`'s history at the tested commit (`MAIN_SHA`); a `push` event is
   now refused by the scan as unknown.
@@ -83,30 +82,51 @@ it (`workflow_call`), not on a push.
   a cache. Slower, not wrong.
 
 **(b) The course-code trigger** (`scripts/ci/content-exec-needed.sh`, the one place it is
-listed). It runs for: `content/`; `tests/fixtures/content/`; `scripts/content/`;
-`src/content/`; `src/i18n/locales.ts`; `tests/**/*.pyodide.test.ts`,
-`tests/py-harness-session.ts` and `tests/stubs/`; `vitest.pyodide.config.mts` and
-`tsconfig.json`; `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`;
-`.github/workflows/content-exec.yml`. Not for `scripts/ci/`, `ci.yml`, `content-nightly.yml`,
-the content unit tests (`tests/content-*.test.ts`, `tests/py-harness.test.ts`,
-`tests/verify-wheels.test.ts`), `src/runner/`, `scripts/pyodide/`, `public/` or `patches/`;
-the job runs none of those files, and the nightly runs it on everything. A patch under
-`patches/` cannot change alone: the lock file records each patch file's SHA-256, and a frozen
-install refuses a patch that does not match it (checked on a scratch copy), so a patch always
-arrives with a lock-file change, which starts the job. **Awaiting the owner (question 2):** his
-yes to this list; nothing merges before it.
+listed). By the owner's answer 1b of 2026-12-09, a path is listed only if the job's own commands
+execute or import it, or check it as content. What they execute and import was traced from the
+job's steps through TypeScript's own resolver, and `tests/ci-content-exec-graph.test.ts` keeps
+it so: it fails when the list misses a file they reach or names a tracked file they do not.
+The list:
+
+- the content they check: `content/`, `tests/fixtures/content/`;
+- the validator and the code that executes Python: `scripts/content/` `validate.ts`,
+  `discover.ts`, `report.ts`, `link-status.ts`, `execute.ts`, `pyodide-pool.ts`,
+  `python-parse.ts`, `verify-wheels.ts`, `pyodide-worker.mjs`, `assert-scan-worker.mjs`;
+- the rules and the harness: `src/content/rules/`, and `src/content/` `assert-placement.ts`,
+  `findings.ts`, `host-list.ts`, `html-rules.ts`, `html-scan.ts`, `json.ts`, `link-check.ts`,
+  `link-status.ts`, `links.ts`, `py-harness.ts`, `python.ts`, `schema-validator.ts`,
+  `test-messages.ts`, `tree.ts`, `types.ts`, `words.ts`; `src/i18n/locales.ts`;
+- the harness's tests: `tests/**/*.pyodide.test.ts`, `tests/py-harness-session.ts`;
+- how they are compiled and resolved: `vitest.pyodide.config.mts`, `tsconfig.json`;
+- the packages: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and
+  `prisma.config.ts`, which the install's postinstall (`prisma generate`) executes;
+- the job's own steps: `.github/workflows/content-exec.yml`.
+
+Against the list the owner was shown on 2026-12-08, the trace removed `tests/stubs/` (the
+configuration aliases the stub, nothing imports it) and the files of `scripts/content/` and
+`src/content/` that nothing the job runs reaches (`build.ts`, `check-urls.ts`, `kept-ids.ts`,
+`out-dir.ts`; `compile.ts`, `compiled.ts`, `deliverable-id.ts`, `fallback.ts`,
+`fingerprint.ts`, `sanitize.ts`), and added `prisma.config.ts`. Nothing under `src/runner/` is
+reached, so none of it is listed. Packages under `node_modules` are not followed: the manifest
+and the lock file stand for them. An `import()` of anything but a literal fails the test.
+`prisma/schema.prisma` is read by `prisma generate` but neither executed nor imported, so it is
+out. Not listed either: `scripts/ci/`, `ci.yml`, `content-nightly.yml`, the content unit tests
+(`tests/content-*.test.ts`, `tests/py-harness.test.ts`, `tests/verify-wheels.test.ts`),
+`scripts/pyodide/`, `public/`, `patches/`; the nightly runs the job on everything. A patch
+under `patches/` cannot change alone: the lock file records each patch file's SHA-256, and a
+frozen install refuses a patch that does not match it (checked on a scratch copy), so a patch
+always arrives with a lock-file change, which starts the job.
 
 **(c) Pull requests that change only `.md` files.** "Docs only" is true only when every
 changed path (renames as two paths) ends in `.md`, none is quoted by git, and none is under
 `content/` or `tests/fixtures/`; in every other case, a failed comparison included, every job
 runs (`scripts/ci/docs-only.sh`, `scripts/ci/changes.sh`). Such a pull request skips the six
 Playwright jobs (Lighthouse is inside one), the migrations job and course code. It still runs
-typecheck, lint and format, the content rules, the unit tests and the secrets scan.
-**Awaiting the owner (question 3):** the unit tests and the secrets scan are kept because an
-`.md` change can fail them (a unit test reads `docs/business/design/tokens.md`; gitleaks reads
-documents), and migrations are skipped. If he wants exactly "format, lint and the content
-rules", the two lines `needs: changes` and `if: needs.changes.outputs.full != 'false'` go on
-`unit` and `security` too.
+typecheck, lint and format, the content rules, the unit tests and the secrets scan, as the
+owner confirmed on 2026-12-09 (answer 1c). He did not name the migrations job; skipping it for
+a docs-only pull request is the architect's ruling's reading of his list, and he can overrule
+it (the two lines `needs: changes` and `if: needs.changes.outputs.full != 'false'` come off
+`migrations`).
 
 **(d) Cancel on a newer push** was already in place (`cancel-in-progress` for pull requests,
 grouped by the pull request's ref); it is now pinned by the gate test. The nightly's call is
@@ -130,23 +150,24 @@ the workflows themselves", and "a pull request or a push to `main`" becomes "a p
 item 4 (the merge rule gains "with the latest `main` merged in, checked by
 `scripts/ci/merge-ready.sh`").
 
-**`CLAUDE.md`.** Its two six-jobs sentences, approved by the owner, go with this pull request.
-Four more sentences become untrue; the wording below is **proposed, not applied**, and awaits
-the owner (question 4):
+**`CLAUDE.md`.** Its two six-jobs sentences and the four sentences below go with this pull
+request; the owner approved the four on 2026-12-09 (answer 1d), on condition that the reviewer
+confirms each describes the built behaviour and the file stays under 150 lines (149). Applied
+as the ruling worded them:
 
-1. Autonomy: "Squash-merge once CI is green and both agents have signed off on the final
-   commit." Proposed: "Squash-merge once the latest `main` is merged into the branch, CI is
-   green on that exact commit and both agents have signed off on it
-   (`scripts/ci/merge-ready.sh`; `docs/decisions/0025`)."
+1. Autonomy: "Squash-merge once the latest `main` is merged into the branch, CI is green on that
+   exact commit and both agents have signed off on it (`scripts/ci/merge-ready.sh`;
+   `docs/decisions/0025`)."
 2. CI gates, after "Do not propose relaxing a gate to move faster.": "CI runs on pull requests
    and nightly on `main`, not on a push to `main`. A pull request that changes only `.md` files
    outside `content/` runs typecheck, lint, format, the content rules, the unit tests and the
-   secrets scan, not Playwright, Lighthouse, migrations or course code."
+   secrets scan, not Playwright, Lighthouse, migrations or course code." (Built, `.md` files
+   under `tests/fixtures/` also make every job run; the sentence does not say so.)
 3. CI gates: "course code (`pnpm content:validate`, `pnpm test:content`) when content, the
-   runner or the validator change, and nightly on `main` (`docs/decisions/0010`)" becomes
-   "course code (`pnpm content:validate`, `pnpm test:content`) when content, the validator, the
-   harness or the code that runs Python change, and in the nightly full run on `main`
-   (`docs/decisions/0010`, `0025`)".
+   validator, the harness or the code that runs Python change, and in the nightly full run on
+   `main` (`docs/decisions/0010`, `0025`)". Unchanged from the approved wording: it says when
+   the job runs, and the list in (b) is what those four words cover, with the packages and
+   configuration they are built from.
 4. Stop and ask the owner, added to the list: "a failed nightly run on `main`".
 
 **Not verified:** how GitHub treats `ci.yml`'s own `concurrency:` when it is called (GitHub's
@@ -158,5 +179,22 @@ it is reported, not started by hand.
 
 ## Answers
 
-Questions 1 to 4, and question 5 (if checks are ever required by name, a skipped job counts
-as passed), are with the owner. His answers are recorded here with their date.
+The owner, 2026-12-09, verbatim:
+
+> "1\. #172:
+>
+> a. Nightly full run on main: yes. A failure there is a hard stop.
+>
+> b. Course-code paths: include a path only if the course-code job's own commands execute or
+> import it. src/runner/ stays out unless that job's tests import from it; if they do, include
+> only those files. Add a test that fails when the job imports something outside the list. Put
+> the final list in the status note.
+>
+> c. Docs-only pull requests keep unit tests and the security scan, plus format, lint and the
+> content rules. No Playwright, Lighthouse or course code.
+>
+> d. The four CLAUDE.md wordings are approved if the reviewer confirms each describes the built
+> behaviour and the file stays under 150 lines. Quote them in the status note."
+
+How each is built is in (a) to (d) above. Question 5 (if checks are ever required by name, a
+skipped job counts as passed) was for information and needs no answer.
