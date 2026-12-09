@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Response, type Route } from "@playwright/test";
 import { withTestDatabase } from "./database";
 import { MAGIC_LINK_DIR } from "../playwright.config";
 import { grant, signIn, testEmail } from "./helpers";
@@ -25,6 +25,8 @@ const USE = "Use the newer code";
 const STOPPED =
   "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.";
 const KEEP = "Keep the code shown here";
+const SIGNED_OUT =
+  "This page has stopped saving because you are signed out. Sign in again, then reload this page.";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
@@ -55,6 +57,12 @@ async function secondDevice(browser: Browser, email: string, contextOptions: obj
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   return page;
 }
+
+/** Two animation frames: React has committed, and its effects have run. */
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string) {
@@ -320,15 +328,16 @@ test("two devices: a save from an older version shows the conflict line, nothing
   await other.context().close();
 });
 
-test("sign-out removes what this device keeps; another learner's copies go once the server has answered this learner's save; a tab left open says at once that it stopped, and sends nothing, also after the same learner signs in again (L3b-2a)", async ({
+test("sign-out removes what this device keeps; another learner's copies go once the server has confirmed this learner's page, as it loads (L3b-2b-1); a tab left open says at once that it stopped, and sends nothing, also after the same learner signs in again (L3b-2a)", async ({
   page,
   context,
 }, testInfo) => {
   test.setTimeout(180_000);
   const email = await signedIn(page, `signout-${testInfo.project.name}`);
+  await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
   await page.goto(lessonPath(2));
   await expect(runButton(page)).toBeEnabled();
-  await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
+  await expect.poll(() => siteKeys(page)).toEqual([]);
   await typeAndWaitForSave(page, WRONG);
   // One copy: this learner's, under a name that is not their account's id.
   await expect.poll(() => siteKeys(page)).toEqual([expect.stringMatching(/^cc:draft:[\w-]{16}:/)]);
@@ -363,6 +372,9 @@ test("sign-out removes what this device keeps; another learner's copies go once 
   await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
   await expect(page.getByText(STOPPED)).toHaveCount(1);
   expect(sent).toEqual([]);
+  // A stopped page keeps no console output on the device (security on #174).
+  await frames(page);
+  expect((await siteKeys(page)).filter((key) => key.startsWith("cc:console:"))).toEqual([]);
   const row = await withTestDatabase(async (client) => {
     const { rows } = await client.query<{ status: string; last_code: string }>(
       `SELECT p.status, p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id
@@ -509,4 +521,331 @@ test("what counts as activity (item ACT1; the owner, 2026-12-08): typing in a le
     await bothLeadTo(4, "Reading a huge file lazily");
     await expect(lessonRow(2)).toContainText("Done");
   });
+});
+
+test("a save after a pause that fails (L3b-2b-1): one line under Run, replaced, not repeated; the next change saves and clears it; a Run clears it too", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `pause-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  const UNREACHED =
+    "Your latest changes are not saved yet: the site could not be reached. They will be saved with your next change or Run.";
+  await page.route("**/lessons/2/code", (route) => route.abort());
+  const failed = page.waitForRequest((request) => isSave(request));
+  await editor(page).fill("# one\n");
+  await failed;
+  await expect(page.getByText(UNREACHED)).toBeVisible();
+  // Below the console nothing is said about it.
+  await expect(page.locator("[data-notes]")).toHaveText("");
+  const again = page.waitForRequest((request) => isSave(request));
+  await editor(page).fill("# two\n");
+  await again;
+  await expect(page.getByText(UNREACHED)).toHaveCount(1);
+  // Back on line: the next change is saved, and the line goes.
+  await page.unroute("**/lessons/2/code");
+  expect((await typeAndWaitForSave(page, "# three\n")).status()).toBe(200);
+  await expect(page.getByText(UNREACHED)).toHaveCount(0);
+  // Failing again, then a Run: the line goes when the Run starts.
+  await page.route("**/lessons/2/code", (route) => route.abort());
+  const third = page.waitForRequest((request) => isSave(request));
+  await editor(page).fill("# four\n");
+  await third;
+  await expect(page.getByText(UNREACHED)).toBeVisible();
+  await runButton(page).click();
+  await expect(page.getByText(UNREACHED)).toHaveCount(0);
+  await expect(consoleBox(page)).toHaveAttribute("data-runs", "1", { timeout: 90_000 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a page holding a conflict whose draft another page removes, with no sign-out announced (L3b-2b-1; architect's ruling D5): the account-changed line, and no conflict buttons", async ({
+  page,
+  browser,
+  contextOptions,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `changed-${testInfo.project.name}`);
+  const other = await secondDevice(browser, email, contextOptions);
+  await page.goto(lessonPath(2));
+  await other.goto(lessonPath(2));
+  await expect(runButton(other)).toBeEnabled();
+  expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
+  expect((await typeAndWaitForSave(other, "# mine\n")).status()).toBe(409);
+  await expect(conflictLine(other)).toBeVisible();
+  // Another tab of that browser removes the draft without announcing a clearing.
+  const key = (await siteKeys(other)).find((k) => k.startsWith("cc:draft:"))!;
+  const tab = await other.context().newPage();
+  await tab.goto("/en");
+  await tab.evaluate((k) => localStorage.removeItem(k), key);
+  const CHANGED =
+    "This page has stopped saving because the account in use changed in another tab. Copy any code you want to keep, then reload the page.";
+  await expect(other.getByText(CHANGED)).toBeVisible();
+  await expect(other.getByText(CHANGED)).toHaveClass(/border-danger/);
+  await expect(conflictLine(other)).toHaveCount(0);
+  expect(await siteKeys(other)).not.toContain(key);
+  // A Run on the stopped page keeps no console output on the device (security on #174).
+  await run(other, RIGHT);
+  await frames(other);
+  expect((await siteKeys(other)).filter((k) => k.startsWith("cc:console:"))).toEqual([]);
+  await other.context().close();
+});
+
+// L3b-2b-1, item 4: leaving within the pause sent one save and fetched the page opened twice,
+// the second time by the departing page's refresh once its save was stored. Both ways that
+// happened: the save's answer arriving after the page has gone, and a save stored on hiding
+// before the page goes.
+for (const how of ["answered after the page has gone", "stored on hiding, before leaving"]) {
+  test(`leaving lesson 2 within the pause, ${how}: one save and one fetch of lesson 3 (L3b-2b-1)`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await signedIn(page, `leave-${how.split(" ")[0]}-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
+    const saves: number[] = [];
+    const fetches: string[] = [];
+    page.on("request", (request) => {
+      if (isSave(request)) saves.push(Date.now());
+      const url = new URL(request.url());
+      // A fetch of the page itself; Next's prefetches of the pages it links to are marked.
+      const prefetch = request.headers()["next-router-prefetch"] !== undefined;
+      if (url.pathname === lessonPath(3) && url.searchParams.has("_rsc") && !prefetch)
+        fetches.push(url.href);
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const first = how.startsWith("answered");
+    if (first)
+      await page.route(`**/api/courses/${course}/lessons/2/code`, async (route) => {
+        await held;
+        await route.continue();
+      });
+    const answered = page.waitForResponse((response) => isSave(response.request()));
+    await editor(page).fill(WRONG);
+    if (!first) {
+      await page.evaluate(() => {
+        const set = (state: string) =>
+          Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+        set("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
+        set("visible");
+      });
+      expect((await answered).status()).toBe(200);
+    }
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
+    release();
+    if (first) expect((await answered).status()).toBe(200);
+    await page.waitForTimeout(3_000);
+    expect(saves).toHaveLength(1);
+    expect(fetches).toHaveLength(1);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // Back shows the saved code: the draft covers the page kept by the router (issue #157).
+    await page.goBack();
+    await expect(editor(page)).toHaveValue(WRONG);
+    await expect(page.getByText(CONFLICT)).toHaveCount(0);
+  });
+}
+
+// With no draft on this device, nothing else covers issue #157's case B for the page left:
+// after the page has gone, a stored save still drops the router's cache (L3b-2b-1, item 4).
+for (const how of ["answered after the page has gone", "stored on hiding, before leaving"]) {
+  test(`storage switched off, leaving lesson 2 within the pause, ${how}, then Back: the saved code, the next save stored, no conflict (L3b-2b-1)`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const email = await signedIn(
+      page,
+      `off-${how.split(" ")[0]}${testInfo.repeatEachIndex}-${testInfo.project.name}`,
+    );
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new DOMException("The operation is insecure.", "SecurityError");
+        },
+      });
+    });
+    await page.goto(lessonPath(2));
+    await expect(page.getByText(STORAGE_OFF)).toBeVisible();
+    await expect(runButton(page)).toBeEnabled();
+    const fetched: Response[] = [];
+    page.on("response", (response) => {
+      const url = new URL(response.url());
+      const prefetch = response.request().headers()["next-router-prefetch"] !== undefined;
+      if (url.pathname === lessonPath(3) && url.searchParams.has("_rsc") && !prefetch)
+        fetched.push(response);
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const first = how.startsWith("answered");
+    if (first)
+      await page.route(`**/api/courses/${course}/lessons/2/code`, async (route) => {
+        await held;
+        await route.continue();
+      });
+    const answered = page.waitForResponse((response) => isSave(response.request()));
+    await editor(page).fill(WRONG);
+    if (!first) {
+      await page.evaluate(() => {
+        const set = (state: string) =>
+          Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+        set("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
+        set("visible");
+      });
+      expect((await answered).status()).toBe(200);
+    }
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
+    release();
+    if (first) expect((await answered).status()).toBe(200);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // The navigation's fetch of lesson 3, then the departing page's refresh once its save is
+    // stored: with no draft here, the refresh is what keeps Back from the old render.
+    await expect.poll(() => fetched.length).toBe(2);
+    // This orders the test: Back only once the refresh is read in full and React has applied
+    // it. A learner with storage off who presses Back while the refresh is still landing may
+    // see the old render; that is reasoning, not verified, and it was so before L3b-2b-1
+    // (recorded in #166).
+    await fetched[1]!.finished();
+    await frames(page);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
+    await expect(editor(page)).toHaveValue(WRONG);
+    expect((await typeAndWaitForSave(page, RIGHT)).status()).toBe(200);
+    await expect(page.getByText(CONFLICT)).toHaveCount(0);
+    expect((await storedCode(email))?.last_code).toBe(RIGHT);
+  });
+}
+
+test("reviewer M1 on #174: a pass recorded after the page has gone (Next before the report's answer), then Back: the lesson shows as passed, and Next is the filled button", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `gone-pass-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  // The report is handled by the server at once; only its answer is held.
+  let fetched = () => {};
+  const reached = new Promise<void>((done) => (fetched = done));
+  let open = () => {};
+  const gate = new Promise<void>((done) => (open = done));
+  await page.route(`**/api/courses/${course}/lessons/2/run`, async (route) => {
+    const response = await route.fetch();
+    fetched();
+    await gate;
+    await route.fulfill({ response });
+  });
+  const answered = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+  await run(page, RIGHT);
+  await expect(page.locator("[data-verdict]")).toHaveText("✓ 5 of 5 checks passed");
+  await reached;
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
+  open();
+  await (await answered).finished();
+  await frames(page);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
+  await expect(editor(page)).toHaveValue(RIGHT);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => filled(page)).toEqual(["Next"]);
+  const row = await withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ status: string }>(
+      `SELECT p.status FROM lesson_progress p JOIN users u ON u.id = p.user_id
+       WHERE u.email = $1 AND p.screen_index = 2`,
+      [email],
+    );
+    return rows;
+  });
+  expect(row).toEqual([{ status: "completed" }]);
+});
+
+for (const reason of ["signed out (401)", "a newer version (409)"]) {
+  test(`designer M2 on #174: a save after a pause fails, then the next is answered ${reason}: only that answer's line shows, the pause line is gone`, async ({
+    page,
+    context,
+    browser,
+    contextOptions,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const name = `pause-${reason.startsWith("signed") ? "401" : "409"}-${testInfo.project.name}`;
+    const email = await signedIn(page, name);
+    await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
+    const UNREACHED =
+      "Your latest changes are not saved yet: the site could not be reached. They will be saved with your next change or Run.";
+    await page.route("**/lessons/2/code", (route) => route.abort());
+    const failed = page.waitForRequest((request) => isSave(request));
+    await editor(page).fill("# one\n");
+    await failed;
+    await expect(page.getByText(UNREACHED)).toBeVisible();
+    await page.unroute("**/lessons/2/code");
+    if (reason.startsWith("signed")) await context.clearCookies();
+    else {
+      const other = await secondDevice(browser, email, contextOptions);
+      await other.goto(lessonPath(2));
+      expect((await typeAndWaitForSave(other, WRONG)).status()).toBe(200);
+      await other.context().close();
+    }
+    const answer = await typeAndWaitForSave(page, "# two\n");
+    expect(answer.status()).toBe(reason.startsWith("signed") ? 401 : 409);
+    if (reason.startsWith("signed"))
+      await expect(page.locator("p.border-danger")).toHaveText(SIGNED_OUT);
+    else await expect(conflictLine(page)).toBeVisible();
+    await expect(page.getByText(UNREACHED)).toHaveCount(0);
+    await expect(page.locator("p.text-danger:not(.border-danger)")).toHaveCount(0);
+  });
+}
+
+test("security on #174: a lesson page whose tests answer is a 404, or never arrives, confirms nothing: another learner's copy stays", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await signedIn(page, `tests-404-${testInfo.project.name}`);
+  for (const answer of ["404", "abort"]) {
+    await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
+    await page.route("**/lessons/2/tests**", (route) =>
+      answer === "404"
+        ? route.fulfill({
+            status: 404,
+            contentType: "application/json",
+            body: '{"error":"not_found"}',
+          })
+        : route.abort(),
+    );
+    const tests = (url: string) => url.includes("/lessons/2/tests");
+    // The 404 answer read, or the request failed: only then could the page act on it.
+    const settled =
+      answer === "404"
+        ? page
+            .waitForResponse((r) => tests(r.url()) && r.status() === 404)
+            .then((r) => r.finished())
+        : page.waitForEvent("requestfailed", (r) => tests(r.url()));
+    await page.goto(lessonPath(2));
+    await settled;
+    await frames(page);
+    expect(await siteKeys(page), answer).toContain("cc:draft:someone-else:c:1");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+  // The control: answered, the same page removes it as it loads.
+  await page.goto(lessonPath(2));
+  await expect.poll(() => siteKeys(page)).not.toContain("cc:draft:someone-else:c:1");
+});
+
+test("designer on #174: output cut when it was kept says so in its own words after a reload", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `restored-cut-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  await run(page, 'print("x" * 9000)\n');
+  await frames(page);
+  await page.reload();
+  const restored = page.locator("[data-restored]");
+  await expect(restored).toContainText("… the rest was not kept on this device.");
+  await expect(restored).not.toContainText("only the first 500 lines");
 });

@@ -77,6 +77,13 @@ test("issue #166: A's lesson tab, with B signed in in another tab, saves and rec
   await expect(page.locator("[data-verdict]")).toHaveText("✓ 5 of 5 checks passed");
   await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toHaveCount(0);
   await expect(page.getByText(OTHER_USER)).toHaveCount(1);
+  // A stopped page keeps no console output on the device (security on #174).
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  expect(
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cc:console:"))),
+  ).toEqual([]);
   await editor(page).fill(`${RIGHT}# more\n`);
   await page.waitForTimeout(4_000);
   expect(sent).toEqual([]);
@@ -89,7 +96,7 @@ test("issue #166: A's lesson tab, with B signed in in another tab, saves and rec
   expect(await rows(a)).toEqual([]);
 });
 
-test("security SF5 on #171: B's first confirmed save removes A's draft; A's tab, with text not yet saved, writes it back and saves at once, is refused, says why and removes its draft itself; no loop", async ({
+test("security SF5 on #171 and L3b-2b-1: B's lesson page, confirmed as B's when it loads, removes A's draft; A's tab, with text not yet saved, writes it back and saves at once, is refused, says why and removes its draft itself; no loop", async ({
   page,
   context,
   browser,
@@ -113,14 +120,11 @@ test("security SF5 on #171: B's first confirmed save removes A's draft; A's tab,
   await editor(page).fill("# a's draft\n");
   await expect.poll(drafts).toEqual([`cc:draft:${await userTagOf(a)}:${course}:2`]);
 
-  // B signs in in another tab and opens a lesson: opening it removes nothing yet.
+  // B signs in in another tab.
   const other = await context.newPage();
   await other.goto(await linkFor(browser, b));
   await expect(other.getByTestId("signed-in-as")).toContainText(b);
   await grant(b, { track: "frontier" });
-  await other.goto(lesson2);
-  await expect(other.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
-  expect(await drafts()).toEqual([`cc:draft:${await userTagOf(a)}:${course}:2`]);
   await page.unroute("**/lessons/2/code");
   const sent: string[] = [];
   page.on("request", (request) => {
@@ -128,15 +132,22 @@ test("security SF5 on #171: B's first confirmed save removes A's draft; A's tab,
     if (/\/lessons\/2\/(code|run)$/.test(path)) sent.push(path.split("/").at(-1)!);
   });
 
-  // B's first save is answered: B's page removes A's draft. A's tab hears it, writes its text
-  // back and saves it at once; the server refuses it as another user's, the notice shows
-  // without a Run, and A's tab removes its own draft.
+  // B opens a lesson, with no save: the tests route's answer confirms the page as B's, and
+  // the page removes A's draft. A's tab hears it, writes its text back and saves it at once;
+  // the server refuses it as another user's, the notice shows without a Run, and A's tab
+  // removes its own draft.
   const refused = page.waitForResponse((response) => response.url().endsWith("/lessons/2/code"));
+  const confirmed = other.waitForResponse((response) =>
+    response.url().includes("/lessons/2/tests"),
+  );
+  await other.goto(lesson2);
+  expect(await (await confirmed).json()).toMatchObject({ same: true });
+  expect((await refused).status()).toBe(403);
+  await expect(page.getByText(OTHER_USER)).toBeVisible();
+  await expect.poll(drafts).toEqual([]);
   const bSaved = other.waitForResponse((response) => response.url().endsWith("/lessons/2/code"));
   await editor(other).fill("# b's code\n");
   expect((await bSaved).status()).toBe(200);
-  expect((await refused).status()).toBe(403);
-  await expect(page.getByText(OTHER_USER)).toBeVisible();
   const bOnly = [`cc:draft:${await userTagOf(b)}:${course}:2`];
   await expect.poll(drafts).toEqual(bOnly);
   // No loop: B's further saves remove nothing more, A's tab writes nothing back, and from the
