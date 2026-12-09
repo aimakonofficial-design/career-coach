@@ -351,4 +351,73 @@ test.describe("the lesson in this engine", () => {
     expect(await codes(b)).toEqual(["5:# B lesson 5 second\n"]);
     expect(await codes(a)).toEqual([]);
   });
+
+  test("the last console output on this device (L3b-2b-1): after a reload it is back under its label, not announced, and goes at the next Run", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = testEmail(`runner-console-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    await page.goto(lesson);
+    await run(page, WRONG);
+    await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    // Never sent: no request carries what the program printed.
+    const sent: string[] = [];
+    page.on("request", (r) => sent.push(r.postData() ?? ""));
+    await page.reload();
+    const restored = page.locator("[data-restored]");
+    await expect(restored).toContainText("From your last run on this device");
+    await expect(restored).toContainText("✗ Check 1 of 5 failed");
+    await expect(restored).toContainText("got[5, 4, 3, 2, 1, 0]");
+    // Outside every live region, and the live verdict is empty.
+    expect(
+      await restored.evaluate((el) => el.closest("[aria-live], [role=status], [role=log]")),
+    ).toBeNull();
+    await expect(verdict(page)).toHaveText("");
+    await expect(page.getByTestId("console")).not.toContainText("Nothing has run yet");
+    expect(sent.join("")).not.toContain("got");
+    await run(page, RIGHT);
+    await expect(restored).toHaveCount(0);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await page.reload();
+    await expect(page.locator("[data-restored]")).toContainText("✓ 5 of 5 checks passed");
+  });
+
+  test("qa on #173 (L3b-2b-1): A's text typed just before A's tab closes is removed when B's lesson page loads, with no save of B's", async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const a = testEmail(`runner-left-a-${testInfo.project.name}`);
+    const b = testEmail(`runner-left-b-${testInfo.project.name}`);
+    await signIn(page, a);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(a, { track: "frontier" });
+    await page.goto(lesson);
+    await expect(runButton(page)).toBeEnabled();
+    // A's saves never arrive; A types and closes the tab within the pause.
+    await context.route("**/lessons/*/code", (route) => route.abort());
+    await page.getByRole("textbox", { name: "Your code" }).fill("# A's last words\n");
+    const aKey = `cc:draft:${await userTagOf(a)}:w01-python-that-runs-unattended:2`;
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key), aKey))
+      .toContain("A's last words");
+    await page.close();
+    await context.unroute("**/lessons/*/code");
+    const other = await signInElsewhere(context, browser, b);
+    const saves: string[] = [];
+    other.on("request", (r) => r.url().endsWith("/code") && saves.push(r.url()));
+    const confirmed = other.waitForResponse((r) => r.url().includes("/lessons/3/tests"));
+    await other.goto(lesson.replace(/2$/, "3"));
+    expect(await (await confirmed).json()).toMatchObject({ same: true });
+    await expect
+      .poll(() =>
+        other.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cc:"))),
+      )
+      .toEqual([]);
+    expect(saves).toEqual([]);
+  });
 });

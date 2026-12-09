@@ -510,3 +510,67 @@ test("what counts as activity (item ACT1; the owner, 2026-12-08): typing in a le
     await expect(lessonRow(2)).toContainText("Done");
   });
 });
+
+test("a save after a pause that fails (L3b-2b-1): one line under Run, replaced, not repeated; the next change saves and clears it; a Run clears it too", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await signedIn(page, `pause-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  const UNREACHED =
+    "Your latest changes are not saved yet: the site could not be reached. They will be saved with your next change or Run.";
+  await page.route("**/lessons/2/code", (route) => route.abort());
+  const failed = page.waitForRequest((request) => isSave(request));
+  await editor(page).fill("# one\n");
+  await failed;
+  await expect(page.getByText(UNREACHED)).toBeVisible();
+  // Below the console nothing is said about it.
+  await expect(page.locator("[data-notes]")).toHaveText("");
+  const again = page.waitForRequest((request) => isSave(request));
+  await editor(page).fill("# two\n");
+  await again;
+  await expect(page.getByText(UNREACHED)).toHaveCount(1);
+  // Back on line: the next change is saved, and the line goes.
+  await page.unroute("**/lessons/2/code");
+  expect((await typeAndWaitForSave(page, "# three\n")).status()).toBe(200);
+  await expect(page.getByText(UNREACHED)).toHaveCount(0);
+  // Failing again, then a Run: the line goes when the Run starts.
+  await page.route("**/lessons/2/code", (route) => route.abort());
+  const third = page.waitForRequest((request) => isSave(request));
+  await editor(page).fill("# four\n");
+  await third;
+  await expect(page.getByText(UNREACHED)).toBeVisible();
+  await runButton(page).click();
+  await expect(page.getByText(UNREACHED)).toHaveCount(0);
+  await expect(consoleBox(page)).toHaveAttribute("data-runs", "1", { timeout: 90_000 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a page holding a conflict whose draft another page removes, with no sign-out announced (L3b-2b-1; architect's ruling D5): the account-changed line, and no conflict buttons", async ({
+  page,
+  browser,
+  contextOptions,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `changed-${testInfo.project.name}`);
+  const other = await secondDevice(browser, email, contextOptions);
+  await page.goto(lessonPath(2));
+  await other.goto(lessonPath(2));
+  await expect(runButton(other)).toBeEnabled();
+  expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
+  expect((await typeAndWaitForSave(other, "# mine\n")).status()).toBe(409);
+  await expect(conflictLine(other)).toBeVisible();
+  // Another tab of that browser removes the draft without announcing a clearing.
+  const key = (await siteKeys(other)).find((k) => k.startsWith("cc:draft:"))!;
+  const tab = await other.context().newPage();
+  await tab.goto("/en");
+  await tab.evaluate((k) => localStorage.removeItem(k), key);
+  const CHANGED =
+    "This page has stopped saving because the account in use changed in another tab. Copy any code you want to keep, then reload the page.";
+  await expect(other.getByText(CHANGED)).toBeVisible();
+  await expect(other.getByText(CHANGED)).toHaveClass(/border-danger/);
+  await expect(conflictLine(other)).toHaveCount(0);
+  expect(await siteKeys(other)).not.toContain(key);
+  await other.context().close();
+});
