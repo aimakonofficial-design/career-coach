@@ -632,3 +632,65 @@ for (const how of ["answered after the page has gone", "stored on hiding, before
     await expect(page.getByText(CONFLICT)).toHaveCount(0);
   });
 }
+
+// With no draft on this device, nothing else covers issue #157's case B for the page left:
+// after the page has gone, a stored save still drops the router's cache (L3b-2b-1, item 4).
+for (const how of ["answered after the page has gone", "stored on hiding, before leaving"]) {
+  test(`storage switched off, leaving lesson 2 within the pause, ${how}, then Back: the saved code, the next save stored, no conflict (L3b-2b-1)`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const email = await signedIn(page, `off-${how.split(" ")[0]}-${testInfo.project.name}`);
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new DOMException("The operation is insecure.", "SecurityError");
+        },
+      });
+    });
+    await page.goto(lessonPath(2));
+    await expect(page.getByText(STORAGE_OFF)).toBeVisible();
+    await expect(runButton(page)).toBeEnabled();
+    const fetched: string[] = [];
+    page.on("response", (response) => {
+      const url = new URL(response.url());
+      const prefetch = response.request().headers()["next-router-prefetch"] !== undefined;
+      if (url.pathname === lessonPath(3) && url.searchParams.has("_rsc") && !prefetch)
+        fetched.push(url.href);
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const first = how.startsWith("answered");
+    if (first)
+      await page.route(`**/api/courses/${course}/lessons/2/code`, async (route) => {
+        await held;
+        await route.continue();
+      });
+    const answered = page.waitForResponse((response) => isSave(response.request()));
+    await editor(page).fill(WRONG);
+    if (!first) {
+      await page.evaluate(() => {
+        const set = (state: string) =>
+          Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+        set("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
+        set("visible");
+      });
+      expect((await answered).status()).toBe(200);
+    }
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
+    release();
+    if (first) expect((await answered).status()).toBe(200);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // The navigation's fetch of lesson 3, then the departing page's refresh once its save is
+    // stored: with no draft here, the refresh is what keeps Back from the old render.
+    await expect.poll(() => fetched.length).toBe(2);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
+    await expect(editor(page)).toHaveValue(WRONG);
+    expect((await typeAndWaitForSave(page, RIGHT)).status()).toBe(200);
+    await expect(page.getByText(CONFLICT)).toHaveCount(0);
+    expect((await storedCode(email))?.last_code).toBe(RIGHT);
+  });
+}

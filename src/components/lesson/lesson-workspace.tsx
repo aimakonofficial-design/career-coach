@@ -78,6 +78,12 @@ export function LessonWorkspace(props: Props) {
   const [user] = useState(props.user);
   const [keys] = useState(() => device.deviceKeys(user, courseId, n));
   const [storageOff, setStorageOff] = useState(false);
+  // Read after the page has gone, when no render follows: a ref, not the state.
+  const noDraft = useRef(false);
+  const keepsNothing = () => {
+    noDraft.current = true;
+    setStorageOff(true);
+  };
   const [conflict, setConflict] = useState<device.Newer | null>(null);
   const [halted, setHalted] = useState<Halt | null>(null);
   const [pauseLine, setPauseLine] = useState<string | null>(null);
@@ -100,10 +106,11 @@ export function LessonWorkspace(props: Props) {
     },
     // Drops the router's cached pages (Back would show them as they were); this page's
     // state is kept (issue #157). After the page has gone, the mark alone: the course and path
-    // pages read it (`FreshOnReturn`), a lesson page shown by Back its draft (L3b-2b-1).
+    // pages read it (`FreshOnReturn`), a lesson page shown by Back its draft (L3b-2b-1); with
+    // no draft on this device, the refresh still, though it fetches the page opened again.
     stored: (refresh) => {
       markStored();
-      if (refresh) router.refresh();
+      if (refresh || noDraft.current) router.refresh();
     },
     changed: () => {
       const at = editor.current?.selectionStart ?? 0;
@@ -118,7 +125,7 @@ export function LessonWorkspace(props: Props) {
       } else if (store && !device.write(store, keys.draft, sync.draft(at))) {
         // The console's copy goes first: the draft matters more (L3b-2b-1).
         store.removeItem(keys.console);
-        if (!device.write(store, keys.draft, sync.draft(at))) setStorageOff(true);
+        if (!device.write(store, keys.draft, sync.draft(at))) keepsNothing();
       }
       setConflict(conflict);
       setHalted(halted);
@@ -171,7 +178,7 @@ export function LessonWorkspace(props: Props) {
     sync.setGone(false);
     setHydrated(true);
     const store = (storage.current = device.deviceStorage());
-    if (!store) setStorageOff(true);
+    if (!store) keepsNothing();
     else setRestored(device.readConsole(store, keys.console) ?? undefined);
     const server = { code: props.code, version: props.version };
     const opening = device.reconcile(store && device.readDraft(store, keys.draft), server);

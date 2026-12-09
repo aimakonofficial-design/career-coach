@@ -746,6 +746,42 @@ describe("drafts: the text, the save after a pause, on hiding and on leaving (L3
     expect(calls).toHaveLength(0);
   });
 
+  it("L3b-2b-1, item 4: the page left within the pause, its save stored after it had gone, shown again by Back as rendered before: the device's draft is saved again, and the 409 with that very text is taken as stored, with no conflict", async () => {
+    // The page left: its draft was last written dirty at the render's version, and its save
+    // was stored (version 1) after the page had gone, so the draft was not written again.
+    const left = createLessonSync(
+      BASE,
+      0,
+      fakeFetch([{ status: 200, body: { version: 1 } }]).request,
+      "starter",
+    );
+    const { tell: leftTell } = teller();
+    left.edit("typed", leftTell);
+    const kept = left.draft(5);
+    left.leave(leftTell);
+    await settle();
+    expect(kept).toMatchObject({ code: "typed", baseVersion: 0, dirty: true });
+    // Back: the render from before the save (version 0, the starter) and that draft.
+    const { request, calls } = fakeFetch([
+      { status: 409, body: { error: "conflict", code: "typed", version: 1 } },
+      { status: 200, body: { version: 2 } },
+    ]);
+    const { tell } = teller();
+    const back = createLessonSync(BASE, 0, request, "starter");
+    const opening = reconcile(kept, { code: "starter", version: 0 });
+    expect(opening).toMatchObject({ code: "typed", save: true, conflict: null });
+    back.open(opening);
+    await back.save(-1, back.now.text, tell);
+    expect(calls.map((call) => call.payload)).toEqual([{ code: "typed", baseVersion: 0 }]);
+    expect(back.now.conflict).toBeNull();
+    expect(back.draft(0)).toMatchObject({ code: "typed", baseVersion: 1, dirty: false });
+    // The next change is saved from that version: no conflict line follows.
+    back.edit("typed more", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls[1]?.payload).toEqual({ code: "typed more", baseVersion: 1 });
+    expect(back.now.conflict).toBeNull();
+  });
+
   it("Use it: the newer code and its version, nothing saved", async () => {
     const { request, calls } = fakeFetch([
       { status: 409, body: { error: "conflict", code: "theirs", version: 4 } },
@@ -1224,7 +1260,10 @@ describe("a stopped page holding a conflict (architect's ruling D5, L3b-2b-1)", 
   for (const [why, stopIt] of [
     ["stopped", (sync: ReturnType<typeof createLessonSync>, tell: Tell) => sync.stop(tell)],
     ["changed", (sync: ReturnType<typeof createLessonSync>, tell: Tell) => void sync.heard(tell)],
-    ["other_user", (sync: ReturnType<typeof createLessonSync>, tell: Tell) => sync.confirm(false, tell)],
+    [
+      "other_user",
+      (sync: ReturnType<typeof createLessonSync>, tell: Tell) => sync.confirm(false, tell),
+    ],
   ] as const) {
     it(`${why}: resolve does nothing, sends nothing and changes no text`, async () => {
       const { request, calls } = fakeFetch([conflict]);
@@ -1244,7 +1283,10 @@ describe("a stopped page holding a conflict (architect's ruling D5, L3b-2b-1)", 
   }
 
   it("signed_out: resolve does nothing either", async () => {
-    const { request, calls } = fakeFetch([conflict, { status: 401, body: { error: "signed_out" } }]);
+    const { request, calls } = fakeFetch([
+      conflict,
+      { status: 401, body: { error: "signed_out" } },
+    ]);
     const { tell } = teller();
     const sync = createLessonSync(BASE, 0, request, "start");
     sync.edit("mine", tell);
