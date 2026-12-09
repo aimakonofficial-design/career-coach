@@ -14,5 +14,9 @@
   "path.fixture.spec.ts › the path is private, no-store, and neither its HTML nor its RSC answer holds anything of the locked course's lessons, in English and Russian; the same check finds the lesson title once it opens",
   "sign-in-limit.fixture.spec.ts › the fourth email to one address in 15 minutes is not sent, and the visitor still sees the check-email page",
   "sign-in-limit.fixture.spec.ts › per client address › the eleventh from one client address in an hour is refused with the sentence; another client address is accepted",
-  "sign-in-limit.fixture.spec.ts › an address Auth.js refuses (two @) is answered with the alert, not the check-email page"
+  "sign-in-limit.fixture.spec.ts › an address Auth.js refuses (two @) is answered with the alert, not the check-email page",
+  "lesson-changed.fixture.spec.ts › a completed lesson whose exercise changed: done, with the note and the learner's code; a failed Run leaves both, a pass removes the note",
+  "lesson-changed.fixture.spec.ts › a started lesson whose exercise changed keeps the learner's code; the starting code is offered, used and put back; the note lasts the visit; nothing hidden reaches the browser",
+  "lesson-changed.fixture.spec.ts › a lesson whose exercise did not change carries no note and no second copy of the starter",
+  "lesson-changed.fixture.spec.ts › the note at 320 px: no sideways scroll with the starting code open or used, and 44 px targets, in English, Russian and Uzbek"
 ]

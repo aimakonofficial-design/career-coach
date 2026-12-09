@@ -413,6 +413,65 @@ test.describe("the lesson in this engine", () => {
     await page.unroute("**/lessons/2/run");
   });
 
+  test("qa on #174 (L3b-2b-3): a pass answered after a sign-out in the same tab, reached by the app's own links from lesson 3, writes nothing back", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = testEmail(`runner-same-tab${testInfo.repeatEachIndex}-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    const tag = await userTagOf(email);
+    const siteKeys = () =>
+      page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cc:")));
+    await page.goto(lesson);
+    await expect(runButton(page)).toBeEnabled();
+    // A mark on the document: it must still be the same one when the answer arrives.
+    await page.evaluate(() => ((window as unknown as { __doc: string }).__doc = "lesson 2"));
+    let fetched = () => {};
+    const reached = new Promise<void>((done) => (fetched = done));
+    let open = () => {};
+    const gate = new Promise<void>((done) => (open = done));
+    await page.route("**/lessons/2/run", async (route) => {
+      const response = await route.fetch();
+      fetched();
+      await gate;
+      await route.fulfill({ response }).catch(() => {});
+    });
+    // The answer read in full, or the request failed: either way it has ended.
+    const ended = new Promise<void>((done) => {
+      page.on("requestfinished", (r) => r.url().endsWith("/lessons/2/run") && done());
+      page.on("requestfailed", (r) => r.url().endsWith("/lessons/2/run") && done());
+    });
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await reached;
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page).toHaveURL(new RegExp(`${lesson.replace(/2$/, "3")}$`));
+    await expect(runButton(page)).toBeEnabled();
+    // Lesson 3 → the course title link → the course page → the top bar's path link.
+    const courseUrl = "/en/courses/w01-python-that-runs-unattended";
+    await page.locator(`header a[href$="${courseUrl}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`${courseUrl}$`));
+    await page.getByRole("navigation").locator('a[href$="/en/path"]').first().click();
+    await expect(page).toHaveURL(/\/en\/path$/);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/en\/sign-in$/);
+    await expect.poll(siteKeys).toEqual([]);
+    // The document that ran lesson 2 is still this one, so its answer arrives here.
+    expect(await page.evaluate(() => (window as unknown as { __doc?: string }).__doc)).toBe(
+      "lesson 2",
+    );
+    open();
+    await ended;
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    expect((await siteKeys()).filter((key) => key.includes(tag))).toEqual([]);
+    expect(await siteKeys()).toEqual([]);
+    await page.unroute("**/lessons/2/run");
+  });
+
   test("qa M2 and security SF5 on #171: A's page shown again by Back while B is signed in removes none of B's drafts; B's own lesson tab goes on saving, and B's typing comes back after a reload", async ({
     page,
     context,
