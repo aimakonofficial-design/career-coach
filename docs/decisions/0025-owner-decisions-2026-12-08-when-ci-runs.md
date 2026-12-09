@@ -122,7 +122,7 @@ changed path (renames as two paths) ends in `.md`, none is quoted by git, and no
 `content/` or `tests/fixtures/`; in every other case, a failed comparison included, every job
 runs (`scripts/ci/docs-only.sh`, `scripts/ci/changes.sh`). Such a pull request skips the six
 Playwright jobs (Lighthouse is inside one), the migrations job and course code. It still runs
-typecheck, lint and format, the content rules, the unit tests and the secrets scan, as the
+typecheck, lint and format, the content rules, the unit tests, and the secrets scan and dependency audit (one job), as the
 owner confirmed on 2026-12-09 (answer 1c). He did not name the migrations job; skipping it for
 a docs-only pull request is the architect's ruling's reading of his list, and he can overrule
 it (the two lines `needs: changes` and `if: needs.changes.outputs.full != 'false'` come off
@@ -150,25 +150,33 @@ the workflows themselves", and "a pull request or a push to `main`" becomes "a p
 item 4 (the merge rule gains "with the latest `main` merged in, checked by
 `scripts/ci/merge-ready.sh`").
 
-**`CLAUDE.md`.** Its two six-jobs sentences and the four sentences below go with this pull
-request; the owner approved the four on 2026-12-09 (answer 1d), on condition that the reviewer
-confirms each describes the built behaviour and the file stays under 150 lines (149). Applied
-as the ruling worded them:
+**`CLAUDE.md`.** Its two six-jobs sentences go with this pull request, and so do the parts of
+the four sentences below that the reviewer confirmed; the owner approved the four on 2026-12-09
+(answer 1d) on condition that the reviewer confirms each describes the built behaviour and the
+file stays under 150 lines (149). The reviewer of #172 confirmed sentences 1, 3 and 4 and the
+first half of sentence 2. The second half of sentence 2, the docs-only sentence, was not
+confirmed as written: it leaves out that `.md` files under `tests/fixtures/` make every job run,
+and the job it calls "the secrets scan" also runs the dependency audit. It is not in
+`CLAUDE.md`. The reviewer's wording, "A pull request that changes only `.md` files outside
+`content/` and `tests/fixtures/` runs typecheck, lint, format, the content rules, the unit tests
+and the secrets scan and dependency audit, not Playwright, Lighthouse, migrations or course
+code.", awaits the owner's yes and will be added by a later docs-only pull request. The
+behaviour itself is built and described in (c) above, plan 11.8 and the runbook.
 
 1. Autonomy: "Squash-merge once the latest `main` is merged into the branch, CI is green on that
    exact commit and both agents have signed off on it (`scripts/ci/merge-ready.sh`;
-   `docs/decisions/0025`)."
+   `docs/decisions/0025`)." Confirmed, applied.
 2. CI gates, after "Do not propose relaxing a gate to move faster.": "CI runs on pull requests
-   and nightly on `main`, not on a push to `main`. A pull request that changes only `.md` files
-   outside `content/` runs typecheck, lint, format, the content rules, the unit tests and the
-   secrets scan, not Playwright, Lighthouse, migrations or course code." (Built, `.md` files
-   under `tests/fixtures/` also make every job run; the sentence does not say so.)
+   and nightly on `main`, not on a push to `main`." Confirmed, applied. The rest of the approved
+   sentence ("A pull request that changes only `.md` files outside `content/` runs …") was not
+   confirmed and is not applied.
 3. CI gates: "course code (`pnpm content:validate`, `pnpm test:content`) when content, the
    validator, the harness or the code that runs Python change, and in the nightly full run on
-   `main` (`docs/decisions/0010`, `0025`)". Unchanged from the approved wording: it says when
-   the job runs, and the list in (b) is what those four words cover, with the packages and
-   configuration they are built from.
-4. Stop and ask the owner, added to the list: "a failed nightly run on `main`".
+   `main` (`docs/decisions/0010`, `0025`)". Confirmed, applied, as approved: it says when the
+   job runs, and the list in (b) is what those words cover, with the packages and configuration
+   that code is built from.
+4. Stop and ask the owner, added to the list: "a failed nightly run on `main`". Confirmed,
+   applied.
 
 **Not verified:** how GitHub treats `ci.yml`'s own `concurrency:` when it is called (GitHub's
 documentation does not say; its group, `ci-refs/heads/main` with no cancelling, differs from
