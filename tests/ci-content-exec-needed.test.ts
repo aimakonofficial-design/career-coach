@@ -56,6 +56,9 @@ describe("does a change need the job that runs course code?", () => {
     ["pnpm-workspace.yaml"],
     // 8b. `pnpm install` runs `prisma generate`, which executes this file
     ["prisma.config.ts"],
+    // 8c. pnpm's configuration and install hooks, should either ever exist
+    [".npmrc"],
+    [".pnpmfile.cjs"],
     // 9. the job's own steps
     [".github/workflows/content-exec.yml"],
   ])("yes for %s", (file) => {

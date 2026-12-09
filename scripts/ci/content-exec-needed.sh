@@ -22,8 +22,10 @@ pattern+='|tests/.*\.pyodide\.test\.ts"?$|tests/py-harness-session\.ts"?$'
 # 6: how those tests and the validator are compiled and resolved.
 pattern+='|vitest\.pyodide\.config\.mts"?$|tsconfig\.json"?$'
 # 7: the packages and their versions (a patch changes the lock file's hash); the install's
-# postinstall, `prisma generate`, executes prisma.config.ts.
+# postinstall, `prisma generate`, executes prisma.config.ts; pnpm's configuration and install
+# hooks (neither exists yet).
 pattern+='|package\.json"?$|pnpm-lock\.yaml"?$|pnpm-workspace\.yaml"?$|prisma\.config\.ts"?$'
+pattern+='|\.npmrc"?$|\.pnpmfile\.cjs"?$'
 # 8: the job's own steps.
 pattern+='|\.github/workflows/content-exec\.yml"?$)'
 

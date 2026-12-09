@@ -30,10 +30,25 @@ const DECLARED = [
   "pnpm-workspace.yaml", // how pnpm installs them
   "tsconfig.json", // how tsx and vitest resolve "@/" and compile
 ];
+// pnpm's own configuration and install hooks: none exists today; on the list if one does.
+const DECLARED_IF_PRESENT = [".npmrc", ".pnpmfile.cjs"];
+// The actions the job's steps use; any other `uses:` fails the test.
+const ACTIONS = [
+  "actions/checkout@v4",
+  "pnpm/action-setup@v4",
+  "actions/setup-node@v4",
+  "actions/cache@v4",
+];
+// What the job's code may hand to a `createRequire` require: a built-in, and the path of the
+// pyodide package. Anything else must be a literal that is followed, or the test fails.
+const REQUIRED_BY_NAME = ["node:child_process", "pyodide/package.json"];
 
 function entryPoints(workflow: string, pkg: { scripts: Record<string, string> }) {
   const entries: string[] = [];
   const problems: string[] = [];
+  const aliases = new Map<string, string>();
+  for (const [, action] of workflow.matchAll(/^\s+(?:- )?uses: (.+)$/gm))
+    if (!ACTIONS.includes(action!.trim())) problems.push(`an unknown action: ${action}`);
   for (const [, command] of workflow.matchAll(/^\s+(?:- )?run: (.+)$/gm)) {
     const [tool, name] = command!.split(" ");
     if (tool !== "pnpm") problems.push(`a step runs something other than pnpm: ${command}`);
@@ -48,7 +63,19 @@ function entryPoints(workflow: string, pkg: { scripts: Record<string, string> })
       if (tsx) entries.push(tsx[1]!);
       else if (vitest) {
         entries.push(vitest[1]!);
-        const include = /include: \["tests\/\*\*\/\*(\.[a-z.]+)"\]/.exec(read(vitest[1]!));
+        const config = read(vitest[1]!);
+        // Its aliases: an import of the name runs the target, so the target is followed.
+        const block = /alias: \{([^}]*)\}/.exec(config)?.[1] ?? "";
+        for (const line of block.split("\n").filter((l) => l.includes(":"))) {
+          const alias = /^\s*"([^"]+)": path\.resolve\(import\.meta\.dirname, "([^"]+)"\),?$/.exec(
+            line,
+          );
+          if (alias) aliases.set(alias[1]!, alias[2]!);
+          else problems.push(`${vitest[1]}: an alias it cannot read: ${line.trim()}`);
+        }
+        if (/setupFiles|globalSetup/.test(config))
+          problems.push(`${vitest[1]}: setupFiles or globalSetup, which this test does not follow`);
+        const include = /include: \["tests\/\*\*\/\*(\.[a-z.]+)"\]/.exec(config);
         if (!include) problems.push(`${vitest[1]}: its include is not "tests/**/*<suffix>"`);
         else
           entries.push(
@@ -59,11 +86,11 @@ function entryPoints(workflow: string, pkg: { scripts: Record<string, string> })
       } else problems.push(`unknown form of "pnpm ${name}": ${script}`);
     }
   }
-  return { entries, problems };
+  return { entries, problems, aliases };
 }
 
 /** Repository files reached from `entries`, and what could not be followed. */
-function reached(entries: string[]) {
+function reached(entries: string[], aliases = new Map<string, string>()) {
   const config = ts.parseJsonConfigFileContent(
     ts.readConfigFile(path.join(root, "tsconfig.json"), ts.sys.readFile).config,
     ts.sys,
@@ -89,8 +116,16 @@ function reached(entries: string[]) {
     const text = read(file);
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     const resolve = (spec: string) =>
-      ts.resolveModuleName(spec, path.join(root, file), options, ts.sys).resolvedModule
-        ?.resolvedFileName;
+      aliases.has(spec) && spec !== "@"
+        ? path.join(root, aliases.get(spec)!)
+        : ts.resolveModuleName(spec, path.join(root, file), options, ts.sys).resolvedModule
+            ?.resolvedFileName;
+    // Names bound to createRequire(...): calling one is a require().
+    const requires = new Set(["require"]);
+    const isCreateRequire = (node: ts.Node) =>
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "createRequire";
     const visit = (node: ts.Node) => {
       if (
         (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -98,13 +133,31 @@ function reached(entries: string[]) {
         ts.isStringLiteral(node.moduleSpecifier)
       )
         follow(file, resolve(node.moduleSpecifier.text), node.moduleSpecifier.text);
+      if (ts.isVariableDeclaration(node) && node.initializer && isCreateRequire(node.initializer))
+        requires.add(node.name.getText());
       if (ts.isCallExpression(node)) {
-        const isImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-        const isRequire = ts.isIdentifier(node.expression) && node.expression.text === "require";
+        const callee = node.expression;
+        const isImport = callee.kind === ts.SyntaxKind.ImportKeyword;
+        const isRequire = ts.isIdentifier(callee) && requires.has(callee.text);
+        // createRequire(...)("x"), and createRequire(...).resolve("x"), as with require.resolve.
+        const viaCreate =
+          isCreateRequire(callee) ||
+          (ts.isPropertyAccessExpression(callee) &&
+            callee.name.text === "resolve" &&
+            (isCreateRequire(callee.expression) ||
+              (ts.isIdentifier(callee.expression) && requires.has(callee.expression.text))));
         const [arg] = node.arguments;
-        if ((isImport || isRequire) && arg && ts.isStringLiteralLike(arg))
-          follow(file, resolve(arg.text), arg.text);
+        const literal = arg && ts.isStringLiteralLike(arg) ? arg.text : undefined;
+        if (isImport && literal !== undefined) follow(file, resolve(literal), literal);
         else if (isImport) problems.push(`${file}: import() of something that is not a literal`);
+        else if (isRequire || viaCreate) {
+          if (literal === undefined)
+            problems.push(`${file}: a require of something that is not a literal`);
+          else if (literal.startsWith(".") || literal.startsWith("@/") || aliases.has(literal))
+            follow(file, resolve(literal), literal);
+          else if (viaCreate && !REQUIRED_BY_NAME.includes(literal))
+            problems.push(`${file}: createRequire of ${literal}, not named in this test`);
+        }
       }
       if (
         ts.isNewExpression(node) &&
@@ -137,7 +190,7 @@ const accepts = (files: string[], re = pattern) =>
 
 const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
 const job = entryPoints(read(".github/workflows/content-exec.yml"), pkg);
-const graph = reached(job.entries);
+const graph = reached(job.entries, job.aliases);
 
 describe("the course-code job's list is what its commands execute or import", () => {
   it("finds the entry points of every step, and follows every import", () => {
@@ -149,7 +202,10 @@ describe("the course-code job's list is what its commands execute or import", ()
   });
 
   it("the list holds every file the job reaches and every declared input", () => {
-    const all = [...graph.files, ...DECLARED];
+    const present = DECLARED_IF_PRESENT.filter((file) => existsSync(path.join(root, file)));
+    const all = [...graph.files, ...DECLARED, ...present];
+    // pnpm's configuration and hooks are on the list before they exist.
+    expect(DECLARED_IF_PRESENT.filter((file) => accepts([file]).length === 0)).toEqual([]);
     expect(all.filter((file) => accepts([file]).length === 0)).toEqual([]);
     // The script itself agrees with the pattern read from it.
     const result = spawnSync("bash", [path.join(root, "scripts/ci/content-exec-needed.sh")], {
@@ -163,7 +219,7 @@ describe("the course-code job's list is what its commands execute or import", ()
     const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
-    const known = new Set([...graph.files, ...DECLARED]);
+    const known = new Set([...graph.files, ...DECLARED, ...DECLARED_IF_PRESENT]);
     const extra = accepts(tracked).filter(
       (file) => !known.has(file) && !CONTENT.some((dir) => file.startsWith(dir)),
     );
@@ -191,11 +247,20 @@ describe("the check notices", () => {
     ]);
   });
 
-  it("a step it does not know", () => {
-    const steps = "      - run: pnpm content:new\n      - run: node x.js\n";
+  it("a step it does not know, and an action it does not know", () => {
+    const steps =
+      "      - run: pnpm content:new\n      - run: node x.js\n      - uses: ./.github/actions/qa\n";
     expect(entryPoints(steps, pkg).problems).toEqual([
+      "an unknown action: ./.github/actions/qa",
       'unknown form of "pnpm content:new": ',
       "a step runs something other than pnpm: node x.js",
     ]);
+  });
+
+  it("an import of an aliased name: the alias's target is reached", () => {
+    expect(job.aliases.get("server-only")).toBe("tests/stubs/server-only.ts");
+    const withServer = reached(["src/server/fingerprints.ts"], job.aliases).files;
+    expect(withServer).toContain("tests/stubs/server-only.ts");
+    expect(accepts(["tests/stubs/server-only.ts"])).toEqual([]);
   });
 });
