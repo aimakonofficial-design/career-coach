@@ -27,8 +27,12 @@ export type Tell = {
   note: (text: string) => void;
   /** The server recorded a pass; `latest` when it was the latest Run's. */
   completed: (latest: boolean) => void;
-  /** The server confirmed a save or recorded a pass: pages cached before it are out of date. */
-  stored: () => void;
+  /**
+   * The server confirmed a save or recorded a pass: pages cached before it are out of date.
+   * `refresh`: the page on screen is this one, so it is fetched again; after the page has gone,
+   * the navigation fetches the page opened, and a refresh would fetch it twice (L3b-2b-1).
+   */
+  stored: (refresh: boolean) => void;
   /** What this device keeps of the lesson, the newer code waiting for a choice, or `halted`. */
   changed: () => void;
   /** Once, at the first answer that shows the session is this page's user (security SF5). */
@@ -109,7 +113,7 @@ export function createLessonSync(
   };
   const kept = (tell: Tell) => {
     stored = storedHere = true;
-    if (gone) tell.stored();
+    if (gone) tell.stored(false);
   };
   const sync = {
     /** The number of the latest Run. */
@@ -159,14 +163,14 @@ export function createLessonSync(
     },
     /** One refresh after a Run's save and report, when either was stored (issue #157). */
     refresh(tell: Tell) {
-      if (stored && !gone) tell.stored();
+      if (stored && !gone) tell.stored(true);
       stored = false;
     },
-    /** The page goes: a save waiting goes now; the cache goes again (issue #157, case B). */
+    /** The page goes: a save waiting goes now; the store is marked again (issue #157, case B). */
     leave(tell: Tell) {
       if (timer !== undefined) void sync.save(-1, typed, tell);
       gone = true;
-      if (storedHere) tell.stored();
+      if (storedHere) tell.stored(false);
     },
     /**
      * The tests route's `same` (L3b-2b-1): true, the session is this page's user's; false,

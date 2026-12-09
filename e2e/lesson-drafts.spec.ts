@@ -575,3 +575,60 @@ test("a page holding a conflict whose draft another page removes, with no sign-o
   expect(await siteKeys(other)).not.toContain(key);
   await other.context().close();
 });
+
+// L3b-2b-1, item 4: leaving within the pause sent one save and fetched the page opened twice,
+// the second time by the departing page's refresh once its save was stored. Both ways that
+// happened: the save's answer arriving after the page has gone, and a save stored on hiding
+// before the page goes.
+for (const how of ["answered after the page has gone", "stored on hiding, before leaving"]) {
+  test(`leaving lesson 2 within the pause, ${how}: one save and one fetch of lesson 3 (L3b-2b-1)`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await signedIn(page, `leave-${how.split(" ")[0]}-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
+    const saves: number[] = [];
+    const fetches: string[] = [];
+    page.on("request", (request) => {
+      if (isSave(request)) saves.push(Date.now());
+      const url = new URL(request.url());
+      // A fetch of the page itself; Next's prefetches of the pages it links to are marked.
+      const prefetch = request.headers()["next-router-prefetch"] !== undefined;
+      if (url.pathname === lessonPath(3) && url.searchParams.has("_rsc") && !prefetch)
+        fetches.push(url.href);
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const first = how.startsWith("answered");
+    if (first)
+      await page.route(`**/api/courses/${course}/lessons/2/code`, async (route) => {
+        await held;
+        await route.continue();
+      });
+    const answered = page.waitForResponse((response) => isSave(response.request()));
+    await editor(page).fill(WRONG);
+    if (!first) {
+      await page.evaluate(() => {
+        const set = (state: string) =>
+          Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+        set("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
+        set("visible");
+      });
+      expect((await answered).status()).toBe(200);
+    }
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
+    release();
+    if (first) expect((await answered).status()).toBe(200);
+    await page.waitForTimeout(3_000);
+    expect(saves).toHaveLength(1);
+    expect(fetches).toHaveLength(1);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // Back shows the saved code: the draft covers the page kept by the router (issue #157).
+    await page.goBack();
+    await expect(editor(page)).toHaveValue(WRONG);
+    await expect(page.getByText(CONFLICT)).toHaveCount(0);
+  });
+}

@@ -60,6 +60,8 @@ function teller() {
   const notes: string[] = [];
   const completed: boolean[] = [];
   let stored = 0;
+  /** Each `stored`'s `refresh`: whether the page was asked to fetch itself again. */
+  const refreshed: boolean[] = [];
   let changed = 0;
   let ours = 0;
   const tell: Tell = {
@@ -67,7 +69,10 @@ function teller() {
     refusal: (code) => `refusal.${typeof code === "string" ? code : "failed"}`,
     note: (text) => notes.push(text),
     completed: (latest) => completed.push(latest),
-    stored: () => (stored += 1),
+    stored: (refresh) => {
+      stored += 1;
+      refreshed.push(refresh);
+    },
     changed: () => (changed += 1),
     ours: () => (ours += 1),
     pause: () => {},
@@ -77,6 +82,7 @@ function teller() {
     notes,
     completed,
     stored: () => stored,
+    refreshed,
     changed: () => changed,
     ours: () => ours,
   };
@@ -596,12 +602,12 @@ describe("stored: once per Run when the server stored anything, again on leaving
     expect(sync.draft(0).passed).toBe(true);
   });
 
-  it("leaving drops the cache again when anything was stored on the page; a store after it, at once", async () => {
+  it("leaving marks the store again when anything was stored on the page; a store after it, at once; neither fetches a page again (L3b-2b-1, item 4)", async () => {
     const { request } = fakeFetch([
       { status: 200, body: { version: 1 } },
       { status: 200, body: { status: "completed" } },
     ]);
-    const { tell, stored, notes, completed } = teller();
+    const { tell, stored, refreshed, notes, completed } = teller();
     const sync = createLessonSync(BASE, 0, request);
     await sync.save(0, "a", tell);
     sync.refresh(tell);
@@ -612,8 +618,21 @@ describe("stored: once per Run when the server stored anything, again on leaving
     expect(stored()).toBe(3);
     sync.refresh(tell);
     expect(stored()).toBe(3);
+    // Only the Run's refresh on the page fetches it again: the navigation already fetches the
+    // page opened, and a refresh after it would fetch that page a second time.
+    expect(refreshed).toEqual([true, false, false]);
     expect(notes).toEqual([]);
     expect(completed).toEqual([]);
+  });
+
+  it("a save waiting when the page goes, stored after it: marked, with no second fetch (L3b-2b-1, item 4)", async () => {
+    const { request } = fakeFetch([{ status: 200, body: { version: 1 } }]);
+    const { tell, refreshed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("a", tell);
+    sync.leave(tell);
+    await settle();
+    expect(refreshed).toEqual([false]);
   });
 });
 

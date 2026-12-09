@@ -99,10 +99,11 @@ export function LessonWorkspace(props: Props) {
       if (latest) setDone(props.done + (props.completed ? 0 : 1));
     },
     // Drops the router's cached pages (Back would show them as they were); this page's
-    // state is kept (issue #157).
-    stored: () => {
+    // state is kept (issue #157). After the page has gone, the mark alone: the course and path
+    // pages read it (`FreshOnReturn`), a lesson page shown by Back its draft (L3b-2b-1).
+    stored: (refresh) => {
       markStored();
-      router.refresh();
+      if (refresh) router.refresh();
     },
     changed: () => {
       const at = editor.current?.selectionStart ?? 0;
