@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Browser, Page, TestInfo } from "@playwright/test";
 import { withTestDatabase } from "./database";
 import { expect, fixtureFingerprints, fixtureScreens, leaked, test } from "./fixture-test";
 import { grant, signIn, testEmail } from "./helpers";
@@ -19,6 +19,7 @@ const RECHECK =
 const CHANGED =
   "This lesson's exercise changed since you last worked on it. Your code is still in the editor: run it to check it against the new version.";
 const USED = "The starting code is now in the editor.";
+const CONFLICT = "Newer code for this lesson was saved in another tab or on another device.";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
@@ -64,6 +65,23 @@ const storedHash = (email: string) =>
     );
     return rows[0]?.content_hash ?? null;
   });
+
+/** A second device of the same learner: its own context, the session's cookie, nothing kept. */
+async function secondDevice(
+  page: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  extraHTTPHeaders: Record<string, string> | undefined,
+) {
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } =
+    testInfo.project.use;
+  const { cookies } = await page.context().storageState();
+  const other = await browser.newContext({
+    ...{ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, extraHTTPHeaders },
+    storageState: { cookies, origins: [] },
+  });
+  return { other, second: await other.newPage() };
+}
 
 /** Types the code, presses Run and waits until that run has ended and its refresh has landed. */
 async function run(page: Page, code: string) {
@@ -150,15 +168,7 @@ test("a started lesson whose exercise changed keeps the learner's code; the star
   }
 
   // A second device of the same learner, before anything is saved: the same code and note.
-  // Its own browser context, with the session's cookie and nothing kept on the device.
-  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } =
-    testInfo.project.use;
-  const { cookies } = await page.context().storageState();
-  const other = await browser.newContext({
-    ...{ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, extraHTTPHeaders },
-    storageState: { cookies, origins: [] },
-  });
-  const second = await other.newPage();
+  const { other, second } = await secondDevice(page, browser, testInfo, extraHTTPHeaders);
   await second.goto(lesson(2));
   await expect(note(second)).toContainText(CHANGED);
   await expect(editor(second)).toHaveValue(MINE);
@@ -211,6 +221,75 @@ test("a started lesson whose exercise changed keeps the learner's code; the star
   await page.reload();
   await expect(editor(page)).toHaveValue(STARTER);
   await expect(note(page)).toHaveCount(0);
+});
+
+// Reviewer M1 on #178: choosing the newer code replaces the editor's text, so the line saying
+// the starting code is there, and the undo that would put back older text, go with it.
+for (const when of ["after Use", "while the conflict line shows"] as const)
+  test(`the newer code chosen ${when === "after Use" ? "after Use met a conflict" : "after Use pressed while a conflict line shows"}: no line about the starting code and no undo are left`, async ({
+    page,
+    browser,
+    extraHTTPHeaders,
+  }, testInfo) => {
+    const email = await learner(
+      page,
+      `fixture-changed-conflict-${when.split(" ")[0]}-${testInfo.project.name}`,
+    );
+    await oldRow(email, "started", MINE);
+    await page.goto(lesson(2));
+    await expect(note(page)).toContainText(CHANGED);
+    await expect(runButton(page)).toBeEnabled();
+    // Another device saves other code: this page's version is now behind.
+    const { other, second } = await secondDevice(page, browser, testInfo, extraHTTPHeaders);
+    await second.goto(lesson(2));
+    const elsewhere = second.waitForResponse((r) => isSave(r.request()));
+    await editor(second).fill("def triple(n):\n    return 3 * n  # elsewhere");
+    expect((await elsewhere).status()).toBe(200);
+    await other.close();
+    const conflictLine = page.getByRole("group", { name: CONFLICT });
+    if (when === "while the conflict line shows") {
+      const refused = page.waitForResponse((r) => isSave(r.request()));
+      await editor(page).fill(`${MINE}\n# typed here`);
+      expect((await refused).status()).toBe(409);
+      await expect(conflictLine).toBeVisible();
+    }
+    await show(page).click();
+    const refused = when === "after Use" ? page.waitForResponse((r) => isSave(r.request())) : null;
+    await use(page).click();
+    await expect(page.getByText(USED)).toBeVisible();
+    if (refused) expect((await refused).status()).toBe(409);
+    await expect(conflictLine).toBeVisible();
+    await conflictLine.getByRole("button", { name: "Use the newer code" }).click();
+    await expect(editor(page)).toHaveValue("def triple(n):\n    return 3 * n  # elsewhere");
+    await expect(page.getByText(USED)).toHaveCount(0);
+    await expect(undo(page)).toHaveCount(0);
+  });
+
+test("in a browser told it is not supported, with no Run, Use and Put back leave the focus in the editor", async ({
+  page,
+}, testInfo) => {
+  const email = await learner(page, `fixture-changed-unsupported-${testInfo.project.name}`);
+  await oldRow(email, "started", MINE);
+  // The tests route's answer to a browser that sends no fetch metadata (decision 0013 item 6).
+  await page.route(`**/api/courses/${course}/lessons/2/tests*`, (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "no_fetch_metadata" }),
+    }),
+  );
+  await page.goto(lesson(2));
+  await expect(
+    page.getByRole("alert").filter({ hasText: "This browser is too old for the exercises." }),
+  ).toBeVisible();
+  await expect(runButton(page)).toHaveCount(0);
+  await show(page).click();
+  await use(page).click();
+  await expect(editor(page)).toHaveValue(STARTER);
+  await expect(editor(page)).toBeFocused();
+  await undo(page).click();
+  await expect(editor(page)).toHaveValue(MINE);
+  await expect(editor(page)).toBeFocused();
 });
 
 test("a lesson whose exercise did not change carries no note and no second copy of the starter", async ({

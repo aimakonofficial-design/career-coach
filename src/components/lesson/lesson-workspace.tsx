@@ -327,7 +327,8 @@ export function LessonWorkspace(props: Props) {
     setCode(text);
     sync.edit(text, tell);
     setUsed(undo);
-    runButton.current?.focus();
+    // Without Run (an unsupported browser), the editor whose text just changed.
+    (runButton.current ?? editor.current)?.focus();
   };
 
   return (
@@ -428,6 +429,9 @@ export function LessonWorkspace(props: Props) {
                 className="h-11 px-4"
                 onClick={() => {
                   sync.resolve(keep, tell);
+                  // A change to the editor ends the starting code's line and undo, as typing
+                  // does; keeping the text shown changes nothing (reviewer M1 on #178).
+                  if (sync.now.text !== code) setUsed(null);
                   setCode(sync.now.text);
                   runButton.current?.focus();
                 }}
