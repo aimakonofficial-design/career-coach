@@ -80,6 +80,7 @@ export function LessonWorkspace(props: Props) {
   const [storageOff, setStorageOff] = useState(false);
   // Read after the page has gone, when no render follows: a ref, not the state.
   const noDraft = useRef(false);
+  const lastCaret = useRef(0);
   const keepsNothing = () => {
     noDraft.current = true;
     setStorageOff(true);
@@ -113,8 +114,11 @@ export function LessonWorkspace(props: Props) {
       if (refresh || noDraft.current) router.refresh();
     },
     changed: () => {
-      const at = editor.current?.selectionStart ?? 0;
+      // The caret last seen: after the page has gone the editor is not there (M1 on #174).
+      const at = (lastCaret.current = editor.current?.selectionStart ?? lastCaret.current);
       const { conflict, halted } = sync.now;
+      // A stopped page, or one holding a conflict, saves nothing after a pause: no promise.
+      if (halted || conflict) setPauseLine(null);
       // Another user's session, or a sign-out: this page's draft goes too, so that the removal
       // by that user's page or the clearing stands (issue #166; L3b-2a). The line tells the
       // learner to copy the code.

@@ -358,7 +358,8 @@ test.describe("the lesson in this engine", () => {
     await expect(page.locator("p.border-danger")).toBeVisible();
     const typed: string[] = [];
     page.on("request", (r) => r.url().endsWith("/lessons/2/code") && typed.push(r.url()));
-    await editor.fill("# lesson 2 after Back\n");
+    // A Run on the stopped page: its save would go out before the Run ends, and none does.
+    await run(page, "# lesson 2 after Back\n");
     expect(typed).toEqual([]);
     expect((await storageOps(page)).filter(([, key]) => key.includes(tagB))).toEqual([]);
   });
@@ -483,6 +484,30 @@ test.describe("the lesson in this engine", () => {
     await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
     await page.reload();
     await expect(page.locator("[data-restored]")).toContainText("✓ 5 of 5 checks passed");
+    // Removed in another tab, the kept output is not written back (security on #174): a
+    // change here writes the draft, and the console key stays gone.
+    const key = await page.evaluate(() =>
+      Object.keys(localStorage).find((k) => k.startsWith("cc:console:")),
+    );
+    expect(key).toBeDefined();
+    const tab = await page.context().newPage();
+    await tab.goto("/en");
+    await tab.evaluate((k) => localStorage.removeItem(k), key!);
+    await tab.close();
+    const draftWritten = page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const set = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (k: string, v: string) {
+            set.call(this, k, v);
+            if (k.startsWith("cc:draft:")) done();
+          };
+        }),
+    );
+    await page.getByRole("textbox", { name: "Your code" }).press("End");
+    await page.keyboard.type("# more");
+    await draftWritten;
+    expect(await page.evaluate((k) => localStorage.getItem(k), key!)).toBeNull();
   });
 
   test("qa on #173 (L3b-2b-1): A's text typed just before A's tab closes is removed when B's lesson page loads, with no save of B's", async ({

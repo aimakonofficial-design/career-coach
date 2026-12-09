@@ -331,7 +331,9 @@ export function createLessonSync(
       // Kept on the device too: Back can show a page rendered before the pass (issue #157).
       if (sent.passed && recorded) {
         passed = true;
-        changed(tell);
+        // Also after the page has gone, so that Back shows the pass (reviewer M1 on #174).
+        if (gone && halted === null) tell.changed();
+        else changed(tell);
         kept(tell);
       }
       if (gone) return;

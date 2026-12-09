@@ -107,6 +107,8 @@ export type KeptConsole = { lines: ConsoleLine[]; shown?: LiveOutput };
 /** The most of each stream kept: the console's own limit is 64,000 characters. */
 export const KEPT_CHARS = 8_000;
 const KEPT_LINES = 40;
+/** The most of one line's text: an expected or a got value, or an error message. */
+export const KEPT_LINE_CHARS = 2_000;
 
 const text = (v: unknown) => typeof v === "string";
 const shownText = (v: unknown) => is(v) && text(v.text) && typeof v.cut === "boolean";
@@ -145,7 +147,12 @@ export function keepConsole(storage: Storage, key: string, kept: KeptConsole): b
     cut: cut || text.length > KEPT_CHARS,
   });
   const shown = kept.shown && { stdout: cap(kept.shown.stdout), stderr: cap(kept.shown.stderr) };
-  if (write(storage, key, { lines: kept.lines.slice(0, KEPT_LINES), shown })) return true;
+  const lines = kept.lines
+    .slice(0, KEPT_LINES)
+    .map((line) =>
+      "text" in line ? { ...line, text: line.text.slice(0, KEPT_LINE_CHARS) } : line,
+    );
+  if (write(storage, key, { lines, shown })) return true;
   storage.removeItem(key);
   return false;
 }

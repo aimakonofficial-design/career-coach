@@ -25,6 +25,8 @@ const USE = "Use the newer code";
 const STOPPED =
   "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.";
 const KEEP = "Keep the code shown here";
+const SIGNED_OUT =
+  "This page has stopped saving because you are signed out. Sign in again, then reload this page.";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
 const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
@@ -55,6 +57,12 @@ async function secondDevice(browser: Browser, email: string, contextOptions: obj
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   return page;
 }
+
+/** Two animation frames: React has committed, and its effects have run. */
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string) {
@@ -364,6 +372,9 @@ test("sign-out removes what this device keeps; another learner's copies go once 
   await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
   await expect(page.getByText(STOPPED)).toHaveCount(1);
   expect(sent).toEqual([]);
+  // A stopped page keeps no console output on the device (security on #174).
+  await frames(page);
+  expect((await siteKeys(page)).filter((key) => key.startsWith("cc:console:"))).toEqual([]);
   const row = await withTestDatabase(async (client) => {
     const { rows } = await client.query<{ status: string; last_code: string }>(
       `SELECT p.status, p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id
@@ -573,6 +584,10 @@ test("a page holding a conflict whose draft another page removes, with no sign-o
   await expect(other.getByText(CHANGED)).toHaveClass(/border-danger/);
   await expect(conflictLine(other)).toHaveCount(0);
   expect(await siteKeys(other)).not.toContain(key);
+  // A Run on the stopped page keeps no console output on the device (security on #174).
+  await run(other, RIGHT);
+  await frames(other);
+  expect((await siteKeys(other)).filter((k) => k.startsWith("cc:console:"))).toEqual([]);
   await other.context().close();
 });
 
@@ -694,3 +709,112 @@ for (const how of ["answered after the page has gone", "stored on hiding, before
     expect((await storedCode(email))?.last_code).toBe(RIGHT);
   });
 }
+
+test("reviewer M1 on #174: a pass recorded after the page has gone (Next before the report's answer), then Back: the lesson shows as passed, and Next is the filled button", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `gone-pass-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
+  // The report is handled by the server at once; only its answer is held.
+  let fetched = () => {};
+  const reached = new Promise<void>((done) => (fetched = done));
+  let open = () => {};
+  const gate = new Promise<void>((done) => (open = done));
+  await page.route(`**/api/courses/${course}/lessons/2/run`, async (route) => {
+    const response = await route.fetch();
+    fetched();
+    await gate;
+    await route.fulfill({ response });
+  });
+  const answered = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+  await run(page, RIGHT);
+  await expect(page.locator("[data-verdict]")).toHaveText("✓ 5 of 5 checks passed");
+  await reached;
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
+  open();
+  await (await answered).finished();
+  await frames(page);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
+  await expect(editor(page)).toHaveValue(RIGHT);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => filled(page)).toEqual(["Next"]);
+  const row = await withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ status: string }>(
+      `SELECT p.status FROM lesson_progress p JOIN users u ON u.id = p.user_id
+       WHERE u.email = $1 AND p.screen_index = 2`,
+      [email],
+    );
+    return rows;
+  });
+  expect(row).toEqual([{ status: "completed" }]);
+});
+
+for (const reason of ["signed out (401)", "a newer version (409)"]) {
+  test(`designer M2 on #174: a save after a pause fails, then the next is answered ${reason}: only that answer's line shows, the pause line is gone`, async ({
+    page,
+    context,
+    browser,
+    contextOptions,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const name = `pause-${reason.startsWith("signed") ? "401" : "409"}-${testInfo.project.name}`;
+    const email = await signedIn(page, name);
+    await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
+    const UNREACHED =
+      "Your latest changes are not saved yet: the site could not be reached. They will be saved with your next change or Run.";
+    await page.route("**/lessons/2/code", (route) => route.abort());
+    const failed = page.waitForRequest((request) => isSave(request));
+    await editor(page).fill("# one\n");
+    await failed;
+    await expect(page.getByText(UNREACHED)).toBeVisible();
+    await page.unroute("**/lessons/2/code");
+    if (reason.startsWith("signed")) await context.clearCookies();
+    else {
+      const other = await secondDevice(browser, email, contextOptions);
+      await other.goto(lessonPath(2));
+      expect((await typeAndWaitForSave(other, WRONG)).status()).toBe(200);
+      await other.context().close();
+    }
+    const answer = await typeAndWaitForSave(page, "# two\n");
+    expect(answer.status()).toBe(reason.startsWith("signed") ? 401 : 409);
+    if (reason.startsWith("signed"))
+      await expect(page.locator("p.border-danger")).toHaveText(SIGNED_OUT);
+    else await expect(conflictLine(page)).toBeVisible();
+    await expect(page.getByText(UNREACHED)).toHaveCount(0);
+    await expect(page.locator("p.text-danger:not(.border-danger)")).toHaveCount(0);
+  });
+}
+
+test("security on #174: a lesson page whose tests answer is a 404, or never arrives, confirms nothing: another learner's copy stays", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await signedIn(page, `tests-404-${testInfo.project.name}`);
+  for (const answer of ["404", "abort"]) {
+    await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
+    await page.route("**/lessons/2/tests**", (route) =>
+      answer === "404"
+        ? route.fulfill({
+            status: 404,
+            contentType: "application/json",
+            body: '{"error":"not_found"}',
+          })
+        : route.abort(),
+    );
+    const asked = page.waitForRequest((r) => r.url().includes("/lessons/2/tests"));
+    await page.goto(lessonPath(2));
+    await asked;
+    await frames(page);
+    expect(await siteKeys(page), answer).toContain("cc:draft:someone-else:c:1");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+  // The control: answered, the same page removes it as it loads.
+  await page.goto(lessonPath(2));
+  await expect.poll(() => siteKeys(page)).not.toContain("cc:draft:someone-else:c:1");
+});

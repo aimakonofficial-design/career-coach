@@ -625,6 +625,36 @@ describe("stored: once per Run when the server stored anything, again on leaving
     expect(completed).toEqual([]);
   });
 
+  it("a pass recorded after the page has gone is kept on the device, so Back shows it (reviewer M1 on #174)", async () => {
+    let answer = (_: Response) => {};
+    const request = vi.fn(() => new Promise<Response>((done) => (answer = done)));
+    const { tell, changed, refreshed, completed } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    const reported = sync.report(checks(5, true), 0, tell);
+    sync.leave(tell);
+    const before = changed();
+    answer(new Response(JSON.stringify({ status: "completed" }), { status: 200 }));
+    await reported;
+    expect(sync.draft(0).passed).toBe(true);
+    expect(changed()).toBe(before + 1);
+    expect(refreshed).toEqual([false]);
+    expect(completed).toEqual([]);
+  });
+
+  it("not after a halt: a page stopped before the pass's answer keeps nothing more", async () => {
+    let answer = (_: Response) => {};
+    const request = vi.fn(() => new Promise<Response>((done) => (answer = done)));
+    const { tell, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    const reported = sync.report(checks(5, true), 0, tell);
+    sync.stop(tell);
+    sync.leave(tell);
+    const before = changed();
+    answer(new Response(JSON.stringify({ status: "completed" }), { status: 200 }));
+    await reported;
+    expect(changed()).toBe(before);
+  });
+
   it("a save waiting when the page goes, stored after it: marked, with no second fetch (L3b-2b-1, item 4)", async () => {
     const { request } = fakeFetch([{ status: 200, body: { version: 1 } }]);
     const { tell, refreshed } = teller();

@@ -77,6 +77,13 @@ test("issue #166: A's lesson tab, with B signed in in another tab, saves and rec
   await expect(page.locator("[data-verdict]")).toHaveText("✓ 5 of 5 checks passed");
   await expect(page.getByText("✓ Lesson 2 done.", { exact: false })).toHaveCount(0);
   await expect(page.getByText(OTHER_USER)).toHaveCount(1);
+  // A stopped page keeps no console output on the device (security on #174).
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  expect(
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cc:console:"))),
+  ).toEqual([]);
   await editor(page).fill(`${RIGHT}# more\n`);
   await page.waitForTimeout(4_000);
   expect(sent).toEqual([]);

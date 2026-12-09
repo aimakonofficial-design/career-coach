@@ -5,6 +5,7 @@ import {
   deviceKeys,
   deviceStorage,
   KEPT_CHARS,
+  KEPT_LINE_CHARS,
   keepConsole,
   readConsole,
   readDraft,
@@ -328,6 +329,26 @@ describe("the last console output on this device (L3b-2b-1; security's condition
     keepConsole(asStorage(storage), "cc:console:me:c:2", long);
     const back = readConsole(asStorage(storage), "cc:console:me:c:2")!;
     expect(back.shown?.stdout).toEqual({ text: "x".repeat(KEPT_CHARS), cut: true });
+  });
+
+  it("caps each line's text too: expected, got and an error message (security on #174)", () => {
+    const storage = fakeStorage();
+    const huge = "y".repeat(KEPT_LINE_CHARS + 5);
+    keepConsole(asStorage(storage), "cc:console:me:c:2", {
+      lines: [
+        { label: "expected", text: huge },
+        { label: "got", text: huge },
+        { text: huge, code: true, bad: true },
+        { key: "checkFailed", values: { n: 1 }, tone: "bad" },
+      ],
+    });
+    const back = readConsole(asStorage(storage), "cc:console:me:c:2")!;
+    expect(back.lines.slice(0, 3).map((line) => ("text" in line ? line.text : ""))).toEqual([
+      "y".repeat(KEPT_LINE_CHARS),
+      "y".repeat(KEPT_LINE_CHARS),
+      "y".repeat(KEPT_LINE_CHARS),
+    ]);
+    expect(back.lines[3]).toEqual({ key: "checkFailed", values: { n: 1 }, tone: "bad" });
   });
 
   it("comes second to the draft: a refused write drops the output and leaves nothing behind", () => {
