@@ -49,7 +49,7 @@ function scan(env: Record<string, string>, stubBehaviour = "", cwd = repo) {
       EVENT_NAME: "",
       BASE_SHA: "",
       HEAD_SHA: "",
-      PUSH_SHA: "",
+      MAIN_SHA: "",
       GITLEAKS: stub,
       STUB: stubBehaviour,
       ...env,
@@ -168,11 +168,16 @@ describe("the secrets scan script", () => {
     expect(out).toContain("gitleaks found a value in: the pull request's commits.");
   });
 
-  it("on a push to main scans main's history and the files", () => {
-    const { status, out, invocations } = scan({ EVENT_NAME: "push", PUSH_SHA: sha.m2! });
-    expect(status, out).toBe(0);
-    expect(invocations).toEqual([`${common} ${history} ${sha.m2}`, `${common} --no-git`]);
-  });
+  // Plan item CI4 (decision 0025): CI no longer runs on a push to main; the nightly full run
+  // (a schedule, or started by hand) scans main's history and the files.
+  it.each(["schedule", "workflow_dispatch"])(
+    "on the nightly run (%s) scans main's history and the files",
+    (event) => {
+      const { status, out, invocations } = scan({ EVENT_NAME: event, MAIN_SHA: sha.m2! });
+      expect(status, out).toBe(0);
+      expect(invocations).toEqual([`${common} ${history} ${sha.m2}`, `${common} --no-git`]);
+    },
+  );
 
   // Functions, so each value is read after beforeAll has filled `sha`.
   it.each<[string, () => Record<string, string>, string]>([
@@ -182,14 +187,14 @@ describe("the secrets scan script", () => {
     ["a short hash of a real commit", () => pr(sha.m1!.slice(0, 12)), "HEAD_SHA is not"],
     ["a hash of no commit here", () => pr("0".repeat(40)), "HEAD_SHA does not name a commit"],
     [
-      "a push hash of no commit here",
-      () => ({ EVENT_NAME: "push", PUSH_SHA: "0".repeat(40) }),
-      "PUSH_SHA does not name a commit",
+      "a main hash of no commit here",
+      () => ({ EVENT_NAME: "schedule", MAIN_SHA: "0".repeat(40) }),
+      "MAIN_SHA does not name a commit",
     ],
     [
-      "a short push hash",
-      () => ({ EVENT_NAME: "push", PUSH_SHA: sha.m2!.slice(0, 12) }),
-      "PUSH_SHA is not",
+      "a short main hash",
+      () => ({ EVENT_NAME: "schedule", MAIN_SHA: sha.m2!.slice(0, 12) }),
+      "MAIN_SHA is not",
     ],
   ])("fails before scanning on %s", (_, env, message) => {
     const { status, out, invocations } = scan(env());
@@ -210,12 +215,16 @@ describe("the secrets scan script", () => {
     expect(invocations).toEqual([]);
   });
 
-  it("fails on an event it does not know", () => {
-    const { status, out, invocations } = scan({ EVENT_NAME: "schedule", PUSH_SHA: sha.m2! });
-    expect(status).not.toBe(0);
-    expect(out).toContain("unknown event");
-    expect(invocations).toEqual([]);
-  });
+  // A push to main is no longer an event CI runs on (plan item CI4): it is refused like any other.
+  it.each(["push", "pull_request_target", "workflow_run", ""])(
+    "fails on an event it does not know (%j)",
+    (event) => {
+      const { status, out, invocations } = scan({ EVENT_NAME: event, MAIN_SHA: sha.m2! });
+      expect(status).not.toBe(0);
+      expect(out).toContain("unknown event");
+      expect(invocations).toEqual([]);
+    },
+  );
 
   it("fails when main is not in the checkout", () => {
     git("update-ref", "-d", "refs/remotes/origin/main");
@@ -233,7 +242,7 @@ describe("the secrets scan script", () => {
     const shallow = path.join(dir, "shallow");
     gitIn(dir, "clone", "-q", "--depth", "1", `file://${repo}`, shallow);
     const { status, out, invocations } = scan(
-      { EVENT_NAME: "push", PUSH_SHA: sha.m2! },
+      { EVENT_NAME: "schedule", MAIN_SHA: sha.m2! },
       "",
       shallow,
     );

@@ -380,6 +380,52 @@ const stepText = (...lines: string[]) =>
 /** The lines of a workflow that are not comments. */
 const codeLines = (text: string) => text.split("\n").filter((line) => !/^\s*#/.test(line));
 
+/** Plan item CI4: the two lines a job skipped for a docs-only change carries under its name. */
+const NEEDS = "    needs: changes";
+const FULL_IF = "    if: needs.changes.outputs.full != 'false'";
+function gatedProblems(id: string, body: string): string[] {
+  if (!body) return [`${id}: no such job`];
+  const problems: string[] = [];
+  const lines = body.split("\n");
+  if (JSON.stringify(lines.filter((line) => /^ {4}needs:/.test(line))) !== JSON.stringify([NEEDS]))
+    problems.push(`${id}: its needs: is not exactly "needs: changes"`);
+  if (JSON.stringify(lines.filter((line) => /^ {4}if:/.test(line))) !== JSON.stringify([FULL_IF]))
+    problems.push(`${id}: its if: is not exactly "${FULL_IF.trim()}"`);
+  if (!new RegExp(`^ {2}${id}:\n {4}name: .*\n${NEEDS}\n${FULL_IF}\n`).test(body.slice(1)))
+    problems.push(`${id}: the two lines are not directly under its name`);
+  return problems;
+}
+const changesJob = [
+  "  changes:",
+  "    name: What needs to run?",
+  "    runs-on: ubuntu-latest",
+  "    outputs:",
+  "      exec: ${{ steps.decide.outputs.exec }}",
+  "      full: ${{ steps.decide.outputs.full }}",
+  "    steps:",
+  "      - uses: actions/checkout@v4",
+  "        with: { fetch-depth: 0, persist-credentials: false }",
+  "      - id: decide",
+  "        env:",
+  "          EVENT_NAME: ${{ github.event_name }}",
+  "          BASE: ${{ github.event.pull_request.base.sha }}",
+  "        run: scripts/ci/changes.sh",
+];
+const execJob = [
+  "  content-exec:",
+  "    name: Content code execution",
+  "    needs: changes",
+  "    if: needs.changes.outputs.exec == 'true'",
+  "    uses: ./.github/workflows/content-exec.yml",
+  "    permissions:",
+  "      contents: read",
+];
+const pinnedConcurrency = [
+  "concurrency:",
+  "  group: ci-${{ github.ref }}",
+  "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+];
+
 const packageJson = readFileSync(path.resolve(import.meta.dirname, "../package.json"), "utf8");
 
 /**
@@ -405,7 +451,7 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
   );
   // Plan item LH0: the signed-in lesson page, after the public pages.
   const lessonLighthouse = stepText(
-    "name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)",
+    "name: Lighthouse on the signed-in lesson and path pages (performance and accessibility >= 90)",
     "run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts",
   );
   // Plan 11.8: the journeys are split into jobs, never trimmed. Each job runs exactly its
@@ -509,14 +555,14 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
       continue;
     }
     const selection = projects.map((project) => `--project=${project}`).join(" ");
-    // Waiting on another job would let that job's failure or skip skip this one.
-    if (/^ {4}needs:/m.test(body)) problems.push(`${id}: has needs:`);
-    // Neither the job nor any step may be made conditional or allowed to fail. The upload of
-    // the report on failure is the one allowed condition, and only on the upload step.
+    // Plan item CI4: the job waits only for "What needs to run?" and is skipped only when it
+    // answered that the change is docs only. Anything else at the job's level is refused.
+    problems.push(...gatedProblems(id, body));
+    // No step may be made conditional or allowed to fail. The upload of the report on failure
+    // is the one allowed condition, and only on the upload step.
     const steps = stepsOf(body);
     const conditional = steps.filter((step) => /^\s+(?:- )?if:/m.test(step));
     if (
-      /^ {4}if:/m.test(body) ||
       conditional.some(
         (step) =>
           !/^ {8}if: failure\(\)$/m.test(step) ||
@@ -565,6 +611,30 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
       if (body.indexOf(check) < run) problems.push(`${id}: does not ${check.trim()} after the run`);
     }
   }
+  // Plan item CI4: migrations is skipped on the same condition as the Playwright jobs; the
+  // other jobs are never skipped and wait for nothing.
+  problems.push(...gatedProblems("migrations", jobOf(ci, "migrations")));
+  for (const id of ["static", "unit", "content", "security", "changes"]) {
+    if (/^ {4}(needs|if):/m.test(jobOf(ci, id)))
+      problems.push(`${id}: has a job-level needs: or if:`);
+  }
+  // "What needs to run?" and the course-code call, exactly (comments aside).
+  if (
+    JSON.stringify(codeLines(jobOf(ci, "changes")).filter(Boolean)) !== JSON.stringify(changesJob)
+  )
+    problems.push("changes: not exactly the pinned job");
+  if (
+    JSON.stringify(codeLines(jobOf(ci, "content-exec")).filter(Boolean)) !== JSON.stringify(execJob)
+  )
+    problems.push("content-exec: not exactly the pinned call");
+  // Pull requests and the nightly's call, nothing else: no run on a push to main (decision 0025).
+  const on = codeLines(ci.slice(ci.search(/^on:/m), ci.search(/^concurrency:/m))).filter(Boolean);
+  if (JSON.stringify(on) !== JSON.stringify(["on:", "  pull_request:", "  workflow_call:"]))
+    problems.push("the trigger is not exactly pull_request and workflow_call");
+  // A newer push to a pull request cancels its run; the nightly's call is never cancelled.
+  const concurrency = codeLines(ci.slice(ci.search(/^concurrency:/m), ci.search(/^permissions:/m)));
+  if (JSON.stringify(concurrency.filter(Boolean)) !== JSON.stringify(pinnedConcurrency))
+    problems.push("the concurrency is not the pinned one");
   // Every pull request runs the gate: a filter on the trigger would skip it for some.
   const trigger = ci.slice(ci.search(/^on:/m), ci.search(/^concurrency:/m));
   const pullRequest = /^ {2}pull_request:.*\n((?: {4}.*\n)*)/m.exec(trigger);
@@ -751,7 +821,7 @@ describe("the Playwright jobs", () => {
           ),
           config,
         ],
-        `${id}: has an if:`,
+        `${id}: its if: is not exactly "if: needs.changes.outputs.full != 'false'"`,
       ],
       [
         `the ${engine} job waiting on another`,
@@ -762,7 +832,7 @@ describe("the Playwright jobs", () => {
           ),
           config,
         ],
-        `${id}: has needs:`,
+        `${id}: its needs: is not exactly "needs: changes"`,
       ],
     ]),
     [
@@ -860,7 +930,7 @@ describe("the Playwright jobs", () => {
   const lighthouse =
     "      # Reuses the production build made by the Playwright web server.\n      - name: Lighthouse (performance and accessibility >= 90)\n        run: pnpm dlx @lhci/cli@0.16.1 autorun\n";
   const lessonLighthouse =
-    "      # Plan items LH0 and T2c: Course 1's lesson 2 and the path, signed in, in English and\n      # Russian; also fails when the audited page is not the one asked for. Its session is made\n      # in career_coach_ci and removed.\n      - name: Lighthouse on a signed-in lesson page (performance and accessibility >= 90)\n        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts\n";
+    "      # Plan items LH0 and T2c: Course 1's lesson 2 and the path, signed in, in English and\n      # Russian; also fails when the audited page is not the one asked for. Its session is made\n      # in career_coach_ci and removed.\n      - name: Lighthouse on the signed-in lesson and path pages (performance and accessibility >= 90)\n        run: pnpm exec tsx scripts/ci/lighthouse-lesson.ts\n";
   const jobHead = (id: string) => `  ${id}:\n    name: `;
   mutations.push(
     [
@@ -1077,12 +1147,12 @@ describe("the Playwright jobs", () => {
           ci.replace(jobHead(id), `  ${id}:\n    if: github.event_name == 'push'\n    name: `),
           config,
         ],
-        `${id}: has an if:`,
+        `${id}: its if: is not exactly "if: needs.changes.outputs.full != 'false'"`,
       ],
       [
         `the job ${id} waiting on another`,
         () => [ci.replace(jobHead(id), `  ${id}:\n    needs: [static]\n    name: `), config],
-        `${id}: has needs:`,
+        `${id}: its needs: is not exactly "needs: changes"`,
       ],
       [
         `the job ${id} removed`,
@@ -1399,6 +1469,155 @@ describe("the Playwright jobs", () => {
       "mobile running the runner's specs again (twice in Chromium on a phone)",
       () => [ci, config.replace(ignoring("mobile"), "$1]")],
       "mobile: not a Pixel 7 project ignoring exactly the fixture and runner specs",
+    ],
+  );
+  // Plan item CI4 (decision 0025): when the jobs run. Each change below would let a job be
+  // skipped, or a run be missed or cancelled, where it must not.
+  const notIf = (id: string) =>
+    `${id}: its if: is not exactly "if: needs.changes.outputs.full != 'false'"`;
+  const notNeeds = (id: string) => `${id}: its needs: is not exactly "needs: changes"`;
+  const gated = `    needs: changes\n    if: needs.changes.outputs.full != 'false'\n`;
+  const inJob = (id: string, from: string, to: string) => {
+    const body = jobOf(ci, id);
+    expect(body.includes(from), `${id} holds ${JSON.stringify(from)}`).toBe(true);
+    return ci.replace(body, body.replace(from, to));
+  };
+  mutations.push(
+    ...(["e2e-desktop", "e2e-webkit", "migrations"] as const).flatMap((id): Mutation[] => [
+      [
+        `${id} run only when "full" is exactly true`,
+        () => [inJob(id, "full != 'false'", "full == 'true'"), config],
+        notIf(id),
+      ],
+      [
+        `${id} skipped on every pull request that is not docs only as well`,
+        () => [
+          inJob(
+            id,
+            "full != 'false'\n",
+            "full != 'false' && github.event_name != 'pull_request'\n",
+          ),
+          config,
+        ],
+        notIf(id),
+      ],
+      [
+        `${id} waiting on changes and static`,
+        () => [inJob(id, "    needs: changes\n", "    needs: [changes, static]\n"), config],
+        notNeeds(id),
+      ],
+      [
+        `${id} with the if: and without the needs:`,
+        () => [inJob(id, "    needs: changes\n", ""), config],
+        notNeeds(id),
+      ],
+      [
+        `${id} given a second if:`,
+        () => [inJob(id, gated, `${gated}    if: always()\n`), config],
+        notIf(id),
+      ],
+      [
+        `${id}'s two lines moved away from its name`,
+        () => [
+          inJob(id, `${gated}    runs-on: ubuntu-latest\n`, `    runs-on: ubuntu-latest\n${gated}`),
+          config,
+        ],
+        `${id}: the two lines are not directly under its name`,
+      ],
+    ]),
+    ...(["static", "unit", "content", "security", "changes"] as const).map((id): Mutation => [
+      `${id} given the docs-only condition`,
+      () => [ci.replace(jobHead(id), `  ${id}:\n${gated}    name: `), config],
+      `${id}: has a job-level needs: or if:`,
+    ]),
+    [
+      "the migrations job removed",
+      () => [ci.replace(jobHead("migrations"), "  migrations-gone:\n    name: "), config],
+      "migrations: no such job",
+    ],
+    [
+      "changes given a third output",
+      () => [
+        inJob(
+          "changes",
+          "      full: ${{ steps.decide.outputs.full }}\n",
+          "      full: ${{ steps.decide.outputs.full }}\n      more: x\n",
+        ),
+        config,
+      ],
+      "changes: not exactly the pinned job",
+    ],
+    [
+      "full taken from somewhere other than the decide step",
+      () => [inJob("changes", "full: ${{ steps.decide.outputs.full }}", "full: 'false'"), config],
+      "changes: not exactly the pinned job",
+    ],
+    [
+      "the decide step allowed to fail",
+      () => [
+        inJob(
+          "changes",
+          "        run: scripts/ci/changes.sh\n",
+          "        continue-on-error: true\n        run: scripts/ci/changes.sh\n",
+        ),
+        config,
+      ],
+      "changes: not exactly the pinned job",
+    ],
+    [
+      "the decide step's command changed",
+      () => [
+        inJob("changes", "run: scripts/ci/changes.sh\n", "run: scripts/ci/changes.sh || true\n"),
+        config,
+      ],
+      "changes: not exactly the pinned job",
+    ],
+    [
+      "the decide step's base taken from the push event",
+      () => [inJob("changes", "github.event.pull_request.base.sha", "github.event.before"), config],
+      "changes: not exactly the pinned job",
+    ],
+    [
+      "course code run on the docs-only answer",
+      () => [inJob("content-exec", "outputs.exec == 'true'", "outputs.full == 'true'"), config],
+      "content-exec: not exactly the pinned call",
+    ],
+    [
+      "the course-code call given write access",
+      () => [inJob("content-exec", "      contents: read\n", "      contents: write\n"), config],
+      "content-exec: not exactly the pinned call",
+    ],
+    ...(
+      [
+        "push:\n    branches: [main]",
+        "schedule:\n    - cron: '0 3 * * *'",
+        "workflow_dispatch:",
+      ] as const
+    ).map((trigger): Mutation => [
+      `ci.yml given ${trigger.split(":")[0]} again`,
+      () => [ci.replace("  workflow_call:\n", `  workflow_call:\n  ${trigger}\n`), config],
+      "the trigger is not exactly pull_request and workflow_call",
+    ]),
+    [
+      "the nightly's call removed",
+      () => [ci.replace("  workflow_call:\n", ""), config],
+      "the trigger is not exactly pull_request and workflow_call",
+    ],
+    [
+      "the concurrency group without the ref",
+      () => [ci.replace("group: ci-${{ github.ref }}", "group: ci"), config],
+      "the concurrency is not the pinned one",
+    ],
+    [
+      "a newer push no longer cancelling the run",
+      () => [
+        ci.replace(
+          "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+          "cancel-in-progress: false",
+        ),
+        config,
+      ],
+      "the concurrency is not the pinned one",
     ],
   );
   it.each([
