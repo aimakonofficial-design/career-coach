@@ -24,6 +24,27 @@ async function run(page: Page, code: string) {
   await expect(console).toHaveAttribute("data-runs", String(before + 1), { timeout: 90_000 });
 }
 
+/** Records every write and removal of the page's storage, before the call goes through. */
+const spyOnStorage = (page: Page) =>
+  page.addInitScript(() => {
+    const ops: string[][] = [];
+    (window as unknown as { __ops: string[][] }).__ops = ops;
+    const set = Storage.prototype.setItem;
+    const remove = Storage.prototype.removeItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      ops.push(["set", key, value]);
+      return set.call(this, key, value);
+    };
+    Storage.prototype.removeItem = function (key: string) {
+      ops.push(["remove", key, ""]);
+      return remove.call(this, key);
+    };
+  });
+const storageOps = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __ops: [op: string, key: string, value: string][] }).__ops,
+  );
+
 /** The text of every visible link and button whose background is the --primary token. */
 const filled = (page: Page) =>
   page.evaluate(() => {
@@ -198,16 +219,106 @@ test.describe("the lesson in this engine", () => {
     await expect(editor).toHaveValue(`def x${WRONG.slice(4)}`);
   });
 
-  test("qa M1 on #171: a page rendered for A and refreshed under B's session keeps A's draft under A's name; after a reload B's page neither shows nor saves A's text", async ({
+  test("qa M1 on #171: a page rendered for A and refreshed under B's session by its own Run keeps A's keys; after a reload B's page neither shows nor saves A's text", async ({
     page,
     context,
     browser,
   }, testInfo) => {
     test.setTimeout(180_000);
-    const a = testEmail(`runner-reload-a-${testInfo.project.name}`);
-    const b = testEmail(`runner-reload-b-${testInfo.project.name}`);
+    const a = testEmail(`runner-reload-a${testInfo.repeatEachIndex}-${testInfo.project.name}`);
+    const b = testEmail(`runner-reload-b${testInfo.repeatEachIndex}-${testInfo.project.name}`);
+    const editor = page.getByRole("textbox", { name: "Your code" });
+    await spyOnStorage(page);
+    await signIn(page, a);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(a, { track: "frontier" });
+    const asked = page.waitForResponse((r) => r.url().includes("/lessons/2/tests"));
+    await page.goto(lesson);
+    expect(await (await asked).json()).toMatchObject({ same: true });
+    await expect(runButton(page)).toBeEnabled();
+    // A's Run is reported under A's session; only its answer is held, until B has signed in
+    // in another tab, so the Run's refresh renders lesson 2 for B into A's mounted page.
+    let fetched = () => {};
+    const reached = new Promise<void>((done) => (fetched = done));
+    let open = () => {};
+    const gate = new Promise<void>((done) => (open = done));
+    await page.route("**/lessons/2/run", async (route) => {
+      const response = await route.fetch();
+      fetched();
+      await gate;
+      await route.fulfill({ response });
+    });
+    const refreshed = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === lesson &&
+        new URL(r.url()).searchParams.has("_rsc") &&
+        !r.request().headers()["next-router-prefetch"],
+      { timeout: 90_000 },
+    );
+    await run(page, WRONG);
+    await reached;
+    await signInElsewhere(context, browser, b);
+    await page.bringToFront();
+    open();
+    // The refresh read in full, and two frames for React to show it (no fixed wait).
+    await (await refreshed).finished();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    // The page took B's render while still saving: nothing has stopped it yet.
+    await expect(page.locator("p.border-danger")).toHaveCount(0);
+    const refused = page.waitForResponse((r) => r.url().endsWith("/lessons/2/code"));
+    await editor.fill("# A after the refresh\n");
+    expect((await refused).status()).toBe(403);
+    await expect(page.locator("p.border-danger")).toBeVisible();
+    // A's text is kept, if at all, under A's name only: nothing is ever done to B's keys.
+    const tagA = await userTagOf(a);
+    const tagB = await userTagOf(b);
+    const ops = await storageOps(page);
+    expect(ops.filter(([, key]) => key.includes(tagB))).toEqual([]);
+    expect(
+      ops.some(
+        ([op, key, value]) =>
+          op === "set" && key.includes(tagA) && value.includes("A after the refresh"),
+      ),
+    ).toBe(true);
+    await page.unroute("**/lessons/2/run");
+    // The reload is B's page: it shows neither A's text nor saves it.
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/lessons/2/code")) sent.push(r.postData() ?? "");
+    });
+    await page.reload();
+    await expect(runButton(page)).toBeEnabled();
+    await expect(editor).not.toHaveValue(/A after the refresh/);
+    // Saves go one after another: once B's own is answered, an opening save would have gone.
+    const own = page.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/code") && r.request().postData()!.includes("B's own"),
+    );
+    await editor.fill("# B's own\n");
+    expect((await own).status()).toBe(200);
+    expect(sent.join("")).not.toContain("A after the refresh");
+    const bRows = await withTestDatabase(async (client) => {
+      const { rows } = await client.query<{ last_code: string | null }>(
+        `SELECT p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id WHERE u.email = $1`,
+        [b],
+      );
+      return rows.map((row) => row.last_code ?? "");
+    });
+    expect(bRows.join("")).not.toContain("A after the refresh");
+  });
+
+  test("qa on #173 (L3b-2b-1): A's page shown again by Back under B's session stops at mount and keeps or sends nothing as B", async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const a = testEmail(`runner-mount-a${testInfo.repeatEachIndex}-${testInfo.project.name}`);
+    const b = testEmail(`runner-mount-b${testInfo.repeatEachIndex}-${testInfo.project.name}`);
     const editor = page.getByRole("textbox", { name: "Your code" });
     const lesson3 = lesson.replace(/2$/, "3");
+    await spyOnStorage(page);
     await signIn(page, a);
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
     await grant(a, { track: "frontier" });
@@ -225,54 +336,19 @@ test.describe("the lesson in this engine", () => {
     const saved3 = page.waitForResponse((r) => r.url().endsWith("/lessons/3/code"));
     await editor.fill("# lesson 3 after Next\n");
     expect((await saved3).status()).toBe(200);
-    // Back: lesson 2 as rendered for A, which leaving lesson 3 then refreshes under B.
-    const refreshed = page.waitForResponse(
-      (r) => new URL(r.url()).pathname === lesson && new URL(r.url()).searchParams.has("_rsc"),
-    );
-    // Since L3b-2b-1 the page, mounted again, asks the tests route whether it is the
-    // session's user's: it is not, so it stops before anything is typed.
+    // Back: lesson 2 as rendered for A. The page, mounted again, asks the tests route whether
+    // it is the session's user's: it is not, so it stops before anything is typed.
     const asked = page.waitForResponse((r) => r.url().includes("/lessons/2/tests"));
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${lesson}$`));
     expect(await (await asked).json()).toMatchObject({ same: false });
-    // The refresh read in full, and two frames for React to show it (no fixed wait).
-    await (await refreshed).finished();
-    await page.evaluate(
-      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-    );
     await expect(page.locator("p.border-danger")).toBeVisible();
     const typed: string[] = [];
     page.on("request", (r) => r.url().endsWith("/lessons/2/code") && typed.push(r.url()));
     await editor.fill("# lesson 2 after Back\n");
-    // A's text is kept, if at all, under A's name only: never under B's.
-    const bDraft = `cc:draft:${await userTagOf(b)}:w01-python-that-runs-unattended:2`;
-    expect(await page.evaluate((key) => localStorage.getItem(key) ?? "", bDraft)).not.toContain(
-      "after Back",
-    );
     expect(typed).toEqual([]);
-    // The reload is B's page: it shows neither A's text nor saves it.
-    const sent: string[] = [];
-    page.on("request", (r) => {
-      if (r.url().endsWith("/lessons/2/code")) sent.push(r.postData() ?? "");
-    });
-    await page.reload();
-    await expect(runButton(page)).toBeEnabled();
-    await expect(editor).not.toHaveValue(/after Back/);
-    // Saves go one after another: once B's own is answered, an opening save would have gone.
-    const own = page.waitForResponse(
-      (r) => r.url().endsWith("/lessons/2/code") && r.request().postData()!.includes("B's own"),
-    );
-    await editor.fill("# B's own\n");
-    expect((await own).status()).toBe(200);
-    expect(sent.join("")).not.toContain("after Back");
-    const bRows = await withTestDatabase(async (client) => {
-      const { rows } = await client.query<{ last_code: string | null }>(
-        `SELECT p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id WHERE u.email = $1`,
-        [b],
-      );
-      return rows.map((row) => row.last_code ?? "");
-    });
-    expect(bRows.join("")).not.toContain("after Back");
+    const tagB = await userTagOf(b);
+    expect((await storageOps(page)).filter(([, key]) => key.includes(tagB))).toEqual([]);
   });
 
   test("qa M2 and security SF5 on #171: A's page shown again by Back while B is signed in removes none of B's drafts; B's own lesson tab goes on saving, and B's typing comes back after a reload", async ({
