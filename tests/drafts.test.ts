@@ -12,6 +12,7 @@ import {
   reconcile,
   signedOutCookie,
   removeOthers,
+  updateKept,
   write,
   type Draft,
   type KeptConsole,
@@ -206,6 +207,29 @@ describe("keys, reading and writing", () => {
       },
     });
     expect(deviceStorage()).toBeNull();
+  });
+});
+
+describe("after the page has gone: only a draft still kept is updated (round 2 of #174)", () => {
+  const key = "cc:draft:me:c:2";
+  const after = { code: "x", baseVersion: 1, dirty: false, cursor: 0, mine: [], passed: true };
+
+  it("a draft still there takes the pass", () => {
+    const storage = fakeStorage({ [key]: JSON.stringify({ ...after, passed: false }) });
+    expect(updateKept(asStorage(storage), key, after)).toBe(true);
+    expect(readDraft(asStorage(storage), key)).toEqual(after);
+  });
+
+  it("a draft removed meanwhile (a sign-out, another user's page) stays removed", () => {
+    const storage = fakeStorage();
+    expect(updateKept(asStorage(storage), key, after)).toBe("removed");
+    expect(storage.map.size).toBe(0);
+  });
+
+  it("a write the browser refuses is false, as for any draft", () => {
+    const storage = fakeStorage({ [key]: JSON.stringify(after) });
+    storage.full = true;
+    expect(updateKept(asStorage(storage), key, after)).toBe(false);
   });
 });
 

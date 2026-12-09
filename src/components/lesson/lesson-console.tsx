@@ -78,7 +78,9 @@ export function LessonConsole({ runs, shown, lines, waiting, loading, seconds, r
               </span>
             )}
           </div>
-          {(earlier.shown?.stdout.cut || earlier.shown?.stderr.cut) && <p>{t("console.cut")}</p>}
+          {(earlier.shown?.stdout.cut || earlier.shown?.stderr.cut) && (
+            <p>{t("console.restoredCut")}</p>
+          )}
           {earlier.lines.map((item, index) => line(item, index))}
         </div>
       )}

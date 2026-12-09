@@ -146,7 +146,8 @@
       "running": "Bajarilmoqda…",
       "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi.",
       "stderr": "Xatolar chiqishi:",
-      "restored": "Shu qurilmadagi oxirgi ishga tushirish natijasi"
+      "restored": "Shu qurilmadagi oxirgi ishga tushirish natijasi",
+      "restoredCut": "… qolgani shu qurilmada saqlanmagan."
     },
     "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
     "unanswered": "Natija saqlanmadi: sayt javob bermadi. Biroz kutib, «Ishga tushirish»ni qayta bosing.",

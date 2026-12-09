@@ -171,6 +171,16 @@ export function removeOthers(storage: Storage, user: string) {
     if (key !== CLEARED && key.split(":")[2] !== user) storage.removeItem(key);
 }
 
+/**
+ * After the page has gone, when it no longer hears the device: updates its draft only if the
+ * draft is still kept. A sign-out or another user's page may have removed it meanwhile, and
+ * that stands ("removed"). False when the browser refuses the write (round 2 of #174).
+ */
+export function updateKept(storage: Storage, key: string, draft: Draft): boolean | "removed" {
+  if (storage.getItem(key) === null) return "removed";
+  return write(storage, key, draft);
+}
+
 /** At sign-out: removes everything this site keeps on the device, in both storages. */
 export function clearDevice() {
   // Told first: a tab must hear the clearing before its draft goes, or it would write the
