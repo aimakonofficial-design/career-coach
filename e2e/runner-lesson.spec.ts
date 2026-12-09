@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { MAGIC_LINK_DIR } from "../playwright.config";
 import { withTestDatabase } from "./database";
 import { grant, readMagicLink, signIn, testEmail, userTagOf } from "./helpers";
@@ -39,6 +39,23 @@ const filled = (page: Page) =>
       })
       .map((element) => element.textContent?.trim());
   });
+
+/** B signs in in a new tab of `context`, by a link asked for from another browser. */
+async function signInElsewhere(context: BrowserContext, browser: Browser, email: string) {
+  const asker = await browser.newContext();
+  const ask = await asker.newPage();
+  await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
+  await ask.goto("/en/sign-in");
+  await ask.locator("#email").fill(email);
+  await ask.locator('form:has(#email) button[type="submit"]').click();
+  await expect(ask).toHaveURL(/check-email/);
+  await asker.close();
+  const other = await context.newPage();
+  await other.goto(await readMagicLink(email));
+  await expect(other.getByTestId("signed-in-as")).toContainText(email);
+  await grant(email, { track: "frontier" });
+  return other;
+}
 
 // Every runner spec lets go of its routes (tests/e2e-runner-rules.test.ts).
 test.afterEach(async ({ page }) => {
@@ -197,18 +214,7 @@ test.describe("the lesson in this engine", () => {
     await page.goto(lesson);
     await expect(runButton(page)).toBeEnabled();
     // B signs in in another tab, by a link asked for elsewhere.
-    const asker = await browser.newContext();
-    const ask = await asker.newPage();
-    await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(b)}.txt`), { force: true });
-    await ask.goto("/en/sign-in");
-    await ask.locator("#email").fill(b);
-    await ask.locator('form:has(#email) button[type="submit"]').click();
-    await expect(ask).toHaveURL(/check-email/);
-    await asker.close();
-    const other = await context.newPage();
-    await other.goto(await readMagicLink(b));
-    await expect(other.getByTestId("signed-in-as")).toContainText(b);
-    await grant(b, { track: "frontier" });
+    await signInElsewhere(context, browser, b);
     await page.bringToFront();
     // A's tab is refused and stops; Next opens lesson 3, rendered for B, and B saves there.
     await editor.fill("# A typed after B signed in\n");
@@ -225,8 +231,11 @@ test.describe("the lesson in this engine", () => {
     );
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${lesson}$`));
-    await refreshed;
-    await page.waitForTimeout(500);
+    // The refresh read in full, and two frames for React to show it (no fixed wait).
+    await (await refreshed).finished();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
     const refused = page.waitForResponse((r) => r.url().endsWith("/lessons/2/code"));
     await editor.fill("# lesson 2 after Back\n");
     expect((await refused).status()).toBe(403);
@@ -242,8 +251,13 @@ test.describe("the lesson in this engine", () => {
     });
     await page.reload();
     await expect(runButton(page)).toBeEnabled();
-    await page.waitForTimeout(4_000);
     await expect(editor).not.toHaveValue(/after Back/);
+    // Saves go one after another: once B's own is answered, an opening save would have gone.
+    const own = page.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/code") && r.request().postData()!.includes("B's own"),
+    );
+    await editor.fill("# B's own\n");
+    expect((await own).status()).toBe(200);
     expect(sent.join("")).not.toContain("after Back");
     const bRows = await withTestDatabase(async (client) => {
       const { rows } = await client.query<{ last_code: string | null }>(
@@ -253,5 +267,88 @@ test.describe("the lesson in this engine", () => {
       return rows.map((row) => row.last_code ?? "");
     });
     expect(bRows.join("")).not.toContain("after Back");
+  });
+
+  test("qa M2 and security SF5 on #171: A's page shown again by Back while B is signed in removes none of B's drafts; B's own lesson tab goes on saving, and B's typing comes back after a reload", async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const a = testEmail(`runner-back-a${testInfo.repeatEachIndex}-${testInfo.project.name}`);
+    const b = testEmail(`runner-back-b${testInfo.repeatEachIndex}-${testInfo.project.name}`);
+    const lesson5 = lesson.replace(/2$/, "5");
+    const editorOf = (tab: Page) => tab.getByRole("textbox", { name: "Your code" });
+    await signIn(page, a);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(a, { track: "frontier" });
+    await page.goto(lesson);
+    await expect(runButton(page)).toBeEnabled();
+    const other = await signInElsewhere(context, browser, b);
+    // 1-2: A types, is refused and told; Next, then (below) Back.
+    await page.bringToFront();
+    await editorOf(page).fill("# A typed after B signed in\n");
+    await expect(page.locator("p.border-danger")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(runButton(page)).toBeEnabled();
+    // 3: B has lesson 5 open in the other tab, with a saved draft.
+    await other.goto(lesson5);
+    await expect(runButton(other)).toBeEnabled();
+    const first = other.waitForResponse((r) => r.url().endsWith("/lessons/5/code"));
+    await editorOf(other).fill("# B lesson 5 first\n");
+    expect((await first).status()).toBe(200);
+    const bKey = `cc:draft:${await userTagOf(b)}:w01-python-that-runs-unattended:5`;
+    const bDraft = () => other.evaluate((key) => localStorage.getItem(key), bKey);
+    await expect.poll(bDraft).toContain("B lesson 5 first");
+    // 4: A's page for lesson 2, as rendered for A, is shown again and mounts.
+    await page.bringToFront();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${lesson}$`));
+    await expect(runButton(page)).toBeEnabled();
+    // 5: B's draft is still there, B's tab says nothing, and what B types is kept and saved.
+    expect(await bDraft()).toContain("B lesson 5 first");
+    await other.bringToFront();
+    const second = other.waitForResponse((r) => r.url().endsWith("/lessons/5/code"));
+    await editorOf(other).fill("# B lesson 5 second\n");
+    expect((await second).status()).toBe(200);
+    expect(await bDraft()).toContain("B lesson 5 second");
+    await expect(other.locator("p.border-danger")).toHaveCount(0);
+    // 6-7: B's Run saves the code with it, and after a reload B's typing is there.
+    const saved = other.waitForResponse((r) => r.url().endsWith("/lessons/5/code"));
+    const reported = other.waitForResponse((r) => r.url().endsWith("/lessons/5/run"), {
+      timeout: 90_000,
+    });
+    // The refresh that follows a stored save, awaited before the reload, which it would abort;
+    // asked for before the Run, since it can follow the report at once.
+    const refreshed = other.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === lesson5 &&
+        new URL(r.url()).searchParams.has("_rsc") &&
+        !r.request().headers()["next-router-prefetch"],
+      { timeout: 90_000 },
+    );
+    await other.getByRole("button", { name: "Run", exact: true }).click();
+    expect((await saved).status()).toBe(200);
+    expect((await reported).status()).toBe(200);
+    // Read in full, shown, and the prefetches after it settled: a reload during them is
+    // aborted in Firefox (qa on #173).
+    await (await refreshed).finished();
+    await other.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await other.waitForLoadState("networkidle");
+    await other.reload();
+    await expect(editorOf(other)).toHaveValue("# B lesson 5 second\n");
+    const codes = (email: string) =>
+      withTestDatabase(async (client) => {
+        const { rows } = await client.query<{ n: number; last_code: string | null }>(
+          `SELECT p.screen_index AS n, p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id
+           WHERE u.email = $1 ORDER BY 1`,
+          [email],
+        );
+        return rows.map((row) => `${row.n}:${row.last_code ?? ""}`);
+      });
+    expect(await codes(b)).toEqual(["5:# B lesson 5 second\n"]);
+    expect(await codes(a)).toEqual([]);
   });
 });

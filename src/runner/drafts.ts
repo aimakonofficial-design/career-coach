@@ -103,7 +103,10 @@ const siteKeys = (storage: Storage) =>
     key.startsWith(PREFIX),
   );
 
-/** At the start of a session: removes what is kept for any other user (section 4.4). */
+/**
+ * Removes what is kept for any other user (section 4.4), once the server has answered a page
+ * as the session's own user (L3b-2a): never from a page that may be another user's render.
+ */
 export function removeOthers(storage: Storage, user: string) {
   for (const key of siteKeys(storage))
     if (key !== CLEARED && key.split(":")[2] !== user) storage.removeItem(key);
@@ -111,14 +114,17 @@ export function removeOthers(storage: Storage, user: string) {
 
 /** At sign-out: removes everything this site keeps on the device, in both storages. */
 export function clearDevice() {
+  // Told first: a tab must hear the clearing before its draft goes, or it would write the
+  // draft back as one removed by another user's page (L3b-2a).
+  const storage = deviceStorage();
+  const told = storage !== null && write(storage, CLEARED, Date.now());
   for (const name of ["localStorage", "sessionStorage"] as const) {
     try {
-      const storage = window[name];
-      for (const key of siteKeys(storage)) storage.removeItem(key);
+      const each = window[name];
+      for (const key of siteKeys(each)) if (key !== CLEARED) each.removeItem(key);
     } catch {
       // Switched off: nothing is kept there.
     }
   }
-  const storage = deviceStorage();
-  if (storage && write(storage, CLEARED, Date.now())) storage.removeItem(CLEARED);
+  if (told) storage.removeItem(CLEARED);
 }

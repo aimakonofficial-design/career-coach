@@ -156,7 +156,9 @@
     "conflict": "Boshqa oynada yoki boshqa qurilmada bu darsning yangiroq kodi saqlangan.",
     "useIt": "Yangiroq kodni olish",
     "keepMine": "Shu yerdagi kodni qoldirish",
-    "storageOff": "Kodingiz baribir akkauntingizga saqlanadi. Bu brauzer uning nusxasini shu qurilmada saqlay olmaydi (xotirasi to‘lgan yoki o‘chirilgan)."
+    "storageOff": "Kodingiz baribir akkauntingizga saqlanadi. Bu brauzer uning nusxasini shu qurilmada saqlay olmaydi (xotirasi to‘lgan yoki o‘chirilgan).",
+    "stopped": "Bu sahifa kodni saqlashni to‘xtatdi: boshqa oynada hisobdan chiqdingiz. Saqlab qolmoqchi bo‘lgan kodingizni nusxalab oling va sahifani qayta yuklang.",
+    "signedOut": "Bu sahifa kodni saqlashni to‘xtatdi: siz hisobdan chiqqansiz. Qayta kiring, keyin sahifani qayta yuklang."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",

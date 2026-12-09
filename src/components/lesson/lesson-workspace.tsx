@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { browserWorker, createRunner, type Runner, type RunnerState } from "@/runner/client";
 import { consoleLines, type ConsoleLine } from "@/runner/console-lines";
 import * as device from "@/runner/drafts";
-import type { Tell } from "@/runner/lesson-sync";
+import type { Halt, Tell } from "@/runner/lesson-sync";
 import { outcomeOf } from "@/runner/outcome";
 import type { LiveOutput } from "@/runner/stream";
 import { CodeEditor } from "./code-editor";
@@ -75,13 +75,15 @@ export function LessonWorkspace(props: Props) {
   const storage = useRef<Storage | null>(null);
   // The first render's user, as the sync's: a refresh under another session must not move
   // this page's draft under that user's name (qa M1 on #171).
-  const [keys] = useState(() => device.deviceKeys(props.user, courseId, n));
+  const [user] = useState(props.user);
+  const [keys] = useState(() => device.deviceKeys(user, courseId, n));
   const [storageOff, setStorageOff] = useState(false);
   const [conflict, setConflict] = useState<device.Newer | null>(null);
-  const [foreign, setForeign] = useState(false);
+  const [halted, setHalted] = useState<Halt | null>(null);
+  const stoppedLine = useRef<HTMLParagraphElement>(null);
   // The latest Run, one at a time, and its save and report (plan 7.1).
   const base = `/api/courses/${courseId}/lessons/${n}`;
-  const sync = useLessonSync(base, props.version, props.code, props.user);
+  const sync = useLessonSync(base, props.version, props.code, user);
 
   const said = (code: unknown) =>
     refusal(typeof code === "string" && refusal.has(code) ? code : "failed");
@@ -101,12 +103,21 @@ export function LessonWorkspace(props: Props) {
     },
     changed: () => {
       const at = editor.current?.selectionStart ?? 0;
-      const { conflict, foreign } = sync.now;
-      // Another user's session: nothing more of this page is kept (issue #166).
-      if (storage.current && !foreign && !device.write(storage.current, keys.draft, sync.draft(at)))
-        setStorageOff(true);
+      const { conflict, halted } = sync.now;
+      // Another user's session, or a sign-out: this page's draft goes too, so that the removal
+      // by that user's page or the clearing stands (issue #166; L3b-2a). The line tells the
+      // learner to copy the code.
+      if (halted === "other_user" || halted === "stopped") storage.current?.removeItem(keys.draft);
+      else if (storage.current) {
+        if (!device.write(storage.current, keys.draft, sync.draft(at))) setStorageOff(true);
+      }
       setConflict(conflict);
-      setForeign(foreign);
+      setHalted(halted);
+    },
+    // Others' copies go only once the server has shown this page's user is the session's: a
+    // page shown again from the router's cache may be another user's (security SF5 on #171).
+    ours: () => {
+      if (storage.current) device.removeOthers(storage.current, user);
     },
   };
   const ensure = () =>
@@ -145,8 +156,7 @@ export function LessonWorkspace(props: Props) {
     sync.setGone(false);
     setHydrated(true);
     const store = (storage.current = device.deviceStorage());
-    if (store) device.removeOthers(store, props.user);
-    else setStorageOff(true);
+    if (!store) setStorageOff(true);
     const server = { code: props.code, version: props.version };
     const opening = device.reconcile(store && device.readDraft(store, keys.draft), server);
     // Never over text typed before the page could hear it (plan 4.3, L2a).
@@ -160,9 +170,10 @@ export function LessonWorkspace(props: Props) {
     }
     // The first render's `tell` serves the listeners: what it calls does not change.
     const hide = () => document.hidden && sync.hide(tell);
-    const cleared = (event: StorageEvent) =>
-      (event.key === device.CLEARED || (event.key === keys.draft && !event.newValue)) &&
-      sync.stop();
+    const cleared = (event: StorageEvent) => {
+      if (event.key === device.CLEARED) sync.stop(tell);
+      else if (event.key === keys.draft && event.newValue === null) void sync.heard(tell);
+    };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("storage", cleared);
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
@@ -181,6 +192,11 @@ export function LessonWorkspace(props: Props) {
     // Once per lesson page: the runner and the tests are this lesson's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The line is shown where it is seen, also after a Run, below the bar otherwise (qa on #171).
+  useEffect(() => {
+    if (halted) stoppedLine.current?.scrollIntoView({ block: "nearest" });
+  }, [halted]);
 
   // The caret of a restored draft, once the editor shows its text.
   const caret = useRef<{ at: number; text: string }>(null);
@@ -348,9 +364,16 @@ export function LessonWorkspace(props: Props) {
           </div>
         )}
         {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
-        {foreign && (
-          <p className="border-danger bg-danger-soft text-danger rounded-lg border p-3">
-            {refusal("other_user")}
+        {/* One line for why the page stopped; other_user's replaces another (L3b-2a). */}
+        {halted && (
+          <p
+            ref={stoppedLine}
+            // Clear of the lesson's bar at the foot of the screen when scrolled to.
+            className="border-danger bg-danger-soft text-danger scroll-mb-24 rounded-lg border p-3"
+          >
+            {halted === "other_user"
+              ? refusal("other_user")
+              : t(halted === "stopped" ? "stopped" : "signedOut")}
           </p>
         )}
       </div>

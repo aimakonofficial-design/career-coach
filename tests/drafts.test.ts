@@ -235,6 +235,29 @@ describe("clearing", () => {
     expect(written).toEqual([CLEARED]);
   });
 
+  it("clearDevice tells other tabs first: the clearing is written before any key goes (plan item L3b-2a)", () => {
+    const local = fakeStorage({ "cc:draft:a:c:1": "1", "cc:draft:b:c:2": "1" });
+    const order: string[] = [];
+    const { setItem, removeItem } = local;
+    local.setItem = (key, value) => {
+      order.push(`set ${key}`);
+      setItem(key, value);
+    };
+    local.removeItem = (key) => {
+      order.push(`remove ${key}`);
+      removeItem(key);
+    };
+    vi.stubGlobal("window", { localStorage: local, sessionStorage: fakeStorage() });
+    clearDevice();
+    expect(order).toEqual([
+      `set ${CLEARED}`,
+      "remove cc:draft:a:c:1",
+      "remove cc:draft:b:c:2",
+      `remove ${CLEARED}`,
+    ]);
+    expect([...local.map.keys()]).toEqual([]);
+  });
+
   it("clearDevice with storage switched off throws nothing", () => {
     vi.stubGlobal("window", {
       get localStorage() {
