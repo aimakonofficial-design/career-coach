@@ -6,10 +6,11 @@
 # on someone else's branch must not turn every pull request red.
 #
 # Inputs, all from the workflow's `env:` and never from text an outsider controls:
-#   EVENT_NAME  pull_request or push (anything else fails)
+#   EVENT_NAME  pull_request, or schedule or workflow_dispatch for the nightly full run on
+#               main (anything else fails; CI no longer runs on a push, decision 0025)
 #   BASE_SHA    pull request: the event's base commit hash
 #   HEAD_SHA    pull request: the event's head commit hash
-#   PUSH_SHA    push to main: the pushed commit hash
+#   MAIN_SHA    nightly: the commit of main being tested
 #   GITLEAKS    path to the gitleaks binary (outside the checkout, so pass 2 does not read it)
 #
 # Fails closed: a shallow checkout, a hash that does not resolve, an empty range, an
@@ -85,11 +86,11 @@ case "${EVENT_NAME:-}" in
     main="$(git rev-parse --verify --quiet "${MAIN_REF}^{commit}")" ||
       fail "main is not in this checkout (is fetch-depth still 0?)."
     ;;
-  push)
-    main="$(commit_of PUSH_SHA "${PUSH_SHA:-}")"
+  schedule | workflow_dispatch)
+    main="$(commit_of MAIN_SHA "${MAIN_SHA:-}")"
     ;;
   *)
-    fail "unknown event; this script handles pull_request and push only."
+    fail "unknown event; this script handles pull_request, schedule and workflow_dispatch only."
     ;;
 esac
 

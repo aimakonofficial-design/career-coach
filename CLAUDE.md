@@ -17,7 +17,7 @@ Next.js 15 (App Router) · TypeScript strict · Tailwind 4 · shadcn/ui (Base UI
 | `pnpm dev`                                            | Builds the content, then the dev server on :3000. Magic links print to this console when no Resend key is set                                                                                                                                    |
 | `pnpm typecheck` / `pnpm lint` / `pnpm format`        | tsc, ESLint (zero warnings), Prettier                                                                                                                                                                                                            |
 | `pnpm test` / `pnpm test:coverage`                    | Vitest; coverage gate is 85% on `src/server`                                                                                                                                                                                                     |
-| `pnpm test:e2e`                                       | Playwright, desktop and mobile projects; starts its own two servers (main and fixture) from one build; `--project=<name>` runs one project. CI runs it in three jobs (plan 11.8)                                                                 |
+| `pnpm test:e2e`                                       | Playwright, desktop and mobile projects; starts its own two servers (main and fixture) from one build; `--project=<name>` runs one project. CI runs it in six jobs (plan 11.8)                                                                   |
 | `pnpm db:migrate`                                     | Create and apply a migration in development (then write its `down.sql`)                                                                                                                                                                          |
 | `pnpm db:deploy`                                      | Apply migrations (CI, staging, production)                                                                                                                                                                                                       |
 | `scripts/check-migrations.sh`                         | Up, down, up on a scratch database (name must contain `_test`)                                                                                                                                                                                   |
@@ -98,14 +98,14 @@ e2e/                  Playwright journeys
 **Do without asking**, inside the quality gates: open, review (reviewer and qa agents), fix
 and merge PRs; create branches; run migrations locally and in CI; install dependencies;
 refactor; create issues and plans; move to the next plan item and the next phase when the
-current one meets its stop condition. Squash-merge once CI is green and both agents have
-signed off on the final commit.
+current one meets its stop condition. Squash-merge once the latest `main` is merged into the branch, CI is green on that exact commit and both agents have
+signed off on it (`scripts/ci/merge-ready.sh`; `docs/decisions/0025`).
 
 **Stop and ask the owner** before: changing `docs/SPEC.md` or a decision the owner made;
 anything that spends money or needs an account the owner holds (Stripe, Vercel, domains, API
 keys, GPU runners); deleting or rewriting production data; sending anything to a real
 customer or publishing the site; force-pushing a shared branch; skipping, weakening or
-removing a quality gate; changing prices, plans, legal texts or terms. Deleting the pushed branch of a closed or replaced pull request is not a hard stop (`docs/decisions/0013`).
+removing a quality gate; changing prices, plans, legal texts or terms; a failed nightly run on `main`. Deleting the pushed branch of a closed or replaced pull request is not a hard stop (`docs/decisions/0013`).
 
 **Report** with a short status note at the end of each phase and at every hard stop.
 
@@ -117,12 +117,12 @@ metric, from Phase 6) · docs updated.
 
 ## CI gates (a PR cannot merge if any fails)
 
-Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile, in three parallel jobs (desktop with the fixture server and Lighthouse; mobile with the fixture server; the runner in Firefox and WebKit), each followed by its no-skipped-test checks ·
+Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile, in six parallel jobs (desktop with the fixture server; mobile with the fixture server; the runner in Chromium on desktop, followed by Lighthouse; the runner in Chromium on mobile, in Firefox and in WebKit), each followed by its no-skipped-test checks ·
 Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit`, no high-severity findings ·
 migrations up/down/up on a fresh database and no schema drift · `pnpm content:validate --no-exec`,
 `pnpm content:kept-ids <base>` and `pnpm content:build` on every PR · course code
-(`pnpm content:validate`, `pnpm test:content`) when content, the runner or the validator change,
-and nightly on `main` (`docs/decisions/0010`). Do not propose relaxing a gate to move faster.
+(`pnpm content:validate`, `pnpm test:content`) when content, the validator, the harness or the code that runs Python change,
+and in the nightly full run on `main` (`docs/decisions/0010`, `0025`). Do not propose relaxing a gate to move faster. CI runs on pull requests and nightly on `main`, not on a push to `main`. A pull request that changes only `.md` files outside `content/` and `tests/fixtures/` runs typecheck, lint, format, the content rules, the unit tests and the secrets scan and dependency audit, not Playwright, Lighthouse, migrations or course code.
 
 ## Things that are easy to get wrong here
 
