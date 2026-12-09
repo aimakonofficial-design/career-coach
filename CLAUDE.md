@@ -122,7 +122,7 @@ Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit`, no 
 migrations up/down/up on a fresh database and no schema drift · `pnpm content:validate --no-exec`,
 `pnpm content:kept-ids <base>` and `pnpm content:build` on every PR · course code
 (`pnpm content:validate`, `pnpm test:content`) when content, the validator, the harness or the code that runs Python change,
-and in the nightly full run on `main` (`docs/decisions/0010`, `0025`). Do not propose relaxing a gate to move faster. CI runs on pull requests and nightly on `main`, not on a push to `main`.
+and in the nightly full run on `main` (`docs/decisions/0010`, `0025`). Do not propose relaxing a gate to move faster. CI runs on pull requests and nightly on `main`, not on a push to `main`. A pull request that changes only `.md` files outside `content/` and `tests/fixtures/` runs typecheck, lint, format, the content rules, the unit tests and the secrets scan and dependency audit, not Playwright, Lighthouse, migrations or course code.
 
 ## Things that are easy to get wrong here
 

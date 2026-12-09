@@ -150,26 +150,22 @@ the workflows themselves", and "a pull request or a push to `main`" becomes "a p
 item 4 (the merge rule gains "with the latest `main` merged in, checked by
 `scripts/ci/merge-ready.sh`").
 
-**`CLAUDE.md`.** Its two six-jobs sentences go with this pull request, and so do the parts of
-the four sentences below that the reviewer confirmed; the owner approved the four on 2026-12-09
-(answer 1d) on condition that the reviewer confirms each describes the built behaviour and the
-file stays under 150 lines (149). The reviewer of #172 confirmed sentences 1, 3 and 4 and the
-first half of sentence 2. The second half of sentence 2, the docs-only sentence, was not
-confirmed as written: it leaves out that `.md` files under `tests/fixtures/` make every job run,
-and the job it calls "the secrets scan" also runs the dependency audit. It is not in
-`CLAUDE.md`. The reviewer's wording, "A pull request that changes only `.md` files outside
-`content/` and `tests/fixtures/` runs typecheck, lint, format, the content rules, the unit tests
-and the secrets scan and dependency audit, not Playwright, Lighthouse, migrations or course
-code.", awaits the owner's yes and will be added by a later docs-only pull request. The
-behaviour itself is built and described in (c) above, plan 11.8 and the runbook.
+**`CLAUDE.md`.** Its two six-jobs sentences and the four sentences below go with this pull
+request. The owner approved the four on 2026-12-09 (answer 1d) on condition that the reviewer
+confirms each describes the built behaviour and the file stays under 150 lines (149). The
+reviewer of #172 confirmed sentences 1, 3 and 4 and the first half of sentence 2. The docs-only
+half of sentence 2, as first worded, left out `tests/fixtures/` and the dependency audit; the
+reviewer's corrected wording was approved by the owner the same day (the second quote under "Answers") and is the one applied.
 
 1. Autonomy: "Squash-merge once the latest `main` is merged into the branch, CI is green on that
    exact commit and both agents have signed off on it (`scripts/ci/merge-ready.sh`;
    `docs/decisions/0025`)." Confirmed, applied.
 2. CI gates, after "Do not propose relaxing a gate to move faster.": "CI runs on pull requests
-   and nightly on `main`, not on a push to `main`." Confirmed, applied. The rest of the approved
-   sentence ("A pull request that changes only `.md` files outside `content/` runs …") was not
-   confirmed and is not applied.
+   and nightly on `main`, not on a push to `main`. A pull request that changes only `.md` files
+   outside `content/` and `tests/fixtures/` runs typecheck, lint, format, the content rules, the
+   unit tests and the secrets scan and dependency audit, not Playwright, Lighthouse, migrations
+   or course code." The first half confirmed by the reviewer; the second in the reviewer's
+   wording, approved by the owner. Applied.
 3. CI gates: "course code (`pnpm content:validate`, `pnpm test:content`) when content, the
    validator, the harness or the code that runs Python change, and in the nightly full run on
    `main` (`docs/decisions/0010`, `0025`)". Confirmed, applied, as approved: it says when the
@@ -203,6 +199,13 @@ The owner, 2026-12-09, verbatim:
 >
 > d. The four CLAUDE.md wordings are approved if the reviewer confirms each describes the built
 > behaviour and the file stays under 150 lines. Quote them in the status note."
+
+The owner, 2026-12-09, later the same day, verbatim:
+
+> "Approved: put the reviewer's corrected docs-only sentence into CLAUDE.md, provided the full
+> sentence still lists format, lint, unit tests and the content rules among what a docs-only
+> pull request runs, together with the secrets scan and dependency audit. Quote the final
+> sentence in the next status note. Merge #172 when its reviews confirm."
 
 How each is built is in (a) to (d) above. Question 5 (if checks are ever required by name, a
 skipped job counts as passed) was for information and needs no answer.
