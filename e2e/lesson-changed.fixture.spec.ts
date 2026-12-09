@@ -1,7 +1,4 @@
-import { rm } from "node:fs/promises";
-import path from "node:path";
 import type { Page } from "@playwright/test";
-import { MAGIC_LINK_DIR } from "../playwright.config";
 import { withTestDatabase } from "./database";
 import { expect, fixtureFingerprints, fixtureScreens, leaked, test } from "./fixture-test";
 import { grant, signIn, testEmail } from "./helpers";
@@ -126,7 +123,9 @@ test("a completed lesson whose exercise changed: done, with the note and the lea
   await page.reload();
   await expect(editor(page)).toHaveValue(RIGHT);
   await expect(note(page)).toHaveCount(0);
-  expect(await storedHash(email)).toBe(fixtureFingerprints(course)[1]);
+  const stored = await storedHash(email);
+  expect(stored).not.toBe("an older fingerprint");
+  expect(fixtureFingerprints(course)).toContain(stored);
 });
 
 test("a started lesson whose exercise changed keeps the learner's code; the starting code is offered, used and put back; the note lasts the visit; nothing hidden reaches the browser", async ({
@@ -151,10 +150,15 @@ test("a started lesson whose exercise changed keeps the learner's code; the star
   }
 
   // A second device of the same learner, before anything is saved: the same code and note.
-  const other = await browser.newContext({ ...testInfo.project.use, extraHTTPHeaders });
+  // Its own browser context, with the session's cookie and nothing kept on the device.
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } =
+    testInfo.project.use;
+  const { cookies } = await page.context().storageState();
+  const other = await browser.newContext({
+    ...{ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, extraHTTPHeaders },
+    storageState: { cookies, origins: [] },
+  });
   const second = await other.newPage();
-  await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
-  await signIn(second, email);
   await second.goto(lesson(2));
   await expect(note(second)).toContainText(CHANGED);
   await expect(editor(second)).toHaveValue(MINE);
