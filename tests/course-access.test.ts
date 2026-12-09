@@ -1057,7 +1057,13 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
     });
     const started = await state({ status: "started", changedSinceStarted: true });
     expect(started).toMatchObject({ completed: false, note: "changed" });
-    expect(Object.keys(started ?? {}).sort()).toEqual(["code", "completed", "done", "note", "version"]);
+    expect(Object.keys(started ?? {}).sort()).toEqual([
+      "code",
+      "completed",
+      "done",
+      "note",
+      "version",
+    ]);
     expect(await state({ status: "started" })).toMatchObject({ note: null });
     // A row the repository answers with any other field still gives these five keys only.
     const extra = await state({ contentHash: "abc" } as Partial<typeof row>);
