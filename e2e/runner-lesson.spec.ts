@@ -367,8 +367,14 @@ test.describe("the lesson in this engine", () => {
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
     await grant(email, { track: "frontier" });
     await page.goto(lesson);
+    // The Run's refresh (its save was stored) is read in full before the reload, which it
+    // could otherwise abort (NS_BINDING_ABORTED in Firefox, seen once in 40 under load).
+    const refreshed = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === lesson && new URL(r.url()).searchParams.has("_rsc"),
+    );
     await run(page, WRONG);
     await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+    await (await refreshed).finished();
     // Never sent: no request carries what the program printed.
     const sent: string[] = [];
     page.on("request", (r) => sent.push(r.postData() ?? ""));
