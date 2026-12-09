@@ -941,6 +941,21 @@ describe("this page's draft removed by another page (security SF5 on #171)", () 
     expect(sync.now.halted).toBe("stopped");
   });
 
+  it("after a written-back draft's save is accepted, a later 401 is a session that ended, not a sign-out elsewhere (#166, from the reviews of #173)", async () => {
+    const { request } = fakeFetch([
+      { status: 200, body: { version: 1 } },
+      { status: 401, body: { error: "signed_out" } },
+    ]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("typed", tell);
+    await sync.heard(tell);
+    expect(sync.now.halted).toBeNull();
+    sync.edit("typed more", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(sync.now.halted).toBe("signed_out");
+  });
+
   it("a 401 with no removal heard is a signed-out page, which keeps its draft", async () => {
     const { request } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
     const { tell } = teller();

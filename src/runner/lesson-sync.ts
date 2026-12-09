@@ -270,6 +270,8 @@ export function createLessonSync(
           version = answer.body.version;
           confirmed = text;
           unconfirmed = [];
+          // The session was this page's user's: a later 401 is no sign-out elsewhere.
+          rewritten = false;
           changed(tell);
         } else if (conflict) changed(tell);
         else sync.note(id, tell.refusal(answer.body.error), tell);
