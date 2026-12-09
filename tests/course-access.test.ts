@@ -988,7 +988,13 @@ describe("lockOf in the access layer (plan item T1)", () => {
 });
 
 describe("lessonState: the learner's own state on a lesson, for the lesson page (plan item L1)", () => {
-  const row = { status: "completed", code: "print(1)", codeVersion: 4, needsRecheck: false };
+  const row = {
+    status: "completed",
+    code: "print(1)",
+    codeVersion: 4,
+    needsRecheck: false,
+    changedSinceStarted: false,
+  };
   const progress = (found: typeof row | null, counts: Record<string, number>) => {
     const repo = {
       get: vi.fn<(courseId: string, n: number) => Promise<typeof row | null>>(async () => found),
@@ -1022,7 +1028,7 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
     // Other courses' counts come first and are larger: only this course's may be read.
     const repo = progress(row, { "w02-b": 9, "w03-c": 7, "w01-a": 3 });
     const state = await (await withProgress(repo)).lessonState("w01-a", 2);
-    expect(state).toEqual({ completed: true, code: "print(1)", version: 4, done: 3 });
+    expect(state).toEqual({ completed: true, code: "print(1)", version: 4, done: 3, note: null });
     expect(repo.get).toHaveBeenCalledWith("w01-a", 2);
     expect(repo.completedCounts).toHaveBeenCalledWith(["w01-a"]);
     // A count that has no entry for this course is 0, whatever the others are.
@@ -1032,11 +1038,30 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
 
   it("before any row: not completed, no code, version 0", async () => {
     const state = await (await withProgress(progress(null, {}))).lessonState("w01-a", 2);
-    expect(state).toEqual({ completed: false, code: null, version: 0, done: 0 });
+    expect(state).toEqual({ completed: false, code: null, version: 0, done: 0, note: null });
     const started = await (
       await withProgress(progress({ ...row, status: "started" }, { "w01-a": 0 }))
     ).lessonState("w01-a", 2);
     expect(started?.completed).toBe(false);
+  });
+
+  it("names the note when the exercise changed since: recheck for a completed row, changed for a started one, and never a fingerprint (L3b-2b-3, ruling D2)", async () => {
+    const state = async (over: Partial<typeof row>) =>
+      (await withProgress(progress({ ...row, ...over }, { "w01-a": 1 }))).lessonState("w01-a", 2);
+    expect(await state({ needsRecheck: true })).toEqual({
+      completed: true,
+      code: "print(1)",
+      version: 4,
+      done: 1,
+      note: "recheck",
+    });
+    const started = await state({ status: "started", changedSinceStarted: true });
+    expect(started).toMatchObject({ completed: false, note: "changed" });
+    expect(Object.keys(started ?? {}).sort()).toEqual(["code", "completed", "done", "note", "version"]);
+    expect(await state({ status: "started" })).toMatchObject({ note: null });
+    // A row the repository answers with any other field still gives these five keys only.
+    const extra = await state({ contentHash: "abc" } as Partial<typeof row>);
+    expect(JSON.stringify(extra)).not.toContain("abc");
   });
 
   it("is null, reading nothing, for a course the user may not open", async () => {
