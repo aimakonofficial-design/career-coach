@@ -210,26 +210,52 @@ describe("keys, reading and writing", () => {
   });
 });
 
-describe("after the page has gone: only a draft still kept is updated (round 2 of #174)", () => {
+describe("after the page has gone: only a draft still kept takes the pass, and only the pass (round 2 of #174; L3b-2b-3)", () => {
   const key = "cc:draft:me:c:2";
-  const after = { code: "x", baseVersion: 1, dirty: false, cursor: 0, mine: [], passed: true };
+  const kept = { code: "x", baseVersion: 1, dirty: false, cursor: 0, mine: [], passed: false };
 
   it("a draft still there takes the pass", () => {
-    const storage = fakeStorage({ [key]: JSON.stringify({ ...after, passed: false }) });
-    expect(updateKept(asStorage(storage), key, after)).toBe(true);
-    expect(readDraft(asStorage(storage), key)).toEqual(after);
+    const storage = fakeStorage({ [key]: JSON.stringify(kept) });
+    expect(updateKept(asStorage(storage), key, true)).toBe(true);
+    expect(readDraft(asStorage(storage), key)).toEqual({ ...kept, passed: true });
+  });
+
+  it("a newer draft of the same user, typed on the lesson opened again, keeps its text, version and caret (reviewer, security on #174)", () => {
+    const newer = {
+      code: "typed since",
+      baseVersion: 4,
+      dirty: true,
+      cursor: 3,
+      mine: ["a"],
+      passed: false,
+    };
+    const storage = fakeStorage({ [key]: JSON.stringify(newer) });
+    expect(updateKept(asStorage(storage), key, true)).toBe(true);
+    expect(readDraft(asStorage(storage), key)).toEqual({ ...newer, passed: true });
+  });
+
+  it("a pass already kept stays kept", () => {
+    const storage = fakeStorage({ [key]: JSON.stringify({ ...kept, passed: true }) });
+    expect(updateKept(asStorage(storage), key, false)).toBe(true);
+    expect(readDraft(asStorage(storage), key)?.passed).toBe(true);
   });
 
   it("a draft removed meanwhile (a sign-out, another user's page) stays removed", () => {
     const storage = fakeStorage();
-    expect(updateKept(asStorage(storage), key, after)).toBe("removed");
+    expect(updateKept(asStorage(storage), key, true)).toBe("removed");
     expect(storage.map.size).toBe(0);
   });
 
+  it("a kept value that is not a draft is not written over", () => {
+    const storage = fakeStorage({ [key]: "not a draft" });
+    expect(updateKept(asStorage(storage), key, true)).toBe("removed");
+    expect(storage.map.get(key)).toBe("not a draft");
+  });
+
   it("a write the browser refuses is false, as for any draft", () => {
-    const storage = fakeStorage({ [key]: JSON.stringify(after) });
+    const storage = fakeStorage({ [key]: JSON.stringify(kept) });
     storage.full = true;
-    expect(updateKept(asStorage(storage), key, after)).toBe(false);
+    expect(updateKept(asStorage(storage), key, true)).toBe(false);
   });
 });
 

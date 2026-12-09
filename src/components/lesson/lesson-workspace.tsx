@@ -123,10 +123,11 @@ export function LessonWorkspace(props: Props) {
       // by that user's page or the clearing stands (issue #166; L3b-2a). The line tells the
       // learner to copy the code.
       const store = storage.current;
-      // Gone, the page hears no clearing: only a draft still kept takes the pass, and a
-      // removed one stays removed, with no refresh (round 2 of #174).
+      // Gone, the page hears no clearing: only a draft still kept takes the pass, and only the
+      // pass; a removed one stays removed, with no refresh (round 2 of #174).
       if (sync.gone) {
-        if (store && device.updateKept(store, keys.draft, sync.draft(at)) === false) keepsNothing();
+        if (store && device.updateKept(store, keys.draft, sync.draft(at).passed) === false)
+          keepsNothing();
         return;
       }
       if (halted && halted !== "signed_out") {
