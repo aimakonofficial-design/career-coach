@@ -12,26 +12,41 @@ export const MINE = 20;
 export type Sent = { ok: boolean; body: { [key: string]: unknown } } | "unreached" | "unanswered";
 /** What the page tells and does for its saves and reports. */
 export type Tell = {
-  lesson: (key: "unreached" | "unanswered" | "codeUnreached" | "codeUnsaved") => string;
+  lesson: (
+    key:
+      | "unreached"
+      | "unanswered"
+      | "codeUnreached"
+      | "codeUnsaved"
+      | "pauseUnreached"
+      | "pauseUnanswered",
+  ) => string;
   /** A refusal's sentence; "failed"'s for a code it does not know. */
   refusal: (code: unknown) => string;
   /** A note under the latest Run. */
   note: (text: string) => void;
   /** The server recorded a pass; `latest` when it was the latest Run's. */
   completed: (latest: boolean) => void;
-  /** The server confirmed a save or recorded a pass: pages cached before it are out of date. */
-  stored: () => void;
+  /**
+   * The server confirmed a save or recorded a pass: pages cached before it are out of date.
+   * `refresh`: the page on screen is this one, so it is fetched again; after the page has gone,
+   * the navigation fetches the page opened, and a refresh would fetch it twice (L3b-2b-1).
+   */
+  stored: (refresh: boolean) => void;
   /** What this device keeps of the lesson, the newer code waiting for a choice, or `halted`. */
   changed: () => void;
   /** Once, at the first answer that shows the session is this page's user (security SF5). */
   ours: () => void;
+  /** The line for a save after a pause that failed, or null once a save is accepted. */
+  pause: (text: string | null) => void;
 };
 /**
  * Why the page stopped saving: the device was cleared by a sign-out in another tab; the server
- * said the session is gone (401) or another user's (`other_user`).
+ * said the session is gone (401) or another user's (`other_user`); or another page removed
+ * this page's draft with no clearing announced, while no save could follow (`changed`).
  */
-export type Halt = "stopped" | "signed_out" | "other_user";
-const RANK: Record<Halt, number> = { signed_out: 1, stopped: 2, other_user: 3 };
+export type Halt = "stopped" | "signed_out" | "other_user" | "changed";
+const RANK: Record<Halt, number> = { signed_out: 1, changed: 2, stopped: 3, other_user: 4 };
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
@@ -81,13 +96,15 @@ export function createLessonSync(
     clearTimeout(timer);
     if (!gone) tell.changed();
   };
+  const confirmUser = (tell: Tell) => {
+    if (ours) return;
+    ours = true;
+    tell.ours();
+  };
   /** True when the answer stopped the page. */
   const refusedAs = (answer: Sent, tell: Tell) => {
     if (typeof answer === "string") return false;
-    if (answer.ok && !ours) {
-      ours = true;
-      tell.ours();
-    }
+    if (answer.ok) confirmUser(tell);
     const why = answer.body.error;
     // A written-back draft and then a 401: a sign-out removed it, its clearing unheard.
     if (why === "signed_out") halt(rewritten ? "stopped" : why, tell);
@@ -96,7 +113,7 @@ export function createLessonSync(
   };
   const kept = (tell: Tell) => {
     stored = storedHere = true;
-    if (gone) tell.stored();
+    if (gone) tell.stored(false);
   };
   const sync = {
     /** The number of the latest Run. */
@@ -135,7 +152,8 @@ export function createLessonSync(
     },
     /** "Use it" takes the newer code; "Keep mine" saves the learner's over it. */
     resolve(keep: boolean, tell: Tell) {
-      if (!conflict) return;
+      // A stopped page offers no choice: it can save neither (architect's ruling D5).
+      if (!conflict || halted) return;
       ({ version, code: confirmed } = conflict);
       if (!keep) typed = confirmed;
       conflict = null;
@@ -145,14 +163,23 @@ export function createLessonSync(
     },
     /** One refresh after a Run's save and report, when either was stored (issue #157). */
     refresh(tell: Tell) {
-      if (stored && !gone) tell.stored();
+      if (stored && !gone) tell.stored(true);
       stored = false;
     },
-    /** The page goes: a save waiting goes now; the cache goes again (issue #157, case B). */
+    /** The page goes: a save waiting goes now; the store is marked again (issue #157, case B). */
     leave(tell: Tell) {
       if (timer !== undefined) void sync.save(-1, typed, tell);
       gone = true;
-      if (storedHere) tell.stored();
+      if (storedHere) tell.stored(false);
+    },
+    /**
+     * The tests route's `same` (L3b-2b-1): true, the session is this page's user's; false,
+     * another user's, so the page stops at once. Anything else (an older server, no answer)
+     * says nothing either way.
+     */
+    confirm(same: unknown, tell: Tell) {
+      if (same === true) confirmUser(tell);
+      if (same === false) halt("other_user", tell);
     },
     /** This device was cleared (sign-out in another tab): nothing more is kept or sent. */
     stop(tell: Tell) {
@@ -164,10 +191,10 @@ export function createLessonSync(
      * other_user, or a 401, the page stops and removes its draft itself.
      */
     heard(tell: Tell) {
-      if (halted === "stopped" || halted === "other_user") return saving;
+      if (halted && halted !== "signed_out") return saving;
       // No save can follow (signed out, or a newer code waiting for a choice): the page
       // writes nothing back and stops keeping its draft (security SF8).
-      if (halted || conflict) halt("stopped", tell);
+      if (halted || conflict) halt("changed", tell);
       if (halted || typed === confirmed) return saving;
       rewritten = true;
       changed(tell);
@@ -260,6 +287,10 @@ export function createLessonSync(
         if (typeof answer !== "string") conflict = newerOf(answer);
         if (refusedAs(answer, tell) || gone) return;
         if (typeof answer === "string") {
+          if (id === -1)
+            return tell.pause(
+              tell.lesson(answer === "unreached" ? "pauseUnreached" : "pauseUnanswered"),
+            );
           return sync.note(
             id,
             tell.lesson(answer === "unreached" ? "codeUnreached" : "codeUnsaved"),
@@ -270,8 +301,12 @@ export function createLessonSync(
           version = answer.body.version;
           confirmed = text;
           unconfirmed = [];
+          // The session was this page's user's: a later 401 is no sign-out elsewhere.
+          rewritten = false;
           changed(tell);
+          tell.pause(null);
         } else if (conflict) changed(tell);
+        else if (id === -1) tell.pause(tell.refusal(answer.body.error));
         else sync.note(id, tell.refusal(answer.body.error), tell);
       });
       return saving;
@@ -296,7 +331,9 @@ export function createLessonSync(
       // Kept on the device too: Back can show a page rendered before the pass (issue #157).
       if (sent.passed && recorded) {
         passed = true;
-        changed(tell);
+        // Also after the page has gone, so that Back shows the pass (reviewer M1 on #174).
+        if (gone && halted === null) tell.changed();
+        else changed(tell);
         kept(tell);
       }
       if (gone) return;

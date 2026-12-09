@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { consoleView, type ConsoleLine } from "@/runner/console-lines";
+import type { KeptConsole } from "@/runner/drafts";
 import type { LiveOutput } from "@/runner/stream";
 
 const TONE = { ok: "text-console-ok", bad: "text-console-bad", dim: "text-console-dim", plain: "" };
@@ -15,6 +16,8 @@ type Props = {
   waiting: boolean;
   loading: boolean;
   seconds: number;
+  /** The last Run's console from an earlier visit on this device, until the next Run. */
+  restored?: KeptConsole;
 };
 
 /**
@@ -22,8 +25,9 @@ type Props = {
  * is not read out, and the verdict in a status region announced once, then the lines under
  * it. Everything from a run is rendered as text.
  */
-export function LessonConsole({ runs, shown, lines, waiting, loading, seconds }: Props) {
+export function LessonConsole({ runs, shown, lines, waiting, loading, seconds, restored }: Props) {
   const t = useTranslations("lesson");
+  const earlier = runs === 0 && !waiting ? restored : undefined;
   const { status, rest } = consoleView(lines, { waiting, loading });
   const line = (item: ConsoleLine, index: number) =>
     "key" in item ? (
@@ -60,6 +64,26 @@ export function LessonConsole({ runs, shown, lines, waiting, loading, seconds }:
       data-testid="console"
       data-runs={runs}
     >
+      {/* An earlier Run's console, labelled and not in a live region: nothing is announced and
+          nothing moves when the page opens (designer, L3b-2b-1). Gone at the next Run. */}
+      {earlier && (
+        <div data-restored className="text-console-dim">
+          <p>{t("console.restored")}</p>
+          <div className="wrap-anywhere whitespace-pre-wrap">
+            {earlier.shown?.stdout.text}
+            {earlier.shown?.stderr.text && (
+              <span className="block">
+                <span className="block">{t("console.stderr")}</span>
+                {earlier.shown.stderr.text}
+              </span>
+            )}
+          </div>
+          {(earlier.shown?.stdout.cut || earlier.shown?.stderr.cut) && (
+            <p>{t("console.restoredCut")}</p>
+          )}
+          {earlier.lines.map((item, index) => line(item, index))}
+        </div>
+      )}
       {/* What the program printed: a log that is not read out line by line. */}
       <div role="log" aria-live="off" className="wrap-anywhere whitespace-pre-wrap">
         {shown?.stdout.text}
@@ -87,7 +111,7 @@ export function LessonConsole({ runs, shown, lines, waiting, loading, seconds }:
           <p className="text-console-dim">{t("console.running")}</p>
         ) : status.kind === "line" ? (
           line(status.line, 0)
-        ) : (
+        ) : earlier ? null : (
           <p className="text-console-dim">{t("console.nothingRun")}</p>
         )}
       </div>

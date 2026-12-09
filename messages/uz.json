@@ -145,7 +145,9 @@
       },
       "running": "Bajarilmoqda…",
       "cut": "… qolgani qirqildi: faqat birinchi 500 qator yoki 64 000 belgi ko‘rsatiladi.",
-      "stderr": "Xatolar chiqishi:"
+      "stderr": "Xatolar chiqishi:",
+      "restored": "Shu qurilmadagi oxirgi ishga tushirish natijasi",
+      "restoredCut": "… qolgani shu qurilmada saqlanmagan."
     },
     "unreached": "Natija saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, «Ishga tushirish»ni qayta bosing.",
     "unanswered": "Natija saqlanmadi: sayt javob bermadi. Biroz kutib, «Ishga tushirish»ni qayta bosing.",
@@ -158,7 +160,10 @@
     "keepMine": "Shu yerdagi kodni qoldirish",
     "storageOff": "Kodingiz baribir akkauntingizga saqlanadi. Bu brauzer uning nusxasini shu qurilmada saqlay olmaydi (xotirasi to‘lgan yoki o‘chirilgan).",
     "stopped": "Bu sahifa kodni saqlashni to‘xtatdi: boshqa oynada hisobdan chiqdingiz. Saqlab qolmoqchi bo‘lgan kodingizni nusxalab oling va sahifani qayta yuklang.",
-    "signedOut": "Bu sahifa kodni saqlashni to‘xtatdi: siz hisobdan chiqqansiz. Qayta kiring, keyin sahifani qayta yuklang."
+    "signedOut": "Bu sahifa kodni saqlashni to‘xtatdi: siz hisobdan chiqqansiz. Qayta kiring, keyin sahifani qayta yuklang.",
+    "pauseUnreached": "Oxirgi o‘zgarishlaringiz hali saqlanmadi: saytga ulanib bo‘lmadi. Ular keyingi o‘zgarishda yoki ishga tushirishda saqlanadi.",
+    "pauseUnanswered": "Oxirgi o‘zgarishlaringiz hali saqlanmadi: sayt javob bermadi. Ular keyingi o‘zgarishda yoki ishga tushirishda saqlanadi.",
+    "accountChanged": "Bu sahifa kodni saqlashni to‘xtatdi: boshqa oynada akkaunt almashdi. Saqlab qolmoqchi bo‘lgan kodingizni nusxalab oling va sahifani qayta yuklang."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",
