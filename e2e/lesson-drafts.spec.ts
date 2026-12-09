@@ -320,15 +320,16 @@ test("two devices: a save from an older version shows the conflict line, nothing
   await other.context().close();
 });
 
-test("sign-out removes what this device keeps; another learner's copies go once the server has answered this learner's save; a tab left open says at once that it stopped, and sends nothing, also after the same learner signs in again (L3b-2a)", async ({
+test("sign-out removes what this device keeps; another learner's copies go once the server has confirmed this learner's page, as it loads (L3b-2b-1); a tab left open says at once that it stopped, and sends nothing, also after the same learner signs in again (L3b-2a)", async ({
   page,
   context,
 }, testInfo) => {
   test.setTimeout(180_000);
   const email = await signedIn(page, `signout-${testInfo.project.name}`);
+  await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
   await page.goto(lessonPath(2));
   await expect(runButton(page)).toBeEnabled();
-  await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
+  await expect.poll(() => siteKeys(page)).toEqual([]);
   await typeAndWaitForSave(page, WRONG);
   // One copy: this learner's, under a name that is not their account's id.
   await expect.poll(() => siteKeys(page)).toEqual([expect.stringMatching(/^cc:draft:[\w-]{16}:/)]);

@@ -229,21 +229,27 @@ test.describe("the lesson in this engine", () => {
     const refreshed = page.waitForResponse(
       (r) => new URL(r.url()).pathname === lesson && new URL(r.url()).searchParams.has("_rsc"),
     );
+    // Since L3b-2b-1 the page, mounted again, asks the tests route whether it is the
+    // session's user's: it is not, so it stops before anything is typed.
+    const asked = page.waitForResponse((r) => r.url().includes("/lessons/2/tests"));
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${lesson}$`));
+    expect(await (await asked).json()).toMatchObject({ same: false });
     // The refresh read in full, and two frames for React to show it (no fixed wait).
     await (await refreshed).finished();
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     );
-    const refused = page.waitForResponse((r) => r.url().endsWith("/lessons/2/code"));
+    await expect(page.locator("p.border-danger")).toBeVisible();
+    const typed: string[] = [];
+    page.on("request", (r) => r.url().endsWith("/lessons/2/code") && typed.push(r.url()));
     await editor.fill("# lesson 2 after Back\n");
-    expect((await refused).status()).toBe(403);
     // A's text is kept, if at all, under A's name only: never under B's.
     const bDraft = `cc:draft:${await userTagOf(b)}:w01-python-that-runs-unattended:2`;
     expect(await page.evaluate((key) => localStorage.getItem(key) ?? "", bDraft)).not.toContain(
       "after Back",
     );
+    expect(typed).toEqual([]);
     // The reload is B's page: it shows neither A's text nor saves it.
     const sent: string[] = [];
     page.on("request", (r) => {
@@ -396,16 +402,17 @@ test.describe("the lesson in this engine", () => {
     await signIn(page, a);
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
     await grant(a, { track: "frontier" });
-    await page.goto(lesson);
-    await expect(runButton(page)).toBeEnabled();
-    // A's saves never arrive; A types and closes the tab within the pause.
+    // A's saves never arrive; A types in a tab of its own and closes it within the pause.
+    const tab = await context.newPage();
     await context.route("**/lessons/*/code", (route) => route.abort());
-    await page.getByRole("textbox", { name: "Your code" }).fill("# A's last words\n");
+    await tab.goto(lesson);
+    await expect(runButton(tab)).toBeEnabled();
+    await tab.getByRole("textbox", { name: "Your code" }).fill("# A's last words\n");
     const aKey = `cc:draft:${await userTagOf(a)}:w01-python-that-runs-unattended:2`;
     await expect
-      .poll(() => page.evaluate((key) => localStorage.getItem(key), aKey))
+      .poll(() => tab.evaluate((key) => localStorage.getItem(key), aKey))
       .toContain("A's last words");
-    await page.close();
+    await tab.close();
     await context.unroute("**/lessons/*/code");
     const other = await signInElsewhere(context, browser, b);
     const saves: string[] = [];
