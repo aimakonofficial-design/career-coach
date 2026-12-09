@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Response, type Route } from "@playwright/test";
 import { withTestDatabase } from "./database";
 import { MAGIC_LINK_DIR } from "../playwright.config";
 import { grant, signIn, testEmail } from "./helpers";
@@ -666,12 +666,12 @@ for (const how of ["answered after the page has gone", "stored on hiding, before
     await page.goto(lessonPath(2));
     await expect(page.getByText(STORAGE_OFF)).toBeVisible();
     await expect(runButton(page)).toBeEnabled();
-    const fetched: string[] = [];
+    const fetched: Response[] = [];
     page.on("response", (response) => {
       const url = new URL(response.url());
       const prefetch = response.request().headers()["next-router-prefetch"] !== undefined;
       if (url.pathname === lessonPath(3) && url.searchParams.has("_rsc") && !prefetch)
-        fetched.push(url.href);
+        fetched.push(response);
     });
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -701,6 +701,12 @@ for (const how of ["answered after the page has gone", "stored on hiding, before
     // The navigation's fetch of lesson 3, then the departing page's refresh once its save is
     // stored: with no draft here, the refresh is what keeps Back from the old render.
     await expect.poll(() => fetched.length).toBe(2);
+    // This orders the test: Back only once the refresh is read in full and React has applied
+    // it. A learner with storage off who presses Back while the refresh is still landing may
+    // see the old render; that is reasoning, not verified, and it was so before L3b-2b-1
+    // (recorded in #166).
+    await fetched[1]!.finished();
+    await frames(page);
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
     await expect(editor(page)).toHaveValue(WRONG);
