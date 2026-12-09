@@ -336,6 +336,19 @@ test.describe("the lesson in this engine", () => {
     const saved3 = page.waitForResponse((r) => r.url().endsWith("/lessons/3/code"));
     await editor.fill("# lesson 3 after Next\n");
     expect((await saved3).status()).toBe(200);
+    // The spy records: B's own lesson 3 page wrote B's draft, as it should. From Back on,
+    // nothing may touch a key of B's.
+    const tagB = await userTagOf(b);
+    const before = await storageOps(page);
+    expect(
+      before.some(
+        ([op, key, value]) =>
+          op === "set" &&
+          key === `cc:draft:${tagB}:w01-python-that-runs-unattended:3` &&
+          value.includes("lesson 3 after Next"),
+      ),
+    ).toBe(true);
+    await page.evaluate(() => ((window as unknown as { __ops: unknown[] }).__ops.length = 0));
     // Back: lesson 2 as rendered for A. The page, mounted again, asks the tests route whether
     // it is the session's user's: it is not, so it stops before anything is typed.
     const asked = page.waitForResponse((r) => r.url().includes("/lessons/2/tests"));
@@ -347,7 +360,6 @@ test.describe("the lesson in this engine", () => {
     page.on("request", (r) => r.url().endsWith("/lessons/2/code") && typed.push(r.url()));
     await editor.fill("# lesson 2 after Back\n");
     expect(typed).toEqual([]);
-    const tagB = await userTagOf(b);
     expect((await storageOps(page)).filter(([, key]) => key.includes(tagB))).toEqual([]);
   });
 
