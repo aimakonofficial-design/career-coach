@@ -467,6 +467,43 @@ describe("GET /api/courses/<id>/lessons/<n>/tests", () => {
     expect((await get(2)).status).toBe(200);
   });
 
+  it("the page's user tag, sent in a header, is answered only by whether it is the session's: never the tag, never on a refusal (L3b-2b-1; security on the plan)", async () => {
+    const asked = (tag: string) => get(2, { headers: { ...BROWSER, "x-user-tag": tag } });
+    const mine = await asked(U1);
+    expect(mine.status).toBe(200);
+    expect(mine.headers.get("cache-control")).toBe("private, no-store");
+    const body = await mine.text();
+    expect(JSON.parse(body)).toEqual({
+      tests: "assert x == 1",
+      testMessages: { "1": "x is 1" },
+      same: true,
+    });
+    expect(body).not.toContain(U1);
+    // Another well-formed tag: false, and still the tests, so a stopped page can run its code.
+    const other = userTag("u2");
+    expect(await (await asked(other)).json()).toMatchObject({
+      tests: "assert x == 1",
+      same: false,
+    });
+    expect(JSON.stringify(await (await asked(other)).json())).not.toContain(U1);
+    // A missing or malformed tag: no answer about it at all.
+    for (const odd of ["", "short", `${U1}x`, "!".repeat(16), `${U1},${U1}`]) {
+      expect(await (await asked(odd)).json(), odd).not.toHaveProperty("same");
+    }
+    // Every refusal is what it was, to the byte, with the header or without.
+    const refusal = await snapshot(await get(5));
+    expect(await snapshot(await get(5, { headers: { ...BROWSER, "x-user-tag": U1 } }))).toEqual(
+      refusal,
+    );
+    wired.session = null;
+    expect(await snapshot(await asked(U1))).toEqual(refusal);
+    wired.session = { user: { id: "u1" } };
+    const bare = await snapshot(await get(2, { headers: { "x-user-tag": U1 } }));
+    expect(bare.status).toBe(403);
+    expect(bare.body).toBe('{"error":"no_fetch_metadata"}');
+    expect(wired.captured).toEqual([]);
+  });
+
   it("every other reason is one 404, the same to the byte: signed out, not enrolled, no such course or lesson, no exercise, no tests, torch, a bad number or locale, another site", async () => {
     const same = await snapshot(await get(5));
     expect(same.status).toBe(404);

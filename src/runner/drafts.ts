@@ -3,6 +3,9 @@
  * the code, the version it is based on, whether the server lacks it, the caret, the texts sent
  * since the last confirmed save (the server may hold any of them), and a recorded pass.
  */
+import { CONSOLE_KEYS, type ConsoleLine } from "./console-lines";
+import type { LiveOutput } from "./stream";
+
 export type Draft = {
   code: string;
   baseVersion: number;
@@ -31,6 +34,7 @@ export const CLEARED = `${PREFIX}cleared`;
 
 export const deviceKeys = (user: string, courseId: string, n: number) => ({
   draft: `${PREFIX}draft:${user}:${courseId}:${n}`,
+  console: `${PREFIX}console:${user}:${courseId}:${n}`,
 });
 
 /**
@@ -97,6 +101,54 @@ export const readDraft = (storage: Storage, key: string) =>
       .concat(Array.isArray(v.mine) && v.mine.every((t) => typeof t === "string"))
       .every(Boolean),
   );
+
+/** The last Run's console, kept on this device only and never sent (L3b-2b-1). */
+export type KeptConsole = { lines: ConsoleLine[]; shown?: LiveOutput };
+/** The most of each stream kept: the console's own limit is 64,000 characters. */
+export const KEPT_CHARS = 8_000;
+const KEPT_LINES = 40;
+
+const text = (v: unknown) => typeof v === "string";
+const shownText = (v: unknown) => is(v) && text(v.text) && typeof v.cut === "boolean";
+const consoleLine = (v: unknown) =>
+  is(v) &&
+  (("key" in v &&
+    (CONSOLE_KEYS as readonly unknown[]).includes(v.key) &&
+    ["ok", "bad", "dim", "plain"].includes(String(v.tone)) &&
+    (v.values === undefined ||
+      (is(v.values) && Object.values(v.values).every((n) => typeof n === "number")))) ||
+    ("label" in v && ["expected", "got"].includes(String(v.label)) && text(v.text)) ||
+    (!("key" in v) &&
+      !("label" in v) &&
+      text(v.text) &&
+      typeof v.code === "boolean" &&
+      (v.bad === undefined || typeof v.bad === "boolean")));
+
+export const readConsole = (storage: Storage, key: string) =>
+  read<KeptConsole>(
+    storage,
+    key,
+    (v) =>
+      Array.isArray(v.lines) &&
+      v.lines.every(consoleLine) &&
+      (v.shown === undefined ||
+        (is(v.shown) && shownText(v.shown.stdout) && shownText(v.shown.stderr))),
+  );
+
+/**
+ * Keeps the last Run's console, capped. Second to the draft: when the browser refuses it, the
+ * output is dropped, never the draft. False when it was not kept.
+ */
+export function keepConsole(storage: Storage, key: string, kept: KeptConsole): boolean {
+  const cap = ({ text, cut }: { text: string; cut: boolean }) => ({
+    text: text.slice(0, KEPT_CHARS),
+    cut: cut || text.length > KEPT_CHARS,
+  });
+  const shown = kept.shown && { stdout: cap(kept.shown.stdout), stderr: cap(kept.shown.stderr) };
+  if (write(storage, key, { lines: kept.lines.slice(0, KEPT_LINES), shown })) return true;
+  storage.removeItem(key);
+  return false;
+}
 
 const siteKeys = (storage: Storage) =>
   Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? "").filter((key) =>

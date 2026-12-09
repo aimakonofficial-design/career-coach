@@ -70,6 +70,7 @@ function teller() {
     stored: () => (stored += 1),
     changed: () => (changed += 1),
     ours: () => (ours += 1),
+    pause: () => {},
   };
   return {
     tell,
@@ -995,8 +996,13 @@ describe("this page's draft removed by another page (security SF5 on #171)", () 
       // it back, sent nothing and said nothing).
       const seen: unknown[] = [];
       await sync.heard({ ...tell, changed: () => seen.push(sync.now.halted) });
-      expect(seen).toEqual(["stopped"]);
+      // A removal with no clearing announced: the account changed in another tab (designer,
+      // L3b-2b-1; "you signed out" would usually be false).
+      expect(seen).toEqual(["changed"]);
       expect(calls).toHaveLength(1);
+      expect(sync.now.halted).toBe("changed");
+      // An announced clearing heard after it says more: a sign-out.
+      sync.stop(tell);
       expect(sync.now.halted).toBe("stopped");
       const told = changed();
       sync.edit("abc", tell);
@@ -1088,5 +1094,108 @@ describe("the page's user tag and another user's session (issue #166)", () => {
     expect(mine).toHaveLength(MINE);
     expect(mine.at(-1)).toBe(`t${MINE + 4}`);
     expect(mine[0]).toBe("t5");
+  });
+});
+
+describe("the tests route's answer about the session's user (L3b-2b-1; security on the plan)", () => {
+  it("same: true confirms the page once, as a first accepted save would", async () => {
+    const { request } = fakeFetch([{ status: 200, body: { version: 1 } }]);
+    const { tell, ours } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.confirm(true, tell);
+    expect(ours()).toBe(1);
+    sync.confirm(true, tell);
+    await sync.save(1, "a", tell);
+    expect(ours()).toBe(1);
+    expect(sync.now.halted).toBeNull();
+  });
+
+  it("same: false stops the page as another user's at once: nothing is sent after it", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell, ours, changed } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.confirm(false, tell);
+    expect([sync.now.halted, ours(), changed()]).toEqual(["other_user", 0, 1]);
+    sync.edit("a", tell);
+    await sync.save(1, "a", tell);
+    await sync.report(checks(5, true), 1, tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("anything else (an older server, a malformed answer, no answer) neither confirms nor stops", () => {
+    const { tell, ours, changed } = teller();
+    const sync = createLessonSync(BASE, 0, vi.fn(), "start");
+    for (const odd of [undefined, null, "true", 1, {}, []]) sync.confirm(odd, tell);
+    expect([sync.now.halted, ours(), changed()]).toEqual([null, 0, 0]);
+  });
+});
+
+describe("a save after a pause that fails (L3b-2b-1, state 1)", () => {
+  type Pause = { lines: (string | null)[] };
+  const pauser = () => {
+    const seen: Pause = { lines: [] };
+    const base = teller();
+    const tell: Tell = { ...base.tell, pause: (text) => seen.lines.push(text) };
+    return { ...base, tell, seen };
+  };
+
+  for (const [answer, line] of [
+    ["reject", "lesson.pauseUnreached"],
+    ["hang", "lesson.pauseUnanswered"],
+    [{ status: 429, body: { error: "rate_limited" } }, "refusal.rate_limited"],
+    [{ status: 413, body: { error: "too_large" } }, "refusal.too_large"],
+  ] as const) {
+    it(`${typeof answer === "string" ? answer : answer.status}: one line in the slot under Run, not a note under the console`, async () => {
+      const { request } = fakeFetch([answer]);
+      const { tell, seen, notes } = pauser();
+      const sync = createLessonSync(BASE, 0, request, "start");
+      sync.edit("a", tell);
+      await settle(SAVE_AFTER_MS + WAIT_MS);
+      expect(seen.lines).toEqual([line]);
+      expect(notes).toEqual([]);
+    });
+  }
+
+  it("the line's promise holds: the next change schedules a save, and its acceptance clears the line", async () => {
+    const { request, calls } = fakeFetch(["reject", { status: 200, body: { version: 1 } }]);
+    const { tell, seen } = pauser();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("a", tell);
+    await settle(SAVE_AFTER_MS);
+    sync.edit("ab", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls.map((call) => call.payload.code)).toEqual(["a", "ab"]);
+    expect(seen.lines).toEqual(["lesson.pauseUnreached", null]);
+  });
+
+  it("the line's promise holds: a Run's save is sent after it, and its own failure is a note, not the line", async () => {
+    const { request, calls } = fakeFetch(["reject", "reject"]);
+    const { tell, seen, notes } = pauser();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("a", tell);
+    await settle(SAVE_AFTER_MS);
+    await sync.start(
+      async (id) => sync.save(id, "a", tell),
+      () => {},
+    );
+    expect(calls).toHaveLength(2);
+    expect(seen.lines).toEqual(["lesson.pauseUnreached"]);
+    expect(notes).toEqual(["lesson.codeUnreached"]);
+  });
+
+  it("signed_out, other_user and a conflict go where they went: no line", async () => {
+    for (const answer of [
+      { status: 401, body: { error: "signed_out" } },
+      { status: 403, body: { error: "other_user" } },
+      { status: 409, body: { error: "conflict", code: "theirs", version: 3 } },
+    ]) {
+      const { request } = fakeFetch([answer]);
+      const { tell, seen } = pauser();
+      const sync = createLessonSync(BASE, 0, request, "start");
+      sync.edit("a", tell);
+      await settle(SAVE_AFTER_MS);
+      expect(seen.lines, String(answer.status)).toEqual([]);
+    }
   });
 });

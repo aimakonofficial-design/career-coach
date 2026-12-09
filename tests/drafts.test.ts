@@ -4,12 +4,16 @@ import {
   clearDevice,
   deviceKeys,
   deviceStorage,
+  KEPT_CHARS,
+  keepConsole,
+  readConsole,
   readDraft,
   reconcile,
   signedOutCookie,
   removeOthers,
   write,
   type Draft,
+  type KeptConsole,
 } from "../src/runner/drafts";
 
 // Plan phase 2, section 4.4 (item L3): what a device keeps of a lesson, the opening rule
@@ -156,7 +160,10 @@ describe("reconcile: a pass recorded from this device", () => {
 
 describe("keys, reading and writing", () => {
   it("keys are per user, course and lesson, under the site's prefix", () => {
-    expect(deviceKeys("u1", "c", 2)).toEqual({ draft: "cc:draft:u1:c:2" });
+    expect(deviceKeys("u1", "c", 2)).toEqual({
+      draft: "cc:draft:u1:c:2",
+      console: "cc:console:u1:c:2",
+    });
   });
 
   it("a draft is read back only in its own shape", () => {
@@ -286,5 +293,70 @@ describe("the sign-out cookie (security S2 and S3 on #165)", () => {
     });
     expect(signedOutCookie("http://localhost:3000").secure).toBe(false);
     expect(signedOutCookie().secure).toBe(false);
+  });
+});
+
+describe("the last console output on this device (L3b-2b-1; security's conditions)", () => {
+  const out = (text: string, cut = false) => ({ text, cut });
+  const kept: KeptConsole = {
+    lines: [
+      { key: "checkFailed", values: { n: 1, total: 5 }, tone: "bad" },
+      { label: "got", text: "[5, 4]" },
+      { text: "assert f()", code: true, bad: true },
+    ],
+    shown: { stdout: out("5\n4\n"), stderr: out("") },
+  };
+
+  it("is kept under the user's tag as the third segment, so removeOthers and clearDevice take it", () => {
+    const storage = fakeStorage();
+    expect(keepConsole(asStorage(storage), deviceKeys("me", "c", 2).console, kept)).toBe(true);
+    expect(readConsole(asStorage(storage), "cc:console:me:c:2")).toEqual(kept);
+    storage.map.set("cc:console:other:c:2", "{}");
+    removeOthers(asStorage(storage), "me");
+    expect([...storage.map.keys()]).toEqual(["cc:console:me:c:2"]);
+    vi.stubGlobal("window", { localStorage: storage, sessionStorage: fakeStorage() });
+    clearDevice();
+    expect([...storage.map.keys()]).toEqual([]);
+  });
+
+  it("is capped: a long output is cut and says so", () => {
+    const storage = fakeStorage();
+    const long = {
+      lines: [],
+      shown: { stdout: out("x".repeat(KEPT_CHARS + 10)), stderr: out("") },
+    };
+    keepConsole(asStorage(storage), "cc:console:me:c:2", long);
+    const back = readConsole(asStorage(storage), "cc:console:me:c:2")!;
+    expect(back.shown?.stdout).toEqual({ text: "x".repeat(KEPT_CHARS), cut: true });
+  });
+
+  it("comes second to the draft: a refused write drops the output and leaves nothing behind", () => {
+    const storage = fakeStorage({ "cc:console:me:c:2": JSON.stringify(kept) });
+    storage.full = true;
+    expect(keepConsole(asStorage(storage), "cc:console:me:c:2", kept)).toBe(false);
+    expect(storage.map.has("cc:console:me:c:2")).toBe(false);
+  });
+
+  it("is read back only in its own shape: an unknown key, a wrong tone or a non-string text is nothing", () => {
+    const storage = fakeStorage();
+    const bad = [
+      { lines: [{ key: "notAKey", tone: "bad" }] },
+      { lines: [{ key: "passed", tone: "loud" }] },
+      { lines: [{ key: "passed", tone: "ok", values: { n: "1" } }] },
+      { lines: [{ label: "other", text: "x" }] },
+      { lines: [{ text: 1, code: true }] },
+      { lines: [{ text: "<b>", code: "yes" }] },
+      { lines: [], shown: { stdout: { text: 1, cut: false }, stderr: out("") } },
+      { lines: "x" },
+      "text",
+    ];
+    for (const value of bad) {
+      storage.map.set("k", JSON.stringify(value));
+      expect(readConsole(asStorage(storage), "k"), JSON.stringify(value)).toBeNull();
+    }
+    storage.map.set("k", "{not json");
+    expect(readConsole(asStorage(storage), "k")).toBeNull();
+    storage.map.set("k", JSON.stringify({ lines: [] }));
+    expect(readConsole(asStorage(storage), "k")).toEqual({ lines: [] });
   });
 });

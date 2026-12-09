@@ -145,7 +145,8 @@
       },
       "running": "Running…",
       "cut": "… the rest was cut: only the first 500 lines or 64,000 characters are shown.",
-      "stderr": "Error output:"
+      "stderr": "Error output:",
+      "restored": "From your last run on this device"
     },
     "unreached": "Your result was not saved because the site could not be reached. Check your connection, then press Run again.",
     "unanswered": "Your result is not saved: the site did not answer. Wait a moment, then press Run again.",
@@ -158,7 +159,10 @@
     "keepMine": "Keep the code shown here",
     "storageOff": "Your code is still saved to your account. This browser can't also keep a copy on this device (its storage is full or turned off).",
     "stopped": "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.",
-    "signedOut": "This page has stopped saving because you are signed out. Sign in again, then reload this page."
+    "signedOut": "This page has stopped saving because you are signed out. Sign in again, then reload this page.",
+    "pauseUnreached": "Your latest changes are not saved yet: the site could not be reached. They will be saved with your next change or Run.",
+    "pauseUnanswered": "Your latest changes are not saved yet: the site did not answer. They will be saved with your next change or Run.",
+    "accountChanged": "This page has stopped saving because the account in use changed in another tab. Copy any code you want to keep, then reload the page."
   },
   "devRunner": {
     "title": "Runner check",

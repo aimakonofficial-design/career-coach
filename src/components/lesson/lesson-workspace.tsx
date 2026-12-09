@@ -80,6 +80,9 @@ export function LessonWorkspace(props: Props) {
   const [storageOff, setStorageOff] = useState(false);
   const [conflict, setConflict] = useState<device.Newer | null>(null);
   const [halted, setHalted] = useState<Halt | null>(null);
+  const [pauseLine, setPauseLine] = useState<string | null>(null);
+  // The last Run's console from an earlier visit to this lesson on this device.
+  const [restored, setRestored] = useState<device.KeptConsole>();
   const stoppedLine = useRef<HTMLParagraphElement>(null);
   // The latest Run, one at a time, and its save and report (plan 7.1).
   const base = `/api/courses/${courseId}/lessons/${n}`;
@@ -107,9 +110,14 @@ export function LessonWorkspace(props: Props) {
       // Another user's session, or a sign-out: this page's draft goes too, so that the removal
       // by that user's page or the clearing stands (issue #166; L3b-2a). The line tells the
       // learner to copy the code.
-      if (halted === "other_user" || halted === "stopped") storage.current?.removeItem(keys.draft);
-      else if (storage.current) {
-        if (!device.write(storage.current, keys.draft, sync.draft(at))) setStorageOff(true);
+      const store = storage.current;
+      if (halted && halted !== "signed_out") {
+        store?.removeItem(keys.draft);
+        store?.removeItem(keys.console);
+      } else if (store && !device.write(store, keys.draft, sync.draft(at))) {
+        // The console's copy goes first: the draft matters more (L3b-2b-1).
+        store.removeItem(keys.console);
+        if (!device.write(store, keys.draft, sync.draft(at))) setStorageOff(true);
       }
       setConflict(conflict);
       setHalted(halted);
@@ -119,6 +127,8 @@ export function LessonWorkspace(props: Props) {
     ours: () => {
       if (storage.current) device.removeOthers(storage.current, user);
     },
+    // One line, replaced by a later failure, gone with an accepted save (designer, state 1).
+    pause: setPauseLine,
   };
   const ensure = () =>
     (runner.current ??= createRunner({
@@ -135,11 +145,15 @@ export function LessonWorkspace(props: Props) {
   /** The hidden tests, asked for once; null, with the reason noted, when they cannot be had. */
   async function loadTests(): Promise<Tests | string> {
     try {
+      // The tag in a header, never the address; the answer says only whether it is the
+      // session's user's (L3b-2b-1).
       const answer = await fetch(
         `/api/courses/${courseId}/lessons/${n}/tests?locale=${props.locale}`,
+        { headers: { "x-user-tag": user } },
       );
-      const body = (await answer.json()) as Partial<Tests> & { error?: unknown };
+      const body = (await answer.json()) as Partial<Tests> & { error?: unknown; same?: unknown };
       if (answer.ok && typeof body.tests === "string") {
+        sync.confirm(body.same, tell);
         return (tests.current = { tests: body.tests, testMessages: { ...body.testMessages } });
       }
       // An older browser sends no fetch metadata: it is told it is not supported (section 9).
@@ -157,6 +171,7 @@ export function LessonWorkspace(props: Props) {
     setHydrated(true);
     const store = (storage.current = device.deviceStorage());
     if (!store) setStorageOff(true);
+    else setRestored(device.readConsole(store, keys.console) ?? undefined);
     const server = { code: props.code, version: props.version };
     const opening = device.reconcile(store && device.readDraft(store, keys.draft), server);
     // Never over text typed before the page could hear it (plan 4.3, L2a).
@@ -198,6 +213,15 @@ export function LessonWorkspace(props: Props) {
     if (halted) stoppedLine.current?.scrollIntoView({ block: "nearest" });
   }, [halted]);
 
+  // Each Run's console is kept on this device, as the draft's rules allow: never sent (L3b-2b-1).
+  useEffect(() => {
+    const halt = sync.now.halted;
+    if (runCount > 0 && storage.current && (!halt || halt === "signed_out"))
+      device.keepConsole(storage.current, keys.console, { lines, shown });
+    // Only when a Run has ended: its lines and output are final then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runCount]);
+
   // The caret of a restored draft, once the editor shows its text.
   const caret = useRef<{ at: number; text: string }>(null);
   useEffect(() => {
@@ -230,6 +254,8 @@ export function LessonWorkspace(props: Props) {
         setShown(undefined);
         setNotes([]);
         setDone(undefined);
+        setPauseLine(null);
+        setRestored(undefined);
         saved = sync.save(id, code, tell);
         return runOnce();
       },
@@ -363,6 +389,7 @@ export function LessonWorkspace(props: Props) {
             ))}
           </div>
         )}
+        {pauseLine && <p className="text-danger text-sm">{pauseLine}</p>}
         {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
         {/* One line for why the page stopped; other_user's replaces another (L3b-2a). */}
         {halted && (
@@ -373,7 +400,11 @@ export function LessonWorkspace(props: Props) {
           >
             {halted === "other_user"
               ? refusal("other_user")
-              : t(halted === "stopped" ? "stopped" : "signedOut")}
+              : t(
+                  { stopped: "stopped", changed: "accountChanged", signed_out: "signedOut" }[
+                    halted
+                  ],
+                )}
           </p>
         )}
       </div>
@@ -384,6 +415,7 @@ export function LessonWorkspace(props: Props) {
         {t("console.title")}
       </h2>
       <LessonConsole
+        restored={restored}
         runs={runCount}
         shown={shown}
         lines={lines}
