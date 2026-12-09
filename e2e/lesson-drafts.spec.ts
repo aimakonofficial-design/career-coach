@@ -655,7 +655,10 @@ for (const how of ["answered after the page has gone", "stored on hiding, before
     page,
   }, testInfo) => {
     test.setTimeout(120_000);
-    const email = await signedIn(page, `off-${how.split(" ")[0]}-${testInfo.project.name}`);
+    const email = await signedIn(
+      page,
+      `off-${how.split(" ")[0]}${testInfo.repeatEachIndex}-${testInfo.project.name}`,
+    );
     await page.addInitScript(() => {
       Object.defineProperty(window, "localStorage", {
         get() {
