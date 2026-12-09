@@ -824,27 +824,55 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     }
   });
 
-  it("every guarded handler in a file that touches lesson rows names the page's user tag (issue #166; security SF2 and SF4 on #171)", () => {
-    // Every method of the repository, async or not, is a write or a read, so a new write
-    // cannot slip past unclassified.
+  it("every guarded handler in a file that touches lesson rows names the page's user tag (issue #166; security SF2, SF4 and SF6 on #171)", () => {
+    // Every member of the object the repository returns is a write or a read, so a new write
+    // cannot slip past unclassified. A member is any line indented four spaces inside that
+    // object that is not a comment or a closing bracket: a method, async or not, generic or
+    // not; a getter or setter; a property, an arrow function's included; a shorthand; any name,
+    // `_` first included. A line it cannot name (a computed name) is listed as written, and
+    // fails the list.
     const WRITES = ["markRead", "recordRun", "saveCode"];
     const READS = ["completedCounts", "forCourse", "forCourses", "get", "latest"];
-    const KEYWORDS = ["if", "for", "while", "switch", "catch", "return", "super"];
-    const methodsOf = (repo: string) =>
-      [...repo.matchAll(/^ {4}(?:async\s+)?([a-zA-Z]\w*)\s*\(/gm)]
-        .map((found) => found[1]!)
-        .filter((name) => !KEYWORDS.includes(name));
+    const membersOf = (repo: string) => {
+      const start = repo.search(/^ {2}return \{$/m);
+      const body = repo.slice(start, start + repo.slice(start).search(/^ {2}\};?$/m));
+      return body
+        .split("\n")
+        .slice(1)
+        .filter((line) => /^ {4}\S/.test(line) && !/^ {4}(\/\/|\/\*|\*|[}\])])/.test(line))
+        .map(
+          (line) =>
+            /^ {4}(?:(?:async|get|set|static)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*[<(:,=]/.exec(
+              line,
+            )?.[1] ?? line.trim(),
+        );
+    };
     const repo = readFileSync(path.join(server, "repositories/lesson-progress.ts"), "utf8");
-    expect(methodsOf(repo).sort()).toEqual([...WRITES, ...READS].sort());
-    // Mutation: a new write method that is not async is still found, and fails the list.
-    const added = repo.replace(/^ {4}async markRead\(/m, "    eraseAll() {},\n    async markRead(");
-    expect(methodsOf(added)).toContain("eraseAll");
+    expect(membersOf(repo).sort()).toEqual([...WRITES, ...READS].sort());
+    // Mutations: each kind of new member is found, and so fails the list.
+    for (const [member, name] of [
+      ["eraseAll() {},", "eraseAll"],
+      ["eraseAll: async () => {},", "eraseAll"],
+      ["eraseAll: wipe,", "eraseAll"],
+      ["eraseAll,", "eraseAll"],
+      ["get eraseAll() {", "eraseAll"],
+      ["async eraseAll<T>(value: T) {", "eraseAll"],
+      ["_erase() {},", "_erase"],
+      ['["erase" + "All"]() {},', '["erase" + "All"]() {},'],
+    ]) {
+      const added = repo.replace(/^ {4}async markRead\(/m, `    ${member}\n    async markRead(`);
+      expect(membersOf(added), member).toContain(name);
+    }
 
     // A file that names `lessonProgress` at all (directly, by an alias such as `const lessons
     // = repos.lessonProgress`, by destructuring, or with brackets as `["saveCode"]` on it)
     // must name `userTag` in every guard() call, unless it is listed here as read-only.
-    // Not closed by a text rule: a handler that hands `repos` to a helper in another module,
-    // which writes there without naming `lessonProgress` in this file. Review catches that.
+    // Not closed by a text rule, and left to review: a handler that hands `repos` to a helper
+    // in another module, which writes there without naming `lessonProgress` in this file; a
+    // repository name built at run time (`repos["lesson" + "Progress"]`); `guard` imported
+    // under another name; `userTag:` only inside a string within the call; a repository
+    // object whose members are not indented four spaces, or added by a spread or
+    // `Object.assign`.
     const READ_ONLY: string[] = [];
     /** Each guard() call of the file: whether it names userTag. */
     const tagged = (source: string) =>

@@ -22,6 +22,8 @@ const CONFLICT = "Newer code for this lesson was saved in another tab or on anot
 const STORAGE_OFF =
   "Your code is still saved to your account. This browser can't also keep a copy on this device (its storage is full or turned off).";
 const USE = "Use the newer code";
+const STOPPED =
+  "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.";
 const KEEP = "Keep the code shown here";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your code" });
@@ -318,20 +320,20 @@ test("two devices: a save from an older version shows the conflict line, nothing
   await other.context().close();
 });
 
-test("sign-out removes what this device keeps; another learner's copies go when a lesson opens; a tab left open stops keeping one", async ({
+test("sign-out removes what this device keeps; another learner's copies go once the server has answered this learner's save; a tab left open says at once that it stopped, and sends nothing, also after the same learner signs in again (L3b-2a)", async ({
   page,
   context,
 }, testInfo) => {
-  test.setTimeout(120_000);
-  await signedIn(page, `signout-${testInfo.project.name}`);
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `signout-${testInfo.project.name}`);
   await page.goto(lessonPath(2));
   await expect(runButton(page)).toBeEnabled();
   await page.evaluate(() => localStorage.setItem("cc:draft:someone-else:c:1", "{}"));
-  await editor(page).fill(WRONG);
-  await page.reload();
-  await expect(editor(page)).toHaveValue(WRONG);
+  await typeAndWaitForSave(page, WRONG);
   // One copy: this learner's, under a name that is not their account's id.
   await expect.poll(() => siteKeys(page)).toEqual([expect.stringMatching(/^cc:draft:[\w-]{16}:/)]);
+  await page.reload();
+  await expect(editor(page)).toHaveValue(WRONG);
 
   // Sign out in another tab of the same browser.
   const home = await context.newPage();
@@ -342,10 +344,34 @@ test("sign-out removes what this device keeps; another learner's copies go when 
   await expect
     .poll(async () => (await context.cookies()).map((cookie) => cookie.name))
     .not.toContain("cc-signed-out");
-  // The lesson still open there keeps nothing more on the device.
+  // The lesson still open says so at once, with no Run, and keeps nothing more on the device.
+  await expect(page.getByText(STOPPED)).toBeVisible();
+  await expect(page.getByText(STOPPED)).toHaveClass(/border-danger/);
   await editor(page).fill(RIGHT);
-  await page.waitForTimeout(500);
   expect(await siteKeys(home)).toEqual([]);
+  // The same learner signs in again there. The old tab's Run checks the code in this browser
+  // and sends nothing: a report would record a pass without its code (L3b-2a item 4).
+  await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
+  await signIn(home, email);
+  await expect(home.getByTestId("signed-in-as")).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (/\/lessons\/2\/(code|run)$/.test(new URL(request.url()).pathname)) sent.push(request.url());
+  });
+  await run(page, RIGHT);
+  await expect(page.locator("[data-verdict]")).toHaveText("✓ 5 of 5 checks passed");
+  await expect(page.getByText(/Lesson 2 done/)).toHaveCount(0);
+  await expect(page.getByText(STOPPED)).toHaveCount(1);
+  expect(sent).toEqual([]);
+  const row = await withTestDatabase(async (client) => {
+    const { rows } = await client.query<{ status: string; last_code: string }>(
+      `SELECT p.status, p.last_code FROM lesson_progress p JOIN users u ON u.id = p.user_id
+       WHERE u.email = $1 AND p.screen_index = 2`,
+      [email],
+    );
+    return rows;
+  });
+  expect(row).toEqual([{ status: "started", last_code: WRONG }]);
 });
 
 test("where the browser keeps nothing (storage switched off, or full), one line says so and the code is still saved", async ({
