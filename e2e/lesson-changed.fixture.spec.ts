@@ -238,13 +238,21 @@ test("the note at 320 px: no sideways scroll with the starting code open or used
   page,
 }, testInfo) => {
   const email = await learner(page, `fixture-changed-320-${testInfo.project.name}`);
-  await oldRow(email, "started", `${MINE}\n# ${"a long line ".repeat(30)}`);
   await page.setViewportSize({ width: 320, height: 720 });
   for (const locale of ["en", "ru", "uz"]) {
+    // Each language opens the row as it was: the save after Use stored the new fingerprint.
+    await withTestDatabase((client) =>
+      client.query(
+        `DELETE FROM lesson_progress p USING users u WHERE u.id = p.user_id AND u.email = $1`,
+        [email],
+      ),
+    );
+    await oldRow(email, "started", `${MINE}\n# ${"a long line ".repeat(30)}`);
     await page.goto(lesson(2, locale));
     await expect(note(page)).toBeVisible();
     await note(page).getByRole("button").first().click();
-    await expect(block(page)).toBeVisible();
+    // Named in the page's language: "Starting code", "Начальный код", "Boshlang‘ich kod".
+    await expect(note(page).getByRole("region")).toBeVisible();
     const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     const targets = async () => {
       for (const box of await note(page).getByRole("button").all())
@@ -252,10 +260,14 @@ test("the note at 320 px: no sideways scroll with the starting code open or used
     };
     expect(await wide(), locale).toBe(true);
     await targets();
-    // Used: the line and the undo beside it.
+    // Used: the line and the undo beside it; then its save, so none is left on the way.
+    const saved = page.waitForResponse((r) => isSave(r.request()));
     await note(page).getByRole("button").nth(1).click();
     await expect(note(page).getByRole("button")).toHaveCount(2);
     expect(await wide(), locale).toBe(true);
     await targets();
+    expect((await saved).status(), locale).toBe(200);
+    // The device's draft of the saved starter is newer than the row written again: it goes.
+    await page.evaluate(() => localStorage.clear());
   }
 });
