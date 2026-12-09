@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
 import { withTestDatabase } from "./database";
 import { MAGIC_LINK_DIR } from "../playwright.config";
-import { grant, signIn, testEmail, userTagOf } from "./helpers";
+import { grant, signIn, testEmail } from "./helpers";
 
 // Plan for Phase 2, item L3 (sections 4.4 and 8, "The editor remembers"; journey 3; issue
 // #157): the lesson's draft on this device, the saves to the server and the version that
@@ -807,9 +807,16 @@ test("security on #174: a lesson page whose tests answer is a 404, or never arri
           })
         : route.abort(),
     );
-    const asked = page.waitForRequest((r) => r.url().includes("/lessons/2/tests"));
+    const tests = (url: string) => url.includes("/lessons/2/tests");
+    // The 404 answer read, or the request failed: only then could the page act on it.
+    const settled =
+      answer === "404"
+        ? page
+            .waitForResponse((r) => tests(r.url()) && r.status() === 404)
+            .then((r) => r.finished())
+        : page.waitForEvent("requestfailed", (r) => tests(r.url()));
     await page.goto(lessonPath(2));
-    await asked;
+    await settled;
     await frames(page);
     expect(await siteKeys(page), answer).toContain("cc:draft:someone-else:c:1");
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -817,47 +824,6 @@ test("security on #174: a lesson page whose tests answer is a 404, or never arri
   // The control: answered, the same page removes it as it loads.
   await page.goto(lessonPath(2));
   await expect.poll(() => siteKeys(page)).not.toContain("cc:draft:someone-else:c:1");
-});
-
-test("round 2 of #174: a pass answered after the page has gone and after a sign-out in another tab cleared the device writes nothing back: no key of that learner's is left", async ({
-  page,
-  context,
-}, testInfo) => {
-  test.setTimeout(180_000);
-  const email = await signedIn(page, `gone-cleared-${testInfo.project.name}`);
-  const tag = await userTagOf(email);
-  await page.goto(lessonPath(2));
-  await expect(runButton(page)).toBeEnabled();
-  // The report is handled by the server at once; only its answer is held.
-  let fetched = () => {};
-  const reached = new Promise<void>((done) => (fetched = done));
-  let open = () => {};
-  const gate = new Promise<void>((done) => (open = done));
-  await page.route(`**/api/courses/${course}/lessons/2/run`, async (route) => {
-    const response = await route.fetch();
-    fetched();
-    await gate;
-    await route.fulfill({ response });
-  });
-  const answered = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
-  await run(page, RIGHT);
-  await reached;
-  await page.getByRole("link", { name: "Next" }).click();
-  await expect(page).toHaveURL(new RegExp(`${lessonPath(3)}$`));
-  await expect(runButton(page)).toBeEnabled();
-  // Signed out in another tab: the sign-in page clears the device, this tab's included.
-  const home = await context.newPage();
-  await home.goto("/en");
-  await home.getByRole("button", { name: "Sign out" }).click();
-  await expect(home).toHaveURL(/\/en\/sign-in$/);
-  await expect.poll(() => siteKeys(page)).toEqual([]);
-  // The answer arrives in the tab that left lesson 2, whose document is still there.
-  open();
-  await (await answered).finished();
-  await frames(page);
-  expect((await siteKeys(page)).filter((key) => key.includes(tag))).toEqual([]);
-  expect(await siteKeys(page)).toEqual([]);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("designer on #174: output cut when it was kept says so in its own words after a reload", async ({

@@ -364,6 +364,55 @@ test.describe("the lesson in this engine", () => {
     expect((await storageOps(page)).filter(([, key]) => key.includes(tagB))).toEqual([]);
   });
 
+  test("round 2 of #174 (L3b-2b-1): a pass answered after lesson 2 has gone and after a sign-out in another tab cleared the device writes nothing back: no key of that learner's is left", async ({
+    page,
+    context,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = testEmail(`runner-late-pass${testInfo.repeatEachIndex}-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    const tag = await userTagOf(email);
+    const siteKeys = () =>
+      page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cc:")));
+    await page.goto(lesson);
+    await expect(runButton(page)).toBeEnabled();
+    // The report is handled by the server at once; only its answer is held.
+    let fetched = () => {};
+    const reached = new Promise<void>((done) => (fetched = done));
+    let open = () => {};
+    const gate = new Promise<void>((done) => (open = done));
+    await page.route("**/lessons/2/run", async (route) => {
+      const response = await route.fetch();
+      fetched();
+      await gate;
+      await route.fulfill({ response });
+    });
+    const answered = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+    await run(page, RIGHT);
+    await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await reached;
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(page).toHaveURL(new RegExp(`${lesson.replace(/2$/, "3")}$`));
+    await expect(runButton(page)).toBeEnabled();
+    // Signed out in another tab: the sign-in page clears the device, this tab's included.
+    const home = await context.newPage();
+    await home.goto("/en");
+    await home.getByRole("button", { name: "Sign out" }).click();
+    await expect(home).toHaveURL(/\/en\/sign-in$/);
+    await expect.poll(siteKeys).toEqual([]);
+    // The answer arrives in the tab that left lesson 2, whose document is still there.
+    open();
+    await (await answered).finished();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    expect((await siteKeys()).filter((key) => key.includes(tag))).toEqual([]);
+    expect(await siteKeys()).toEqual([]);
+    await page.unroute("**/lessons/2/run");
+  });
+
   test("qa M2 and security SF5 on #171: A's page shown again by Back while B is signed in removes none of B's drafts; B's own lesson tab goes on saving, and B's typing comes back after a reload", async ({
     page,
     context,

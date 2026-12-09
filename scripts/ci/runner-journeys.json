@@ -54,5 +54,6 @@
   "runner-lesson.spec.ts › the lesson in this engine › qa on #173 (L3b-2b-1): A's page shown again by Back under B's session stops at mount and keeps or sends nothing as B",
   "runner-lesson.spec.ts › the lesson in this engine › qa M2 and security SF5 on #171: A's page shown again by Back while B is signed in removes none of B's drafts; B's own lesson tab goes on saving, and B's typing comes back after a reload",
   "runner-lesson.spec.ts › the lesson in this engine › the last console output on this device (L3b-2b-1): after a reload it is back under its label, not announced, and goes at the next Run",
-  "runner-lesson.spec.ts › the lesson in this engine › qa on #173 (L3b-2b-1): A's text typed just before A's tab closes is removed when B's lesson page loads, with no save of B's"
+  "runner-lesson.spec.ts › the lesson in this engine › qa on #173 (L3b-2b-1): A's text typed just before A's tab closes is removed when B's lesson page loads, with no save of B's",
+  "runner-lesson.spec.ts › the lesson in this engine › round 2 of #174 (L3b-2b-1): a pass answered after lesson 2 has gone and after a sign-out in another tab cleared the device writes nothing back: no key of that learner's is left"
 ]
