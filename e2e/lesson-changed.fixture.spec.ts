@@ -184,6 +184,21 @@ test("a started lesson whose exercise changed keeps the learner's code; the star
   await expect(block(page)).toHaveText(STARTER);
   await expect(block(page)).toHaveAttribute("tabindex", "0");
   await expect(block(page)).toHaveCSS("overflow", "auto");
+  // Reached by Tab, the block shows the project's focus outline: 2px, solid, --foreground.
+  await page.getByRole("button", { name: "Hide the starting code" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(block(page)).toBeFocused();
+  const foreground = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.color = "var(--foreground)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  await expect(block(page)).toHaveCSS("outline-style", "solid");
+  await expect(block(page)).toHaveCSS("outline-width", "2px");
+  await expect(block(page)).toHaveCSS("outline-color", foreground);
 
   // Use: the starter in the editor, Run focused, the line and the undo; the block closed.
   await use(page).click();
@@ -223,47 +238,51 @@ test("a started lesson whose exercise changed keeps the learner's code; the star
   await expect(note(page)).toHaveCount(0);
 });
 
-// Reviewer M1 on #178: choosing the newer code replaces the editor's text, so the line saying
-// the starting code is there, and the undo that would put back older text, go with it.
+// Reviewer M1 and qa on #178: answering the conflict decides which code stands, so the line
+// saying the starting code is there and its undo go with either answer; an undo left behind
+// would put back older text over the code just chosen.
+const ELSEWHERE = "def triple(n):\n    return 3 * n  # elsewhere";
 for (const when of ["after Use", "while the conflict line shows"] as const)
-  test(`the newer code chosen ${when === "after Use" ? "after Use met a conflict" : "after Use pressed while a conflict line shows"}: no line about the starting code and no undo are left`, async ({
-    page,
-    browser,
-    extraHTTPHeaders,
-  }, testInfo) => {
-    const email = await learner(
+  for (const answer of ["Use the newer code", "Keep the code shown here"] as const)
+    test(`"${answer}" after Use ${when === "after Use" ? "met a conflict" : "pressed while a conflict line shows"}: no line about the starting code and no undo are left`, async ({
       page,
-      `fixture-changed-conflict-${when.split(" ")[0]}-${testInfo.project.name}`,
-    );
-    await oldRow(email, "started", MINE);
-    await page.goto(lesson(2));
-    await expect(note(page)).toContainText(CHANGED);
-    await expect(runButton(page)).toBeEnabled();
-    // Another device saves other code: this page's version is now behind.
-    const { other, second } = await secondDevice(page, browser, testInfo, extraHTTPHeaders);
-    await second.goto(lesson(2));
-    const elsewhere = second.waitForResponse((r) => isSave(r.request()));
-    await editor(second).fill("def triple(n):\n    return 3 * n  # elsewhere");
-    expect((await elsewhere).status()).toBe(200);
-    await other.close();
-    const conflictLine = page.getByRole("group", { name: CONFLICT });
-    if (when === "while the conflict line shows") {
-      const refused = page.waitForResponse((r) => isSave(r.request()));
-      await editor(page).fill(`${MINE}\n# typed here`);
-      expect((await refused).status()).toBe(409);
+      browser,
+      extraHTTPHeaders,
+    }, testInfo) => {
+      const email = await learner(
+        page,
+        `fixture-changed-conflict-${when.split(" ")[0]}-${answer.split(" ")[0]!.toLowerCase()}-${testInfo.project.name}`,
+      );
+      await oldRow(email, "started", MINE);
+      await page.goto(lesson(2));
+      await expect(note(page)).toContainText(CHANGED);
+      await expect(runButton(page)).toBeEnabled();
+      // Another device saves other code: this page's version is now behind.
+      const { other, second } = await secondDevice(page, browser, testInfo, extraHTTPHeaders);
+      await second.goto(lesson(2));
+      const elsewhere = second.waitForResponse((r) => isSave(r.request()));
+      await editor(second).fill(ELSEWHERE);
+      expect((await elsewhere).status()).toBe(200);
+      await other.close();
+      const conflictLine = page.getByRole("group", { name: CONFLICT });
+      if (when === "while the conflict line shows") {
+        const refused = page.waitForResponse((r) => isSave(r.request()));
+        await editor(page).fill(`${MINE}\n# typed here`);
+        expect((await refused).status()).toBe(409);
+        await expect(conflictLine).toBeVisible();
+      }
+      await show(page).click();
+      const refused =
+        when === "after Use" ? page.waitForResponse((r) => isSave(r.request())) : null;
+      await use(page).click();
+      await expect(page.getByText(USED)).toBeVisible();
+      if (refused) expect((await refused).status()).toBe(409);
       await expect(conflictLine).toBeVisible();
-    }
-    await show(page).click();
-    const refused = when === "after Use" ? page.waitForResponse((r) => isSave(r.request())) : null;
-    await use(page).click();
-    await expect(page.getByText(USED)).toBeVisible();
-    if (refused) expect((await refused).status()).toBe(409);
-    await expect(conflictLine).toBeVisible();
-    await conflictLine.getByRole("button", { name: "Use the newer code" }).click();
-    await expect(editor(page)).toHaveValue("def triple(n):\n    return 3 * n  # elsewhere");
-    await expect(page.getByText(USED)).toHaveCount(0);
-    await expect(undo(page)).toHaveCount(0);
-  });
+      await conflictLine.getByRole("button", { name: answer }).click();
+      await expect(editor(page)).toHaveValue(answer === "Use the newer code" ? ELSEWHERE : STARTER);
+      await expect(page.getByText(USED)).toHaveCount(0);
+      await expect(undo(page)).toHaveCount(0);
+    });
 
 test("in a browser told it is not supported, with no Run, Use and Put back leave the focus in the editor", async ({
   page,

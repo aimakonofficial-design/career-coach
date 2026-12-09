@@ -19,7 +19,9 @@
   "lesson-changed.fixture.spec.ts › a started lesson whose exercise changed keeps the learner's code; the starting code is offered, used and put back; the note lasts the visit; nothing hidden reaches the browser",
   "lesson-changed.fixture.spec.ts › a lesson whose exercise did not change carries no note and no second copy of the starter",
   "lesson-changed.fixture.spec.ts › the note at 320 px: no sideways scroll with the starting code open or used, and 44 px targets, in English, Russian and Uzbek",
-  "lesson-changed.fixture.spec.ts › the newer code chosen after Use met a conflict: no line about the starting code and no undo are left",
-  "lesson-changed.fixture.spec.ts › the newer code chosen after Use pressed while a conflict line shows: no line about the starting code and no undo are left",
-  "lesson-changed.fixture.spec.ts › in a browser told it is not supported, with no Run, Use and Put back leave the focus in the editor"
+  "lesson-changed.fixture.spec.ts › in a browser told it is not supported, with no Run, Use and Put back leave the focus in the editor",
+  "lesson-changed.fixture.spec.ts › \"Use the newer code\" after Use met a conflict: no line about the starting code and no undo are left",
+  "lesson-changed.fixture.spec.ts › \"Keep the code shown here\" after Use met a conflict: no line about the starting code and no undo are left",
+  "lesson-changed.fixture.spec.ts › \"Use the newer code\" after Use pressed while a conflict line shows: no line about the starting code and no undo are left",
+  "lesson-changed.fixture.spec.ts › \"Keep the code shown here\" after Use pressed while a conflict line shows: no line about the starting code and no undo are left"
 ]

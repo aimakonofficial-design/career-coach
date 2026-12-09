@@ -52,7 +52,7 @@ export function LessonChangedNote({ note, starter, used, onUse, onUndo }: Props)
           role="region"
           aria-label={t("starter.title")}
           lang={starter.lang}
-          className="bg-muted text-foreground max-h-[24rem] overflow-auto rounded-lg p-3 font-mono"
+          className="bg-muted text-foreground focus-visible:outline-foreground max-h-[24rem] overflow-auto rounded-lg p-3 font-mono outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
         >
           {starter.code}
         </pre>
