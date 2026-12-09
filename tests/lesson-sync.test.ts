@@ -1199,3 +1199,41 @@ describe("a save after a pause that fails (L3b-2b-1, state 1)", () => {
     }
   });
 });
+
+describe("a stopped page holding a conflict (architect's ruling D5, L3b-2b-1)", () => {
+  const conflict = { status: 409, body: { error: "conflict", code: "theirs", version: 3 } };
+  for (const [why, stopIt] of [
+    ["stopped", (sync: ReturnType<typeof createLessonSync>, tell: Tell) => sync.stop(tell)],
+    ["changed", (sync: ReturnType<typeof createLessonSync>, tell: Tell) => void sync.heard(tell)],
+    ["other_user", (sync: ReturnType<typeof createLessonSync>, tell: Tell) => sync.confirm(false, tell)],
+  ] as const) {
+    it(`${why}: resolve does nothing, sends nothing and changes no text`, async () => {
+      const { request, calls } = fakeFetch([conflict]);
+      const { tell, changed } = teller();
+      const sync = createLessonSync(BASE, 0, request, "start");
+      sync.edit("mine", tell);
+      await sync.save(1, "mine", tell);
+      expect(sync.now.conflict).not.toBeNull();
+      stopIt(sync, tell);
+      await settle();
+      expect(sync.now.halted).toBe(why);
+      const told = changed();
+      for (const keep of [true, false]) sync.resolve(keep, tell);
+      await settle(SAVE_AFTER_MS);
+      expect([calls.length, changed(), sync.now.text]).toEqual([1, told, "mine"]);
+    });
+  }
+
+  it("signed_out: resolve does nothing either", async () => {
+    const { request, calls } = fakeFetch([conflict, { status: 401, body: { error: "signed_out" } }]);
+    const { tell } = teller();
+    const sync = createLessonSync(BASE, 0, request, "start");
+    sync.edit("mine", tell);
+    await sync.save(1, "mine", tell);
+    await sync.report(checks(5, false), 1, tell);
+    expect(sync.now.halted).toBe("signed_out");
+    sync.resolve(false, tell);
+    await settle(SAVE_AFTER_MS);
+    expect([calls.length, sync.now.text]).toEqual([2, "mine"]);
+  });
+});

@@ -366,7 +366,7 @@ export function LessonWorkspace(props: Props) {
       )}
       {/* Newer code from another tab or device, and a device that keeps no copy (plan 4.4). */}
       <div aria-live="polite" className="flex flex-col gap-3 text-sm">
-        {conflict && (
+        {conflict && !halted && (
           <div
             role="group"
             aria-labelledby="conflict-line"

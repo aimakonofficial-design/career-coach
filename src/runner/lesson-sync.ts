@@ -148,7 +148,8 @@ export function createLessonSync(
     },
     /** "Use it" takes the newer code; "Keep mine" saves the learner's over it. */
     resolve(keep: boolean, tell: Tell) {
-      if (!conflict) return;
+      // A stopped page offers no choice: it can save neither (architect's ruling D5).
+      if (!conflict || halted) return;
       ({ version, code: confirmed } = conflict);
       if (!keep) typed = confirmed;
       conflict = null;
