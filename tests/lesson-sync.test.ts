@@ -56,9 +56,11 @@ function fakeFetch(answers: Answer[]) {
   return { request, calls };
 }
 
-function teller() {
+function teller({ keeps = false } = {}) {
   const notes: string[] = [];
   const completed: boolean[] = [];
+  /** Each queued pass told: whether it was the latest Run's. */
+  const queuedTold: boolean[] = [];
   let stored = 0;
   /** Each `stored`'s `refresh`: whether the page was asked to fetch itself again. */
   const refreshed: boolean[] = [];
@@ -76,11 +78,16 @@ function teller() {
     changed: () => (changed += 1),
     ours: () => (ours += 1),
     pause: () => {},
+    queued: (latest) => {
+      queuedTold.push(latest);
+      return keeps;
+    },
   };
   return {
     tell,
     notes,
     completed,
+    queuedTold,
     stored: () => stored,
     refreshed,
     changed: () => changed,
@@ -1326,5 +1333,218 @@ describe("a stopped page holding a conflict (architect's ruling D5, L3b-2b-1)", 
     sync.resolve(false, tell);
     await settle(SAVE_AFTER_MS);
     expect([calls.length, sync.now.text]).toEqual([2, "mine"]);
+  });
+});
+
+// The architect's Q2 (L3b-2b-2): a pass whose report got no answer is kept as `queued` in the
+// lesson's draft, and only this lesson's page sends it: when it opens and at each `online`.
+describe("a queued pass (L3b-2b-2)", () => {
+  const PASS = { passed: true, total: 5, failedCheck: null };
+  const queuedOpening = (queued: object | undefined = PASS) =>
+    reconcile(
+      {
+        code: "mine",
+        baseVersion: 1,
+        dirty: false,
+        cursor: 0,
+        mine: [],
+        passed: false,
+        ...(queued ? { queued } : {}),
+      } as Parameters<typeof reconcile>[0],
+      { code: "mine", version: 1 },
+    );
+
+  it("a pass that gets no answer, or is not reached, is queued and told; a fail never is", async () => {
+    const { request } = fakeFetch(["reject", "hang", "reject"]);
+    const { tell, notes, queuedTold } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 0, request, "", "tag");
+    await sync.report(checks(5, true), 0, tell);
+    expect(sync.draft(0).queued).toEqual(PASS);
+    expect(sync.now.queued).toBe(true);
+    const second = sync.report(checks(5, true), 0, tell);
+    await settle(WAIT_MS);
+    await second;
+    expect(queuedTold).toEqual([true, true]);
+    expect(notes).toEqual([]);
+    const failing = createLessonSync(BASE, 0, request, "", "tag");
+    await failing.report(checks(5, false), 0, tell);
+    expect(failing.draft(0)).not.toHaveProperty("queued");
+    expect(notes).toEqual(["lesson.unreached"]);
+  });
+
+  it("where the device keeps nothing, the learner is told as before", async () => {
+    const { request } = fakeFetch(["reject"]);
+    const { tell, notes, queuedTold } = teller({ keeps: false });
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, true), 0, tell);
+    expect(queuedTold).toEqual([true]);
+    expect(notes).toEqual(["lesson.unreached"]);
+  });
+
+  it("nothing is queued by a stopped page, and a refused report is not queued", async () => {
+    const { request, calls } = fakeFetch([{ status: 429, body: { error: "rate_limited" } }]);
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, true), 0, tell);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    sync.stop(tell);
+    await sync.report(checks(5, true), 0, tell);
+    expect(calls).toHaveLength(1);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+  });
+
+  it("sent with the page's user tag; recorded, it is cleared, the pass kept and the done card told", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { status: "completed" } }]);
+    const { tell, completed, stored } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request, "mine", "tag");
+    sync.open(queuedOpening());
+    await sync.sendQueued(tell);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`${BASE}/run`);
+    expect(calls[0]?.payload).toEqual({ ...PASS, user: "tag" });
+    expect(completed).toEqual([true]);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    expect(sync.draft(0).passed).toBe(true);
+    sync.refresh(tell);
+    expect(stored()).toBe(1);
+    // Nothing left to send.
+    await sync.sendQueued(tell);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("one send at a time: a second call while one is on its way sends nothing more", async () => {
+    const { request, calls } = fakeFetch(["hang"]);
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request);
+    sync.open(queuedOpening());
+    const first = sync.sendQueued(tell);
+    const again = sync.sendQueued(tell);
+    await settle(WAIT_MS);
+    await Promise.all([first, again]);
+    expect(calls).toHaveLength(1);
+    // Unanswered: still queued, for the next open or `online`.
+    expect(sync.draft(0).queued).toEqual(PASS);
+  });
+
+  it("no answer, not reached, rate limited or failed: it stays queued, and nothing is told", async () => {
+    const { request, calls } = fakeFetch([
+      "reject",
+      { status: 429, body: { error: "rate_limited" } },
+      { status: 500, body: { error: "failed" } },
+    ]);
+    const { tell, notes, completed } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request);
+    sync.open(queuedOpening());
+    for (let i = 0; i < 3; i += 1) await sync.sendQueued(tell);
+    expect(calls).toHaveLength(3);
+    expect(sync.draft(0).queued).toEqual(PASS);
+    expect(notes).toEqual([]);
+    expect(completed).toEqual([]);
+  });
+
+  it("the lesson or its exercise gone (not found, invalid): it is dropped and the refusal told", async () => {
+    for (const error of ["not_found", "invalid"]) {
+      const { request } = fakeFetch([{ status: error === "invalid" ? 400 : 404, body: { error } }]);
+      const { tell, notes } = teller({ keeps: true });
+      const sync = createLessonSync(BASE, 1, request);
+      sync.open(queuedOpening());
+      await sync.sendQueued(tell);
+      expect(sync.draft(0)).not.toHaveProperty("queued");
+      expect(notes).toEqual([`refusal.${error}`]);
+    }
+  });
+
+  it("a 401: kept, and the page stops as signed out; another user's session: the page stops", async () => {
+    const signedOut = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+    const one = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, signedOut.request);
+    sync.open(queuedOpening());
+    await sync.sendQueued(one.tell);
+    expect(sync.now.halted).toBe("signed_out");
+    expect(sync.draft(0).queued).toEqual(PASS);
+    expect(sync.now.queued).toBe(true);
+    const other = fakeFetch([{ status: 403, body: { error: "other_user" } }]);
+    const two = teller({ keeps: true });
+    const theirs = createLessonSync(BASE, 1, other.request);
+    theirs.open(queuedOpening());
+    await theirs.sendQueued(two.tell);
+    expect(theirs.now.halted).toBe("other_user");
+    // A stopped page sends no more.
+    await theirs.sendQueued(two.tell);
+    expect(other.calls).toHaveLength(1);
+  });
+
+  it("is sent before the report of a new Run from the page, never after it", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const order: string[] = [];
+    const request = vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { total: number };
+      order.push(`start ${body.total}`);
+      if (body.total === 5) await held;
+      order.push(`end ${body.total}`);
+      return new Response(JSON.stringify({ status: "completed" }), { status: 200 });
+    });
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request);
+    sync.open(queuedOpening());
+    const queued = sync.sendQueued(tell);
+    const report = sync.report(checks(3, true), 0, tell);
+    await settle();
+    expect(order).toEqual(["start 5"]);
+    release();
+    await Promise.all([queued, report]);
+    expect(order).toEqual(["start 5", "end 5", "start 3", "end 3"]);
+  });
+
+  it("a pass recorded from a new Run ends the queue", async () => {
+    const { request, calls } = fakeFetch([{ status: 200, body: { status: "completed" } }]);
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request);
+    sync.open(queuedOpening());
+    await sync.report(checks(5, true), 0, tell);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    await sync.sendQueued(tell);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("after the page has gone, a pass with no answer is still queued and the device told", async () => {
+    const { request } = fakeFetch(["reject"]);
+    const { tell, changed, queuedTold } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 0, request);
+    sync.setGone(true);
+    await sync.report(checks(5, true), 0, tell);
+    expect(sync.draft(0).queued).toEqual(PASS);
+    expect(changed()).toBe(1);
+    expect(queuedTold).toEqual([]);
+  });
+});
+
+describe("back online (L3b-2b-2): the queued pass, and text not yet saved", () => {
+  it("sends the queue and saves the text typed since the last confirmed save", async () => {
+    const { request, calls } = fakeFetch(["reject", { status: 200, body: { version: 2 } }]);
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request, "mine");
+    sync.edit("mine, typed offline", tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(1);
+    await sync.online(tell);
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.url).toBe(`${BASE}/code`);
+    expect(calls[1]?.payload).toMatchObject({ code: "mine, typed offline", baseVersion: 1 });
+    expect(sync.draft(0).dirty).toBe(false);
+  });
+
+  it("saves nothing when all is saved, or on a stopped page", async () => {
+    const { request, calls } = fakeFetch([]);
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request, "mine");
+    await sync.online(tell);
+    sync.edit("typed", tell);
+    sync.stop(tell);
+    await sync.online(tell);
+    await settle(SAVE_AFTER_MS);
+    expect(calls).toHaveLength(0);
   });
 });

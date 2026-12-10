@@ -1,4 +1,4 @@
-import type { Draft, Newer, Opening } from "./drafts";
+import type { Draft, Newer, Opening, QueuedPass } from "./drafts";
 import type { Outcome } from "./outcome";
 import { runReport } from "./report";
 
@@ -39,6 +39,12 @@ export type Tell = {
   ours: () => void;
   /** The line for a save after a pause that failed, or null once a save is accepted. */
   pause: (text: string | null) => void;
+  /**
+   * A pass whose report got no answer is queued in the lesson's draft (the architect's Q2);
+   * `latest` when it was the latest Run's. False where the device keeps nothing: the learner
+   * is then told the result was not saved, as before.
+   */
+  queued: (latest: boolean) => boolean;
 };
 /**
  * Why the page stopped saving: the device was cleared by a sign-out in another tab; the server
@@ -74,6 +80,9 @@ export function createLessonSync(
   let confirmed: string | null = code;
   let conflict: Newer | null = null;
   let passed = false;
+  /** A pass not yet recorded, and its send while on its way (one at a time). */
+  let queued: QueuedPass | null = null;
+  let queueing: Promise<void> | undefined;
   let stored = false;
   let storedHere = false;
   /** Set once a page stops: nothing is sent after it (L3b-2a). */
@@ -128,15 +137,17 @@ export function createLessonSync(
       gone = value;
     },
     get now() {
-      return { text: typed, conflict, halted };
+      return { text: typed, conflict, halted, queued: queued !== null };
     },
     /** The page opens with its render and this device's draft (`reconcile`). */
     open(opening: Opening) {
       ({ version, code: typed, confirmed, mine: unconfirmed, conflict, passed } = opening);
+      queued = opening.queued ?? null;
     },
     draft(cursor: number): Draft {
       const dirty = typed !== confirmed;
-      return { code: typed, baseVersion: version, dirty, cursor, mine: unconfirmed, passed };
+      const draft = { code: typed, baseVersion: version, dirty, cursor, mine: unconfirmed, passed };
+      return queued ? { ...draft, queued } : draft;
     },
     /** A change is saved `SAVE_AFTER_MS` after the last one; on hiding, at once (`keepalive`). */
     edit(next: string, tell: Tell) {
@@ -160,6 +171,37 @@ export function createLessonSync(
       unconfirmed = [];
       changed(tell);
       if (typed !== confirmed) void sync.save(-1, typed, tell);
+    },
+    /**
+     * Sends the queued pass, if any, with the page's user tag (the architect's Q2): when the
+     * page opens and at each `online`, never on a timer, one send at a time. No answer, a rate
+     * limit or a failure: it stays. A 401: it stays, and the page stops as signed out. Another
+     * user's session: the page stops and its draft, with the queue, goes. The lesson or its
+     * exercise gone: it is dropped, with the refusal's sentence.
+     */
+    sendQueued(tell: Tell): Promise<void> {
+      if (queueing) return queueing;
+      const sent = queued;
+      if (!sent || halted || gone) return Promise.resolve();
+      queueing = (async () => {
+        const answer = await sync.send("run", sent);
+        if (refusedAs(answer, tell) || typeof answer === "string") return;
+        const error = answer.body.error;
+        if (answer.ok || error === "not_found" || error === "invalid") queued = null;
+        if (answer.ok && answer.body.status === "completed") passed = true;
+        changed(tell);
+        if (answer.ok) kept(tell);
+        if (gone) return;
+        if (passed) tell.completed(true);
+        else if (!answer.ok && queued === null) tell.note(tell.refusal(error));
+      })().finally(() => (queueing = undefined));
+      return queueing;
+    },
+    /** Back online: the queued pass, and the text typed since the last confirmed save. */
+    async online(tell: Tell) {
+      const queue = sync.sendQueued(tell);
+      if (typed !== confirmed && !conflict && !halted) await sync.save(-1, typed, tell);
+      await queue;
     },
     /** One refresh after a Run's save and report, when either was stored (issue #157). */
     refresh(tell: Tell) {
@@ -324,13 +366,22 @@ export function createLessonSync(
       // A stopped page sends nothing: after a sign-out elsewhere, the same account signed in
       // again would record a pass without its code (L3b-2a; its line says why at once).
       if (!sent || halted) return;
+      // A queued pass goes first (the architect's Q2): `last_run` stays the newest.
+      if (queueing) await queueing;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
+      if (sent.passed && typeof answer === "string") {
+        queued = { passed: true, total: sent.total ?? 0, failedCheck: null };
+        if (gone) return void tell.changed();
+        changed(tell);
+        if (tell.queued(id === latest)) return;
+      }
       const recorded =
         typeof answer !== "string" && answer.ok && answer.body.status === "completed";
       // Kept on the device too: Back can show a page rendered before the pass (issue #157).
       if (sent.passed && recorded) {
         passed = true;
+        queued = null;
         // Also after the page has gone, so that Back shows the pass (reviewer M1 on #174).
         if (gone && halted === null) tell.changed();
         else changed(tell);
