@@ -658,6 +658,8 @@ that job's Playwright run and its check, on the build that run made.
   server answer it once from Node, not from the browser: one request of the address with the
   session cookie (only to the address's own origin) and redirects not followed, which must
   answer 200 or the step fails; for a lesson, one request of its tests route, any answer.
+  Each request, its body included, has 30 s; a server that never answers fails the step with
+  "Warm-up: <path> timed out after 30 s".
   Nothing else changes: the addresses, the two runs, best of two, the 90.
 - **When it fails.** Lighthouse CI fails (its own assertions, or a page it could not load);
   for an address, the best run scores under 90 in performance or accessibility, or a run has

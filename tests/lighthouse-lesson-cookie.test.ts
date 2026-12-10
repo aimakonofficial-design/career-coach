@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // scripts/ci/lighthouse-lesson-cookie.cjs, run by Lighthouse CI before each address of
 // lighthouserc.lesson.json: it gives the browser the session and, before the address is
@@ -48,6 +48,13 @@ async function warm(url: string, status: number | Error, hook = load(TOKEN)) {
 }
 
 describe("scripts/ci/lighthouse-lesson-cookie.cjs", () => {
+  // No test may reach a real server: one that calls the hook without its own fake fails here.
+  beforeEach(() => {
+    vi.stubGlobal("fetch", () => {
+      throw new Error("a test sent a request without its own fake fetch");
+    });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     delete process.env.LIGHTHOUSE_SESSION_TOKEN;
@@ -100,6 +107,56 @@ describe("scripts/ci/lighthouse-lesson-cookie.cjs", () => {
     await expect(load(TOKEN)(browser, { url: LESSON })).resolves.toBeUndefined();
     const failed = await warm(PATH, new TypeError("fetch failed"));
     expect(failed.error?.message).toBe("fetch failed");
+  });
+
+  it("bounds each request with a timeout signal", async () => {
+    const { calls } = await warm(LESSON, 200);
+    expect(calls).toHaveLength(2);
+    for (const [, init] of calls) expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([
+    ["the address", LESSON, 0, "/ru/courses/w01-python-that-runs-unattended/lessons/2"],
+    ["the tests route", LESSON, 1, "/api/courses/w01-python-that-runs-unattended/lessons/2/tests"],
+    ["a path address", PATH, 0, "/en/path"],
+  ])("fails by name when %s times out, naming no token", async (_, url, which, named) => {
+    let n = 0;
+    vi.stubGlobal("fetch", () =>
+      n++ === which
+        ? Promise.reject(
+            new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+          )
+        : Promise.resolve(new Response("", { status: 200 })),
+    );
+    const browser = { setCookie: () => Promise.resolve() };
+    const error = await load(TOKEN)(browser, { url }).then(
+      () => null,
+      (thrown: unknown) => thrown as Error,
+    );
+    expect(error?.message).toBe(`Warm-up: ${named} timed out after 30 s`);
+    expect(error?.message).not.toContain(TOKEN);
+  });
+
+  it("fails by name when the answer's headers come but its body never does", async () => {
+    const stalled = {
+      status: 200,
+      arrayBuffer: () =>
+        Promise.reject(
+          new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+        ),
+    };
+    vi.stubGlobal("fetch", () => Promise.resolve(stalled));
+    const browser = { setCookie: () => Promise.resolve() };
+    await expect(load(TOKEN)(browser, { url: PATH })).rejects.toThrow(
+      "Warm-up: /en/path timed out after 30 s",
+    );
+  });
+
+  it("a hook called without its own fake fails instead of sending a request", async () => {
+    const browser = { setCookie: () => Promise.resolve() };
+    await expect(load(TOKEN)(browser, { url: PATH })).rejects.toThrow(
+      "a test sent a request without its own fake fetch",
+    );
   });
 
   it("fails without a session, before any request", async () => {

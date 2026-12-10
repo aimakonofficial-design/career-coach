@@ -7,6 +7,9 @@
 // ruling of 2026-12-09): run 1 measured a server process that had served nothing yet. The
 // warm-up asks the server only, from Node; the browser opens nothing.
 const token = process.env.LIGHTHOUSE_SESSION_TOKEN;
+// A server that accepts and never answers fails the step by name: 30 s is over a hundred times
+// a cold first request (about 0.2 s locally, under 0.1 s in CI) and small beside the job's budget.
+const WARM_UP_SECONDS = 30;
 delete process.env.LIGHTHOUSE_SESSION_TOKEN;
 
 module.exports = async (browser, { url }) => {
@@ -23,10 +26,19 @@ module.exports = async (browser, { url }) => {
     sameSite: "Lax",
   });
   // The session goes only to the address's own origin; only the path is ever printed.
-  const asked = (target) =>
-    fetch(target, { headers: { cookie: `authjs.session-token=${token}` }, redirect: "manual" });
+  const asked = async (target) => {
+    const signal = AbortSignal.timeout(WARM_UP_SECONDS * 1000);
+    const headers = { cookie: `authjs.session-token=${token}` };
+    try {
+      const answer = await fetch(target, { headers, redirect: "manual", signal });
+      await answer.arrayBuffer();
+      return answer;
+    } catch (error) {
+      if (error?.name !== "TimeoutError") throw error;
+      throw new Error(`Warm-up: ${target.pathname} timed out after ${WARM_UP_SECONDS} s`);
+    }
+  };
   const page = await asked(address);
-  await page.arrayBuffer();
   if (page.status !== 200)
     throw new Error(`Warm-up: ${address.pathname} answered ${page.status}, not 200`);
   // A lesson's page calls its tests route once it is up: any answer loads the route's code.
@@ -34,6 +46,6 @@ module.exports = async (browser, { url }) => {
   if (lesson) {
     const [, locale, course, n] = lesson;
     const tests = `/api/courses/${course}/lessons/${n}/tests?locale=${locale}`;
-    await (await asked(new URL(tests, address.origin))).arrayBuffer();
+    await asked(new URL(tests, address.origin));
   }
 };

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "../e2e/database";
 import {
   auditProblems,
@@ -45,8 +45,16 @@ type Rc = {
 const lesson = JSON.parse(read(CONFIG)) as Rc;
 const publicPages = JSON.parse(read("lighthouserc.json")) as Rc;
 
+// No test may reach a real server: one that calls the warm-up without its own fake fails here.
+beforeEach(() => {
+  vi.stubGlobal("fetch", () => {
+    throw new Error("a test sent a request without its own fake fetch");
+  });
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
