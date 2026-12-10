@@ -683,6 +683,8 @@ const SIGNED_OUT_QUEUED =
   "This page has stopped saving because you are signed out. Your finished lesson is kept on this device: sign in again, then reload this page to record it.";
 const STOPPED =
   "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.";
+const OTHER_USER =
+  "This page has stopped saving because another tab is now signed in to a different account. Copy any code you want to keep, then reload the page.";
 const UNREACHED =
   "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
 const COURSE = "Python that runs unattended";
@@ -937,6 +939,47 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     // No draft is left on the device, and so no queue.
     expect(await queuedOf(tab)).toBeNull();
     expect((await lessonRow(email))?.status).toBe("started");
+  });
+
+  test("a pass queued, then another account signs in on the device: A's page stops with its line, the card goes, nothing of A's is kept and no pass is recorded (qa's T3, reviewer M1)", async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const a = testEmail(`runner-offline-a-${testInfo.project.name}`);
+    const b = testEmail(`runner-offline-b-${testInfo.project.name}`);
+    await signIn(page, a);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(a, { track: "frontier" });
+    const tab = await context.newPage();
+    await open(tab);
+    await warm(tab);
+    await offline(tab, true);
+    await run(tab, RIGHT);
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    // The device is back online, but A's page still cannot reach the site while B signs in.
+    await context.setOffline(false);
+    await signInElsewhere(context, browser, b);
+    // A's page reaches the site again at its next `online`: B's session refuses the pass.
+    const refused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 403,
+      { timeout: 30_000 },
+    );
+    await tab.unroute("**/api/**");
+    await context.setOffline(true);
+    await context.setOffline(false);
+    expect((await refused).status()).toBe(403);
+    await expect(tab.getByText(OTHER_USER)).toBeVisible();
+    await expect(tab.getByText(DONE_OFFLINE)).toHaveCount(0);
+    const tagA = await userTagOf(a);
+    await expect
+      .poll(() =>
+        tab.evaluate((tag) => Object.keys(localStorage).filter((k) => k.includes(tag)), tagA),
+      )
+      .toEqual([]);
+    expect(await lessonRow(a)).toMatchObject({ status: "started" });
+    expect(await lessonRow(b)).toBeUndefined();
   });
 
   test("where the device keeps nothing, a pass offline is not queued: the not-saved note, no done card, and nothing sent back online", async ({
