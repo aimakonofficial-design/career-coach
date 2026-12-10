@@ -203,21 +203,11 @@ describe("a queued pass (L3b-2b-2; the architect's Q2): a field of the lesson's 
     }
   });
 
-  it("after the page has gone, a kept draft takes a queued pass too, and nothing else of it", () => {
+  it("after the page has gone, a queue kept before stays with the draft (L3b-2b-2; the next PR writes a new one)", () => {
     const key = "cc:draft:me:c:2";
-    const newer = draft({ code: "typed since", baseVersion: 4, dirty: true });
-    const storage = fakeStorage({ [key]: JSON.stringify(newer) });
-    expect(updateKept(asStorage(storage), key, false, queued)).toBe(true);
-    expect(readDraft(asStorage(storage), key)).toEqual({ ...newer, queued });
-    // A pass recorded meanwhile wins over a queue: none is kept.
-    storage.map.set(key, JSON.stringify(draft({ passed: true })));
-    expect(updateKept(asStorage(storage), key, false, queued)).toBe(true);
-    expect(readDraft(asStorage(storage), key)).toEqual(draft({ passed: true }));
-    // A recorded pass clears a queue kept before it.
-    storage.map.set(key, JSON.stringify(draft({ queued })));
-    expect(updateKept(asStorage(storage), key, true)).toBe(true);
-    expect(readDraft(asStorage(storage), key)).toEqual(draft({ passed: true }));
-    expect(updateKept(asStorage(fakeStorage()), key, false, queued)).toBe("removed");
+    const storage = fakeStorage({ [key]: JSON.stringify(draft({ queued })) });
+    expect(updateKept(asStorage(storage), key, false)).toBe(true);
+    expect(readDraft(asStorage(storage), key)).toEqual(draft({ queued }));
   });
 });
 

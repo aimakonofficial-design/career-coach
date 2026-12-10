@@ -194,25 +194,15 @@ export function removeOthers(storage: Storage, user: string) {
 }
 
 /**
- * After the page has gone, when it no longer hears the device: sets the pass, or a queued pass
- * (L3b-2b-2), on its draft only if a draft is still kept, and nothing else of it, since the
- * lesson opened again may have
+ * After the page has gone, when it no longer hears the device: sets the pass on its draft only
+ * if a draft is still kept, and nothing else of it, since the lesson opened again may have
  * written a newer one (reviewer and security on #174). A sign-out or another user's page may
  * have removed it meanwhile, and that stands ("removed"). False when the browser refuses.
  */
-export function updateKept(
-  storage: Storage,
-  key: string,
-  passed: boolean,
-  queued?: QueuedPass,
-): boolean | "removed" {
+export function updateKept(storage: Storage, key: string, passed: boolean): boolean | "removed" {
   const kept = readDraft(storage, key);
   if (!kept) return "removed";
-  const { queued: before, ...rest } = kept;
-  const done = kept.passed || passed;
-  // A recorded pass ends any queue; otherwise a queue kept, or the one just made, stays.
-  const queue = done ? undefined : (queued ?? before);
-  return write(storage, key, { ...rest, passed: done, ...(queue ? { queued: queue } : {}) });
+  return write(storage, key, { ...kept, passed: kept.passed || passed });
 }
 
 /** At sign-out: removes everything this site keeps on the device, in both storages. */

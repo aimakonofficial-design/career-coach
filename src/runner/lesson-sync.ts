@@ -106,6 +106,8 @@ export function createLessonSync(
   const halt = (why: Halt, tell: Tell) => {
     if (halted !== null && RANK[why] <= RANK[halted]) return;
     halted = why;
+    // Only a sign-out keeps the draft, and its queue with it (reviewer M1 on #181).
+    if (why !== "signed_out") queued = null;
     clearTimeout(timer);
     if (!gone) tell.changed();
   };
@@ -393,14 +395,20 @@ export function createLessonSync(
       if (!sent || halted) return;
       // A queued pass goes first (the architect's Q2): `last_run` stays the newest.
       if (queued || queueing) await sync.sendQueued(tell);
+      if (halted) return;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
       // Queued only while the browser says it is offline, and only where the device keeps it:
       // online, the note says it was not saved and the next Run sends its own (the architect).
-      if (sent.passed && typeof answer === "string" && globalThis.navigator?.onLine === false) {
+      // Not yet after the page has gone: the next PR keeps that one (reviewer on #181).
+      if (
+        sent.passed &&
+        typeof answer === "string" &&
+        !gone &&
+        globalThis.navigator?.onLine === false
+      ) {
         queued = { passed: true, total: sent.total ?? 0, failedCheck: null };
         queuedBy = id;
-        if (gone) return void tell.changed();
         if (tell.queued(id === latest)) return void changed(tell);
         queued = null;
       }

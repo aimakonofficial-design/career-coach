@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reconcile } from "../src/runner/drafts";
 import {
   createLessonSync,
+  type LessonSync,
   MINE,
   SAVE_AFTER_MS,
   WAIT_MS,
@@ -1553,15 +1554,52 @@ describe("a queued pass (L3b-2b-2)", () => {
     expect(calls.map((c) => c.payload.total)).toEqual([5, 3, 3]);
   });
 
-  it("after the page has gone, a pass with no answer is still queued and the device told", async () => {
+  it("after the page has gone, a pass with no answer is not queued, and nothing is told (the next PR keeps it)", async () => {
     const { request } = fakeFetch(["reject"]);
     const { tell, changed, queuedTold } = teller({ keeps: true });
     const sync = createLessonSync(BASE, 0, request);
     sync.setGone(true);
     await sync.report(checks(5, true), 0, tell);
-    expect(sync.draft(0).queued).toEqual(PASS);
-    expect(changed()).toBe(1);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    expect(changed()).toBe(0);
     expect(queuedTold).toEqual([]);
+  });
+
+  it("a halt that removes the draft ends the queue; a sign-out keeps it (reviewer M1)", async () => {
+    const halts: [string, (sync: LessonSync, tell: Tell) => unknown][] = [
+      ["stopped", (sync, tell) => sync.stop(tell)],
+      ["other_user", (sync, tell) => sync.confirm(false, tell)],
+      ["changed", (sync, tell) => sync.heard(tell)],
+    ];
+    for (const [why, stop] of halts) {
+      const { request } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+      const { tell } = teller({ keeps: true });
+      const sync = createLessonSync(BASE, 1, request);
+      sync.open(queuedOpening());
+      await sync.sendQueued(tell);
+      expect(sync.now).toMatchObject({ halted: "signed_out", queued: true });
+      await stop(sync, tell);
+      expect(sync.now, why).toMatchObject({ halted: why, queued: false });
+      expect(sync.draft(0), why).not.toHaveProperty("queued");
+    }
+  });
+
+  it("a page stopped while its queued pass was on its way sends no report of its own (reviewer)", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const request = vi.fn(async () => {
+      await held;
+      return new Response("{}", { status: 503 });
+    });
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request);
+    sync.open(queuedOpening());
+    const queue = sync.sendQueued(tell);
+    const report = sync.report(checks(3, true), 0, tell);
+    sync.stop(tell);
+    release();
+    await Promise.all([queue, report]);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 });
 
