@@ -677,10 +677,12 @@ const BAR = "You are offline. Your code is kept on this device.";
 const BAR_NO_COPY = "You are offline. Keep this page open.";
 const NAV = "You are offline: other pages will open once you are back online.";
 const DONE_OFFLINE =
-  "✓ Lesson 2 done. It is recorded on this device and will be added to your progress when you are back online.";
+  "✓ Lesson 2 done. It is recorded on this device and will be added to your progress once the site can be reached.";
 const DONE = "✓ Lesson 2 done. That is 1 of 11 lessons in this course.";
 const SIGNED_OUT_QUEUED =
   "This page has stopped saving because you are signed out. Your finished lesson is kept on this device: sign in again, then reload this page to record it.";
+const STOPPED =
+  "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.";
 const UNREACHED =
   "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
 
@@ -894,6 +896,42 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(page.getByText(DONE)).toBeVisible();
     expect(await queuedOf(page)).toBeUndefined();
     expect((await lessonRow(email))?.status).toBe("completed");
+  });
+
+  test("signed out with a pass queued, then signed out in another tab: the card and the kept-lesson line go, and the line is the sign-out's (reviewer M1)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = testEmail(`runner-offline-halt-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    const tab = await page.context().newPage();
+    await open(tab);
+    await warm(tab);
+    await offline(tab, true);
+    await run(tab, RIGHT);
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    await tab.context().clearCookies();
+    const refused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 401,
+      { timeout: 30_000 },
+    );
+    await offline(tab, false);
+    expect((await refused).status()).toBe(401);
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    // Signed in again in the first tab, and signed out there: the device is cleared.
+    await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
+    await signIn(page, email);
+    await page.goto("/en");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/en\/sign-in$/);
+    await expect(tab.getByText(STOPPED)).toBeVisible();
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toHaveCount(0);
+    await expect(tab.getByText(DONE_OFFLINE)).toHaveCount(0);
+    expect(await queuedOf(tab)).toBeUndefined();
+    expect((await lessonRow(email))?.status).toBe("started");
   });
 
   test("where the device keeps nothing, a pass offline is not queued: the not-saved note, no done card, and nothing sent back online", async ({

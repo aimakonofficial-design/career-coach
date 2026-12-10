@@ -391,7 +391,7 @@ test("offline (L3b-2b-2): a pass is kept on this device with its card, Run stays
   // and the offline line under the editor.
   await expect(
     page.getByText(
-      "✓ Lesson 2 done. It is recorded on this device and will be added to your progress when you are back online.",
+      "✓ Lesson 2 done. It is recorded on this device and will be added to your progress once the site can be reached.",
     ),
   ).toBeVisible();
   await expect(page.getByText(/That is \d+ of \d+ lessons/)).toHaveCount(0);
