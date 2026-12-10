@@ -1339,6 +1339,24 @@ describe("a stopped page holding a conflict (architect's ruling D5, L3b-2b-1)", 
 // The architect's Q2 (L3b-2b-2): a pass whose report got no answer is kept as `queued` in the
 // lesson's draft, and only this lesson's page sends it: when it opens and at each `online`.
 describe("a queued pass (L3b-2b-2)", () => {
+  // Queued only while the browser says it is offline (the architect's addendum, point 1).
+  beforeEach(() => vi.stubGlobal("navigator", { onLine: false }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("online, a pass that gets no answer or is not reached is not queued, and the note is told", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const { request } = fakeFetch(["reject", "hang"]);
+    const { tell, notes, queuedTold } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, true), 0, tell);
+    const second = sync.report(checks(5, true), 0, tell);
+    await settle(WAIT_MS);
+    await second;
+    expect(queuedTold).toEqual([]);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    expect(notes).toEqual(["lesson.unreached", "lesson.unanswered"]);
+  });
+
   const PASS = { passed: true, total: 5, failedCheck: null };
   const queuedOpening = (queued: object | undefined = PASS) =>
     reconcile(
@@ -1369,7 +1387,8 @@ describe("a queued pass (L3b-2b-2)", () => {
     const failing = createLessonSync(BASE, 0, request, "", "tag");
     await failing.report(checks(5, false), 0, tell);
     expect(failing.draft(0)).not.toHaveProperty("queued");
-    expect(notes).toEqual(["lesson.unreached"]);
+    // Offline, a fail's unsent report gives no note: the offline line says why.
+    expect(notes).toEqual([]);
   });
 
   it("where the device keeps nothing, the learner is told as before", async () => {

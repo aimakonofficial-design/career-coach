@@ -120,10 +120,10 @@ export function LessonWorkspace(props: Props) {
       setChanged((was) => (was?.note === "recheck" ? undefined : was));
       if (latest) setDone(props.done + (props.completed ? 0 : 1));
     },
-    // The card in place of the done card until the queued pass is recorded (designer, line 3).
+    // The card in place of the done card until the queued pass is recorded (designer, line 3);
+    // Next waits for the server (#131; the architect's addendum).
     queued: (latest) => {
       if (noDraft.current) return false;
-      pass();
       if (latest) setDoneHere(true);
       return true;
     },
@@ -226,7 +226,6 @@ export function LessonWorkspace(props: Props) {
       setConflict(opening.conflict);
       if (opening.passed) pass();
       if (opening.queued && store) {
-        pass();
         setQueued(true);
         setDoneHere(true);
       }

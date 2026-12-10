@@ -7,7 +7,7 @@ import { usePassed } from "./lesson-pass";
 /**
  * The first line of the lesson's bar (the architect's D4; the designer's L3b-2b-2): below lg,
  * on a lesson with an exercise, a reminder while offline, not announced (the line under the
- * editor is); at every width, after a way off the page is pressed offline, a status line in its
+ * editor is); at every width, after a way off the page is pressed offline, a polite line in its
  * place. Both go at `online`, which navigates nowhere by itself.
  */
 export function LessonOfflineBar() {
@@ -32,7 +32,8 @@ export function LessonOfflineBar() {
 
   return (
     <>
-      <p role="status" className={navOffline ? line : "sr-only"}>
+      {/* Polite and atomic, there from the start; not a status: the verdict is the page's one. */}
+      <p aria-live="polite" aria-atomic="true" className={navOffline ? line : "sr-only"}>
         {offline && navOffline ? t("offlineNav") : ""}
       </p>
       {reminder && (

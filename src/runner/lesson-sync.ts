@@ -375,8 +375,9 @@ export function createLessonSync(
       if (queueing) await queueing;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
-      // Queued only where the device keeps it: no queue in memory alone (the architect).
-      if (sent.passed && typeof answer === "string") {
+      // Queued only while the browser says it is offline, and only where the device keeps it:
+      // online, the note says it was not saved and the next Run sends its own (the architect).
+      if (sent.passed && typeof answer === "string" && globalThis.navigator?.onLine === false) {
         queued = { passed: true, total: sent.total ?? 0, failedCheck: null };
         queuedBy = id;
         if (gone) return void tell.changed();

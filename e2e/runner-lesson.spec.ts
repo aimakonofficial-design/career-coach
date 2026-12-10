@@ -732,6 +732,11 @@ test.describe("offline (plan item L3b-2b-2)", () => {
       await expect(bar).toBeVisible();
       expect(await bar.evaluate((el) => el.closest("[aria-live], [role=status]"))).toBeNull();
     }
+    // The navigation line's region: polite and atomic, there and empty before any press, and
+    // not a second status (the page's one is the verdict; the architect's addendum, point 3).
+    const navLine = nav.locator('[aria-live="polite"][aria-atomic="true"]');
+    await expect(navLine).toHaveCount(1);
+    await expect(navLine).toHaveText("");
     const typed = `${WRONG}# typed offline\n`;
     await page.getByRole("textbox", { name: "Your code" }).fill(typed);
 
@@ -743,10 +748,10 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await next.click();
     await expect(page).toHaveURL(lesson);
     await expect(page.getByRole("textbox", { name: "Your code" })).toHaveValue(typed);
-    const status = nav.getByRole("status");
-    await expect(status).toHaveText(NAV);
+    await expect(navLine).toHaveText(NAV);
     await expect(page.getByText(NAV)).toHaveCount(1);
-    // The status takes the bar's line's place.
+    await expect(page.locator('[role="status"]')).toHaveCount(1);
+    // The navigation line takes the bar's reminder's place.
     await expect(nav.getByText(BAR, { exact: true })).toHaveCount(0);
 
     // Back online: the lines go, nothing navigates by itself, the typed text is saved.
@@ -759,7 +764,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await offline(page, false);
     expect((await saved).status()).toBe(200);
     await expect(page.getByText(OFFLINE)).toHaveCount(0);
-    await expect(status).toHaveText("");
+    await expect(navLine).toHaveText("");
     await expect(nav.getByText(BAR, { exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(lesson);
     expect((await lessonRow(email))?.last_code).toBe(typed);
@@ -784,8 +789,9 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(card).toHaveText(DONE_OFFLINE);
     await expect(page.locator("[data-notes] p")).toHaveCount(1);
     expect(await queuedOf(page)).toEqual({ passed: true, total: 5, failedCheck: null });
+    // Next waits for the server (#131): Run stays the filled one (the architect's addendum).
     await page.mouse.move(0, 0);
-    await expect.poll(() => filled(page)).toEqual(["Next"]);
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
     expect((await lessonRow(email))?.status).toBe("started");
 
     const recorded = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
@@ -793,6 +799,8 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     expect((await recorded).status()).toBe(200);
     await expect(card).toHaveText(DONE);
     await expect(page.locator("[data-notes] p")).toHaveCount(1);
+    await page.mouse.move(0, 0);
+    await expect.poll(() => filled(page)).toEqual(["Next"]);
     expect(await queuedOf(page)).toBeUndefined();
     expect((await lessonRow(email))?.status).toBe("completed");
   });
