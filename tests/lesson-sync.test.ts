@@ -1540,6 +1540,25 @@ describe("a queued pass (L3b-2b-2)", () => {
 });
 
 describe("back online (L3b-2b-2): the queued pass, and text not yet saved", () => {
+  it("offline, a Run's save that fails gives the pause line, which the offline line stands in for, not a note", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    try {
+      const { request } = fakeFetch(["reject"]);
+      const paused: (string | null)[] = [];
+      const { tell, notes } = teller();
+      const sync = createLessonSync(BASE, 1, request, "mine");
+      await sync.start(
+        (id) => sync.save(id, "typed", { ...tell, pause: (text) => paused.push(text) }),
+        () => {},
+      );
+      expect(sync.latest).toBe(1);
+      expect(notes).toEqual([]);
+      expect(paused).toEqual(["lesson.pauseUnreached"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sends the queue and saves the text typed since the last confirmed save", async () => {
     const { request, calls } = fakeFetch(["reject", { status: 200, body: { version: 2 } }]);
     const { tell } = teller({ keeps: true });

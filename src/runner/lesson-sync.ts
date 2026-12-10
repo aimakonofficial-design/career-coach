@@ -332,7 +332,9 @@ export function createLessonSync(
         if (typeof answer !== "string") conflict = newerOf(answer);
         if (refusedAs(answer, tell) || gone) return;
         if (typeof answer === "string") {
-          if (id === -1)
+          // Offline, a Run's save is as one after a pause: the offline line stands in for
+          // its line, and the save at `online` follows (designer, L3b-2b-2).
+          if (id === -1 || globalThis.navigator?.onLine === false)
             return tell.pause(
               tell.lesson(answer === "unreached" ? "pauseUnreached" : "pauseUnanswered"),
             );
