@@ -148,8 +148,8 @@ export function LessonWorkspace(props: Props) {
       // Gone, the page hears no clearing: only a draft still kept takes the pass, and only the
       // pass; a removed one stays removed, with no refresh (round 2 of #174).
       if (sync.gone) {
-        if (store && device.updateKept(store, keys.draft, sync.draft(at).passed) === false)
-          keepsNothing();
+        const { passed, queued } = sync.draft(at);
+        if (store && device.updateKept(store, keys.draft, passed, queued) === false) keepsNothing();
         return;
       }
       if (halted && halted !== "signed_out") {

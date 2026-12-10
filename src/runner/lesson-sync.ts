@@ -196,7 +196,9 @@ export function createLessonSync(
         const error = answer.body.error;
         if (answer.ok || error === "not_found" || error === "invalid") queued = null;
         if (answer.ok && answer.body.status === "completed") passed = true;
-        changed(tell);
+        // Answered after the page has gone, the device takes it too (reviewer on #181).
+        if (gone && halted === null) tell.changed();
+        else changed(tell);
         if (answer.ok) kept(tell);
         if (gone) return;
         if (passed) tell.completed(queuedBy === latest);
@@ -400,15 +402,11 @@ export function createLessonSync(
       if (refusedAs(answer, tell)) return;
       // Queued only while the browser says it is offline, and only where the device keeps it:
       // online, the note says it was not saved and the next Run sends its own (the architect).
-      // Not yet after the page has gone: the next PR keeps that one (reviewer on #181).
-      if (
-        sent.passed &&
-        typeof answer === "string" &&
-        !gone &&
-        globalThis.navigator?.onLine === false
-      ) {
+      if (sent.passed && typeof answer === "string" && globalThis.navigator?.onLine === false) {
         queued = { passed: true, total: sent.total ?? 0, failedCheck: null };
         queuedBy = id;
+        // After the page has gone, the device takes it, unless the page stopped (security).
+        if (gone) return void (halted === null && tell.changed());
         if (tell.queued(id === latest)) return void changed(tell);
         queued = null;
       }
