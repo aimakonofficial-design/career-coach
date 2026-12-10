@@ -260,8 +260,12 @@ for (const when of ["after Use", "while the conflict line shows"] as const)
       // Another device saves other code: this page's version is now behind.
       const { other, second } = await secondDevice(page, browser, testInfo, extraHTTPHeaders);
       await second.goto(lesson(2));
+      // Hydrated first: a fill during the page's first effects can lose its select-all to the
+      // caret's restore and land in front of the code (CI run 48456535879).
+      await expect(runButton(second)).toBeEnabled();
       const elsewhere = second.waitForResponse((r) => isSave(r.request()));
       await editor(second).fill(ELSEWHERE);
+      await expect(editor(second)).toHaveValue(ELSEWHERE);
       expect((await elsewhere).status()).toBe(200);
       await other.close();
       const conflictLine = page.getByRole("group", { name: CONFLICT });
