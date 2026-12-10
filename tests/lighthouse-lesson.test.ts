@@ -102,6 +102,12 @@ describe("the token never leaves the run", () => {
     const cookies: unknown[] = [];
     const browser = { setCookie: async (...set: unknown[]) => void cookies.push(...set) };
     const url = lesson.ci.collect.url[0]!;
+    // The warm-up's requests (issue #175) go to this fake, never to a server.
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (address: URL) => {
+      asked.push(String(address));
+      return Promise.resolve(new Response("", { status: 200 }));
+    });
     vi.stubEnv(TOKEN_VARIABLE, "");
     await expect(load()(browser, { url })).rejects.toThrow(/No session/);
     vi.stubEnv(TOKEN_VARIABLE, "s3cr3t");
@@ -118,6 +124,10 @@ describe("the token never leaves the run", () => {
       sameSite: "Lax",
     };
     expect(cookies).toEqual([cookie, cookie]);
+    const tests = (locale: string) =>
+      `http://localhost:3000/api/courses/w01-python-that-runs-unattended/lessons/2/tests?locale=${locale}`;
+    expect(asked).toEqual([url, tests("en"), lesson.ci.collect.url[1]!, tests("ru")]);
+    vi.unstubAllGlobals();
   });
 });
 
@@ -452,6 +462,8 @@ describe("the step", () => {
             audits: {
               [TITLE_AUDIT]: { details: { title } },
               "total-blocking-time": { numericValue: 120.4 + i * 100 + run },
+              "server-response-time": { numericValue: 30.6 + run },
+              "largest-contentful-paint": { numericValue: 1500.4 + i + run },
             },
           }),
         );
@@ -528,8 +540,8 @@ describe("the step", () => {
     [
       `Lighthouse scores on the lesson and path pages (each address passes when its best run reaches ${MIN_SCORE} in both):`,
       ...expectedPages(root, lesson).flatMap(({ url }, i) => [
-        `${url} run 1: performance ${performance}, accessibility 1, Total Blocking Time ${120 + i * 100} ms`,
-        `${url} run 2: performance ${performance}, accessibility 1, Total Blocking Time ${121 + i * 100} ms`,
+        `${url} run 1: performance ${performance}, accessibility 1, Total Blocking Time ${120 + i * 100} ms, server response time 31 ms, Largest Contentful Paint ${1500 + i} ms`,
+        `${url} run 2: performance ${performance}, accessibility 1, Total Blocking Time ${121 + i * 100} ms, server response time 32 ms, Largest Contentful Paint ${1501 + i} ms`,
         `${url} best: performance ${performance}, accessibility 1`,
       ]),
       "",
@@ -547,14 +559,20 @@ describe("the step", () => {
       goodReports(dir);
       const file = path.join(dir, REPORTS, "lhr-01.json");
       const run = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-      writeFileSync(file, JSON.stringify({ ...run, categories: { performance: { score: null } } }));
+      const audits = { ...(run.audits as Record<string, unknown>) };
+      delete audits["server-response-time"];
+      delete audits["largest-contentful-paint"];
+      writeFileSync(
+        file,
+        JSON.stringify({ ...run, audits, categories: { performance: { score: null } } }),
+      );
       for (const name of ["lhr-10.json", "lhr-11.json"]) rmSync(path.join(dir, REPORTS, name));
       child.emit("close", 0, null);
     });
     const [en, ru] = expectedPages(root, lesson).map(({ url }) => url);
     expect(odd.written.split("\n").slice(1, 5)).toEqual([
-      `${en} run 1: performance 0.99, accessibility 1, Total Blocking Time 120 ms`,
-      `${en} run 2: performance none, accessibility missing, Total Blocking Time 121 ms`,
+      `${en} run 1: performance 0.99, accessibility 1, Total Blocking Time 120 ms, server response time 31 ms, Largest Contentful Paint 1500 ms`,
+      `${en} run 2: performance none, accessibility missing, Total Blocking Time 121 ms, server response time missing, Largest Contentful Paint missing`,
       `${en} best: performance 0.99, accessibility 1`,
       `${ru}: no reports`,
     ]);
@@ -571,7 +589,12 @@ describe("the step", () => {
         JSON.stringify({
           ...run,
           categories: { performance: { score: token }, accessibility: { score: `${token}` } },
-          audits: { ...(run.audits as object), "total-blocking-time": { numericValue: token } },
+          audits: {
+            ...(run.audits as object),
+            "total-blocking-time": { numericValue: token },
+            "server-response-time": { numericValue: token },
+            "largest-contentful-paint": { numericValue: token },
+          },
         }),
       );
       const extra = { ...run, requestedUrl: `${String(run.requestedUrl)}?${token}` };
@@ -580,7 +603,7 @@ describe("the step", () => {
     });
     expect(result.token).toMatch(/^[0-9a-f]{64}$/);
     expect(result.written).toContain(
-      "run 1: performance none, accessibility none, Total Blocking Time none",
+      "run 1: performance none, accessibility none, Total Blocking Time none, server response time none, Largest Contentful Paint none",
     );
     expect(result.written).not.toContain(result.token);
     expect(JSON.stringify(result.problems)).not.toContain(result.token);
