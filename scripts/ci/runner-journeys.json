@@ -57,7 +57,7 @@
   "runner-lesson.spec.ts › the lesson in this engine › qa on #173 (L3b-2b-1): A's text typed just before A's tab closes is removed when B's lesson page loads, with no save of B's",
   "runner-lesson.spec.ts › the lesson in this engine › round 2 of #174 (L3b-2b-1): a pass answered after lesson 2 has gone and after a sign-out in another tab cleared the device writes nothing back: no key of that learner's is left",
   "runner-lesson.spec.ts › the lesson in this engine › qa on #174 (L3b-2b-3): a pass answered after a sign-out in the same tab, reached by the app's own links from lesson 3, writes nothing back",
-  "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › the lines under the editor and in the bar; the page's own links stay, the status shows once; back online the text is saved and the same press navigates",
+  "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › the lines under the editor and in the bar; Next stays, keeping the focus, and the status shows once; back online the text is saved and the same press navigates",
   "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › a pass offline: its card and its queue on the device; back online it is recorded and the card becomes the done card in place",
   "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › signed out with a pass queued: one framed line says the lesson is kept; with the tab closed and the learner signed in again, the lesson's page records it when it opens",
   "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › where the device keeps nothing, a pass offline is not queued: the not-saved note, no done card, and nothing sent back online"

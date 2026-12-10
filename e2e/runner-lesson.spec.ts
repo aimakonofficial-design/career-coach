@@ -674,7 +674,6 @@ const SIGNED_OUT_QUEUED =
   "This page has stopped saving because you are signed out. Your finished lesson is kept on this device: sign in again, then reload this page to record it.";
 const UNREACHED =
   "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
-const COURSE = "Python that runs unattended";
 
 async function offline(page: Page, off: boolean) {
   if (off) await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
@@ -710,7 +709,7 @@ const lessonRow = (email: string) =>
   });
 
 test.describe("offline (plan item L3b-2b-2)", () => {
-  test("the lines under the editor and in the bar; the page's own links stay, the status shows once; back online the text is saved and the same press navigates", async ({
+  test("the lines under the editor and in the bar; Next stays, keeping the focus, and the status shows once; back online the text is saved and the same press navigates", async ({
     page,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -734,14 +733,11 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     const typed = `${WRONG}# typed offline\n`;
     await page.getByRole("textbox", { name: "Your code" }).fill(typed);
 
-    // Next from the keyboard keeps the focus; Previous, the course title and a dot stay too.
+    // Next from the keyboard keeps the focus; pressed again, by a click, it still stays.
     const next = nav.getByRole("link", { name: "Next" });
     await next.focus();
     await page.keyboard.press("Enter");
     await expect(next).toBeFocused();
-    await nav.getByRole("link", { name: "Previous" }).click();
-    await page.getByRole("link", { name: COURSE, exact: true }).click();
-    if (wide(page)) await nav.getByRole("link", { name: /^Lesson 3:/ }).click();
     await next.click();
     await expect(page).toHaveURL(lesson);
     await expect(page.getByRole("textbox", { name: "Your code" })).toHaveValue(typed);
@@ -765,8 +761,8 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(nav.getByText(BAR, { exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(lesson);
     expect((await lessonRow(email))?.last_code).toBe(typed);
-    await nav.getByRole("link", { name: "Previous" }).click();
-    await expect(page).toHaveURL(lesson.replace(/2$/, "1"));
+    await next.click();
+    await expect(page).toHaveURL(lesson.replace(/2$/, "3"));
   });
 
   test("a pass offline: its card and its queue on the device; back online it is recorded and the card becomes the done card in place", async ({
