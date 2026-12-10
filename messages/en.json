@@ -163,7 +163,21 @@
     "signedOut": "This page has stopped saving because you are signed out. Sign in again, then reload this page.",
     "pauseUnreached": "Your latest changes are not saved yet: the site could not be reached. They will be saved with your next change or Run.",
     "pauseUnanswered": "Your latest changes are not saved yet: the site did not answer. They will be saved with your next change or Run.",
-    "accountChanged": "This page has stopped saving because the account in use changed in another tab. Copy any code you want to keep, then reload the page."
+    "accountChanged": "This page has stopped saving because the account in use changed in another tab. Copy any code you want to keep, then reload the page.",
+    "recheck": {
+      "note": "This lesson's exercise changed after you finished it. It still counts as done. Run your code again to check it against the new version."
+    },
+    "changed": {
+      "note": "This lesson's exercise changed since you last worked on it. Your code is still in the editor: run it to check it against the new version."
+    },
+    "starter": {
+      "show": "Show the starting code",
+      "hide": "Hide the starting code",
+      "title": "Starting code",
+      "use": "Use the starting code",
+      "used": "The starting code is now in the editor.",
+      "undo": "Put back your code"
+    }
   },
   "devRunner": {
     "title": "Runner check",

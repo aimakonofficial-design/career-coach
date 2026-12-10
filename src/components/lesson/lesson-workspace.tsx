@@ -16,6 +16,7 @@ import type { Halt, Tell } from "@/runner/lesson-sync";
 import { outcomeOf } from "@/runner/outcome";
 import type { LiveOutput } from "@/runner/stream";
 import { CodeEditor } from "./code-editor";
+import { LessonChangedNote, type Used } from "./lesson-changed-note";
 import { LessonConsole } from "./lesson-console";
 import { usePassed } from "./lesson-pass";
 import { useLessonSync } from "./use-lesson-sync";
@@ -35,6 +36,8 @@ type Props = {
   lang?: string;
   /** Names this user's keys on the device, and no one else's (plan 4.4). */
   user: string;
+  /** Set when the exercise changed since the lesson was completed or started (ruling D2). */
+  changed?: { note: "recheck" | "changed"; starter: { code: string; lang?: string } };
 };
 type Tests = { tests: string; testMessages: Record<string, string> };
 
@@ -90,6 +93,11 @@ export function LessonWorkspace(props: Props) {
   const [pauseLine, setPauseLine] = useState<string | null>(null);
   // The last Run's console from an earlier visit to this lesson on this device.
   const [restored, setRestored] = useState<device.KeptConsole>();
+  // Read once, like `user`: the refresh after a Run does not take the note away (ruling D2.2);
+  // a pass recorded here takes the re-check's.
+  const [changed, setChanged] = useState(props.changed);
+  // The undo of "Use the starting code", until the next edit or Run.
+  const [used, setUsed] = useState<Used | null>(null);
   const stoppedLine = useRef<HTMLParagraphElement>(null);
   // The latest Run, one at a time, and its save and report (plan 7.1).
   const base = `/api/courses/${courseId}/lessons/${n}`;
@@ -103,6 +111,7 @@ export function LessonWorkspace(props: Props) {
     note: (text) => setNotes((all) => [...all, text]),
     completed: (latest) => {
       pass();
+      setChanged((was) => (was?.note === "recheck" ? undefined : was));
       if (latest) setDone(props.done + (props.completed ? 0 : 1));
     },
     // Drops the router's cached pages (Back would show them as they were); this page's
@@ -123,10 +132,11 @@ export function LessonWorkspace(props: Props) {
       // by that user's page or the clearing stands (issue #166; L3b-2a). The line tells the
       // learner to copy the code.
       const store = storage.current;
-      // Gone, the page hears no clearing: only a draft still kept takes the pass, and a
-      // removed one stays removed, with no refresh (round 2 of #174).
+      // Gone, the page hears no clearing: only a draft still kept takes the pass, and only the
+      // pass; a removed one stays removed, with no refresh (round 2 of #174).
       if (sync.gone) {
-        if (store && device.updateKept(store, keys.draft, sync.draft(at)) === false) keepsNothing();
+        if (store && device.updateKept(store, keys.draft, sync.draft(at).passed) === false)
+          keepsNothing();
         return;
       }
       if (halted && halted !== "signed_out") {
@@ -274,6 +284,7 @@ export function LessonWorkspace(props: Props) {
         setDone(undefined);
         setPauseLine(null);
         setRestored(undefined);
+        setUsed(null);
         saved = sync.save(id, code, tell);
         return runOnce();
       },
@@ -311,6 +322,14 @@ export function LessonWorkspace(props: Props) {
   // Section titles of the lesson panes (tokens.md 2.2), as on the rest of the page.
   const heading = "text-foreground text-base font-bold";
   const loading = waiting && phase === "loading" && !warm;
+  // The starting code and its undo change the text as typing does, then Run has the focus.
+  const replace = (text: string, undo: Used | null) => {
+    setCode(text);
+    sync.edit(text, tell);
+    setUsed(undo);
+    // Without Run (an unsupported browser), the editor whose text just changed.
+    (runButton.current ?? editor.current)?.focus();
+  };
 
   return (
     <div
@@ -320,11 +339,23 @@ export function LessonWorkspace(props: Props) {
       <h2 id="code-title" className={heading}>
         {t("code")}
       </h2>
+      {changed && (
+        <LessonChangedNote
+          note={changed.note}
+          starter={changed.starter}
+          used={used}
+          onUse={() =>
+            replace(changed.starter.code, { undo: code === changed.starter.code ? null : code })
+          }
+          onUndo={(text) => replace(text, null)}
+        />
+      )}
       <CodeEditor
         ref={editor}
         value={code}
         onChange={(next) => {
           setCode(next);
+          setUsed(null);
           sync.edit(next, tell);
         }}
         onFocus={() => void ensure()}
@@ -398,6 +429,9 @@ export function LessonWorkspace(props: Props) {
                 className="h-11 px-4"
                 onClick={() => {
                   sync.resolve(keep, tell);
+                  // Either answer decides which code stands: the starting code's line and its
+                  // undo end, so that no undo puts back older text over it (M1 and qa on #178).
+                  setUsed(null);
                   setCode(sync.now.text);
                   runButton.current?.focus();
                 }}

@@ -122,6 +122,12 @@ export default async function LessonPage({ params }: Props) {
               lang={state?.code ? undefined : lang}
               // The device's keys are named by this, not by the account's id (plan 4.4).
               user={userTag(session.user.id)}
+              // The starter only with a note: otherwise it is in `code` already, or not needed.
+              changed={
+                state?.note
+                  ? { note: state.note, starter: { code: screen.exercise.starter, lang } }
+                  : undefined
+              }
             />
           </div>
         ) : (

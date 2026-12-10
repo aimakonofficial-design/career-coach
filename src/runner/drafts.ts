@@ -172,13 +172,15 @@ export function removeOthers(storage: Storage, user: string) {
 }
 
 /**
- * After the page has gone, when it no longer hears the device: updates its draft only if the
- * draft is still kept. A sign-out or another user's page may have removed it meanwhile, and
- * that stands ("removed"). False when the browser refuses the write (round 2 of #174).
+ * After the page has gone, when it no longer hears the device: sets the pass on its draft only
+ * if a draft is still kept, and nothing else of it, since the lesson opened again may have
+ * written a newer one (reviewer and security on #174). A sign-out or another user's page may
+ * have removed it meanwhile, and that stands ("removed"). False when the browser refuses.
  */
-export function updateKept(storage: Storage, key: string, draft: Draft): boolean | "removed" {
-  if (storage.getItem(key) === null) return "removed";
-  return write(storage, key, draft);
+export function updateKept(storage: Storage, key: string, passed: boolean): boolean | "removed" {
+  const kept = readDraft(storage, key);
+  if (!kept) return "removed";
+  return write(storage, key, { ...kept, passed: kept.passed || passed });
 }
 
 /** At sign-out: removes everything this site keeps on the device, in both storages. */

@@ -85,7 +85,8 @@ export type CourseAccess = {
   /**
    * This user's own state on a lesson, for the lesson page (plan section 7.1): whether it is
    * completed, the code saved last and its version (0 before the first save), and how many
-   * lessons of the course are completed. Never a fingerprint. Null, reading no row, for a
+   * lessons of the course are completed; `note`, whether its exercise changed since it was
+   * completed ("recheck") or started ("changed"). Never a fingerprint. Null, reading no row, for a
    * course the user may not open and for a locked one (plan section 7.5).
    */
   lessonState(courseId: string, n: number): Promise<LessonState | null>;
@@ -158,6 +159,7 @@ export type LessonState = {
   code: string | null;
   version: number;
   done: number;
+  note: "recheck" | "changed" | null;
 };
 
 /**
@@ -312,6 +314,7 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
         code: row?.code ?? null,
         version: row?.codeVersion ?? 0,
         done: counts[courseId] ?? 0,
+        note: row?.needsRecheck ? "recheck" : row?.changedSinceStarted ? "changed" : null,
       };
     },
     lessonsLocale: (locale, id) => (may(id) && store.getScreens(locale, id)?.sourceLocale) || null,

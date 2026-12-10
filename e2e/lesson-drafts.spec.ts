@@ -706,8 +706,9 @@ for (const how of ["answered after the page has gone", "stored on hiding, before
     await expect.poll(() => fetched.length).toBe(2);
     // This orders the test: Back only once the refresh is read in full and React has applied
     // it. A learner with storage off who presses Back while the refresh is still landing may
-    // see the old render; that is reasoning, not verified, and it was so before L3b-2b-1
-    // (recorded in #166).
+    // see the old render (the starter, then a 409 and the conflict line for their own text).
+    // qa reproduced that in 31 of 32 runs at e59519d and 15 of 16 on main df15124, in the four
+    // runner engines: it is older than L3b-2b-1, and recorded in #166.
     await fetched[1]!.finished();
     await frames(page);
     await page.goBack();

@@ -163,7 +163,21 @@
     "signedOut": "Bu sahifa kodni saqlashni to‘xtatdi: siz hisobdan chiqqansiz. Qayta kiring, keyin sahifani qayta yuklang.",
     "pauseUnreached": "Oxirgi o‘zgarishlaringiz hali saqlanmadi: saytga ulanib bo‘lmadi. Ular keyingi o‘zgarishda yoki ishga tushirishda saqlanadi.",
     "pauseUnanswered": "Oxirgi o‘zgarishlaringiz hali saqlanmadi: sayt javob bermadi. Ular keyingi o‘zgarishda yoki ishga tushirishda saqlanadi.",
-    "accountChanged": "Bu sahifa kodni saqlashni to‘xtatdi: boshqa oynada akkaunt almashdi. Saqlab qolmoqchi bo‘lgan kodingizni nusxalab oling va sahifani qayta yuklang."
+    "accountChanged": "Bu sahifa kodni saqlashni to‘xtatdi: boshqa oynada akkaunt almashdi. Saqlab qolmoqchi bo‘lgan kodingizni nusxalab oling va sahifani qayta yuklang.",
+    "recheck": {
+      "note": "Siz bu darsni tugatganingizdan keyin uning topshirig‘i o‘zgardi. Dars baribir tugallangan hisoblanadi. Kodingizni topshiriqning yangi versiyasi bo‘yicha tekshirish uchun qayta ishga tushiring."
+    },
+    "changed": {
+      "note": "Siz ustida ishlaganingizdan beri bu darsning topshirig‘i o‘zgardi. Kodingiz hamon muharrirda: uni topshiriqning yangi versiyasi bo‘yicha tekshirish uchun ishga tushiring."
+    },
+    "starter": {
+      "show": "Boshlang‘ich kodni ko‘rsatish",
+      "hide": "Boshlang‘ich kodni yashirish",
+      "title": "Boshlang‘ich kod",
+      "use": "Boshlang‘ich kodni olish",
+      "used": "Boshlang‘ich kod endi muharrirda.",
+      "undo": "Kodingizni qaytarish"
+    }
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",
