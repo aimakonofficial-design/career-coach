@@ -683,7 +683,7 @@ async function offline(page: Page, off: boolean) {
   await page.context().setOffline(off);
 }
 /**
- * A first Run, online: Python is loaded and the tests are here. Its refresh is read in full
+ * A first Run, online: Python is loaded, also in the spare worker, and the tests are here. Its refresh is read in full
  * first: a refresh cut off by going offline is followed by a full load of the page, which
  * offline shows nothing (seen in Chromium).
  */
@@ -693,6 +693,9 @@ async function warm(page: Page) {
   );
   await run(page, WRONG);
   await (await refreshed).finished();
+  // The spare worker a Run starts loads Python too: offline it could not, and the next Run
+  // would say Python could not be loaded (seen in Firefox in CI, run 48476263878).
+  await page.waitForLoadState("networkidle");
 }
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const queuedOf = (page: Page) =>
