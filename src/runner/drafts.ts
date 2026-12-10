@@ -13,7 +13,11 @@ export type Draft = {
   cursor: number;
   mine: string[];
   passed: boolean;
+  /** A pass whose report could not be sent, sent by this lesson's page (the architect's Q2). */
+  queued?: QueuedPass;
 };
+/** A passing Run's report, as the run route takes it (plan 4.5). */
+export type QueuedPass = { passed: true; total: number; failedCheck: null };
 export type Newer = { code: string; version: number };
 /** What a lesson opens with: `confirmed` is the server's text at `version`, when known. */
 export type Opening = Omit<Draft, "baseVersion" | "dirty"> & {
@@ -48,6 +52,8 @@ export function reconcile(draft: Draft | null, server: Newer): Opening {
   const { code, baseVersion: base, dirty, cursor, mine, passed } = draft ?? { ...server, ...empty };
   const { version, code: theirs } = server;
   const opening = { code, version, confirmed: theirs, mine: [], conflict: null, cursor, passed };
+  // A queued pass goes with whatever code is opened: it is the lesson's, not the text's.
+  if (draft?.queued) Object.assign(opening, { queued: draft.queued });
   if (base > version)
     return { ...opening, version: base, confirmed: dirty ? null : code, mine, save: dirty };
   if (!dirty) return { ...opening, code: theirs, save: false };
@@ -89,7 +95,23 @@ function read<T>(storage: Storage, key: string, valid: (v: Data) => boolean): T 
   }
 }
 
-export const readDraft = (storage: Storage, key: string) =>
+const queuedPass = (v: unknown): v is QueuedPass =>
+  is(v) &&
+  Object.keys(v).length === 3 &&
+  v.passed === true &&
+  Number.isSafeInteger(v.total) &&
+  Number(v.total) >= 1 &&
+  Number(v.total) <= 200 &&
+  v.failedCheck === null;
+
+/** A draft, with a queued pass of the wrong shape dropped and the text kept. */
+export function readDraft(storage: Storage, key: string): Draft | null {
+  const found = readFields(storage, key);
+  if (found && "queued" in found && !queuedPass(found.queued)) delete found.queued;
+  return found;
+}
+
+const readFields = (storage: Storage, key: string) =>
   read<Draft>(storage, key, (v) =>
     [
       typeof v.code === "string",
@@ -172,15 +194,25 @@ export function removeOthers(storage: Storage, user: string) {
 }
 
 /**
- * After the page has gone, when it no longer hears the device: sets the pass on its draft only
- * if a draft is still kept, and nothing else of it, since the lesson opened again may have
+ * After the page has gone, when it no longer hears the device: sets the pass, or a queued pass
+ * (L3b-2b-2), on its draft only if a draft is still kept, and nothing else of it, since the
+ * lesson opened again may have
  * written a newer one (reviewer and security on #174). A sign-out or another user's page may
  * have removed it meanwhile, and that stands ("removed"). False when the browser refuses.
  */
-export function updateKept(storage: Storage, key: string, passed: boolean): boolean | "removed" {
+export function updateKept(
+  storage: Storage,
+  key: string,
+  passed: boolean,
+  queued?: QueuedPass,
+): boolean | "removed" {
   const kept = readDraft(storage, key);
   if (!kept) return "removed";
-  return write(storage, key, { ...kept, passed: kept.passed || passed });
+  const { queued: before, ...rest } = kept;
+  const done = kept.passed || passed;
+  // A recorded pass ends any queue; otherwise a queue kept, or the one just made, stays.
+  const queue = done ? undefined : (queued ?? before);
+  return write(storage, key, { ...rest, passed: done, ...(queue ? { queued: queue } : {}) });
 }
 
 /** At sign-out: removes everything this site keeps on the device, in both storages. */
