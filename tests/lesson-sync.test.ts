@@ -1535,15 +1535,22 @@ describe("a queued pass (L3b-2b-2)", () => {
     expect(order).toEqual(["start 5", "end 5", "start 3", "end 3"]);
   });
 
-  it("a pass recorded from a new Run ends the queue", async () => {
-    const { request, calls } = fakeFetch([{ status: 200, body: { status: "completed" } }]);
+  it("a Run sends a queued pass first, then its own report; a pass recorded ends the queue (second addendum)", async () => {
+    const { request, calls } = fakeFetch([
+      "reject",
+      { status: 200, body: { status: "completed" } },
+    ]);
     const { tell } = teller({ keeps: true });
     const sync = createLessonSync(BASE, 1, request);
     sync.open(queuedOpening());
-    await sync.report(checks(5, true), 0, tell);
+    await sync.report(checks(3, true), 0, tell);
+    expect(calls.map((c) => c.payload.total)).toEqual([5, 3]);
     expect(sync.draft(0)).not.toHaveProperty("queued");
     await sync.sendQueued(tell);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+    // With nothing queued, a Run sends only its own report.
+    await sync.report(checks(3, true), 0, tell);
+    expect(calls.map((c) => c.payload.total)).toEqual([5, 3, 3]);
   });
 
   it("after the page has gone, a pass with no answer is still queued and the device told", async () => {
@@ -1626,5 +1633,153 @@ describe("back online (L3b-2b-2): the queued pass, and text not yet saved", () =
     await sync.online(tell);
     await settle(SAVE_AFTER_MS);
     expect(calls).toHaveLength(0);
+  });
+});
+
+// The architect's second addendum: a browser can say it is online before requests get
+// through, so after `online` only, at most two more attempts, 2 and then 4 s after the
+// previous one answered, while a pass is queued or text unsaved.
+describe("after online: at most two more attempts (L3b-2b-2, second addendum)", () => {
+  beforeEach(() => vi.stubGlobal("navigator", { onLine: true }));
+  afterEach(() => vi.unstubAllGlobals());
+  const PASS = { passed: true, total: 5, failedCheck: null };
+  /** A page whose device holds a queued pass and, unless `saved`, text not yet saved. */
+  function page(answers: Parameters<typeof fakeFetch>[0], { saved = false, newer = false } = {}) {
+    const { request, calls } = fakeFetch(answers);
+    const paused: (string | null)[] = [];
+    const told = teller({ keeps: true });
+    const tell = { ...told.tell, pause: (text: string | null) => paused.push(text) };
+    const sync = createLessonSync(BASE, 1, request, "mine");
+    const draft = { code: saved ? "mine" : "typed offline", baseVersion: 1, dirty: !saved };
+    sync.open(
+      reconcile(
+        { ...draft, cursor: 0, mine: [], passed: false, queued: PASS } as Parameters<
+          typeof reconcile
+        >[0],
+        { code: newer ? "theirs" : "mine", version: newer ? 2 : 1 },
+      ),
+    );
+    const kinds = () => calls.map((c) => (c.url.endsWith("/run") ? "run" : "code"));
+    return { sync, tell, told, calls, kinds, paused };
+  }
+
+  it("the first retry succeeds: recorded once, the text saved, and no further attempt", async () => {
+    const p = page([
+      "reject",
+      "reject",
+      { status: 200, body: { status: "completed" } },
+      { status: 200, body: { version: 2 } },
+    ]);
+    const done = p.sync.online(p.tell);
+    await settle();
+    expect(p.kinds()).toEqual(["run", "code"]);
+    await settle(1_999);
+    expect(p.calls).toHaveLength(2);
+    await settle(1);
+    await done;
+    expect(p.kinds()).toEqual(["run", "code", "run", "code"]);
+    expect(p.told.completed).toEqual([true]);
+    expect(p.sync.draft(0)).not.toHaveProperty("queued");
+    expect(p.sync.draft(0).dirty).toBe(false);
+    await settle(20_000);
+    expect(p.calls).toHaveLength(4);
+  });
+
+  it("both retries fail: three attempts of each, 2 and then 4 s apart, then nothing; the pause line told, the pass still queued", async () => {
+    const p = page(Array(6).fill("reject"));
+    const done = p.sync.online(p.tell);
+    await settle();
+    expect(p.calls).toHaveLength(2);
+    await settle(2_000);
+    expect(p.calls).toHaveLength(4);
+    await settle(3_999);
+    expect(p.calls).toHaveLength(4);
+    await settle(1);
+    await done;
+    expect(p.kinds()).toEqual(["run", "code", "run", "code", "run", "code"]);
+    await settle(60_000);
+    expect(p.calls).toHaveLength(6);
+    expect(p.paused).toContain("lesson.pauseUnreached");
+    expect(p.sync.draft(0).queued).toEqual(PASS);
+    expect(p.told.notes).toEqual([]);
+  });
+
+  it.each([
+    ["the browser is offline again", () => vi.stubGlobal("navigator", { onLine: false })],
+    ["the page stopped (cleared elsewhere)", (p: ReturnType<typeof page>) => p.sync.stop(p.tell)],
+    ["the page has gone", (p: ReturnType<typeof page>) => p.sync.setGone(true)],
+  ])("cancelled before it fires when %s", async (_, cancel) => {
+    const p = page(Array(6).fill("reject"));
+    const done = p.sync.online(p.tell);
+    await settle();
+    cancel(p);
+    await settle(10_000);
+    await done;
+    expect(p.calls).toHaveLength(2);
+  });
+
+  it.each([
+    ["signed_out", 401],
+    ["other_user", 403],
+  ] as const)("cancelled when an answer halts the page (%s)", async (error, status) => {
+    const p = page([
+      { status, body: { error } },
+      { status, body: { error } },
+    ]);
+    const done = p.sync.online(p.tell);
+    await settle(10_000);
+    await done;
+    expect(p.sync.now.halted).toBe(error);
+    expect(p.calls).toHaveLength(2);
+  });
+
+  it("cancelled when nothing is pending any more: a Run recorded the queued pass meanwhile", async () => {
+    const p = page(
+      ["reject", { status: 200, body: { status: "completed" } }, { status: 200, body: {} }],
+      { saved: true },
+    );
+    const done = p.sync.online(p.tell);
+    await settle();
+    expect(p.kinds()).toEqual(["run"]);
+    // The Run's report sends the queued pass first: recorded.
+    await p.sync.report(checks(3, true), 0, p.tell);
+    await settle(10_000);
+    await done;
+    expect(p.calls).toHaveLength(3);
+  });
+
+  it("a later online starts its own sequence; the earlier one's retry does not fire", async () => {
+    const p = page(Array(8).fill("reject"));
+    const first = p.sync.online(p.tell);
+    await settle(1_000);
+    expect(p.calls).toHaveLength(2);
+    const second = p.sync.online(p.tell);
+    await settle();
+    expect(p.calls).toHaveLength(4);
+    // 2 s after the first answered: cancelled.
+    await settle(1_500);
+    expect(p.calls).toHaveLength(4);
+    // 2 s after the second answered: its retry.
+    await settle(500);
+    expect(p.calls).toHaveLength(6);
+    await settle(60_000);
+    await Promise.all([first, second]);
+    expect(p.calls).toHaveLength(8);
+  });
+
+  it("with a conflict waiting, the pass is retried and the save is not", async () => {
+    const p = page(Array(3).fill("reject"), { newer: true });
+    expect(p.sync.now.conflict).not.toBeNull();
+    const done = p.sync.online(p.tell);
+    await settle(10_000);
+    await done;
+    expect(p.kinds()).toEqual(["run", "run", "run"]);
+  });
+
+  it("no retry after the send made when the page opens", async () => {
+    const p = page(["reject"], { saved: true });
+    await p.sync.sendQueued(p.tell);
+    await settle(20_000);
+    expect(p.calls).toHaveLength(1);
   });
 });
