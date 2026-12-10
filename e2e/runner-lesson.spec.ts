@@ -930,7 +930,8 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(tab.getByText(STOPPED)).toBeVisible();
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toHaveCount(0);
     await expect(tab.getByText(DONE_OFFLINE)).toHaveCount(0);
-    expect(await queuedOf(tab)).toBeUndefined();
+    // No draft is left on the device, and so no queue.
+    expect(await queuedOf(tab)).toBeNull();
     expect((await lessonRow(email))?.status).toBe("started");
   });
 
