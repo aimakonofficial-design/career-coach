@@ -1,6 +1,13 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type Request,
+} from "@playwright/test";
 import { MAGIC_LINK_DIR } from "../playwright.config";
 import { withTestDatabase } from "./database";
 import { grant, readMagicLink, signIn, testEmail, userTagOf } from "./helpers";
@@ -683,9 +690,41 @@ async function offline(page: Page, off: boolean) {
   await page.context().setOffline(off);
 }
 /**
- * A first Run, online: Python is loaded, also in the spare worker, and the tests are here. Its refresh is read in full
+ * The worker's Python downloads in flight, per browser context, seen by the context's own
+ * request events (they include the workers' requests in Chromium, Firefox and WebKit, checked
+ * with Playwright 1.65). Nothing is routed: the responses reach the worker unchanged.
+ */
+const pythonLoads = new WeakMap<BrowserContext, { requests: Set<Request>; last: number }>();
+function watchPython(context: BrowserContext) {
+  if (pythonLoads.has(context)) return;
+  const loads = { requests: new Set<Request>(), last: Date.now() };
+  pythonLoads.set(context, loads);
+  const python = (r: Request) => new URL(r.url()).pathname.startsWith("/pyodide/");
+  const ended = (r: Request) => {
+    if (!python(r)) return;
+    loads.requests.delete(r);
+    loads.last = Date.now();
+  };
+  context.on("request", (r) => {
+    if (!python(r)) return;
+    loads.requests.add(r);
+    loads.last = Date.now();
+  });
+  context.on("requestfinished", ended);
+  context.on("requestfailed", ended);
+}
+/** Opens the lesson with its Python downloads watched from the first request. */
+async function open(page: Page) {
+  watchPython(page.context());
+  await page.goto(lesson);
+}
+
+/**
+ * A first Run, online: Python is loaded and the tests are here. Its refresh is read in full
  * first: a refresh cut off by going offline is followed by a full load of the page, which
- * offline shows nothing (seen in Chromium).
+ * offline shows nothing (seen in Chromium). Then the spare worker that Run started has to have
+ * its Python too: none in flight and none started for 1.5 s. Offline it could not load it, and
+ * the next Run would say Python could not be loaded (Firefox in CI, run 48476263878).
  */
 async function warm(page: Page) {
   const refreshed = page.waitForResponse(
@@ -693,9 +732,12 @@ async function warm(page: Page) {
   );
   await run(page, WRONG);
   await (await refreshed).finished();
-  // The spare worker a Run starts loads Python too: offline it could not, and the next Run
-  // would say Python could not be loaded (seen in Firefox in CI, run 48476263878).
-  await page.waitForLoadState("networkidle");
+  const loads = pythonLoads.get(page.context())!;
+  await expect
+    .poll(() => loads.requests.size === 0 && Date.now() - loads.last >= 1_500, {
+      timeout: 90_000,
+    })
+    .toBe(true);
 }
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const queuedOf = (page: Page) =>
@@ -722,7 +764,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await signIn(page, email);
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
     await grant(email, { track: "frontier" });
-    await page.goto(lesson);
+    await open(page);
     await warm(page);
     await offline(page, true);
     const nav = page.getByRole("navigation", { name: "Lesson navigation" });
@@ -783,7 +825,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await signIn(page, email);
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
     await grant(email, { track: "frontier" });
-    await page.goto(lesson);
+    await open(page);
     await warm(page);
     await offline(page, true);
     await run(page, RIGHT);
@@ -818,7 +860,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await grant(email, { track: "frontier" });
     // The lesson in a tab of its own, closed later.
     const tab = await page.context().newPage();
-    await tab.goto(lesson);
+    await open(tab);
     await warm(tab);
     await offline(tab, true);
     await run(tab, RIGHT);
@@ -861,7 +903,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
         },
       });
     });
-    await page.goto(lesson);
+    await open(page);
     await warm(page);
     await offline(page, true);
     await expect(page.getByText(OFFLINE_NO_COPY)).toBeVisible();
