@@ -1415,6 +1415,22 @@ describe("a queued pass (L3b-2b-2)", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("recorded after a newer Run, it is not that Run's: no done card for it", async () => {
+    const { request } = fakeFetch([
+      { status: 200, body: { status: "completed" } },
+      { status: 200, body: { status: "completed" } },
+    ]);
+    const { tell, completed } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request);
+    sync.open(queuedOpening());
+    await sync.start(
+      async () => {},
+      () => {},
+    );
+    await sync.sendQueued(tell);
+    expect(completed).toEqual([false]);
+  });
+
   it("one send at a time: a second call while one is on its way sends nothing more", async () => {
     const { request, calls } = fakeFetch(["hang"]);
     const { tell } = teller({ keeps: true });

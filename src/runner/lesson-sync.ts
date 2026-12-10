@@ -83,6 +83,8 @@ export function createLessonSync(
   /** A pass not yet recorded, and its send while on its way (one at a time). */
   let queued: QueuedPass | null = null;
   let queueing: Promise<void> | undefined;
+  /** The Run whose card the queued pass is (0: the page's opening), for the done card. */
+  let queuedBy = 0;
   let stored = false;
   let storedHere = false;
   /** Set once a page stops: nothing is sent after it (L3b-2a). */
@@ -143,6 +145,7 @@ export function createLessonSync(
     open(opening: Opening) {
       ({ version, code: typed, confirmed, mine: unconfirmed, conflict, passed } = opening);
       queued = opening.queued ?? null;
+      queuedBy = latest;
     },
     draft(cursor: number): Draft {
       const dirty = typed !== confirmed;
@@ -192,7 +195,7 @@ export function createLessonSync(
         changed(tell);
         if (answer.ok) kept(tell);
         if (gone) return;
-        if (passed) tell.completed(true);
+        if (passed) tell.completed(queuedBy === latest);
         else if (!answer.ok && queued === null) tell.note(tell.refusal(error));
       })().finally(() => (queueing = undefined));
       return queueing;
@@ -373,6 +376,7 @@ export function createLessonSync(
       // Queued only where the device keeps it: no queue in memory alone (the architect).
       if (sent.passed && typeof answer === "string") {
         queued = { passed: true, total: sent.total ?? 0, failedCheck: null };
+        queuedBy = id;
         if (gone) return void tell.changed();
         if (tell.queued(id === latest)) return void changed(tell);
         queued = null;
