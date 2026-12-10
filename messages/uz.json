@@ -177,7 +177,15 @@
       "use": "Boshlang‘ich kodni olish",
       "used": "Boshlang‘ich kod endi muharrirda.",
       "undo": "Kodingizni qaytarish"
-    }
+    },
+    "offline": "Internetga ulanish yo‘q. Kodingiz shu qurilmada saqlanib turadi va ulanish qaytganda akkauntingizga saqlanadi.",
+    "offlineNoCopy": "Internetga ulanish yo‘q. Bu sahifani yopmang: ulanish qaytganda kodingiz akkauntingizga saqlanadi.",
+    "offlineHeld": "Internetga ulanish yo‘q. Kodingiz shu qurilmada saqlanib turadi.",
+    "offlineBar": "Ulanish yo‘q. Kod shu qurilmada saqlanib turadi.",
+    "offlineBarNoCopy": "Ulanish yo‘q. Bu sahifani yopmang.",
+    "doneOffline": "✓ {n}-dars bajarildi. Bu shu qurilmada yozib qo‘yildi va ulanish qaytganda natijalaringizga qo‘shiladi.",
+    "signedOutQueued": "Bu sahifa kodni saqlashni to‘xtatdi: siz hisobdan chiqqansiz. Tugatgan darsingiz shu qurilmada saqlangan: uni hisobga olish uchun qayta kiring va sahifani qayta yuklang.",
+    "offlineNav": "Ulanish yo‘q: boshqa sahifalar ulanish qaytganda ochiladi."
   },
   "devRunner": {
     "title": "Kod ishga tushirishni tekshirish",

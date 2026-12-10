@@ -1379,6 +1379,9 @@ describe("a queued pass (L3b-2b-2)", () => {
     await sync.report(checks(5, true), 0, tell);
     expect(queuedTold).toEqual([true]);
     expect(notes).toEqual(["lesson.unreached"]);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    await sync.online(tell);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("nothing is queued by a stopped page, and a refused report is not queued", async () => {

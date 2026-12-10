@@ -370,11 +370,12 @@ export function createLessonSync(
       if (queueing) await queueing;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
+      // Queued only where the device keeps it: no queue in memory alone (the architect).
       if (sent.passed && typeof answer === "string") {
         queued = { passed: true, total: sent.total ?? 0, failedCheck: null };
         if (gone) return void tell.changed();
-        changed(tell);
-        if (tell.queued(id === latest)) return;
+        if (tell.queued(id === latest)) return void changed(tell);
+        queued = null;
       }
       const recorded =
         typeof answer !== "string" && answer.ok && answer.body.status === "completed";

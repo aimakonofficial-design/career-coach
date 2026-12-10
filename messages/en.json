@@ -177,7 +177,15 @@
       "use": "Use the starting code",
       "used": "The starting code is now in the editor.",
       "undo": "Put back your code"
-    }
+    },
+    "offline": "You are offline. Your code is kept on this device and will be saved to your account when you are back online.",
+    "offlineNoCopy": "You are offline. Keep this page open: your code will be saved to your account when you are back online.",
+    "offlineHeld": "You are offline. Your code is kept on this device.",
+    "offlineBar": "You are offline. Your code is kept on this device.",
+    "offlineBarNoCopy": "You are offline. Keep this page open.",
+    "doneOffline": "✓ Lesson {n} done. It is recorded on this device and will be added to your progress when you are back online.",
+    "signedOutQueued": "This page has stopped saving because you are signed out. Your finished lesson is kept on this device: sign in again, then reload this page to record it.",
+    "offlineNav": "You are offline: other pages will open once you are back online."
   },
   "devRunner": {
     "title": "Runner check",
