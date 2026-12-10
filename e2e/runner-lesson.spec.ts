@@ -839,7 +839,12 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect.poll(() => filled(page)).toEqual(["Run"]);
     expect((await lessonRow(email))?.status).toBe("started");
 
-    const recorded = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+    // Recorded in place at `online`: the first attempt can be refused while the network comes
+    // back, so up to two retries, 2 and 4 s later (the architect's second addendum).
+    const recorded = page.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 200,
+      { timeout: 30_000 },
+    );
     await offline(page, false);
     expect((await recorded).status()).toBe(200);
     await expect(card).toHaveText(DONE);
@@ -867,7 +872,10 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
     // The session ends while offline: the queued pass is answered 401 when back.
     await tab.context().clearCookies();
-    const refused = tab.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+    const refused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 401,
+      { timeout: 30_000 },
+    );
     await offline(tab, false);
     expect((await refused).status()).toBe(401);
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
