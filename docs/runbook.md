@@ -653,6 +653,12 @@ that job's Playwright run and its check, on the build that run made.
   environment) and the browser; the browser gets the session cookie from
   `scripts/ci/lighthouse-lesson-cookie.cjs`, which takes the token from Lighthouse CI's
   environment and removes it from there. Chrome, started just before, still has it.
+- **The warm-up (issue #175).** Run 1 of the first address used to measure a server process
+  that had served nothing yet. So the same script, before each address is measured, has the
+  server answer it once from Node, not from the browser: one request of the address with the
+  session cookie (only to the address's own origin) and redirects not followed, which must
+  answer 200 or the step fails; for a lesson, one request of its tests route, any answer.
+  Nothing else changes: the addresses, the two runs, best of two, the 90.
 - **When it fails.** Lighthouse CI fails (its own assertions, or a page it could not load);
   for an address, the best run scores under 90 in performance or accessibility, or a run has
   no such category (the public step's rule, Lighthouse CI's default "optimistic" one; the
@@ -664,7 +670,8 @@ that job's Playwright run and its check, on the build that run made.
   messages pass through the same guard as Lighthouse CI's output before they are printed:
   a token in them is replaced, and fails the step.
 - **What it prints.** After Lighthouse CI ends, pass or fail, one line per run of each address
-  (performance, accessibility, Total Blocking Time in ms) and the best per address, so a near
+  (performance, accessibility, and in ms Total Blocking Time, server response time and Largest
+  Contentful Paint) and the best per address, so a near
   miss shows on a passing run too. A score that is not a number prints as `none`, a missing
   category as `missing`. Each failure line names its reason: a run without the category, no
   run with a score, or the best run under 90. The lines hold only the configured addresses
