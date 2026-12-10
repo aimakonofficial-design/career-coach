@@ -29,6 +29,8 @@ async function signedIn(page: Page, name: string) {
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string | null) {
+  // Hydrated first: a fill during hydration can land in front of the code (CI run 48456535879).
+  await expect(runButton(page)).toBeEnabled();
   if (code !== null) await editor(page).fill(code);
   const before = Number(await consoleBox(page).getAttribute("data-runs"));
   await runButton(page).click();
@@ -325,7 +327,9 @@ test("a run stopped at 10 seconds keeps what it printed with the sentence, and R
 test.describe("a pass whose report does not reach the server is not shown as recorded (qa on #131)", () => {
   const unreached =
     "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
-  for (const how of ["offline", "report-aborted"] as const) {
+  // "offline" queues the pass now (plan 4.4, L3b-2b-2): its own journey below. The body is
+  // kept as it was for "report-aborted", which must pass unchanged.
+  for (const how of ["report-aborted"] as ("offline" | "report-aborted")[]) {
     test(`${how}: the ✓ stays the browser's, Run is free again and says what to do; back online, Run records the pass`, async ({
       page,
       context,
@@ -365,6 +369,53 @@ test.describe("a pass whose report does not reach the server is not shown as rec
       await expect.poll(async () => (await progressRow(email, 2))?.status).toBe("completed");
     });
   }
+});
+
+test("offline (L3b-2b-2): a pass is kept on this device with its card, Run stays filled and nothing is recorded; back online, without a Run, it is recorded once and Next fills", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const email = await signedIn(page, `queued-offline-${testInfo.project.name}`);
+  await page.goto(lessonPath(2));
+  // A first Run loads Python and the tests; the spare worker loads before going offline.
+  await run(page, WRONG);
+  await expect(verdict(page)).toHaveText("✗ Check 1 of 5 failed");
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await run(page, RIGHT);
+  // 1. The browser's verdict, and Run free again.
+  await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+  await expect(runButton(page)).toBeEnabled();
+  // 2. The card in its device wording, not the ordinary one, no "could not be reached" note,
+  // and the offline line under the editor.
+  await expect(
+    page.getByText(
+      "✓ Lesson 2 done. It is recorded on this device and will be added to your progress once the site can be reached.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/That is \d+ of \d+ lessons/)).toHaveCount(0);
+  await expect(page.locator("[data-notes]")).not.toContainText("could not be reached");
+  await expect(
+    page.getByText(
+      "You are offline. Your code is kept on this device and will be saved to your account when you are back online.",
+    ),
+  ).toBeVisible();
+  // 3. Run stays the filled button: Next waits for the server (#131).
+  await expect.poll(() => filled(page)).toEqual(["Run"]);
+  // 4. Nothing recorded.
+  expect((await progressRow(email, 2))?.status).not.toBe("completed");
+  // 5. One status region.
+  await expect(page.locator('[role="status"]')).toHaveCount(1);
+  // 6. Back online, with no Run: recorded once, the ordinary card, Next filled.
+  await context.setOffline(false);
+  await expect(
+    page.getByText("✓ Lesson 2 done. That is 1 of 11 lessons in this course."),
+  ).toBeVisible();
+  await expect.poll(() => filled(page)).toEqual(["Next"]);
+  await expect.poll(async () => (await progressRow(email, 2))?.status).toBe("completed");
+  await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe(RIGHT);
+  expect((await progressRow(email, 2))?.attempts).toBe(2);
 });
 
 test("one status region: a Run that passes is announced once, with no idle sentence while it runs (plan 9)", async ({
@@ -870,6 +921,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
       await route.fallback();
     });
     await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
     await editor(page).fill(RIGHT);
     await runButton(page).click();
     await expect(verdict(page)).toContainText(
@@ -1094,6 +1146,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     test.setTimeout(180_000);
     await signedIn(page, `ru-plural-${testInfo.project.name}`);
     await page.goto(lessonPath(2, "ru"));
+    await expect(page.getByRole("button", { name: "Запустить", exact: true })).toBeEnabled();
     await page.getByRole("textbox", { name: "Ваш код" }).fill(RIGHT);
     await page.getByRole("button", { name: "Запустить", exact: true }).click();
     await expect(verdict(page)).toHaveText("✓ Пройдено 5 проверок из 5", { timeout: 90_000 });

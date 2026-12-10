@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reconcile } from "../src/runner/drafts";
 import {
   createLessonSync,
+  type LessonSync,
   MINE,
   SAVE_AFTER_MS,
   WAIT_MS,
@@ -1339,6 +1340,24 @@ describe("a stopped page holding a conflict (architect's ruling D5, L3b-2b-1)", 
 // The architect's Q2 (L3b-2b-2): a pass whose report got no answer is kept as `queued` in the
 // lesson's draft, and only this lesson's page sends it: when it opens and at each `online`.
 describe("a queued pass (L3b-2b-2)", () => {
+  // Queued only while the browser says it is offline (the architect's addendum, point 1).
+  beforeEach(() => vi.stubGlobal("navigator", { onLine: false }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("online, a pass that gets no answer or is not reached is not queued, and the note is told", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const { request } = fakeFetch(["reject", "hang"]);
+    const { tell, notes, queuedTold } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, true), 0, tell);
+    const second = sync.report(checks(5, true), 0, tell);
+    await settle(WAIT_MS);
+    await second;
+    expect(queuedTold).toEqual([]);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    expect(notes).toEqual(["lesson.unreached", "lesson.unanswered"]);
+  });
+
   const PASS = { passed: true, total: 5, failedCheck: null };
   const queuedOpening = (queued: object | undefined = PASS) =>
     reconcile(
@@ -1369,7 +1388,8 @@ describe("a queued pass (L3b-2b-2)", () => {
     const failing = createLessonSync(BASE, 0, request, "", "tag");
     await failing.report(checks(5, false), 0, tell);
     expect(failing.draft(0)).not.toHaveProperty("queued");
-    expect(notes).toEqual(["lesson.unreached"]);
+    // Offline, a fail's unsent report gives no note: the offline line says why.
+    expect(notes).toEqual([]);
   });
 
   it("where the device keeps nothing, the learner is told as before", async () => {
@@ -1516,26 +1536,70 @@ describe("a queued pass (L3b-2b-2)", () => {
     expect(order).toEqual(["start 5", "end 5", "start 3", "end 3"]);
   });
 
-  it("a pass recorded from a new Run ends the queue", async () => {
-    const { request, calls } = fakeFetch([{ status: 200, body: { status: "completed" } }]);
+  it("a Run sends a queued pass first, then its own report; a pass recorded ends the queue (second addendum)", async () => {
+    const { request, calls } = fakeFetch([
+      "reject",
+      { status: 200, body: { status: "completed" } },
+    ]);
     const { tell } = teller({ keeps: true });
     const sync = createLessonSync(BASE, 1, request);
     sync.open(queuedOpening());
-    await sync.report(checks(5, true), 0, tell);
+    await sync.report(checks(3, true), 0, tell);
+    expect(calls.map((c) => c.payload.total)).toEqual([5, 3]);
     expect(sync.draft(0)).not.toHaveProperty("queued");
     await sync.sendQueued(tell);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+    // With nothing queued, a Run sends only its own report.
+    await sync.report(checks(3, true), 0, tell);
+    expect(calls.map((c) => c.payload.total)).toEqual([5, 3, 3]);
   });
 
-  it("after the page has gone, a pass with no answer is still queued and the device told", async () => {
+  it("after the page has gone, a pass with no answer is not queued, and nothing is told (the next PR keeps it)", async () => {
     const { request } = fakeFetch(["reject"]);
     const { tell, changed, queuedTold } = teller({ keeps: true });
     const sync = createLessonSync(BASE, 0, request);
     sync.setGone(true);
     await sync.report(checks(5, true), 0, tell);
-    expect(sync.draft(0).queued).toEqual(PASS);
-    expect(changed()).toBe(1);
+    expect(sync.draft(0)).not.toHaveProperty("queued");
+    expect(changed()).toBe(0);
     expect(queuedTold).toEqual([]);
+  });
+
+  it("a halt that removes the draft ends the queue; a sign-out keeps it (reviewer M1)", async () => {
+    const halts: [string, (sync: LessonSync, tell: Tell) => unknown][] = [
+      ["stopped", (sync, tell) => sync.stop(tell)],
+      ["other_user", (sync, tell) => sync.confirm(false, tell)],
+      ["changed", (sync, tell) => sync.heard(tell)],
+    ];
+    for (const [why, stop] of halts) {
+      const { request } = fakeFetch([{ status: 401, body: { error: "signed_out" } }]);
+      const { tell } = teller({ keeps: true });
+      const sync = createLessonSync(BASE, 1, request);
+      sync.open(queuedOpening());
+      await sync.sendQueued(tell);
+      expect(sync.now).toMatchObject({ halted: "signed_out", queued: true });
+      await stop(sync, tell);
+      expect(sync.now, why).toMatchObject({ halted: why, queued: false });
+      expect(sync.draft(0), why).not.toHaveProperty("queued");
+    }
+  });
+
+  it("a page stopped while its queued pass was on its way sends no report of its own (reviewer)", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const request = vi.fn(async () => {
+      await held;
+      return new Response("{}", { status: 503 });
+    });
+    const { tell } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 1, request);
+    sync.open(queuedOpening());
+    const queue = sync.sendQueued(tell);
+    const report = sync.report(checks(3, true), 0, tell);
+    sync.stop(tell);
+    release();
+    await Promise.all([queue, report]);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1607,5 +1671,153 @@ describe("back online (L3b-2b-2): the queued pass, and text not yet saved", () =
     await sync.online(tell);
     await settle(SAVE_AFTER_MS);
     expect(calls).toHaveLength(0);
+  });
+});
+
+// The architect's second addendum: a browser can say it is online before requests get
+// through, so after `online` only, at most two more attempts, 2 and then 4 s after the
+// previous one answered, while a pass is queued or text unsaved.
+describe("after online: at most two more attempts (L3b-2b-2, second addendum)", () => {
+  beforeEach(() => vi.stubGlobal("navigator", { onLine: true }));
+  afterEach(() => vi.unstubAllGlobals());
+  const PASS = { passed: true, total: 5, failedCheck: null };
+  /** A page whose device holds a queued pass and, unless `saved`, text not yet saved. */
+  function page(answers: Parameters<typeof fakeFetch>[0], { saved = false, newer = false } = {}) {
+    const { request, calls } = fakeFetch(answers);
+    const paused: (string | null)[] = [];
+    const told = teller({ keeps: true });
+    const tell = { ...told.tell, pause: (text: string | null) => paused.push(text) };
+    const sync = createLessonSync(BASE, 1, request, "mine");
+    const draft = { code: saved ? "mine" : "typed offline", baseVersion: 1, dirty: !saved };
+    sync.open(
+      reconcile(
+        { ...draft, cursor: 0, mine: [], passed: false, queued: PASS } as Parameters<
+          typeof reconcile
+        >[0],
+        { code: newer ? "theirs" : "mine", version: newer ? 2 : 1 },
+      ),
+    );
+    const kinds = () => calls.map((c) => (c.url.endsWith("/run") ? "run" : "code"));
+    return { sync, tell, told, calls, kinds, paused };
+  }
+
+  it("the first retry succeeds: recorded once, the text saved, and no further attempt", async () => {
+    const p = page([
+      "reject",
+      "reject",
+      { status: 200, body: { status: "completed" } },
+      { status: 200, body: { version: 2 } },
+    ]);
+    const done = p.sync.online(p.tell);
+    await settle();
+    expect(p.kinds()).toEqual(["run", "code"]);
+    await settle(1_999);
+    expect(p.calls).toHaveLength(2);
+    await settle(1);
+    await done;
+    expect(p.kinds()).toEqual(["run", "code", "run", "code"]);
+    expect(p.told.completed).toEqual([true]);
+    expect(p.sync.draft(0)).not.toHaveProperty("queued");
+    expect(p.sync.draft(0).dirty).toBe(false);
+    await settle(20_000);
+    expect(p.calls).toHaveLength(4);
+  });
+
+  it("both retries fail: three attempts of each, 2 and then 4 s apart, then nothing; the pause line told, the pass still queued", async () => {
+    const p = page(Array(6).fill("reject"));
+    const done = p.sync.online(p.tell);
+    await settle();
+    expect(p.calls).toHaveLength(2);
+    await settle(2_000);
+    expect(p.calls).toHaveLength(4);
+    await settle(3_999);
+    expect(p.calls).toHaveLength(4);
+    await settle(1);
+    await done;
+    expect(p.kinds()).toEqual(["run", "code", "run", "code", "run", "code"]);
+    await settle(60_000);
+    expect(p.calls).toHaveLength(6);
+    expect(p.paused).toContain("lesson.pauseUnreached");
+    expect(p.sync.draft(0).queued).toEqual(PASS);
+    expect(p.told.notes).toEqual([]);
+  });
+
+  it.each([
+    ["the browser is offline again", () => vi.stubGlobal("navigator", { onLine: false })],
+    ["the page stopped (cleared elsewhere)", (p: ReturnType<typeof page>) => p.sync.stop(p.tell)],
+    ["the page has gone", (p: ReturnType<typeof page>) => p.sync.setGone(true)],
+  ])("cancelled before it fires when %s", async (_, cancel) => {
+    const p = page(Array(6).fill("reject"));
+    const done = p.sync.online(p.tell);
+    await settle();
+    cancel(p);
+    await settle(10_000);
+    await done;
+    expect(p.calls).toHaveLength(2);
+  });
+
+  it.each([
+    ["signed_out", 401],
+    ["other_user", 403],
+  ] as const)("cancelled when an answer halts the page (%s)", async (error, status) => {
+    const p = page([
+      { status, body: { error } },
+      { status, body: { error } },
+    ]);
+    const done = p.sync.online(p.tell);
+    await settle(10_000);
+    await done;
+    expect(p.sync.now.halted).toBe(error);
+    expect(p.calls).toHaveLength(2);
+  });
+
+  it("cancelled when nothing is pending any more: a Run recorded the queued pass meanwhile", async () => {
+    const p = page(
+      ["reject", { status: 200, body: { status: "completed" } }, { status: 200, body: {} }],
+      { saved: true },
+    );
+    const done = p.sync.online(p.tell);
+    await settle();
+    expect(p.kinds()).toEqual(["run"]);
+    // The Run's report sends the queued pass first: recorded.
+    await p.sync.report(checks(3, true), 0, p.tell);
+    await settle(10_000);
+    await done;
+    expect(p.calls).toHaveLength(3);
+  });
+
+  it("a later online starts its own sequence; the earlier one's retry does not fire", async () => {
+    const p = page(Array(8).fill("reject"));
+    const first = p.sync.online(p.tell);
+    await settle(1_000);
+    expect(p.calls).toHaveLength(2);
+    const second = p.sync.online(p.tell);
+    await settle();
+    expect(p.calls).toHaveLength(4);
+    // 2 s after the first answered: cancelled.
+    await settle(1_500);
+    expect(p.calls).toHaveLength(4);
+    // 2 s after the second answered: its retry.
+    await settle(500);
+    expect(p.calls).toHaveLength(6);
+    await settle(60_000);
+    await Promise.all([first, second]);
+    expect(p.calls).toHaveLength(8);
+  });
+
+  it("with a conflict waiting, the pass is retried and the save is not", async () => {
+    const p = page(Array(3).fill("reject"), { newer: true });
+    expect(p.sync.now.conflict).not.toBeNull();
+    const done = p.sync.online(p.tell);
+    await settle(10_000);
+    await done;
+    expect(p.kinds()).toEqual(["run", "run", "run"]);
+  });
+
+  it("no retry after the send made when the page opens", async () => {
+    const p = page(["reject"], { saved: true });
+    await p.sync.sendQueued(p.tell);
+    await settle(20_000);
+    expect(p.calls).toHaveLength(1);
   });
 });

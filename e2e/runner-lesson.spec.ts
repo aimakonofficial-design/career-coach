@@ -1,6 +1,13 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type Request,
+} from "@playwright/test";
 import { MAGIC_LINK_DIR } from "../playwright.config";
 import { withTestDatabase } from "./database";
 import { grant, readMagicLink, signIn, testEmail, userTagOf } from "./helpers";
@@ -17,6 +24,8 @@ const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact:
 const verdict = (page: Page) => page.locator("[data-verdict]");
 
 async function run(page: Page, code: string) {
+  // Hydrated first: a fill during hydration can land in front of the code (CI run 48456535879).
+  await expect(runButton(page)).toBeEnabled();
   await page.getByRole("textbox", { name: "Your code" }).fill(code);
   const console = page.getByTestId("console");
   const before = Number(await console.getAttribute("data-runs"));
@@ -668,10 +677,12 @@ const BAR = "You are offline. Your code is kept on this device.";
 const BAR_NO_COPY = "You are offline. Keep this page open.";
 const NAV = "You are offline: other pages will open once you are back online.";
 const DONE_OFFLINE =
-  "✓ Lesson 2 done. It is recorded on this device and will be added to your progress when you are back online.";
+  "✓ Lesson 2 done. It is recorded on this device and will be added to your progress once the site can be reached.";
 const DONE = "✓ Lesson 2 done. That is 1 of 11 lessons in this course.";
 const SIGNED_OUT_QUEUED =
   "This page has stopped saving because you are signed out. Your finished lesson is kept on this device: sign in again, then reload this page to record it.";
+const STOPPED =
+  "This page has stopped saving because you signed out in another tab. Copy any code you want to keep, then reload the page.";
 const UNREACHED =
   "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
 const COURSE = "Python that runs unattended";
@@ -682,9 +693,41 @@ async function offline(page: Page, off: boolean) {
   await page.context().setOffline(off);
 }
 /**
+ * The worker's Python downloads in flight, per browser context, seen by the context's own
+ * request events (they include the workers' requests in Chromium, Firefox and WebKit, checked
+ * with Playwright 1.65). Nothing is routed: the responses reach the worker unchanged.
+ */
+const pythonLoads = new WeakMap<BrowserContext, { requests: Set<Request>; last: number }>();
+function watchPython(context: BrowserContext) {
+  if (pythonLoads.has(context)) return;
+  const loads = { requests: new Set<Request>(), last: Date.now() };
+  pythonLoads.set(context, loads);
+  const python = (r: Request) => new URL(r.url()).pathname.startsWith("/pyodide/");
+  const ended = (r: Request) => {
+    if (!python(r)) return;
+    loads.requests.delete(r);
+    loads.last = Date.now();
+  };
+  context.on("request", (r) => {
+    if (!python(r)) return;
+    loads.requests.add(r);
+    loads.last = Date.now();
+  });
+  context.on("requestfinished", ended);
+  context.on("requestfailed", ended);
+}
+/** Opens the lesson with its Python downloads watched from the first request. */
+async function open(page: Page) {
+  watchPython(page.context());
+  await page.goto(lesson);
+}
+
+/**
  * A first Run, online: Python is loaded and the tests are here. Its refresh is read in full
  * first: a refresh cut off by going offline is followed by a full load of the page, which
- * offline shows nothing (seen in Chromium).
+ * offline shows nothing (seen in Chromium). Then the spare worker that Run started has to have
+ * its Python too: none in flight and none started for 1.5 s. Offline it could not load it, and
+ * the next Run would say Python could not be loaded (Firefox in CI, run 48476263878).
  */
 async function warm(page: Page) {
   const refreshed = page.waitForResponse(
@@ -692,6 +735,12 @@ async function warm(page: Page) {
   );
   await run(page, WRONG);
   await (await refreshed).finished();
+  const loads = pythonLoads.get(page.context())!;
+  await expect
+    .poll(() => loads.requests.size === 0 && Date.now() - loads.last >= 1_500, {
+      timeout: 90_000,
+    })
+    .toBe(true);
 }
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const queuedOf = (page: Page) =>
@@ -718,7 +767,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await signIn(page, email);
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
     await grant(email, { track: "frontier" });
-    await page.goto(lesson);
+    await open(page);
     await warm(page);
     await offline(page, true);
     const nav = page.getByRole("navigation", { name: "Lesson navigation" });
@@ -731,6 +780,11 @@ test.describe("offline (plan item L3b-2b-2)", () => {
       await expect(bar).toBeVisible();
       expect(await bar.evaluate((el) => el.closest("[aria-live], [role=status]"))).toBeNull();
     }
+    // The navigation line's region: polite and atomic, there and empty before any press, and
+    // not a second status (the page's one is the verdict; the architect's addendum, point 3).
+    const navLine = nav.locator('[aria-live="polite"][aria-atomic="true"]');
+    await expect(navLine).toHaveCount(1);
+    await expect(navLine).toHaveText("");
     const typed = `${WRONG}# typed offline\n`;
     await page.getByRole("textbox", { name: "Your code" }).fill(typed);
 
@@ -745,10 +799,10 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await next.click();
     await expect(page).toHaveURL(lesson);
     await expect(page.getByRole("textbox", { name: "Your code" })).toHaveValue(typed);
-    const status = nav.getByRole("status");
-    await expect(status).toHaveText(NAV);
+    await expect(navLine).toHaveText(NAV);
     await expect(page.getByText(NAV)).toHaveCount(1);
-    // The status takes the bar's line's place.
+    await expect(page.locator('[role="status"]')).toHaveCount(1);
+    // The navigation line takes the bar's reminder's place.
     await expect(nav.getByText(BAR, { exact: true })).toHaveCount(0);
 
     // Back online: the lines go, nothing navigates by itself, the typed text is saved.
@@ -761,7 +815,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await offline(page, false);
     expect((await saved).status()).toBe(200);
     await expect(page.getByText(OFFLINE)).toHaveCount(0);
-    await expect(status).toHaveText("");
+    await expect(navLine).toHaveText("");
     await expect(nav.getByText(BAR, { exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(lesson);
     expect((await lessonRow(email))?.last_code).toBe(typed);
@@ -777,7 +831,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await signIn(page, email);
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
     await grant(email, { track: "frontier" });
-    await page.goto(lesson);
+    await open(page);
     await warm(page);
     await offline(page, true);
     await run(page, RIGHT);
@@ -786,15 +840,23 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(card).toHaveText(DONE_OFFLINE);
     await expect(page.locator("[data-notes] p")).toHaveCount(1);
     expect(await queuedOf(page)).toEqual({ passed: true, total: 5, failedCheck: null });
+    // Next waits for the server (#131): Run stays the filled one (the architect's addendum).
     await page.mouse.move(0, 0);
-    await expect.poll(() => filled(page)).toEqual(["Next"]);
+    await expect.poll(() => filled(page)).toEqual(["Run"]);
     expect((await lessonRow(email))?.status).toBe("started");
 
-    const recorded = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+    // Recorded in place at `online`: the first attempt can be refused while the network comes
+    // back, so up to two retries, 2 and 4 s later (the architect's second addendum).
+    const recorded = page.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 200,
+      { timeout: 30_000 },
+    );
     await offline(page, false);
     expect((await recorded).status()).toBe(200);
     await expect(card).toHaveText(DONE);
     await expect(page.locator("[data-notes] p")).toHaveCount(1);
+    await page.mouse.move(0, 0);
+    await expect.poll(() => filled(page)).toEqual(["Next"]);
     expect(await queuedOf(page)).toBeUndefined();
     expect((await lessonRow(email))?.status).toBe("completed");
   });
@@ -809,14 +871,17 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await grant(email, { track: "frontier" });
     // The lesson in a tab of its own, closed later.
     const tab = await page.context().newPage();
-    await tab.goto(lesson);
+    await open(tab);
     await warm(tab);
     await offline(tab, true);
     await run(tab, RIGHT);
     await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
     // The session ends while offline: the queued pass is answered 401 when back.
     await tab.context().clearCookies();
-    const refused = tab.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+    const refused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 401,
+      { timeout: 30_000 },
+    );
     await offline(tab, false);
     expect((await refused).status()).toBe(401);
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
@@ -837,6 +902,42 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     expect((await lessonRow(email))?.status).toBe("completed");
   });
 
+  test("signed out with a pass queued, then signed out in another tab: the card and the kept-lesson line go, and the line is the sign-out's (reviewer M1)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = testEmail(`runner-offline-halt-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    const tab = await page.context().newPage();
+    await open(tab);
+    await warm(tab);
+    await offline(tab, true);
+    await run(tab, RIGHT);
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    await tab.context().clearCookies();
+    const refused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 401,
+      { timeout: 30_000 },
+    );
+    await offline(tab, false);
+    expect((await refused).status()).toBe(401);
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    // Signed in again in the first tab, and signed out there: the device is cleared.
+    await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
+    await signIn(page, email);
+    await page.goto("/en");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/en\/sign-in$/);
+    await expect(tab.getByText(STOPPED)).toBeVisible();
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toHaveCount(0);
+    await expect(tab.getByText(DONE_OFFLINE)).toHaveCount(0);
+    expect(await queuedOf(tab)).toBeUndefined();
+    expect((await lessonRow(email))?.status).toBe("started");
+  });
+
   test("where the device keeps nothing, a pass offline is not queued: the not-saved note, no done card, and nothing sent back online", async ({
     page,
   }, testInfo) => {
@@ -852,7 +953,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
         },
       });
     });
-    await page.goto(lesson);
+    await open(page);
     await warm(page);
     await offline(page, true);
     await expect(page.getByText(OFFLINE_NO_COPY)).toBeVisible();

@@ -85,6 +85,8 @@ export function createLessonSync(
   let queueing: Promise<void> | undefined;
   /** The Run whose card the queued pass is (0: the page's opening), for the done card. */
   let queuedBy = 0;
+  /** The newest `online` event's sequence: an older one's retry does not fire. */
+  let onlineEvents = 0;
   let stored = false;
   let storedHere = false;
   /** Set once a page stops: nothing is sent after it (L3b-2a). */
@@ -104,6 +106,8 @@ export function createLessonSync(
   const halt = (why: Halt, tell: Tell) => {
     if (halted !== null && RANK[why] <= RANK[halted]) return;
     halted = why;
+    // Only a sign-out keeps the draft, and its queue with it (reviewer M1 on #181).
+    if (why !== "signed_out") queued = null;
     clearTimeout(timer);
     if (!gone) tell.changed();
   };
@@ -200,11 +204,29 @@ export function createLessonSync(
       })().finally(() => (queueing = undefined));
       return queueing;
     },
-    /** Back online: the queued pass, and the text typed since the last confirmed save. */
+    /**
+     * Back online: the queued pass, and the text typed since the last confirmed save. The
+     * browser can say so before requests get through: while either is still pending, at most
+     * two more attempts, 2 and then 4 s after the previous one answered, unless the browser is
+     * offline again, the page stopped or went, or a newer `online` came (second addendum).
+     */
     async online(tell: Tell) {
-      const queue = sync.sendQueued(tell);
-      if (typed !== confirmed && !conflict && !halted) await sync.save(-1, typed, tell);
-      await queue;
+      const event = ++onlineEvents;
+      const pending = () => queued !== null || (typed !== confirmed && !conflict);
+      const over = () =>
+        event !== onlineEvents ||
+        halted ||
+        gone ||
+        !pending() ||
+        globalThis.navigator?.onLine === false;
+      for (const wait of [0, 2_000, 4_000]) {
+        if (over()) return;
+        if (wait) await new Promise((later) => setTimeout(later, wait));
+        if (over()) return;
+        const queue = sync.sendQueued(tell);
+        if (typed !== confirmed && !conflict && !halted) await sync.save(-1, typed, tell);
+        await queue;
+      }
     },
     /** One refresh after a Run's save and report, when either was stored (issue #157). */
     refresh(tell: Tell) {
@@ -372,14 +394,21 @@ export function createLessonSync(
       // again would record a pass without its code (L3b-2a; its line says why at once).
       if (!sent || halted) return;
       // A queued pass goes first (the architect's Q2): `last_run` stays the newest.
-      if (queueing) await queueing;
+      if (queued || queueing) await sync.sendQueued(tell);
+      if (halted) return;
       const answer = await sync.send("run", sent);
       if (refusedAs(answer, tell)) return;
-      // Queued only where the device keeps it: no queue in memory alone (the architect).
-      if (sent.passed && typeof answer === "string") {
+      // Queued only while the browser says it is offline, and only where the device keeps it:
+      // online, the note says it was not saved and the next Run sends its own (the architect).
+      // Not yet after the page has gone: the next PR keeps that one (reviewer on #181).
+      if (
+        sent.passed &&
+        typeof answer === "string" &&
+        !gone &&
+        globalThis.navigator?.onLine === false
+      ) {
         queued = { passed: true, total: sent.total ?? 0, failedCheck: null };
         queuedBy = id;
-        if (gone) return void tell.changed();
         if (tell.queued(id === latest)) return void changed(tell);
         queued = null;
       }
