@@ -66,6 +66,8 @@ const frames = (page: Page) =>
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string) {
+  // Hydrated first: a fill during hydration can land in front of the code (CI run 48456535879).
+  await expect(runButton(page)).toBeEnabled();
   await editor(page).fill(code);
   const before = Number(await consoleBox(page).getAttribute("data-runs"));
   await runButton(page).click();
@@ -79,6 +81,7 @@ async function run(page: Page, code: string) {
 async function typeAndWaitForSave(page: Page, code: string) {
   const saved = page.waitForResponse((response) => isSave(response.request()));
   await editor(page).fill(code);
+  await expect(editor(page)).toHaveValue(code);
   return saved;
 }
 
@@ -223,6 +226,7 @@ test("a closed tab with unsaved text: it comes back from this device, over the o
   test.setTimeout(120_000);
   const email = await signedIn(page, `closed-${testInfo.project.name}`);
   await page.goto(lessonPath(2));
+  await expect(runButton(page)).toBeEnabled();
   expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
   // Offline, nothing reaches the site, the save on closing the tab included.
   await context.setOffline(true);
@@ -788,6 +792,7 @@ for (const reason of ["signed out (401)", "a newer version (409)"]) {
     else {
       const other = await secondDevice(browser, email, contextOptions);
       await other.goto(lessonPath(2));
+      await expect(runButton(other)).toBeEnabled();
       expect((await typeAndWaitForSave(other, WRONG)).status()).toBe(200);
       await other.context().close();
     }

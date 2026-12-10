@@ -23,6 +23,8 @@ async function learner(page: Page, name: string) {
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string) {
+  // Hydrated first: a fill during hydration can land in front of the code (CI run 48456535879).
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
   await editor(page).fill(code);
   const before = Number(await consoleBox(page).getAttribute("data-runs"));
   await page.getByRole("button", { name: "Run", exact: true }).click();

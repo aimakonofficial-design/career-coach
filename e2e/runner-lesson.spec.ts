@@ -17,6 +17,8 @@ const runButton = (page: Page) => page.getByRole("button", { name: "Run", exact:
 const verdict = (page: Page) => page.locator("[data-verdict]");
 
 async function run(page: Page, code: string) {
+  // Hydrated first: a fill during hydration can land in front of the code (CI run 48456535879).
+  await expect(runButton(page)).toBeEnabled();
   await page.getByRole("textbox", { name: "Your code" }).fill(code);
   const console = page.getByTestId("console");
   const before = Number(await console.getAttribute("data-runs"));

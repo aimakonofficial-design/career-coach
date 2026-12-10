@@ -85,6 +85,8 @@ async function secondDevice(
 
 /** Types the code, presses Run and waits until that run has ended and its refresh has landed. */
 async function run(page: Page, code: string) {
+  // Hydrated first: a fill during hydration can land in front of the code (CI run 48456535879).
+  await expect(runButton(page)).toBeEnabled();
   await editor(page).fill(code);
   const console = page.getByTestId("console");
   const before = Number(await console.getAttribute("data-runs"));
@@ -321,7 +323,9 @@ test("a lesson whose exercise did not change carries no note and no second copy 
       new URL(r.url()).pathname === `/api/courses/${course}/lessons/3/code`,
   );
   await page.goto(lesson(3));
+  await expect(runButton(page)).toBeEnabled();
   await editor(page).fill("print('mine')");
+  await expect(editor(page)).toHaveValue("print('mine')");
   expect((await saved).status()).toBe(200);
   await page.reload();
   await expect(editor(page)).toHaveValue("print('mine')");

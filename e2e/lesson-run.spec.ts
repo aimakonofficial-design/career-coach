@@ -29,6 +29,8 @@ async function signedIn(page: Page, name: string) {
 
 /** Types the code and presses Run, then waits until that run has ended. */
 async function run(page: Page, code: string | null) {
+  // Hydrated first: a fill during hydration can land in front of the code (CI run 48456535879).
+  await expect(runButton(page)).toBeEnabled();
   if (code !== null) await editor(page).fill(code);
   const before = Number(await consoleBox(page).getAttribute("data-runs"));
   await runButton(page).click();
@@ -870,6 +872,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
       await route.fallback();
     });
     await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
     await editor(page).fill(RIGHT);
     await runButton(page).click();
     await expect(verdict(page)).toContainText(
@@ -1094,6 +1097,7 @@ test.describe("part 3b of L1: the remaining journeys and the visible fixes", () 
     test.setTimeout(180_000);
     await signedIn(page, `ru-plural-${testInfo.project.name}`);
     await page.goto(lessonPath(2, "ru"));
+    await expect(page.getByRole("button", { name: "Запустить", exact: true })).toBeEnabled();
     await page.getByRole("textbox", { name: "Ваш код" }).fill(RIGHT);
     await page.getByRole("button", { name: "Запустить", exact: true }).click();
     await expect(verdict(page)).toHaveText("✓ Пройдено 5 проверок из 5", { timeout: 90_000 });
