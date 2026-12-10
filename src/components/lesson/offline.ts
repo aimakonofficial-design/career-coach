@@ -14,3 +14,23 @@ export function stopOffline(event: Click, online: boolean, tell: () => void) {
   event.preventDefault();
   tell();
 }
+
+/**
+ * The line under the editor offline (designer): with no copy on the device, none is promised
+ * (with a conflict waiting, no save either: the bar's short no-copy text); a conflict holds the
+ * saves, so none is promised; otherwise the copy and the save at `online`.
+ */
+export const offlineLine = ({
+  storageOff,
+  conflict,
+}: {
+  storageOff: boolean;
+  conflict: boolean;
+}) =>
+  storageOff
+    ? conflict
+      ? "offlineBarNoCopy"
+      : "offlineNoCopy"
+    : conflict
+      ? "offlineHeld"
+      : "offline";

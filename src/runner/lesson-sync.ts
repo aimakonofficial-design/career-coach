@@ -395,6 +395,9 @@ export function createLessonSync(
         kept(tell);
       }
       if (gone) return;
+      // Offline, a fail is never queued and the offline line says why it was not sent.
+      if (typeof answer === "string" && !sent.passed && globalThis.navigator?.onLine === false)
+        return;
       if (typeof answer === "string") return sync.note(id, tell.lesson(answer), tell);
       if (!answer.ok) return sync.note(id, tell.refusal(answer.body.error), tell);
       if (sent.passed && answer.body.status === "completed") tell.completed(id === latest);

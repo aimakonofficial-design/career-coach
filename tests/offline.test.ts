@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { stopOffline } from "../src/components/lesson/stop-offline";
+import { offlineLine, stopOffline } from "../src/components/lesson/offline";
 
 // The architect's guard for the lesson page's own links (L3b-2b-2): offline, a plain click
 // stays on the page and tells the bar once; a click that opens another tab, or any click
@@ -43,5 +43,18 @@ describe("stopOffline", () => {
     stopOffline(event, true, tell);
     expect(event.preventDefault).not.toHaveBeenCalled();
     expect(tell).not.toHaveBeenCalled();
+  });
+});
+
+// The line under the editor offline (designer, on 34f767c): never a copy where none is kept,
+// never a save promised while a conflict holds the saves.
+describe("offlineLine", () => {
+  it.each([
+    [{ storageOff: true, conflict: true }, "offlineBarNoCopy"],
+    [{ storageOff: true, conflict: false }, "offlineNoCopy"],
+    [{ storageOff: false, conflict: true }, "offlineHeld"],
+    [{ storageOff: false, conflict: false }, "offline"],
+  ] as const)("%o: %s", (state, key) => {
+    expect(offlineLine(state)).toBe(key);
   });
 });

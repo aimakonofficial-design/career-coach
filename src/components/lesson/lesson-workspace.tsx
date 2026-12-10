@@ -18,6 +18,7 @@ import type { LiveOutput } from "@/runner/stream";
 import { CodeEditor } from "./code-editor";
 import { LessonChangedNote, type Used } from "./lesson-changed-note";
 import { LessonConsole } from "./lesson-console";
+import { offlineLine } from "./offline";
 import { usePassed } from "./lesson-pass";
 import { useLessonSync } from "./use-lesson-sync";
 
@@ -481,7 +482,7 @@ export function LessonWorkspace(props: Props) {
         {/* The pause line's slot: offline, the offline line takes it (designer, L3b-2b-2). */}
         {!online && !halted ? (
           <p className="text-danger text-sm">
-            {t(conflict ? "offlineHeld" : storageOff ? "offlineNoCopy" : "offline")}
+            {t(offlineLine({ storageOff, conflict: conflict !== null }))}
           </p>
         ) : (
           pauseLine && <p className="text-danger text-sm">{pauseLine}</p>
@@ -492,7 +493,7 @@ export function LessonWorkspace(props: Props) {
           <p
             ref={stoppedLine}
             // Clear of the lesson's bar, with its offline line, when scrolled to (designer, 6).
-            className="border-danger bg-danger-soft text-danger scroll-mb-36 rounded-lg border p-3"
+            className="border-danger bg-danger-soft text-danger scroll-mb-40 rounded-lg border p-3"
           >
             {halted === "other_user"
               ? refusal("other_user")

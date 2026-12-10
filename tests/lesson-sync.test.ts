@@ -1540,6 +1540,29 @@ describe("a queued pass (L3b-2b-2)", () => {
 });
 
 describe("back online (L3b-2b-2): the queued pass, and text not yet saved", () => {
+  it("offline, a failed Run's report that cannot be sent gives no note; a pass the device cannot queue still does", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    try {
+      const { request } = fakeFetch(["reject", "reject"]);
+      const { tell, notes } = teller({ keeps: false });
+      const sync = createLessonSync(BASE, 0, request);
+      await sync.report(checks(5, false), 0, tell);
+      expect(notes).toEqual([]);
+      await sync.report(checks(5, true), 0, tell);
+      expect(notes).toEqual(["lesson.unreached"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("online, a failed Run's report that cannot be sent is told as before", async () => {
+    const { request } = fakeFetch(["reject"]);
+    const { tell, notes } = teller();
+    const sync = createLessonSync(BASE, 0, request);
+    await sync.report(checks(5, false), 0, tell);
+    expect(notes).toEqual(["lesson.unreached"]);
+  });
+
   it("offline, a Run's save that fails gives the pause line, which the offline line stands in for, not a note", async () => {
     vi.stubGlobal("navigator", { onLine: false });
     try {

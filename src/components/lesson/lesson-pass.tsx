@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import { stopOffline } from "./stop-offline";
+import { stopOffline } from "./offline";
 import { cn } from "@/lib/utils";
 
 /**
