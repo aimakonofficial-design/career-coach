@@ -712,8 +712,8 @@
       <!-- State labels (not part of the design) -->
       <div class="s s-first">
         <p class="label">
-          <strong>1 · First visit.</strong> Task 1 of 4 with its starter. Nothing has run. Run is the
-          one filled button: practice has no pass, so Run stays filled on every visit.
+          <strong>1 · First visit.</strong> Task 1 of 4 with its starter. Nothing has run. Run is
+          the one filled button: practice has no pass, so Run stays filled on every visit.
         </p>
       </div>
       <div class="s s-loading">
@@ -747,8 +747,8 @@
         <p class="label">
           <strong>6 · Error in the code.</strong> This replaces the requested "failed" state: the
           code raised. Same wording as the lesson console (plan 7.2), without "No checks ran". The
-          other console messages (stopped at 10 seconds, too much output, Python could not load)
-          are the lesson's, unchanged.
+          other console messages (stopped at 10 seconds, too much output, Python could not load) are
+          the lesson's, unchanged.
         </p>
       </div>
       <div class="s s-changed">
@@ -760,8 +760,8 @@
       </div>
       <div class="s s-last">
         <p class="label">
-          <strong>8 · The last task.</strong> Next becomes "Back to course" (outline), so the page is
-          never a dead end.
+          <strong>8 · The last task.</strong> Next becomes "Back to course" (outline), so the page
+          is never a dead end.
         </p>
       </div>
       <div class="s s-numpy">
@@ -800,8 +800,8 @@
       </div>
       <div class="s s-none">
         <p class="label">
-          <strong>14 · Nothing to practise, or not open.</strong> A course with no practice tasks has
-          no Practice section; its practice addresses, and those of a course the learner may not
+          <strong>14 · Nothing to practise, or not open.</strong> A course with no practice tasks
+          has no Practice section; its practice addresses, and those of a course the learner may not
           open, answer the existing not-found page (SPEC 6: "the same 404").
         </p>
       </div>
@@ -913,8 +913,7 @@ def countdown(n):
 
 def evens(gen):
     ...
-</textarea
-                >
+</textarea>
               </div>
               <div class="s s-progress">
                 <textarea
@@ -936,8 +935,7 @@ def evens(gen):
     ...
 
 print(list(countdown(5)))
-</textarea
-                >
+</textarea>
               </div>
               <div class="s s-ran">
                 <textarea
@@ -962,8 +960,7 @@ def evens(gen):
 
 print(list(evens(countdown(10))))
 print(list(countdown(0)))
-</textarea
-                >
+</textarea>
               </div>
               <div class="s s-silent">
                 <textarea
@@ -985,8 +982,7 @@ def evens(gen):
     for x in gen:
         if x % 2 == 0:
             yield x
-</textarea
-                >
+</textarea>
               </div>
               <div class="s s-error">
                 <textarea
@@ -1008,8 +1004,7 @@ def evens(gen):
     ...
 
 print(list(evens(countdown(10))))
-</textarea
-                >
+</textarea>
               </div>
               <div class="s s-last">
                 <textarea
@@ -1024,8 +1019,7 @@ print(list(evens(countdown(10))))
                 >
 def todo_items(items, done):
     ...
-</textarea
-                >
+</textarea>
               </div>
               <div class="s s-numpy">
                 <textarea
@@ -1045,8 +1039,7 @@ def countdown(n):
 
 def evens(gen):
     ...
-</textarea
-                >
+</textarea>
               </div>
               <div class="s s-torch">
                 <textarea
@@ -1069,8 +1062,7 @@ def causal_attention(q, k, v):
     wei = ...
     wei = ...
     return ...
-</textarea
-                >
+</textarea>
               </div>
               <p class="hint keys" id="keys-line">
                 <kbd>Tab</kbd> indents. <kbd>Esc</kbd> leaves the editor.
@@ -1376,11 +1368,11 @@ def causal_attention(q, k, v):
         <h2 id="n1">At 320px</h2>
         <ul>
           <li>
-            One column: the task, then the editor, the console, and the bar at the bottom with
-            "Task 1 of 4" above three controls (a 44px back arrow, Run, Next task). Run and Next
-            task get about 114px each; both English labels fit on one line. A longer Russian or
-            Uzbek label wraps to two lines inside its button; the button grows, the page does not
-            scroll sideways.
+            One column: the task, then the editor, the console, and the bar at the bottom with "Task
+            1 of 4" above three controls (a 44px back arrow, Run, Next task). Run and Next task get
+            about 114px each; both English labels fit on one line. A longer Russian or Uzbek label
+            wraps to two lines inside its button; the button grows, the page does not scroll
+            sideways.
           </li>
           <li>
             The editor does not wrap lines (as built): a long line such as
@@ -1414,8 +1406,8 @@ def causal_attention(q, k, v):
           <tr>
             <td>Ctrl+Enter runs; Ctrl+Right goes on</td>
             <td>
-              Ctrl+Enter runs (hint beside Run). Ctrl+Right to the next task, outside the editor,
-              is proposed, not decided: an open question in the note.
+              Ctrl+Enter runs (hint beside Run). Ctrl+Right to the next task, outside the editor, is
+              proposed, not decided: an open question in the note.
             </td>
           </tr>
           <tr>

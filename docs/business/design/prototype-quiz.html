@@ -528,13 +528,15 @@
   </head>
   <body>
     <div class="doc">
-      <p class="doc-title">Prototype: the quiz page and both results (plan item DS4, built by QZ2)</p>
+      <p class="doc-title">
+        Prototype: the quiz page and both results (plan item DS4, built by QZ2)
+      </p>
       <p>
         Status: <strong>drawn for the owner's approval; not approved, not built.</strong> Address:
         <code>/courses/[courseId]/quiz</code>; the result replaces the questions on the same
         address. Sources: SPEC 3 and 6 (10 items, 6 multiple choice and 4 "what does this code
-        print", pass mark 7, test-out), plan 7.3, 7.5 and "As built (QZ1)", decisions 0011 (Q17)
-        and 0015 (N3, N4). Sample text is the real quiz of Course 1 and, for test-out, of Course 2.
+        print", pass mark 7, test-out), plan 7.3, 7.5 and "As built (QZ1)", decisions 0011 (Q17) and
+        0015 (N3, N4). Sample text is the real quiz of Course 1 and, for test-out, of Course 2.
       </p>
       <p class="sub">
         Facts taken from the SPEC and plan, not chosen here: pass mark 7 of 10; all ten questions on
@@ -542,9 +544,9 @@
         with the focus on the first; after a fail only which items were wrong, with explanations for
         the right ones only (N3); five submissions an hour per course and 20 an hour per learner,
         with the time of the next allowed one shown in the device's time zone (N4); a quiz is never
-        locked; passing marks the course done; the one filled control after a pass leads to the
-        next course of the track that is not done. Where the SPEC and plan are silent, the drawing
-        is marked OPEN QUESTION.
+        locked; passing marks the course done; the one filled control after a pass leads to the next
+        course of the track that is not done. Where the SPEC and plan are silent, the drawing is
+        marked OPEN QUESTION.
       </p>
       <p class="sub">
         Not drawn on purpose: "Explain my result" (Phase 4, plan 7.6: no model call before
@@ -567,9 +569,9 @@
     <section class="state" id="a" aria-label="State A">
       <p class="label">A. Before starting (Course 1, nothing answered)</p>
       <p class="desc">
-        There is no start screen and no Start button: the questions are the page. The lead says
-        what the quiz is, what passing does, and that there is no time limit. Questions 2 to 6 and
-        8 to 10 are left out of the drawing only.
+        There is no start screen and no Start button: the questions are the page. The lead says what
+        the quiz is, what passing does, and that there is no time limit. Questions 2 to 6 and 8 to
+        10 are left out of the drawing only.
       </p>
       <div class="frames">
         <div class="frame desk">
@@ -642,8 +644,8 @@ print(next(x))</code></pre>
                       autocapitalize="off"
                       autocomplete="off"
                       aria-describedby="a1h7"
-                    ></textarea
-                  ></label>
+                    ></textarea>
+                  </label>
                   <p class="hint" id="a1h7">
                     One printed line per line. Spaces at the start and end of a line do not matter.
                   </p>
@@ -728,8 +730,8 @@ print(next(x))</code></pre>
                       autocapitalize="off"
                       autocomplete="off"
                       aria-describedby="a2h7"
-                    ></textarea
-                  ></label>
+                    ></textarea>
+                  </label>
                   <p class="hint" id="a2h7">
                     One printed line per line. Spaces at the start and end of a line do not matter.
                   </p>
@@ -775,9 +777,7 @@ print(next(x))</code></pre>
                     ><input type="radio" name="b1q4" /><span>SQLite returns sets</span></label
                   >
                   <label class="opt"
-                    ><input type="radio" name="b1q4" /><span
-                      >Lists can't hold integers</span
-                    ></label
+                    ><input type="radio" name="b1q4" /><span>Lists can't hold integers</span></label
                   >
                   <label class="opt"
                     ><input type="radio" name="b1q4" checked /><span
@@ -810,9 +810,7 @@ print(next(x))</code></pre>
                     ><input type="radio" name="b2q4" /><span>SQLite returns sets</span></label
                   >
                   <label class="opt"
-                    ><input type="radio" name="b2q4" /><span
-                      >Lists can't hold integers</span
-                    ></label
+                    ><input type="radio" name="b2q4" /><span>Lists can't hold integers</span></label
                   >
                   <label class="opt"
                     ><input type="radio" name="b2q4" checked /><span
@@ -859,9 +857,8 @@ for i in range(4):
                     autocomplete="off"
                     aria-describedby="c1h9"
                   >
-0.5&#10;1.0&#10;2.0&#10;4.0</textarea
-                  ></label
-                >
+0.5&#10;1.0&#10;2.0&#10;4.0</textarea>
+                </label>
                 <p class="hint" id="c1h9">
                   One printed line per line. Spaces at the start and end of a line do not matter.
                 </p>
@@ -889,9 +886,8 @@ for i in range(4):
                     autocomplete="off"
                     aria-describedby="c2h9"
                   >
-0.5&#10;1.0&#10;2.0&#10;4.0</textarea
-                  ></label
-                >
+0.5&#10;1.0&#10;2.0&#10;4.0</textarea>
+                </label>
                 <p class="hint" id="c2h9">
                   One printed line per line. Spaces at the start and end of a line do not matter.
                 </p>
@@ -927,16 +923,16 @@ for i in range(4):
                   >
                 </legend>
                 <div class="opts">
-                  <label class="opt" style="outline: 2px solid var(--foreground); outline-offset: 2px"
+                  <label
+                    class="opt"
+                    style="outline: 2px solid var(--foreground); outline-offset: 2px"
                     ><input type="radio" name="d1q4" /><span>Sets keep order</span></label
                   >
                   <label class="opt"
                     ><input type="radio" name="d1q4" /><span>SQLite returns sets</span></label
                   >
                   <label class="opt"
-                    ><input type="radio" name="d1q4" /><span
-                      >Lists can't hold integers</span
-                    ></label
+                    ><input type="radio" name="d1q4" /><span>Lists can't hold integers</span></label
                   >
                   <label class="opt"
                     ><input type="radio" name="d1q4" /><span
@@ -970,16 +966,16 @@ for i in range(4):
                   >
                 </legend>
                 <div class="opts">
-                  <label class="opt" style="outline: 2px solid var(--foreground); outline-offset: 2px"
+                  <label
+                    class="opt"
+                    style="outline: 2px solid var(--foreground); outline-offset: 2px"
                     ><input type="radio" name="d2q4" /><span>Sets keep order</span></label
                   >
                   <label class="opt"
                     ><input type="radio" name="d2q4" /><span>SQLite returns sets</span></label
                   >
                   <label class="opt"
-                    ><input type="radio" name="d2q4" /><span
-                      >Lists can't hold integers</span
-                    ></label
+                    ><input type="radio" name="d2q4" /><span>Lists can't hold integers</span></label
                   >
                   <label class="opt"
                     ><input type="radio" name="d2q4" /><span
@@ -1075,7 +1071,11 @@ for i in range(4):
                     <p class="rq">
                       <span class="mk bad">✗ Wrong</span>Question 8 · What does this code print?
                     </p>
-                    <pre class="code" tabindex="0" aria-label="Code for question 8"><code>def drop_short(docs, min_len=5):
+                    <pre
+                      class="code"
+                      tabindex="0"
+                      aria-label="Code for question 8"
+                    ><code>def drop_short(docs, min_len=5):
     for d in docs:
         if len(d) >= min_len:
             yield d
@@ -1149,15 +1149,15 @@ print(len(list(drop_short(docs))))</code></pre>
     <section class="state" id="f" aria-label="State F">
       <p class="label">F. Not passed (5 of 10)</p>
       <p class="desc">
-        The card is neutral, not red: not passing yet is not an error
-        (<span class="open-q">OPEN QUESTION (Q5)</span>). It says the score, that 7 are needed,
-        which questions were wrong, and what the learner may do and when: try again now. The limit
-        of five an hour per course is not mentioned until it is reached (state H;
-        <span class="open-q">OPEN QUESTION (Q2)</span>). Wrong items show the learner's answer and
-        nothing else; right items show their explanation (N3). "Try again" brings the questions
-        back with the learner's answers still filled in and the focus on the first wrong one
-        (<span class="open-q">OPEN QUESTION (Q1)</span>). "Back to the course" is the way to study
-        first.
+        The card is neutral, not red: not passing yet is not an error (<span class="open-q"
+          >OPEN QUESTION (Q5)</span
+        >). It says the score, that 7 are needed, which questions were wrong, and what the learner
+        may do and when: try again now. The limit of five an hour per course is not mentioned until
+        it is reached (state H; <span class="open-q">OPEN QUESTION (Q2)</span>). Wrong items show
+        the learner's answer and nothing else; right items show their explanation (N3). "Try again"
+        brings the questions back with the learner's answers still filled in and the focus on the
+        first wrong one (<span class="open-q">OPEN QUESTION (Q1)</span>). "Back to the course" is
+        the way to study first.
       </p>
       <div class="frames">
         <div class="frame desk">
@@ -1217,7 +1217,11 @@ print(len(list(drop_short(docs))))</code></pre>
                     <p class="rq">
                       <span class="mk bad">✗ Wrong</span>Question 8 · What does this code print?
                     </p>
-                    <pre class="code" tabindex="0" aria-label="Code for question 8"><code>def drop_short(docs, min_len=5):
+                    <pre
+                      class="code"
+                      tabindex="0"
+                      aria-label="Code for question 8"
+                    ><code>def drop_short(docs, min_len=5):
     for d in docs:
         if len(d) >= min_len:
             yield d
@@ -1285,9 +1289,10 @@ print(len(list(drop_short(docs))))</code></pre>
         A quiz is never locked (0011 Q17). The top of the page carries the course page's own lock
         chips and sentence (built strings), then one line on what passing does. Course 2 has no
         lessons yet, so the sentence is the "opens" form. After a pass the button follows the plan's
-        rule, the next course that is not done, which is Course 3, not Course 1
-        (<span class="open-q">OPEN QUESTION (Q4)</span>). After a fail, the way on is to try again
-        or to go the long way through Course 1.
+        rule, the next course that is not done, which is Course 3, not Course 1 (<span
+          class="open-q"
+          >OPEN QUESTION (Q4)</span
+        >). After a fail, the way on is to try again or to go the long way through Course 1.
       </p>
       <div class="frames">
         <div class="frame desk">
@@ -1320,8 +1325,8 @@ print(len(list(drop_short(docs))))</code></pre>
                   ><span class="chip">Test out available</span>
                 </p>
                 <p>
-                  This course opens once you pass the quiz of “Python that runs unattended”.
-                  Already know this material? Passing this quiz marks the course done.
+                  This course opens once you pass the quiz of “Python that runs unattended”. Already
+                  know this material? Passing this quiz marks the course done.
                 </p>
                 <p class="lead">
                   10 questions: 6 with four choices, and 4 where you write what a piece of code
@@ -1394,8 +1399,8 @@ print(len(list(drop_short(docs))))</code></pre>
                   ><span class="chip">Test out available</span>
                 </p>
                 <p>
-                  This course opens once you pass the quiz of “Python that runs unattended”.
-                  Already know this material? Passing this quiz marks the course done.
+                  This course opens once you pass the quiz of “Python that runs unattended”. Already
+                  know this material? Passing this quiz marks the course done.
                 </p>
                 <p class="lead">
                   10 questions: 6 with four choices, and 4 where you write what a piece of code
@@ -1486,8 +1491,8 @@ print(len(list(drop_short(docs))))</code></pre>
                 <p class="count">10 of 10 answered</p>
                 <button class="btn btn-primary" type="button">Submit answers</button>
                 <p class="msg bad">
-                  ✗ The site did not answer, so your answers may not be graded. They are still
-                  here. Press Submit again.
+                  ✗ The site did not answer, so your answers may not be graded. They are still here.
+                  Press Submit again.
                 </p>
               </div>
               <div class="submit">
@@ -1550,9 +1555,9 @@ print(len(list(drop_short(docs))))</code></pre>
         </div>
       </div>
       <p class="desc">
-        <span class="open-q">OPEN QUESTION (Q6):</span> "Your answers stay in this tab" is true
-        only if the learner signs in again in the same tab. A sign-in link from an email opens a new
-        tab, where answers kept in the tab (plan 7.3: <code>sessionStorage</code>) are not there.
+        <span class="open-q">OPEN QUESTION (Q6):</span> "Your answers stay in this tab" is true only
+        if the learner signs in again in the same tab. A sign-in link from an email opens a new tab,
+        where answers kept in the tab (plan 7.3: <code>sessionStorage</code>) are not there.
       </p>
     </section>
 
@@ -1562,10 +1567,11 @@ print(len(list(drop_short(docs))))</code></pre>
       <p class="desc">
         Whether a learner may take a passed quiz again is in neither the SPEC nor the plan. Drawn:
         the quiz stays open for practice and a new result never undoes "done" (plan 7.5: a pass is
-        never undone). The way on is an outline link, so Submit stays the one filled control
-        (<span class="open-q">OPEN QUESTION (Q3)</span>). The English-fallback line is the built
-        notice's style (plan 9: quiz content falls back to English as lessons do); its wording is
-        new.
+        never undone). The way on is an outline link, so Submit stays the one filled control (<span
+          class="open-q"
+          >OPEN QUESTION (Q3)</span
+        >). The English-fallback line is the built notice's style (plan 9: quiz content falls back
+        to English as lessons do); its wording is new.
       </p>
       <div class="frames">
         <div class="frame desk">
@@ -1613,8 +1619,8 @@ print(len(list(drop_short(docs))))</code></pre>
       <p class="desc">
         At 320px the layout is the 360px one with less room. Question text and options wrap. A code
         line longer than the block (here <code>docs = [["a"]*4, ["b"]*5, ["c"]*6]</code>, about 35
-        characters, against about 30 that fit at 14px) scrolls sideways inside the code block,
-        which can take the focus and is named "Code for question 8"; the page itself never scrolls
+        characters, against about 30 that fit at 14px) scrolls sideways inside the code block, which
+        can take the focus and is named "Code for question 8"; the page itself never scrolls
         sideways. The answer box and Submit take the full width. The top bar stays one line in
         English (not measured in Russian or Uzbek).
       </p>
@@ -1637,7 +1643,11 @@ print(len(list(drop_short(docs))))</code></pre>
                   <span class="qn">Question 8 of 10</span
                   ><span class="qt">What does this code print?</span>
                 </legend>
-                <pre class="code" tabindex="0" aria-label="Code for question 8"><code>def drop_short(docs, min_len=5):
+                <pre
+                  class="code"
+                  tabindex="0"
+                  aria-label="Code for question 8"
+                ><code>def drop_short(docs, min_len=5):
     for d in docs:
         if len(d) >= min_len:
             yield d
@@ -1651,8 +1661,8 @@ print(len(list(drop_short(docs))))</code></pre>
                     autocapitalize="off"
                     autocomplete="off"
                     aria-describedby="w-h8"
-                  ></textarea
-                ></label>
+                  ></textarea>
+                </label>
                 <p class="hint" id="w-h8">
                   One printed line per line. Spaces at the start and end of a line do not matter.
                 </p>
@@ -1688,8 +1698,8 @@ print(len(list(drop_short(docs))))</code></pre>
           <tr>
             <td>Nothing needs more than one confirmation</td>
             <td>
-              Met: Submit sends at once, with no "Are you sure?". Try again is one press. A
-              missing answer is shown, not asked about.
+              Met: Submit sends at once, with no "Are you sure?". Try again is one press. A missing
+              answer is shown, not asked about.
             </td>
           </tr>
           <tr>
@@ -1729,9 +1739,9 @@ print(len(list(drop_short(docs))))</code></pre>
           <tr>
             <td>Phone portrait, no sideways scroll, 44px targets</td>
             <td>
-              Drawn at 360 and 320px. Every option row, button, link and answer box is at least
-              44px tall. Code blocks scroll inside themselves only. Text 14px or larger; body and
-              answer boxes 16px; lines at most 66 characters.
+              Drawn at 360 and 320px. Every option row, button, link and answer box is at least 44px
+              tall. Code blocks scroll inside themselves only. Text 14px or larger; body and answer
+              boxes 16px; lines at most 66 characters.
             </td>
           </tr>
           <tr>
@@ -1739,8 +1749,8 @@ print(len(list(drop_short(docs))))</code></pre>
             <td>
               Only pairings already in the README: text 19.79; <code>--foreground</code> on
               <code>--muted</code> 18.15 (code, chips); <code>--subtle-foreground</code> 7.44;
-              <code>--muted-foreground</code> 4.73 (eyebrow, notice); <code>--success</code> 7.04
-              on white and 6.16 on <code>--success-soft</code>; text on
+              <code>--muted-foreground</code> 4.73 (eyebrow, notice); <code>--success</code> 7.04 on
+              white and 6.16 on <code>--success-soft</code>; text on
               <code>--success-soft</code> 17.34; <code>--danger</code> 6.62 on white (also the 2px
               border of an unanswered question, non-text); filled button 17.16;
               <code>--border-strong</code> 4.73 (option and box outlines). No new colour pairing.
@@ -1756,17 +1766,17 @@ print(len(list(drop_short(docs))))</code></pre>
           <tr>
             <td>Names, order, announcements</td>
             <td>
-              Each question is a <code>fieldset</code> with its number and text as the legend;
-              each answer box has a visible label and the hint linked to it; code blocks are named.
-              The result's heading takes the focus when it appears. Errors appear in one status line
+              Each question is a <code>fieldset</code> with its number and text as the legend; each
+              answer box has a visible label and the hint linked to it; code blocks are named. The
+              result's heading takes the focus when it appears. Errors appear in one status line
               under Submit. Tab order is the reading order.
             </td>
           </tr>
         </tbody>
       </table>
       <p class="sub">
-        Not checked by the designer: rendering (the designer cannot open a browser; nothing here
-        was rendered or measured), real contrast of rendered pixels, how each browser draws native
+        Not checked by the designer: rendering (the designer cannot open a browser; nothing here was
+        rendered or measured), real contrast of rendered pixels, how each browser draws native
         radios, screen-reader output of the legends and the moving focus, the on-screen keyboard
         over the answer box on a real phone, and the top bar's width in Russian and Uzbek at 320px.
       </p>

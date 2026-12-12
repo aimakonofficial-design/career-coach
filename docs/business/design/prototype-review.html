@@ -518,7 +518,9 @@
 
     <header class="proto">
       <p>
-        <strong>Prototype: the review page and its entry in the top bar (DS6, plan item V2).</strong>
+        <strong
+          >Prototype: the review page and its entry in the top bar (DS6, plan item V2).</strong
+        >
         Drawn, not built; not approved until the owner says so. The questions are Course 1's real
         quiz items 1 and 7. Pick a state and a width; both work without JavaScript.
       </p>
@@ -599,8 +601,8 @@
       <div class="s s-limit">
         <p class="label">
           <strong>9 · Today's five are done.</strong> The learner opens the page again on the same
-          day. "Today" is the UTC day (plan N9); the time is shown in the device's time zone (sample:
-          UTC+5).
+          day. "Today" is the UTC day (plan N9); the time is shown in the device's time zone
+          (sample: UTC+5).
         </p>
       </div>
       <div class="s s-gone">
@@ -658,7 +660,7 @@
                   <p class="count" id="count-1">Question 1 of 3 today</p>
                   <p class="where">From Course 1 · Python that runs unattended</p>
                 </div>
-                <form onsubmit="return false">
+                <form onsubmit="return false;">
                   <fieldset>
                     <legend>What does a generator function return when called?</legend>
                     <!-- state 1 and 5: open choices -->
@@ -670,7 +672,9 @@
                         aria-describedby="err-1"
                       >
                         <label class="opt"
-                          ><input type="radio" name="a1" /><span>The first yielded value</span></label
+                          ><input type="radio" name="a1" /><span
+                            >The first yielded value</span
+                          ></label
                         >
                         <label class="opt"
                           ><input type="radio" name="a1" /><span
@@ -749,8 +753,8 @@
                 </div>
                 <div class="s s-failed">
                   <p class="notice" role="alert">
-                    Something went wrong on our side, and your answer may not have been saved. Reload
-                    the page to see what is left for today.
+                    Something went wrong on our side, and your answer may not have been saved.
+                    Reload the page to see what is left for today.
                   </p>
                 </div>
 
@@ -784,8 +788,7 @@ def g():
 
 x = g()
 print("made")
-print(next(x))</pre
-                >
+print(next(x))</pre>
                 <div class="field">
                   <label for="ans-2">Your answer</label>
                   <p class="hint" id="ans-2-hint">
@@ -803,17 +806,10 @@ print(next(x))</pre
                     ></textarea>
                   </div>
                   <div class="s s-wrong">
-                    <textarea
-                      class="answer"
-                      id="ans-2w"
-                      rows="4"
-                      readonly
-                      aria-label="Your answer"
-                    >
+                    <textarea class="answer" id="ans-2w" rows="4" readonly aria-label="Your answer">
 start
 made
-1</textarea
-                    >
+1</textarea>
                   </div>
                 </div>
 
@@ -823,8 +819,7 @@ made
                     <pre class="code" lang="en">
 made
 start
-1</pre
-                    >
+1</pre>
                     <p>
                       Calling g() creates a generator but runs none of its body, so 'made' prints
                       first. next(x) runs the body up to the first yield: 'start' is printed, then 1
@@ -1029,7 +1024,9 @@ start
           </tr>
           <tr>
             <td>Ctrl+Enter / Ctrl+Right</td>
-            <td>Lesson keys; not used here. Enter in a choice group checks the answer (form submit).</td>
+            <td>
+              Lesson keys; not used here. Enter in a choice group checks the answer (form submit).
+            </td>
           </tr>
           <tr>
             <td>One primary button; never a dead end</td>
@@ -1042,8 +1039,8 @@ start
             <td>Progress in the learner's terms, never points</td>
             <td>
               "Question 1 of 3 today", "You reviewed 3 questions". No score, no streak, no points,
-              no percentage. A count in the bar (options B, C) is a neutral number in an outline, never
-              a red dot.
+              no percentage. A count in the bar (options B, C) is a neutral number in an outline,
+              never a red dot.
             </td>
           </tr>
           <tr>
@@ -1074,9 +1071,8 @@ start
             <td>Forms</td>
             <td>
               Choices are a radio group in a fieldset whose legend is the question; the answer box
-              has a visible label and hint; errors are tied to the field (<code
-                >aria-describedby</code
-              >) and announced.
+              has a visible label and hint; errors are tied to the field
+              (<code>aria-describedby</code>) and announced.
             </td>
           </tr>
         </table>

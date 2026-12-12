@@ -527,9 +527,9 @@
       <p class="sub">
         Each state is drawn at desktop width (the frame stands for a 1440px window; the page's
         column is 768px, as the built course page) and at 360px. One state is also drawn at 320px.
-        Each frame is one page with its own <code>h1</code>; this document around them is not a
-        page to audit. No script is needed to read it; a few lines at the end stop the sample links
-        from leaving the file. Not rendered by the designer (see the end).
+        Each frame is one page with its own <code>h1</code>; this document around them is not a page
+        to audit. No script is needed to read it; a few lines at the end stop the sample links from
+        leaving the file. Not rendered by the designer (see the end).
       </p>
       <p class="sub">
         "Continue" in the top bar is H1's (not built yet); it is drawn because the friction audit
@@ -629,9 +629,7 @@
                           >
                         </li>
                         <li>
-                          <a
-                            href="https://docs.pytest.org/en/stable/getting-started.html"
-                            data-stub
+                          <a href="https://docs.pytest.org/en/stable/getting-started.html" data-stub
                             >pytest getting started<span class="sr"> (opens in a new tab)</span></a
                           >
                         </li>
@@ -782,9 +780,7 @@
                           >
                         </li>
                         <li>
-                          <a
-                            href="https://docs.pytest.org/en/stable/getting-started.html"
-                            data-stub
+                          <a href="https://docs.pytest.org/en/stable/getting-started.html" data-stub
                             >pytest getting started</a
                           >
                         </li>
@@ -1003,8 +999,8 @@
     <section class="state" id="c" aria-label="State C">
       <p class="label">C. All ticked</p>
       <p class="desc">
-        The count says so in words; nothing celebrates with points or badges. The filled control
-        is still the quiz. On the course page the project step then reads "4 of 4 done" and its
+        The count says so in words; nothing celebrates with points or badges. The filled control is
+        still the quiz. On the course page the project step then reads "4 of 4 done" and its
         Continue leads to the quiz (J1, QZ2).
       </p>
       <div class="frames">
@@ -1107,10 +1103,10 @@
       <p class="label">D. A course with headline outcomes (Course 11, its real text)</p>
       <p class="desc">
         When <code>course.json</code> has <code>project.deliverables</code>, those strings come
-        first as "What you will have at the end", a plain list with nothing to tick (0011 Q13).
-        Five courses have them today (11, 24, 36, 39, 53); Course 1 does not. Every item here is
-        Build or Ship, so each has a link field. Course 11 is used for its text only; in Phase 2 a
-        learner reaches it only after Course 10 is done.
+        first as "What you will have at the end", a plain list with nothing to tick (0011 Q13). Five
+        courses have them today (11, 24, 36, 39, 53); Course 1 does not. Every item here is Build or
+        Ship, so each has a link field. Course 11 is used for its text only; in Phase 2 a learner
+        reaches it only after Course 10 is done.
       </p>
       <div class="frames">
         <div class="frame desk">
@@ -1332,13 +1328,13 @@
     <section class="state" id="e" aria-label="State E">
       <p class="label">E. The course is locked, or not open to this learner: no project page</p>
       <p class="desc">
-        Plan 7.5: the project page of a <strong>locked</strong> course redirects to the course
-        page, which shows its lock (K1, approved and built; drawn small on the left with its real
-        strings, for Course 2). A course the learner is <strong>not enrolled in</strong>, or that
-        does not exist, answers the site's one "Page not found" (SPEC 6, decision 0010), drawn on
-        the right with its built strings. Nothing new is drawn for either; both have a way on. Note:
-        the built 404 sentence mentions "the lesson number", which reads oddly for a project
-        address; changing it changes an approved screen (question P6).
+        Plan 7.5: the project page of a <strong>locked</strong> course redirects to the course page,
+        which shows its lock (K1, approved and built; drawn small on the left with its real strings,
+        for Course 2). A course the learner is <strong>not enrolled in</strong>, or that does not
+        exist, answers the site's one "Page not found" (SPEC 6, decision 0010), drawn on the right
+        with its built strings. Nothing new is drawn for either; both have a way on. Note: the built
+        404 sentence mentions "the lesson number", which reads oddly for a project address; changing
+        it changes an approved screen (question P6).
       </p>
       <div class="frames">
         <div class="frame phone">
@@ -1470,9 +1466,8 @@
               <p class="msg quiet">
                 Also, with the built <code>refusal</code> sentences: signed out ("You are signed
                 out. Sign in again, then repeat what you were doing.") and a fault on the site
-                ("Something went wrong on our side and this was not saved. Try again in a
-                moment."). The fourth case shows an untick that was refused: the box went back to
-                ticked.
+                ("Something went wrong on our side and this was not saved. Try again in a moment.").
+                The fourth case shows an untick that was refused: the box went back to ticked.
               </p>
             </main>
           </div>
@@ -1725,16 +1720,16 @@
           <tr>
             <td>Ctrl+Enter runs, Ctrl+Right next lesson</td>
             <td>
-              Not applicable: no code runs on this page and it is not a lesson. No page-level key
-              is added.
+              Not applicable: no code runs on this page and it is not a lesson. No page-level key is
+              added.
             </td>
           </tr>
           <tr>
             <td>One primary button; never a dead end</td>
             <td>
-              Met: "Next: Quiz" is the only filled control (state H: "Go to Course 2", question
-              P5). Ticks use <code>accent-color: --foreground</code>, not <code>--primary</code>,
-              so section 8's count of filled controls stays one.
+              Met: "Next: Quiz" is the only filled control (state H: "Go to Course 2", question P5).
+              Ticks use <code>accent-color: --foreground</code>, not <code>--primary</code>, so
+              section 8's count of filled controls stays one.
             </td>
           </tr>
           <tr>
@@ -1749,15 +1744,15 @@
             <td>Phone portrait, no sideways scroll, 44px targets</td>
             <td>
               Drawn at 360 and 320px. Every link, button, field and tick row is at least 44px tall
-              (resource links are 44px rows; the tick's label row is 44px with a 20px box). Text 14px
-              or larger; body 16px; line at most 66 characters.
+              (resource links are 44px rows; the tick's label row is 44px with a 20px box). Text
+              14px or larger; body 16px; line at most 66 characters.
             </td>
           </tr>
           <tr>
             <td>Contrast (computed, tokens.md)</td>
             <td>
-              Only pairings already in the README: text 19.79; <code>--subtle-foreground</code>
-              7.44 on white; <code>--muted-foreground</code> 4.73 on white (eyebrow, "Not done",
+              Only pairings already in the README: text 19.79; <code>--subtle-foreground</code> 7.44
+              on white; <code>--muted-foreground</code> 4.73 on white (eyebrow, "Not done",
               placeholder); <code>--success</code> 7.04 and <code>--danger</code> 6.62 on white;
               filled button 17.16; <code>--border-strong</code> 4.73 (field and button outlines,
               non-text). No new colour pairing.
@@ -1766,8 +1761,8 @@
           <tr>
             <td>State not by colour alone</td>
             <td>
-              The box's check mark, "✓ Done" / "Not done" in words, "✗" on every error, a 2px
-              border on a refused field plus <code>aria-invalid</code> and the message linked by
+              The box's check mark, "✓ Done" / "Not done" in words, "✗" on every error, a 2px border
+              on a refused field plus <code>aria-invalid</code> and the message linked by
               <code>aria-describedby</code>.
             </td>
           </tr>
@@ -1781,10 +1776,10 @@
         </tbody>
       </table>
       <p class="sub">
-        Not checked by the designer: rendering (the designer cannot open a browser; nothing here
-        was rendered or measured), real contrast of rendered pixels, the native check box's own
-        outline in each browser, screen-reader output, and the top bar's width in Russian and
-        Uzbek at 320px.
+        Not checked by the designer: rendering (the designer cannot open a browser; nothing here was
+        rendered or measured), real contrast of rendered pixels, the native check box's own outline
+        in each browser, screen-reader output, and the top bar's width in Russian and Uzbek at
+        320px.
       </p>
     </section>
 
