@@ -1,0 +1,1510 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: practice page (DS5, awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Every colour is a token from tokens.md. */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* tokens.md section 2 */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --danger: oklch(0.5 0.19 27);
+        --danger-soft: oklch(0.96 0.02 27);
+        --console: oklch(0.205 0 0);
+        --console-foreground: oklch(0.985 0 0);
+        --console-ok: oklch(0.8 0.15 150);
+        --console-bad: oklch(0.8 0.11 27);
+        --console-dim: oklch(0.708 0 0);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 1rem;
+        line-height: 1.55;
+        overflow-wrap: break-word;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol,
+      ul,
+      pre {
+        margin: 0;
+      }
+      a {
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      code,
+      kbd,
+      pre {
+        font-family: var(--font-mono);
+      }
+      code {
+        font-size: 0.875em;
+        background: var(--muted);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      kbd {
+        font-size: 0.875rem;
+        border: 1px solid var(--border-strong);
+        border-radius: 4px;
+        padding: 1px 5px;
+        background: var(--background);
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .anchor {
+        position: fixed;
+        top: 0;
+        left: 0;
+      }
+
+      /* ---------- prototype harness (not part of the design) ---------- */
+      .proto {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 16px;
+        background: var(--muted);
+        border-bottom: 1px dashed var(--border-strong);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .proto nav,
+      .proto .widths {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 4px;
+      }
+      .proto a,
+      .proto label {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 6px;
+        color: var(--foreground);
+        cursor: pointer;
+        text-decoration: underline;
+      }
+      #w-desk:checked ~ .proto label[for="w-desk"],
+      #w-360:checked ~ .proto label[for="w-360"],
+      #w-320:checked ~ .proto label[for="w-320"] {
+        font-weight: 700;
+        text-decoration: none;
+      }
+      #w-desk:focus-visible ~ .proto label[for="w-desk"],
+      #w-360:focus-visible ~ .proto label[for="w-360"],
+      #w-320:focus-visible ~ .proto label[for="w-320"] {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      .stage {
+        padding: 16px;
+        background: var(--muted);
+      }
+      .label {
+        max-width: 1000px;
+        margin: 0 auto 12px;
+        padding: 8px 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .label strong {
+        color: var(--foreground);
+      }
+      .frame {
+        container-type: inline-size;
+        width: 100%;
+        max-width: 100%;
+        margin: 0 auto;
+        background: var(--background);
+        border: 1px solid var(--border-strong);
+      }
+      #w-360:checked ~ .stage .frame {
+        width: 360px;
+      }
+      #w-320:checked ~ .stage .frame {
+        width: 320px;
+      }
+      .notes {
+        max-width: 1000px;
+        margin: 24px auto 0;
+        padding: 16px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        font-size: 0.875rem;
+      }
+      .notes h2 {
+        font-size: 1rem;
+        margin: 16px 0 6px;
+      }
+      .notes h2:first-child {
+        margin-top: 0;
+      }
+      .notes ul {
+        padding-left: 20px;
+      }
+      .notes li {
+        margin: 3px 0;
+      }
+      .notes table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      .notes th,
+      .notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: 4px 6px;
+        border-top: 1px solid var(--border);
+      }
+
+      /* ---------- states: CSS only; each element lists the states it belongs to ---------- */
+      .s {
+        display: none;
+      }
+      body:not(:has(.anchor:target)) .s-first,
+      #first:target ~ .stage .s-first,
+      #loading:target ~ .stage .s-loading,
+      #progress:target ~ .stage .s-progress,
+      #ran:target ~ .stage .s-ran,
+      #silent:target ~ .stage .s-silent,
+      #error:target ~ .stage .s-error,
+      #changed:target ~ .stage .s-changed,
+      #last:target ~ .stage .s-last,
+      #numpy:target ~ .stage .s-numpy,
+      #torch:target ~ .stage .s-torch,
+      #unsupported:target ~ .stage .s-unsupported,
+      #course:target ~ .stage .s-course,
+      #locked:target ~ .stage .s-locked,
+      #none:target ~ .stage .s-none {
+        display: contents;
+      }
+
+      /* ---------- the design ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 8px 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font: inherit;
+        font-size: 0.9375rem;
+        line-height: 1.3;
+        font-weight: 500;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .btn-primary:hover {
+        background: var(--primary);
+        text-decoration: underline;
+      }
+      .btn[aria-disabled="true"] {
+        background: var(--background);
+        color: var(--muted-foreground);
+        border-color: var(--border-strong);
+        cursor: default;
+        text-decoration: none;
+      }
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        min-height: 56px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar a {
+        text-decoration: none;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 44px;
+        min-height: 44px;
+        font-weight: 600;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .brand span {
+        display: none;
+      }
+      .topbar nav {
+        margin-left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+        font-size: 0.9375rem;
+      }
+      .topbar nav a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 4px;
+      }
+      .topbar nav a:hover {
+        text-decoration: underline;
+      }
+      .topbar nav a[aria-current] {
+        font-weight: 600;
+      }
+      .head {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        width: 100%;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 12px 16px 0;
+      }
+      .back {
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        min-height: 44px;
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+        text-decoration: none;
+      }
+      .back:hover {
+        text-decoration: underline;
+      }
+      .eyebrow {
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.25;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        color: var(--subtle-foreground);
+        max-width: 66ch;
+      }
+      .panes {
+        display: grid;
+        gap: 32px;
+        width: 100%;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 24px 16px;
+      }
+      .left {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .left p {
+        max-width: 66ch;
+      }
+      h2.ph {
+        font-size: 1rem;
+        font-weight: 700;
+      }
+      .work {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+        margin: 0 -16px;
+        padding: 24px 16px;
+        background: var(--muted);
+      }
+      /* A real textarea: 16px at every width (no zoom on focus on iOS), lines not wrapped (as built). */
+      .editor {
+        display: block;
+        width: 100%;
+        min-height: 176px;
+        padding: 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-mono);
+        font-size: 1rem;
+        line-height: 1.5;
+        tab-size: 4;
+        white-space: pre;
+        overflow: auto;
+        resize: none;
+      }
+      .hint {
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      /* The key line: for screen readers only where there is no keyboard (as built, L2a). */
+      @media (hover: none) and (pointer: coarse) {
+        .keys {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+      }
+      .runrow {
+        display: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      .runrow .btn {
+        padding: 8px 24px;
+      }
+      .console {
+        min-height: 96px;
+        padding: 12px 14px;
+        border-radius: var(--radius);
+        background: var(--console);
+        color: var(--console-foreground);
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
+        line-height: 1.55;
+      }
+      .console .line {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .console .ok {
+        color: var(--console-ok);
+      }
+      .console .bad {
+        color: var(--console-bad);
+      }
+      .console .dim {
+        color: var(--console-dim);
+      }
+      .note {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 12px 14px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+      }
+      .note.bad {
+        border-color: var(--danger);
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+      .advice {
+        font-size: 0.875rem;
+        color: var(--danger);
+      }
+      .bottom {
+        position: sticky; /* fixed on the built page; sticky keeps it inside this frame */
+        bottom: 0;
+        z-index: 2;
+        padding: 8px 16px;
+        border-top: 1px solid var(--border);
+        background: var(--background);
+      }
+      .barv {
+        margin-bottom: 6px;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .barv.bad {
+        color: var(--danger);
+      }
+      .nav {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+        align-items: center;
+      }
+      /* Phone: the count sits on its own row above the three controls; in the HTML it comes
+         after the first control, so reading order and tab order stay the same at every width. */
+      .nav .count {
+        grid-row: 1;
+        grid-column: 1 / -1;
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+      .nav .btn {
+        padding: 8px;
+      }
+      .nav.norun .next {
+        grid-column: 2 / -1;
+      }
+      .wide,
+      .keyhint {
+        display: none;
+      }
+      /* course page parts (as built in K1) */
+      .cmain {
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+        width: 100%;
+        max-width: 48rem;
+        margin: 0 auto;
+        padding: 24px 16px;
+      }
+      .cmain section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .cmain h1 {
+        font-weight: 700;
+      }
+      .cmain h2 {
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+      }
+      .bar {
+        height: 8px;
+        border-radius: 999px;
+        background: var(--border);
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 27%;
+        background: var(--success);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: var(--muted);
+        font-size: 0.875rem;
+      }
+      .rows {
+        list-style: none;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 2rem minmax(0, 1fr);
+        gap: 4px 12px;
+        align-items: center;
+        min-height: 56px;
+        padding: 8px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        text-decoration: none;
+      }
+      a.row:hover {
+        border-color: var(--border-strong);
+      }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border: 1px solid var(--border-strong);
+        border-radius: 50%;
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .row .t {
+        min-width: 0;
+        font-weight: 500;
+      }
+      .elided {
+        padding: 8px 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      /* Marks what is new on this screen (prototype only) */
+      .new {
+        outline: 2px dashed var(--border-strong);
+        outline-offset: 6px;
+        border-radius: 2px;
+      }
+      .uline {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        font-weight: 500;
+      }
+
+      @container (min-width: 720px) {
+        .brand span {
+          display: inline;
+        }
+      }
+      /* 1024px and up: two panes (decision 0011 Q11), Run under the editor, the bar in the flow */
+      @container (min-width: 1024px) {
+        .panes {
+          grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+        }
+        .work {
+          margin: 0;
+          border-radius: var(--radius);
+        }
+        .editor {
+          min-height: 230px;
+        }
+        .runrow {
+          display: flex;
+        }
+        .bottom {
+          position: static;
+          padding: 10px 16px;
+        }
+        .barv,
+        .nav .run {
+          display: none;
+        }
+        .nav {
+          display: flex;
+          gap: 16px;
+        }
+        .nav .count {
+          margin: 0 auto;
+        }
+        .nav .btn {
+          padding: 8px 16px;
+        }
+        .wide {
+          display: inline;
+        }
+      }
+      @container (min-width: 1100px) {
+        .keyhint {
+          display: block;
+          font-size: 0.875rem;
+          color: var(--muted-foreground);
+          white-space: nowrap;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <input class="sr" type="radio" name="w" id="w-desk" checked />
+    <input class="sr" type="radio" name="w" id="w-360" />
+    <input class="sr" type="radio" name="w" id="w-320" />
+    <span class="anchor" id="first"></span><span class="anchor" id="loading"></span
+    ><span class="anchor" id="progress"></span><span class="anchor" id="ran"></span
+    ><span class="anchor" id="silent"></span><span class="anchor" id="error"></span
+    ><span class="anchor" id="changed"></span><span class="anchor" id="last"></span
+    ><span class="anchor" id="numpy"></span><span class="anchor" id="torch"></span
+    ><span class="anchor" id="unsupported"></span><span class="anchor" id="course"></span
+    ><span class="anchor" id="locked"></span><span class="anchor" id="none"></span>
+
+    <header class="proto">
+      <p>
+        <strong>Prototype: the practice page (DS5, plan item X1).</strong> Drawn, not built; not
+        approved until the owner says so. Sample text is Course 1's real practice tasks (and Course
+        6's for the PyTorch state). Pick a state and a width; both work without JavaScript. Dashed
+        outlines inside the page mark what is new compared with the built pages.
+      </p>
+      <nav aria-label="States (not part of the design)">
+        <span>States:</span>
+        <a href="#first">1 First visit</a>
+        <a href="#loading">2 Python loading</a>
+        <a href="#progress">3 In progress (returning)</a>
+        <a href="#ran">4 Ran, output shown</a>
+        <a href="#silent">5 Ran, printed nothing</a>
+        <a href="#error">6 Error in the code</a>
+        <a href="#changed">7 Task changed</a>
+        <a href="#last">8 Last task</a>
+        <a href="#numpy">9 numpy not loaded</a>
+        <a href="#torch">10 Needs PyTorch</a>
+        <a href="#unsupported">11 Browser cannot run it</a>
+        <a href="#course">12 Course page: the link to practice</a>
+        <a href="#locked">13 Locked course</a>
+        <a href="#none">14 Nothing to practise / not open</a>
+      </nav>
+      <p class="widths">
+        <span>Width:</span>
+        <label for="w-desk">Desktop (this window)</label>
+        <label for="w-360">360px</label>
+        <label for="w-320">320px</label>
+      </p>
+    </header>
+
+    <div class="stage">
+      <!-- State labels (not part of the design) -->
+      <div class="s s-first">
+        <p class="label">
+          <strong>1 · First visit.</strong> Task 1 of 4 with its starter. Nothing has run. Run is the
+          one filled button: practice has no pass, so Run stays filled on every visit.
+        </p>
+      </div>
+      <div class="s s-loading">
+        <p class="label">
+          <strong>2 · Python loading.</strong> The first Run on a device downloads about 6 MB (plan
+          4.7). Run is disabled while the run is under way; the line counts seconds.
+        </p>
+      </div>
+      <div class="s s-progress">
+        <p class="label">
+          <strong>3 · In progress, returning.</strong> The learner's saved code is back (saved to
+          their account, plan 4.4) with the last console output (this device only). Half the task is
+          written.
+        </p>
+      </div>
+      <div class="s s-ran">
+        <p class="label">
+          <strong>4 · Ran without errors.</strong> Practice tasks have no tests (plan N7), so there
+          is no "passed": Run shows what the code printed and one line saying it is not checked.
+          This replaces the requested "passed" state.
+        </p>
+      </div>
+      <div class="s s-silent">
+        <p class="label">
+          <strong>5 · Ran, printed nothing.</strong> A starter only defines functions, so a first
+          Run often prints nothing. The line says how to see a result. It is the same for every
+          task: the content has no example call to quote.
+        </p>
+      </div>
+      <div class="s s-error">
+        <p class="label">
+          <strong>6 · Error in the code.</strong> This replaces the requested "failed" state: the
+          code raised. Same wording as the lesson console (plan 7.2), without "No checks ran". The
+          other console messages (stopped at 10 seconds, too much output, Python could not load)
+          are the lesson's, unchanged.
+        </p>
+      </div>
+      <div class="s s-changed">
+        <p class="label">
+          <strong>7 · The task changed since the learner worked on it.</strong> A task's fingerprint
+          is its title and starter (plan 5.1, N22); the page behaviour is not specified. Drawn like
+          the lesson's "started and changed" line. OPEN QUESTION in the note.
+        </p>
+      </div>
+      <div class="s s-last">
+        <p class="label">
+          <strong>8 · The last task.</strong> Next becomes "Back to course" (outline), so the page is
+          never a dead end.
+        </p>
+      </div>
+      <div class="s s-numpy">
+        <p class="label">
+          <strong>9 · numpy could not be loaded.</strong> The advice line the plan requires on the
+          practice page (4.2, W1). Course 1 has no numpy task: its code is changed here only to show
+          the line.
+        </p>
+      </div>
+      <div class="s s-torch">
+        <p class="label">
+          <strong>10 · A task that needs PyTorch.</strong> Real task 4 of Course 6. No Run (it could
+          only fail); the editor still saves. With Run gone, the way on is the filled control, as on
+          a lesson with Run withdrawn (plan 8).
+        </p>
+      </div>
+      <div class="s s-unsupported">
+        <p class="label">
+          <strong>11 · A browser that cannot run Python.</strong> The lesson's notice, no Run, Next
+          filled.
+        </p>
+      </div>
+      <div class="s s-course">
+        <p class="label">
+          <strong>12 · The course page with the link to practice (X1's change to K1).</strong> A new
+          "Practice" section after the quiz, one row per task. Continue stays the page's one filled
+          control.
+        </p>
+      </div>
+      <div class="s s-locked">
+        <p class="label">
+          <strong>13 · Locked course.</strong> A practice address of a locked course redirects to
+          the course page (plan 7.5), which is built (K1). Its practice section says one line and
+          lists no task.
+        </p>
+      </div>
+      <div class="s s-none">
+        <p class="label">
+          <strong>14 · Nothing to practise, or not open.</strong> A course with no practice tasks has
+          no Practice section; its practice addresses, and those of a course the learner may not
+          open, answer the existing not-found page (SPEC 6: "the same 404").
+        </p>
+      </div>
+
+      <div class="frame">
+        <!-- ===== Practice page: states 1 to 11 ===== -->
+        <div
+          class="s s-first s-loading s-progress s-ran s-silent s-error s-changed s-last s-numpy s-torch s-unsupported"
+        >
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main">
+              <a href="prototype-path.html">Path</a>
+              <a href="#course">Course</a>
+              <!-- H1 adds Continue: a plain link to /continue -->
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+
+          <!-- Header: back to the course, the task's place, its title -->
+          <div
+            class="s s-first s-loading s-progress s-ran s-silent s-error s-changed s-numpy s-unsupported"
+          >
+            <div class="head">
+              <a class="back" href="#course">Python that runs unattended</a>
+              <p class="eyebrow">Practice · Task 1 of 4</p>
+              <h1>countdown + evens</h1>
+            </div>
+          </div>
+          <div class="s s-last">
+            <div class="head">
+              <a class="back" href="#course">Python that runs unattended</a>
+              <p class="eyebrow">Practice · Task 4 of 4</p>
+              <h1>resume filter</h1>
+            </div>
+          </div>
+          <div class="s s-torch">
+            <div class="head">
+              <a class="back" href="#course">Let's build GPT, part 1</a>
+              <p class="eyebrow">Practice · Task 4 of 4</p>
+              <h1>Causal self-attention in torch</h1>
+            </div>
+          </div>
+
+          <main class="panes">
+            <section class="left" aria-labelledby="task-h">
+              <h2 class="ph" id="task-h">Your task</h2>
+              <div
+                class="s s-first s-loading s-progress s-ran s-silent s-error s-changed s-numpy s-unsupported"
+              >
+                <!-- The task is plain text in the content (practice.json "task"), shown as text. -->
+                <p>
+                  Write countdown(n) that yields n, n-1, ..., 1, and evens(gen) that yields only
+                  even numbers from any iterable of ints. list(evens(countdown(10))) must equal [10,
+                  8, 6, 4, 2].
+                </p>
+              </div>
+              <div class="s s-last">
+                <p>
+                  Write todo_items(items, done) where items is a list of (id, text) tuples and done
+                  is a set of ids; return the list of (id, text) whose id is not in done, preserving
+                  order.
+                </p>
+              </div>
+              <div class="s s-torch">
+                <p>
+                  Write causal_attention(q, k, v) taking tensors of shape (B, T, d) and returning
+                  (B, T, d). Compute scores q @ k^T scaled by d ** -0.5, mask strictly-future
+                  positions with float('-inf') using torch.tril, apply softmax over the last
+                  dimension, and multiply by v. Do not call F.scaled_dot_product_attention inside
+                  the function.
+                </p>
+              </div>
+              <p class="hint new">
+                Practice is extra. It is not checked automatically and does not change your progress
+                in the course. Print what your code returns and compare it with the task.
+              </p>
+            </section>
+
+            <section class="work" aria-labelledby="code-h">
+              <h2 class="ph" id="code-h">Your code</h2>
+
+              <!-- State 7: the task changed since the learner worked on it -->
+              <div class="s s-changed">
+                <div class="note new" role="status">
+                  <p>
+                    This task has changed since you worked on it. The editor shows the new starter;
+                    your earlier code is kept.
+                  </p>
+                  <button class="btn" type="button">Show my earlier code</button>
+                </div>
+              </div>
+
+              <div class="s s-first s-loading s-changed s-unsupported">
+                <textarea
+                  class="editor"
+                  rows="7"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+def countdown(n):
+    ...
+
+def evens(gen):
+    ...
+</textarea
+                >
+              </div>
+              <div class="s s-progress">
+                <textarea
+                  class="editor"
+                  rows="11"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+
+def evens(gen):
+    ...
+
+print(list(countdown(5)))
+</textarea
+                >
+              </div>
+              <div class="s s-ran">
+                <textarea
+                  class="editor"
+                  rows="14"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+
+def evens(gen):
+    for x in gen:
+        if x % 2 == 0:
+            yield x
+
+print(list(evens(countdown(10))))
+print(list(countdown(0)))
+</textarea
+                >
+              </div>
+              <div class="s s-silent">
+                <textarea
+                  class="editor"
+                  rows="11"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+
+def evens(gen):
+    for x in gen:
+        if x % 2 == 0:
+            yield x
+</textarea
+                >
+              </div>
+              <div class="s s-error">
+                <textarea
+                  class="editor"
+                  rows="11"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+
+def evens(gen):
+    ...
+
+print(list(evens(countdown(10))))
+</textarea
+                >
+              </div>
+              <div class="s s-last">
+                <textarea
+                  class="editor"
+                  rows="4"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+def todo_items(items, done):
+    ...
+</textarea
+                >
+              </div>
+              <div class="s s-numpy">
+                <textarea
+                  class="editor"
+                  rows="8"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+import numpy as np
+
+def countdown(n):
+    ...
+
+def evens(gen):
+    ...
+</textarea
+                >
+              </div>
+              <div class="s s-torch">
+                <textarea
+                  class="editor"
+                  rows="12"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-labelledby="code-h"
+                  aria-describedby="keys-line"
+                >
+import torch
+import torch.nn.functional as F
+
+def causal_attention(q, k, v):
+    B, T, d = q.shape
+    wei = ...
+    tril = ...
+    wei = ...
+    wei = ...
+    return ...
+</textarea
+                >
+              </div>
+              <p class="hint keys" id="keys-line">
+                <kbd>Tab</kbd> indents. <kbd>Esc</kbd> leaves the editor.
+              </p>
+
+              <!-- Run (desktop). On a phone Run is in the bar at the bottom. -->
+              <div class="s s-first s-progress s-ran s-silent s-error s-changed s-last s-numpy">
+                <div class="runrow">
+                  <button class="btn btn-primary" type="button" data-go="#ran">Run</button>
+                  <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs your code</span>
+                </div>
+              </div>
+              <div class="s s-loading">
+                <div class="runrow">
+                  <button class="btn" type="button" aria-disabled="true">Run</button>
+                  <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs your code</span>
+                </div>
+              </div>
+              <div class="s s-torch">
+                <p class="note new" role="status">
+                  This task uses PyTorch. PyTorch cannot run in your browser, and the server runner
+                  it needs is not available yet, so this task has no Run for now. Your code is still
+                  saved.
+                </p>
+              </div>
+              <div class="s s-unsupported">
+                <p class="note bad" role="alert">
+                  This browser is too old for the exercises. Update it, or open the site in a
+                  current Chrome, Edge, Firefox or Safari.
+                </p>
+              </div>
+
+              <h2 class="ph" id="console-h">Console</h2>
+              <div class="s s-first s-changed s-last s-torch s-unsupported">
+                <div class="console" role="log" aria-labelledby="console-h">
+                  <div class="line dim new">
+                    Nothing has run yet. Press Run to see what your code prints.
+                  </div>
+                </div>
+              </div>
+              <div class="s s-loading">
+                <div class="console" role="log" aria-labelledby="console-h">
+                  <div class="line dim">
+                    Loading Python… (the first time, about 6 MB is downloaded) 4 s
+                  </div>
+                </div>
+              </div>
+              <div class="s s-progress">
+                <div class="console" role="log" aria-labelledby="console-h">
+                  <div class="line">[5, 4, 3, 2, 1]</div>
+                  <div class="line dim">
+                    Ran without errors. Practice is not checked automatically: compare the output
+                    with the task.
+                  </div>
+                </div>
+              </div>
+              <div class="s s-ran">
+                <div class="console" role="log" aria-labelledby="console-h">
+                  <div class="line">[10, 8, 6, 4, 2]</div>
+                  <div class="line">[]</div>
+                  <div class="line dim new">
+                    Ran without errors. Practice is not checked automatically: compare the output
+                    with the task.
+                  </div>
+                </div>
+              </div>
+              <div class="s s-silent">
+                <div class="console" role="log" aria-labelledby="console-h">
+                  <div class="line dim new">
+                    Ran without errors, and nothing was printed. To see what your function returns,
+                    call it inside print().
+                  </div>
+                </div>
+              </div>
+              <div class="s s-error">
+                <div class="console" role="log" aria-labelledby="console-h">
+                  <div class="line bad">✗ Your code has an error on line 9</div>
+                  <div class="line" lang="en">TypeError: 'NoneType' object is not iterable</div>
+                </div>
+              </div>
+              <div class="s s-numpy">
+                <div class="console" role="log" aria-labelledby="console-h">
+                  <div class="line bad">✗ Your code has an error on line 1</div>
+                  <div class="line" lang="en">
+                    ModuleNotFoundError: … (Python's own message, shown as Python prints it)
+                  </div>
+                </div>
+                <p class="advice" role="status">
+                  numpy could not be loaded. Check your connection and press Run again.
+                </p>
+              </div>
+            </section>
+          </main>
+
+          <!-- Bottom bar. Phone: sticky here (fixed when built), with Run. Desktop: in the flow. -->
+          <footer class="bottom">
+            <div class="s s-ran">
+              <p class="barv" role="status">Ran without errors. The output is in the console.</p>
+            </div>
+            <div class="s s-silent">
+              <p class="barv" role="status">Ran without errors. Nothing was printed.</p>
+            </div>
+            <div class="s s-error">
+              <p class="barv bad" role="status">
+                ✗ Your code has an error on line 9. Details are in the console.
+              </p>
+            </div>
+            <div class="s s-numpy">
+              <p class="barv bad" role="status">
+                ✗ numpy could not be loaded. Details are in the console.
+              </p>
+            </div>
+
+            <!-- Task 1 (tasks 2 and 3 are the same, with Previous task in place of Course) -->
+            <div class="s s-first s-loading s-progress s-ran s-silent s-error s-changed s-numpy">
+              <nav class="nav" aria-label="Practice navigation">
+                <a
+                  class="btn"
+                  href="#course"
+                  aria-label="Back to the course: Python that runs unattended"
+                  ><span aria-hidden="true">←</span><span class="wide">Course</span></a
+                >
+                <p class="count">Task 1 of 4</p>
+                <div class="s s-first s-progress s-ran s-silent s-error s-changed s-numpy">
+                  <button class="btn btn-primary run" type="button" data-go="#ran">Run</button>
+                </div>
+                <div class="s s-loading">
+                  <button class="btn run" type="button" aria-disabled="true">Run</button>
+                </div>
+                <p class="keyhint"><kbd>Ctrl</kbd> + <kbd>→</kbd> next task</p>
+                <a class="btn next" href="#" data-stub
+                  ><span>Next task<span class="wide">: with_retries</span></span
+                  ><span aria-hidden="true">→</span></a
+                >
+              </nav>
+            </div>
+            <div class="s s-unsupported">
+              <nav class="nav norun" aria-label="Practice navigation">
+                <a
+                  class="btn"
+                  href="#course"
+                  aria-label="Back to the course: Python that runs unattended"
+                  ><span aria-hidden="true">←</span><span class="wide">Course</span></a
+                >
+                <p class="count">Task 1 of 4</p>
+                <p class="keyhint"><kbd>Ctrl</kbd> + <kbd>→</kbd> next task</p>
+                <a class="btn btn-primary next" href="#" data-stub
+                  ><span>Next task<span class="wide">: with_retries</span></span
+                  ><span aria-hidden="true">→</span></a
+                >
+              </nav>
+            </div>
+            <!-- The last task: Next leads back to the course -->
+            <div class="s s-last">
+              <nav class="nav" aria-label="Practice navigation">
+                <a class="btn" href="#" data-stub aria-label="Previous task: stats in one pass"
+                  ><span aria-hidden="true">←</span><span class="wide">Previous task</span></a
+                >
+                <p class="count">Task 4 of 4</p>
+                <button class="btn btn-primary run" type="button" data-go="#ran">Run</button>
+                <p class="keyhint"><kbd>Ctrl</kbd> + <kbd>→</kbd> back to the course</p>
+                <a class="btn next" href="#course"
+                  ><span>Back to course</span><span aria-hidden="true">→</span></a
+                >
+              </nav>
+            </div>
+            <div class="s s-torch">
+              <nav class="nav norun" aria-label="Practice navigation">
+                <a
+                  class="btn"
+                  href="#"
+                  data-stub
+                  aria-label="Previous task: Causal averaging weights without torch.tril"
+                  ><span aria-hidden="true">←</span><span class="wide">Previous task</span></a
+                >
+                <p class="count">Task 4 of 4</p>
+                <p class="keyhint"><kbd>Ctrl</kbd> + <kbd>→</kbd> back to the course</p>
+                <a class="btn btn-primary next" href="#course"
+                  ><span>Back to course</span><span aria-hidden="true">→</span></a
+                >
+              </nav>
+            </div>
+          </footer>
+        </div>
+
+        <!-- ===== Course page: states 12 to 14 ===== -->
+        <div class="s s-course s-locked s-none">
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main">
+              <a href="prototype-path.html">Path</a>
+              <a href="#course" aria-current="page">Course</a>
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+          <main class="cmain">
+            <section>
+              <div class="s s-course s-none">
+                <p class="eyebrow">Course 1 · 12 hours</p>
+                <h1>Python that runs unattended</h1>
+                <p class="lead">
+                  Move from scripts that work once to programs that run for hours. Everything this
+                  quarter is typed, tested, and logged.
+                </p>
+              </div>
+              <div class="s s-locked">
+                <p class="eyebrow">Course 2 · (hours as in its course file)</p>
+                <h1>Async, concurrency, profiling</h1>
+              </div>
+            </section>
+
+            <div class="s s-course s-none">
+              <section class="card" aria-label="Your progress in this course">
+                <p><strong>3 of 11 lessons done</strong></p>
+                <div class="bar" aria-hidden="true"><i></i></div>
+                <a class="btn btn-primary" href="#" data-stub style="align-self: flex-start"
+                  >Continue: Lesson 4 · Reading a huge file lazily</a
+                >
+              </section>
+            </div>
+            <div class="s s-locked">
+              <section class="card" aria-label="Course status">
+                <p class="chips">
+                  <span class="chip">Locked</span><span class="chip">Test out available</span>
+                </p>
+                <p>
+                  This course opens once you pass the quiz of “<a class="uline" href="#course"
+                    >Python that runs unattended</a
+                  >”.
+                </p>
+              </section>
+            </div>
+
+            <section aria-labelledby="l-h">
+              <h2 id="l-h">Lessons</h2>
+              <p class="elided">The lesson list, as built (K1). Left out of this prototype.</p>
+            </section>
+            <section aria-labelledby="p-h">
+              <h2 id="p-h">Project</h2>
+              <p class="elided">The project section, as built (K1; J1 turns it into one step).</p>
+            </section>
+            <section aria-labelledby="q-h">
+              <h2 id="q-h">Quiz</h2>
+              <p class="elided">The quiz step, as built (K1; QZ2 makes it a link).</p>
+            </section>
+
+            <!-- NEW (X1): the practice section -->
+            <div class="s s-course">
+              <section class="new" aria-labelledby="pr-h">
+                <h2 id="pr-h">Practice</h2>
+                <p class="hint">
+                  Extra tasks for this course. They are not checked automatically and do not change
+                  your progress.
+                </p>
+                <ol class="rows">
+                  <li>
+                    <a class="row" href="#first"
+                      ><span class="mark" aria-hidden="true">1</span
+                      ><span class="t"><span class="sr">Task 1: </span>countdown + evens</span></a
+                    >
+                  </li>
+                  <li>
+                    <a class="row" href="#" data-stub
+                      ><span class="mark" aria-hidden="true">2</span
+                      ><span class="t"><span class="sr">Task 2: </span>with_retries</span></a
+                    >
+                  </li>
+                  <li>
+                    <a class="row" href="#" data-stub
+                      ><span class="mark" aria-hidden="true">3</span
+                      ><span class="t"><span class="sr">Task 3: </span>stats in one pass</span></a
+                    >
+                  </li>
+                  <li>
+                    <a class="row" href="#last"
+                      ><span class="mark" aria-hidden="true">4</span
+                      ><span class="t"><span class="sr">Task 4: </span>resume filter</span></a
+                    >
+                  </li>
+                </ol>
+              </section>
+            </div>
+            <div class="s s-locked">
+              <section class="new" aria-labelledby="pr-h2">
+                <h2 id="pr-h2">Practice</h2>
+                <p class="hint">Practice opens with the lessons.</p>
+              </section>
+            </div>
+            <div class="s s-none">
+              <p class="elided">
+                No "Practice" section: this course has no practice tasks. Its practice addresses,
+                and every practice address of a course the learner may not open, show the existing
+                not-found page.
+              </p>
+            </div>
+          </main>
+        </div>
+      </div>
+
+      <section class="notes" aria-labelledby="n1">
+        <h2 id="n1">At 320px</h2>
+        <ul>
+          <li>
+            One column: the task, then the editor, the console, and the bar at the bottom with
+            "Task 1 of 4" above three controls (a 44px back arrow, Run, Next task). Run and Next
+            task get about 114px each; both English labels fit on one line. A longer Russian or
+            Uzbek label wraps to two lines inside its button; the button grows, the page does not
+            scroll sideways.
+          </li>
+          <li>
+            The editor does not wrap lines (as built): a long line such as
+            <code>print(list(evens(countdown(10))))</code> scrolls inside the editor, never the
+            page. The console wraps every line.
+          </li>
+          <li>
+            The top bar holds the brand mark, Path, Course and Continue. T2b measured one line at
+            320px without Continue; H1 measures it again with Continue.
+          </li>
+        </ul>
+
+        <h2>Checklist: WCAG AA and SPEC 13 (as drawn)</h2>
+        <table>
+          <tr>
+            <th>Rule</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>Current lesson at most one click away</td>
+            <td>Met once H1 adds Continue to the top bar (drawn here); not met before H1.</td>
+          </tr>
+          <tr>
+            <td>Nothing needs more than one confirmation</td>
+            <td>Met: Run, Show my earlier code, Next task: one click each, no prompt.</td>
+          </tr>
+          <tr>
+            <td>No modal on page load</td>
+            <td>Met: no dialog anywhere.</td>
+          </tr>
+          <tr>
+            <td>Ctrl+Enter runs; Ctrl+Right goes on</td>
+            <td>
+              Ctrl+Enter runs (hint beside Run). Ctrl+Right to the next task, outside the editor,
+              is proposed, not decided: an open question in the note.
+            </td>
+          </tr>
+          <tr>
+            <td>Phone: text above, editor below, Run fixed at the bottom</td>
+            <td>Met in states 1 to 9. States 10 and 11 have no Run (it could only fail).</td>
+          </tr>
+          <tr>
+            <td>One primary button; never a dead end</td>
+            <td>
+              One filled control in every state: Run (1 to 9), the way on where Run is withdrawn
+              (10, 11), Continue on the course page (12). The last task leads back to the course.
+            </td>
+          </tr>
+          <tr>
+            <td>Progress in the learner's terms, never points</td>
+            <td>"Task 1 of 4" only. Practice gives no points, no score and no completion mark.</td>
+          </tr>
+          <tr>
+            <td>What not to build (timers, scarcity, login badges, leaderboards)</td>
+            <td>None drawn.</td>
+          </tr>
+          <tr>
+            <td>Contrast (WCAG 1.4.3, 1.4.11)</td>
+            <td>
+              No new colour pairing. Pairs used, with the ratios computed in README.md: foreground
+              on background 19.79; subtle-foreground on muted 6.82 and on background 7.44;
+              muted-foreground on background 4.73 (back link, eyebrow, count; never on muted);
+              console colours 6.91 to 17.16; danger on danger-soft 5.86 and on background 6.62;
+              primary-foreground on primary 17.16; success on background 7.04; border-strong as a
+              control's edge 4.73 on background and 4.34 on muted.
+            </td>
+          </tr>
+          <tr>
+            <td>Targets and text</td>
+            <td>
+              Every control at least 44px tall and wide; nothing under 14px; editor text 16px; task
+              text capped at 66 characters a line.
+            </td>
+          </tr>
+          <tr>
+            <td>State not by colour alone</td>
+            <td>Errors start with ✗ and say "error"; notices are sentences.</td>
+          </tr>
+          <tr>
+            <td>Learner code runs only in the browser</td>
+            <td>
+              Yes. The server receives the code only to save it (the practice code route), and
+              nothing about a run.
+            </td>
+          </tr>
+        </table>
+
+        <h2>Not checked</h2>
+        <p>
+          The designer cannot render pages. Layout, overflow at 320px, wrapping of Russian and Uzbek
+          labels, the bar's height, contrast on a real screen, screen-reader output and keyboard
+          order are unverified here; the implementer renders and measures them.
+        </p>
+      </section>
+    </div>
+
+    <script>
+      /* Prototype only. data-stub links lead to pages that are not prototyped. Run moves to
+         "loading" on a first visit, then to "ran"; Ctrl+Enter presses the visible Run. */
+      document.addEventListener("click", function (e) {
+        var el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+        if (!el) return;
+        if (el.closest("[data-stub]")) return e.preventDefault();
+        var go = el.closest("[data-go]");
+        if (!go || go.getAttribute("aria-disabled") === "true") return;
+        if (!location.hash || location.hash === "#first") {
+          location.hash = "#loading";
+          setTimeout(function () {
+            location.hash = go.dataset.go;
+          }, 1200);
+        } else {
+          location.hash = go.dataset.go;
+        }
+      });
+      document.addEventListener("keydown", function (e) {
+        if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
+        var all = document.querySelectorAll("[data-go]");
+        for (var i = 0; i < all.length; i++) {
+          if (all[i].getClientRects().length) {
+            e.preventDefault();
+            return all[i].click();
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: landing page behind landing-exercise (DS7, awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Every colour is a token from tokens.md. */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* tokens.md section 2 */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --danger: oklch(0.5 0.19 27);
+        --danger-soft: oklch(0.96 0.02 27);
+        --console: oklch(0.205 0 0);
+        --console-foreground: oklch(0.985 0 0);
+        --console-ok: oklch(0.8 0.15 150);
+        --console-bad: oklch(0.8 0.11 27);
+        --console-dim: oklch(0.708 0 0);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 1rem;
+        line-height: 1.55;
+        overflow-wrap: break-word;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol,
+      ul,
+      pre {
+        margin: 0;
+      }
+      a {
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      code,
+      kbd,
+      pre {
+        font-family: var(--font-mono);
+      }
+      code {
+        font-size: 0.875em;
+        background: var(--muted);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      kbd {
+        font-size: 0.875rem;
+        border: 1px solid var(--border-strong);
+        border-radius: 4px;
+        padding: 1px 5px;
+        background: var(--background);
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .anchor {
+        position: fixed;
+        top: 0;
+        left: 0;
+      }
+
+      /* ---------- prototype harness (not part of the design) ---------- */
+      .proto {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 16px;
+        background: var(--muted);
+        border-bottom: 1px dashed var(--border-strong);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .proto nav,
+      .proto .widths {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 4px;
+      }
+      .proto a,
+      .proto label {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 6px;
+        color: var(--foreground);
+        cursor: pointer;
+        text-decoration: underline;
+      }
+      #w-desk:checked ~ .proto label[for="w-desk"],
+      #w-360:checked ~ .proto label[for="w-360"],
+      #w-320:checked ~ .proto label[for="w-320"] {
+        font-weight: 700;
+        text-decoration: none;
+      }
+      #w-desk:focus-visible ~ .proto label[for="w-desk"],
+      #w-360:focus-visible ~ .proto label[for="w-360"],
+      #w-320:focus-visible ~ .proto label[for="w-320"] {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      .stage {
+        padding: 16px;
+        background: var(--muted);
+      }
+      .label {
+        max-width: 1000px;
+        margin: 0 auto 12px;
+        padding: 8px 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .label strong {
+        color: var(--foreground);
+      }
+      .frame {
+        container-type: inline-size;
+        width: 100%;
+        max-width: 100%;
+        margin: 0 auto;
+        background: var(--background);
+        border: 1px solid var(--border-strong);
+      }
+      #w-360:checked ~ .stage .frame {
+        width: 360px;
+      }
+      #w-320:checked ~ .stage .frame {
+        width: 320px;
+      }
+      .notes {
+        max-width: 1000px;
+        margin: 24px auto 0;
+        padding: 16px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        font-size: 0.875rem;
+      }
+      .notes h2 {
+        font-size: 1rem;
+        margin: 16px 0 6px;
+      }
+      .notes h2:first-child {
+        margin-top: 0;
+      }
+      .notes ul {
+        padding-left: 20px;
+      }
+      .notes li {
+        margin: 3px 0;
+      }
+      .notes table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      .notes th,
+      .notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: 4px 6px;
+        border-top: 1px solid var(--border);
+      }
+      /* Placeholder copy: the growth writer replaces it (SPEC 15, landing-copy). */
+      .ph {
+        outline: 1px dashed var(--border-strong);
+        outline-offset: 3px;
+      }
+      .ph-tag {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border: 1px dashed var(--border-strong);
+        border-radius: 4px;
+        font-size: 0.875rem;
+        font-weight: 400;
+        letter-spacing: 0;
+        color: var(--subtle-foreground);
+        vertical-align: middle;
+      }
+
+      /* ---------- states ---------- */
+      .s {
+        display: none;
+      }
+      body:not(:has(.anchor:target)) .s-before,
+      #before:target ~ .stage .s-before,
+      #loading:target ~ .stage .s-loading,
+      #fail:target ~ .stage .s-fail,
+      #pass:target ~ .stage .s-pass,
+      #loadfail:target ~ .stage .s-loadfail,
+      #unsupported:target ~ .stage .s-unsupported,
+      #after:target ~ .stage .s-after,
+      #signedin:target ~ .stage .s-signedin {
+        display: contents;
+      }
+
+      /* ---------- the design ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 8px 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font: inherit;
+        font-size: 0.9375rem;
+        line-height: 1.3;
+        font-weight: 500;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .btn-primary:hover {
+        background: var(--primary);
+        text-decoration: underline;
+      }
+      /* Run after a pass: the lesson's 2px outline (decision 0011 Q2) */
+      .btn-run2 {
+        border: 2px solid var(--foreground);
+        font-weight: 600;
+      }
+      .btn[aria-disabled="true"] {
+        background: var(--background);
+        color: var(--muted-foreground);
+        border-color: var(--border-strong);
+        cursor: default;
+        text-decoration: none;
+      }
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        min-height: 56px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar a {
+        text-decoration: none;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 44px;
+        min-height: 44px;
+        font-weight: 600;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .topbar nav {
+        margin-left: auto;
+        display: flex;
+        gap: 0 12px;
+        font-size: 0.9375rem;
+      }
+      .topbar nav a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 4px;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .hero {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 100%;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 24px 16px 0;
+      }
+      h1 {
+        max-width: 30ch;
+        font-size: 1.5rem;
+        line-height: 1.25;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        max-width: 66ch;
+        color: var(--subtle-foreground);
+      }
+      .panes {
+        display: grid;
+        gap: 32px;
+        width: 100%;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 24px 16px;
+      }
+      .left {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      h2.pt {
+        font-size: 1rem;
+        font-weight: 700;
+      }
+      .left ol {
+        padding-left: 22px;
+        max-width: 66ch;
+      }
+      .left li + li {
+        margin-top: 6px;
+      }
+      .work {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+        margin: 0 -16px;
+        padding: 24px 16px;
+        background: var(--muted);
+      }
+      .editor {
+        display: block;
+        width: 100%;
+        min-height: 176px;
+        padding: 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-mono);
+        font-size: 1rem;
+        line-height: 1.5;
+        tab-size: 4;
+        white-space: pre;
+        overflow: auto;
+        resize: none;
+      }
+      .hint {
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      @media (hover: none) and (pointer: coarse) {
+        .keys {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+      }
+      .runrow {
+        display: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      .runrow .btn {
+        padding: 8px 24px;
+      }
+      .console {
+        min-height: 96px;
+        padding: 12px 14px;
+        border-radius: var(--radius);
+        background: var(--console);
+        color: var(--console-foreground);
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
+        line-height: 1.55;
+      }
+      .console .line {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .console .in {
+        padding-left: 2ch;
+      }
+      .console .kv {
+        display: flex;
+        gap: 1ch;
+        padding-left: 2ch;
+      }
+      .console .k {
+        flex: none;
+        width: 8ch;
+        color: var(--console-dim);
+      }
+      .console .ok {
+        color: var(--console-ok);
+      }
+      .console .bad {
+        color: var(--console-bad);
+      }
+      .console .dim {
+        color: var(--console-dim);
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 14px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+      }
+      .card.pass {
+        border-color: var(--success);
+        background: var(--success-soft);
+      }
+      .card.pass .verdict {
+        color: var(--success);
+        font-size: 1rem;
+        font-weight: 700;
+      }
+      .notice {
+        padding: 12px 14px;
+        border: 1px solid var(--danger);
+        border-radius: var(--radius);
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+      .who {
+        width: 100%;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 8px 16px 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .who h2 {
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+      .who ul {
+        padding-left: 20px;
+        max-width: 66ch;
+      }
+      .who li + li {
+        margin-top: 6px;
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 16px;
+        padding: 8px 16px;
+        border-top: 1px solid var(--border);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .foot nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 4px;
+      }
+      .foot a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 8px;
+        color: var(--foreground);
+      }
+      .bottom {
+        position: sticky; /* fixed on the built page; sticky keeps it inside this frame */
+        bottom: 0;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 16px;
+        border-top: 1px solid var(--border);
+        background: var(--background);
+      }
+      .barv {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .barv.bad {
+        color: var(--danger);
+      }
+      .barv.ok {
+        color: var(--success);
+      }
+      .bar2 {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+      .bar2.two {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+      }
+      .elided {
+        padding: 8px 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .mini {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
+        max-width: 28rem;
+        margin: 0 auto;
+        padding: 24px 16px;
+      }
+      .mini h2 {
+        font-size: 1.5rem;
+        font-weight: 700;
+      }
+      .mini input {
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        font: inherit;
+      }
+      .step {
+        padding: 6px 16px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        border-top: 1px dashed var(--border-strong);
+        border-bottom: 1px dashed var(--border-strong);
+        background: var(--muted);
+        color: var(--subtle-foreground);
+      }
+
+      @container (min-width: 720px) {
+        h1 {
+          font-size: 1.75rem;
+          line-height: 1.2;
+        }
+      }
+      @container (min-width: 1024px) {
+        .panes {
+          grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+        }
+        .work {
+          margin: 0;
+          border-radius: var(--radius);
+        }
+        .editor {
+          min-height: 230px;
+        }
+        .runrow {
+          display: flex;
+        }
+        .bottom {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <input class="sr" type="radio" name="w" id="w-desk" checked />
+    <input class="sr" type="radio" name="w" id="w-360" />
+    <input class="sr" type="radio" name="w" id="w-320" />
+    <span class="anchor" id="before"></span><span class="anchor" id="loading"></span
+    ><span class="anchor" id="fail"></span><span class="anchor" id="pass"></span
+    ><span class="anchor" id="loadfail"></span><span class="anchor" id="unsupported"></span
+    ><span class="anchor" id="after"></span><span class="anchor" id="signedin"></span>
+
+    <header class="proto">
+      <p>
+        <strong
+          >Prototype: the landing page behind the <code>landing-exercise</code> flag (DS7, plan item
+          LD2).</strong
+        >
+        Drawn, not built; not approved until the owner says so; publishing it is a separate hard
+        stop. Dashed outlines mark <strong>placeholder copy</strong>, which the growth writer
+        replaces. The exercise is the SPEC's own example ("returns the even numbers") in the shape
+        of the test fixture's landing file; the real one (content item C2) has not been delivered.
+      </p>
+      <nav aria-label="States (not part of the design)">
+        <span>States:</span>
+        <a href="#before">1 Before Run</a>
+        <a href="#loading">2 Python loading</a>
+        <a href="#fail">3 A check fails</a>
+        <a href="#pass">4 Passed</a>
+        <a href="#loadfail">5 Python could not load</a>
+        <a href="#unsupported">6 Browser cannot run it</a>
+        <a href="#after">7 What follows a pass</a>
+        <a href="#signedin">8 Signed in, or flag off</a>
+      </nav>
+      <p class="widths">
+        <span>Width:</span>
+        <label for="w-desk">Desktop (this window)</label>
+        <label for="w-360">360px</label>
+        <label for="w-320">320px</label>
+      </p>
+    </header>
+
+    <div class="stage">
+      <div class="s s-before">
+        <p class="label">
+          <strong>1 · Before Run.</strong> The visitor lands on the exercise with the starter
+          already in the editor (SPEC 13: "coding within 10 seconds"). Run is the one filled
+          control. "Sign in" is a plain link for people who already have an account.
+        </p>
+      </div>
+      <div class="s s-loading">
+        <p class="label">
+          <strong>2 · Python loading.</strong> On a first visit the first Run downloads about 6 MB
+          (plan 4.7); the line counts seconds. When the download starts is an open question in the
+          note.
+        </p>
+      </div>
+      <div class="s s-fail">
+        <p class="label">
+          <strong>3 · A check fails</strong> (the untouched starter returns nothing). The lesson's
+          console exactly: the check, its message, expected and got, how many did not run. On a
+          phone the one-line verdict sits in the bar.
+        </p>
+      </div>
+      <div class="s s-pass">
+        <p class="label">
+          <strong>4 · Passed.</strong> As on a lesson after a pass (decision 0011 Q2): the way on
+          becomes the filled control and Run an outline. The way on is "Sign in to continue" (plan
+          7.8); Phase 3 changes it to the questionnaire.
+        </p>
+      </div>
+      <div class="s s-loadfail">
+        <p class="label">
+          <strong>5 · Python could not be loaded</strong> (network error or 60 seconds). The
+          lesson's sentence; Run stays the filled control and tries again.
+        </p>
+      </div>
+      <div class="s s-unsupported">
+        <p class="label">
+          <strong>6 · A browser that cannot run Python.</strong> A notice and no Run. No filled
+          control: offering sign-up to someone whose browser cannot run the lessons would lead them
+          to the same wall. "Sign in" stays in the top bar. Open question in the note.
+        </p>
+      </div>
+      <div class="s s-after">
+        <p class="label">
+          <strong>7 · What follows a pass, in Phase 2</strong> (plan 7.8): "Sign in to continue"
+          leads to the built sign-in page, then the check-email page, then a path page with no
+          enrolment. The visitor's code is not carried over.
+        </p>
+      </div>
+      <div class="s s-signedin">
+        <p class="label">
+          <strong>8 · Signed-in visitors, and the flag off.</strong> Neither sees this page.
+        </p>
+      </div>
+
+      <div class="frame">
+        <!-- ===== The landing page: states 1 to 6 ===== -->
+        <div class="s s-before s-loading s-fail s-pass s-loadfail s-unsupported">
+          <header class="topbar">
+            <a class="brand" href="#before" aria-label="Career Coach: home"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Account">
+              <a href="#after">Sign in</a>
+            </nav>
+          </header>
+
+          <main>
+            <div class="hero">
+              <h1 class="ph">
+                A personal path into AI engineering and data science.<span class="ph-tag"
+                  >placeholder</span
+                >
+              </h1>
+              <p class="lead ph">
+                Try a first exercise below. The code runs in your browser; you do not need an
+                account to press Run.
+              </p>
+            </div>
+
+            <div class="panes">
+              <section class="left" aria-labelledby="ex-h">
+                <h2 class="pt" id="ex-h">Keep the even numbers</h2>
+                <ol>
+                  <li>
+                    Write <code>evens(numbers)</code> that returns the even numbers, in order.
+                  </li>
+                  <li>Press Run.</li>
+                </ol>
+              </section>
+
+              <section class="work" aria-labelledby="code-h">
+                <h2 class="pt" id="code-h">Your code</h2>
+                <div class="s s-before s-loading s-fail s-loadfail s-unsupported">
+                  <textarea
+                    class="editor"
+                    rows="4"
+                    wrap="off"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    aria-labelledby="code-h"
+                    aria-describedby="keys-line privacy-line"
+                  >
+def evens(numbers):
+    ...</textarea
+                  >
+                </div>
+                <div class="s s-pass">
+                  <textarea
+                    class="editor"
+                    rows="4"
+                    wrap="off"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    aria-labelledby="code-h"
+                    aria-describedby="keys-line privacy-line"
+                  >
+def evens(numbers):
+    return [n for n in numbers if n % 2 == 0]</textarea
+                  >
+                </div>
+                <p class="hint keys" id="keys-line">
+                  <kbd>Tab</kbd> indents. <kbd>Esc</kbd> leaves the editor.
+                </p>
+                <p class="hint" id="privacy-line">
+                  Your code runs in this browser and is not sent to us.
+                </p>
+
+                <div class="s s-before s-fail s-loadfail">
+                  <div class="runrow">
+                    <button class="btn btn-primary" type="button" data-go="#fail">Run</button>
+                    <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs your code</span>
+                  </div>
+                </div>
+                <div class="s s-loading">
+                  <div class="runrow">
+                    <button class="btn" type="button" aria-disabled="true">Run</button>
+                    <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs your code</span>
+                  </div>
+                </div>
+                <div class="s s-pass">
+                  <div class="runrow">
+                    <button class="btn btn-run2" type="button" data-go="#pass">Run</button>
+                    <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs your code</span>
+                  </div>
+                </div>
+                <div class="s s-unsupported">
+                  <p class="notice" role="alert">
+                    This browser cannot run the exercise. Open the site in a current Chrome, Edge,
+                    Firefox or Safari.
+                  </p>
+                </div>
+                <noscript>
+                  <p class="hint">
+                    Run needs JavaScript, which is off in this browser: turn it on to check your
+                    code here.
+                  </p>
+                </noscript>
+
+                <h2 class="pt" id="console-h">Console</h2>
+                <div class="s s-before s-unsupported">
+                  <div class="console" role="log" aria-labelledby="console-h">
+                    <div class="line dim">Nothing has run yet. Press Run to check your code.</div>
+                  </div>
+                </div>
+                <div class="s s-loading">
+                  <div class="console" role="log" aria-labelledby="console-h">
+                    <div class="line dim">
+                      Loading Python… (the first time, about 6 MB is downloaded) 5 s
+                    </div>
+                  </div>
+                </div>
+                <div class="s s-fail">
+                  <div class="console" role="log" aria-labelledby="console-h">
+                    <div class="line bad">✗ Check 1 of 2 failed</div>
+                    <div class="line in" lang="en">
+                      assert evens([1, 2, 3, 4]) == [2, 4], 'evens([1, 2, 3, 4]) should be [2, 4]'
+                    </div>
+                    <div class="line in">evens([1, 2, 3, 4]) should be [2, 4]</div>
+                    <div class="line kv"><span class="k">expected</span><span>[2, 4]</span></div>
+                    <div class="line kv"><span class="k">got</span><span>None</span></div>
+                    <div class="line dim">Stopped at the first failing check; 1 not run</div>
+                  </div>
+                </div>
+                <div class="s s-pass">
+                  <div class="console" role="log" aria-labelledby="console-h">
+                    <div class="line ok">✓ 2 of 2 checks passed</div>
+                  </div>
+                </div>
+                <div class="s s-loadfail">
+                  <div class="console" role="log" aria-labelledby="console-h">
+                    <div class="line bad">
+                      Python could not be loaded. Check your connection and press Run again.
+                    </div>
+                  </div>
+                </div>
+
+                <!-- After a pass: the way on (plan 7.8) -->
+                <div class="s s-pass">
+                  <section class="card pass" aria-labelledby="pass-h" role="status">
+                    <h3 class="verdict" id="pass-h">✓ Your function works.</h3>
+                    <p class="ph">
+                      You wrote it and checked it here, in your browser. Every lesson works this
+                      way: a short explanation, then an exercise you check by pressing Run.
+                    </p>
+                    <a class="btn btn-primary" href="#after">Sign in to continue</a>
+                    <p class="hint">We will email you a link. No password needed.</p>
+                  </section>
+                </div>
+              </section>
+            </div>
+
+            <section class="who" aria-labelledby="who-h">
+              <h2 id="who-h" class="ph">
+                Who it is for<span class="ph-tag">placeholder, from SPEC section 1</span>
+              </h2>
+              <ul class="ph">
+                <li>
+                  People moving from a non-technical or adjacent job (analyst, marketing, finance,
+                  operations) with little or no Python.
+                </li>
+                <li>
+                  Developers and data analysts who write code daily and want to move into ML or AI
+                  engineering.
+                </li>
+                <li>People already in applied ML who want depth for research engineering.</li>
+              </ul>
+            </section>
+          </main>
+
+          <footer class="foot">
+            <nav aria-label="Language">
+              <a href="#" data-stub aria-current="true">English</a
+              ><a href="#" data-stub lang="ru">Русский</a
+              ><a href="#" data-stub lang="uz">O‘zbekcha</a>
+            </nav>
+            <span>Terms and privacy links: required before publishing (SPEC 9); not drawn.</span>
+          </footer>
+
+          <!-- Phone bar: sticky here (fixed when built). Hidden from 1024px. -->
+          <div class="bottom">
+            <div class="s s-fail">
+              <p class="barv bad" role="status">
+                ✗ Check 1 of 2 failed. Details are in the console.
+              </p>
+            </div>
+            <div class="s s-pass">
+              <p class="barv ok" role="status">✓ 2 of 2 checks passed.</p>
+            </div>
+            <div class="s s-before s-fail s-loadfail">
+              <div class="bar2">
+                <button class="btn btn-primary" type="button" data-go="#fail">Run</button>
+              </div>
+            </div>
+            <div class="s s-loading">
+              <div class="bar2">
+                <button class="btn" type="button" aria-disabled="true">Run</button>
+              </div>
+            </div>
+            <div class="s s-pass">
+              <div class="bar2 two">
+                <button class="btn btn-run2" type="button" data-go="#pass">Run</button>
+                <a class="btn btn-primary" href="#after">Sign in to continue</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== 7: what follows a pass, in Phase 2 ===== -->
+        <div class="s s-after">
+          <p class="step">Step 1 of 3 · the sign-in page, as built (unchanged)</p>
+          <header class="topbar">
+            <a class="brand" href="#before" aria-label="Career Coach: home"
+              ><i></i><span>Career Coach</span></a
+            >
+          </header>
+          <div class="mini">
+            <h2>Sign in</h2>
+            <p class="hint">We will email you a link. No password needed.</p>
+            <label for="em">Email</label>
+            <input id="em" type="email" placeholder="you@example.com" />
+            <a class="btn btn-primary" href="#" data-stub>Email me a sign-in link</a>
+            <p class="hint" style="text-align: center">or</p>
+            <a class="btn" href="#" data-stub>Continue with Google</a>
+          </div>
+          <p class="step">Step 2 of 3 · "Check your email", as built (unchanged)</p>
+          <div class="mini">
+            <p class="elided">
+              "Check your email. We sent you a sign-in link. It works once and expires in 24 hours."
+            </p>
+          </div>
+          <p class="step">Step 3 of 3 · the path page with no enrolment, as built (T2b)</p>
+          <div class="mini">
+            <h2>Your path</h2>
+            <p>Your path is made from a short questionnaire, which is not open yet.</p>
+            <p class="elided">
+              That is the end of the way in Phase 2: there is no questionnaire, and a new account
+              has no enrolment (plan 7.8). In Phase 3 "Sign in to continue" becomes the entry to the
+              questionnaire and the path preview with "Save my path" (decision 0011 Q18), and this
+              dead end goes. This is why publishing should wait for Phase 3 (question in the note).
+            </p>
+          </div>
+        </div>
+
+        <!-- ===== 8: signed in, or the flag off ===== -->
+        <div class="s s-signedin">
+          <div class="mini" style="max-width: 40rem">
+            <p class="elided">
+              <strong>Signed in:</strong> <code>/</code> never shows the landing page. It redirects
+              to the learner's resume target, the lesson they left (plan 7.0, item H1).
+            </p>
+            <p class="elided">
+              <strong>Flag off</strong> (the main server, and production until the owner publishes):
+              a signed-out <code>/</code> shows the sign-in page, as today.
+            </p>
+            <p class="elided">
+              <strong>Flag on but no landing file</strong> (content rule L1 is a warning until
+              publishing): the reader returns nothing, and the page must not error. Recommended:
+              show the sign-in page, as with the flag off.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <section class="notes" aria-labelledby="n1">
+        <h2 id="n1">At 320px</h2>
+        <ul>
+          <li>
+            Order from the top: the top bar (brand mark and name, Sign in), the headline, one
+            sentence, the exercise's title and two instructions, the editor, the console, the "Who
+            it is for" lines, the footer; the bar with Run is fixed at the bottom (sticky in this
+            file).
+          </li>
+          <li>
+            After a pass the bar holds Run (outline) and "Sign in to continue" (filled) side by
+            side, about 105px and 167px wide at 320px; the longer label may wrap to two lines inside
+            its button. The verdict line above them is one line in English.
+          </li>
+          <li>
+            The failing check's statement is long (78 characters); it wraps inside the console. The
+            editor's lines do not wrap and scroll inside the editor; the page never scrolls
+            sideways.
+          </li>
+        </ul>
+
+        <h2>Checklist: WCAG AA and SPEC 13 (as drawn)</h2>
+        <table>
+          <tr>
+            <th>Rule</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>A runnable exercise before any sign-up; coding within 10 seconds</td>
+            <td>
+              Met by layout: the editor is on the first screen with the starter in it. The 10
+              seconds and the first verdict depend on the download (plan 8: checked on the fixture
+              server at the "4G" profile).
+            </td>
+          </tr>
+          <tr>
+            <td>Current lesson one click away</td>
+            <td>Not applicable to a visitor; a signed-in visitor is sent to it directly.</td>
+          </tr>
+          <tr>
+            <td>Nothing needs more than one confirmation; no modal on load</td>
+            <td>
+              Met: no dialog, no cookie wall drawn (cookie consent is Phase 6 and must not be a
+              modal on load).
+            </td>
+          </tr>
+          <tr>
+            <td>Ctrl+Enter runs</td>
+            <td>Yes, hint beside Run. Esc leaves the editor.</td>
+          </tr>
+          <tr>
+            <td>Phone: text above, editor below, Run fixed at the bottom</td>
+            <td>Met.</td>
+          </tr>
+          <tr>
+            <td>One primary button; never a dead end</td>
+            <td>
+              One filled control: Run, then "Sign in to continue". In Phase 2 the way after sign-in
+              ends on an empty path page (state 7): a dead end that only Phase 3 removes.
+            </td>
+          </tr>
+          <tr>
+            <td>No job, salary or outcome promise</td>
+            <td>
+              None. The persona lines use SPEC section 1's starting points only, not its goals
+              (which name a first job and a time span).
+            </td>
+          </tr>
+          <tr>
+            <td>What not to build</td>
+            <td>
+              No countdown, no "only N spots", no testimonials, no numbers of learners, no badges.
+            </td>
+          </tr>
+          <tr>
+            <td>Contrast</td>
+            <td>
+              No new colour pairing: foreground on background 19.79; subtle-foreground on background
+              7.44 and on muted 6.82; console colours 6.91 to 17.16; success on success-soft 6.16
+              and foreground on success-soft 17.34; danger on danger-soft 5.86; primary-foreground
+              on primary 17.16.
+            </td>
+          </tr>
+          <tr>
+            <td>Language</td>
+            <td>
+              Python's statement in the console carries <code>lang="en"</code>; the language links
+              carry their own <code>lang</code>. Uzbek falls back to English for the exercise (plan
+              7.8) and needs the fallback notice.
+            </td>
+          </tr>
+          <tr>
+            <td>Learner code runs only in the browser</td>
+            <td>Yes: nothing is sent, nothing is stored for a visitor (plan 7.8, LD2 conditions).</td>
+          </tr>
+        </table>
+
+        <h2>Not checked</h2>
+        <p>
+          The designer cannot render pages. The first-screen layout on a real phone (whether the
+          editor is visible without scrolling), the bar's height, wrapping in Russian and Uzbek,
+          contrast on a real screen, screen-reader output and the time to a first verdict are
+          unverified here.
+        </p>
+      </section>
+    </div>
+
+    <script>
+      /* Prototype only. data-stub links lead to pages that are not prototyped. Run: before -> loading
+         -> fail; from fail -> pass. Ctrl+Enter presses the visible Run. */
+      document.addEventListener("click", function (e) {
+        var el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+        if (!el) return;
+        if (el.closest("[data-stub]")) return e.preventDefault();
+        var go = el.closest("[data-go]");
+        if (!go || go.getAttribute("aria-disabled") === "true") return;
+        var h = location.hash;
+        if (!h || h === "#before" || h === "#loadfail") {
+          location.hash = "#loading";
+          setTimeout(function () {
+            location.hash = "#fail";
+          }, 1200);
+        } else {
+          location.hash = "#pass";
+        }
+      });
+      document.addEventListener("keydown", function (e) {
+        if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
+        var all = document.querySelectorAll("[data-go]");
+        for (var i = 0; i < all.length; i++) {
+          if (all[i].getClientRects().length) {
+            e.preventDefault();
+            return all[i].click();
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

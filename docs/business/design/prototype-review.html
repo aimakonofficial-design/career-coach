@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: review page and its top-bar entry (DS6, awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Every colour is a token from tokens.md. */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* tokens.md section 2 */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --danger: oklch(0.5 0.19 27);
+        --danger-soft: oklch(0.96 0.02 27);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 1rem;
+        line-height: 1.55;
+        overflow-wrap: break-word;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol,
+      ul,
+      pre,
+      fieldset,
+      legend {
+        margin: 0;
+        padding: 0;
+      }
+      fieldset {
+        border: 0;
+        min-width: 0;
+      }
+      a {
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      code,
+      pre {
+        font-family: var(--font-mono);
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .anchor {
+        position: fixed;
+        top: 0;
+        left: 0;
+      }
+
+      /* ---------- prototype harness (not part of the design) ---------- */
+      .proto {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 16px;
+        background: var(--muted);
+        border-bottom: 1px dashed var(--border-strong);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .proto nav,
+      .proto .widths {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 4px;
+      }
+      .proto a,
+      .proto label {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 6px;
+        color: var(--foreground);
+        cursor: pointer;
+        text-decoration: underline;
+      }
+      #w-desk:checked ~ .proto label[for="w-desk"],
+      #w-360:checked ~ .proto label[for="w-360"],
+      #w-320:checked ~ .proto label[for="w-320"] {
+        font-weight: 700;
+        text-decoration: none;
+      }
+      #w-desk:focus-visible ~ .proto label[for="w-desk"],
+      #w-360:focus-visible ~ .proto label[for="w-360"],
+      #w-320:focus-visible ~ .proto label[for="w-320"] {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+      .stage {
+        padding: 16px;
+        background: var(--muted);
+      }
+      .label {
+        max-width: 1000px;
+        margin: 0 auto 12px;
+        padding: 8px 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .label strong {
+        color: var(--foreground);
+      }
+      .frame {
+        container-type: inline-size;
+        width: 100%;
+        max-width: 100%;
+        margin: 0 auto;
+        background: var(--background);
+        border: 1px solid var(--border-strong);
+      }
+      #w-360:checked ~ .stage .frame {
+        width: 360px;
+      }
+      #w-320:checked ~ .stage .frame {
+        width: 320px;
+      }
+      .notes {
+        max-width: 1000px;
+        margin: 24px auto 0;
+        padding: 16px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        font-size: 0.875rem;
+      }
+      .notes h2 {
+        font-size: 1rem;
+        margin: 16px 0 6px;
+      }
+      .notes h2:first-child {
+        margin-top: 0;
+      }
+      .notes ul {
+        padding-left: 20px;
+      }
+      .notes li {
+        margin: 3px 0;
+      }
+      .notes table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      .notes th,
+      .notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: 4px 6px;
+        border-top: 1px solid var(--border);
+      }
+      .caption {
+        padding: 8px 16px 0;
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+        border-top: 1px dashed var(--border-strong);
+      }
+
+      /* ---------- states ---------- */
+      .s {
+        display: none;
+      }
+      body:not(:has(.anchor:target)) .s-choice,
+      #choice:target ~ .stage .s-choice,
+      #right:target ~ .stage .s-right,
+      #output:target ~ .stage .s-output,
+      #wrong:target ~ .stage .s-wrong,
+      #unanswered:target ~ .stage .s-unanswered,
+      #done:target ~ .stage .s-done,
+      #empty:target ~ .stage .s-empty,
+      #today:target ~ .stage .s-today,
+      #limit:target ~ .stage .s-limit,
+      #gone:target ~ .stage .s-gone,
+      #failed:target ~ .stage .s-failed,
+      #bar:target ~ .stage .s-bar {
+        display: contents;
+      }
+
+      /* ---------- the design ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 8px 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font: inherit;
+        font-size: 0.9375rem;
+        line-height: 1.3;
+        font-weight: 500;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .btn-primary:hover {
+        background: var(--primary);
+        text-decoration: underline;
+      }
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        min-height: 56px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar a {
+        text-decoration: none;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 44px;
+        min-height: 44px;
+        font-weight: 600;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .brand span {
+        display: none;
+      }
+      .topbar nav {
+        margin-left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+        font-size: 0.9375rem;
+      }
+      .topbar nav a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 4px;
+      }
+      .topbar nav a:hover {
+        text-decoration: underline;
+      }
+      .topbar nav a[aria-current] {
+        font-weight: 600;
+      }
+      /* Option B and C only: the number of questions left today, as text in a neutral outline.
+         No red dot, no "new" badge (SPEC 13). */
+      .n {
+        display: inline-grid;
+        place-items: center;
+        min-width: 1.5rem;
+        padding: 0 6px;
+        border: 1px solid var(--border-strong);
+        border-radius: 999px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        width: 100%;
+        max-width: 48rem;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.25;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        max-width: 66ch;
+        color: var(--subtle-foreground);
+      }
+      .where {
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+      }
+      .count {
+        font-weight: 600;
+      }
+      legend,
+      .q {
+        font-size: 1.125rem;
+        font-weight: 600;
+        line-height: 1.4;
+        max-width: 66ch;
+      }
+      legend {
+        margin-bottom: 12px;
+      }
+      .opts {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .opt {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr);
+        gap: 4px 12px;
+        align-items: start;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        cursor: pointer;
+      }
+      .opt input {
+        width: 20px;
+        height: 20px;
+        margin: 2px 0 0;
+        accent-color: var(--foreground);
+      }
+      .opt:has(input:checked) {
+        border: 2px solid var(--foreground);
+        padding: 9px 11px;
+      }
+      .opt .why {
+        grid-column: 2;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .opt.right {
+        border: 2px solid var(--success);
+        padding: 9px 11px;
+        background: var(--success-soft);
+      }
+      .opt.right .why {
+        color: var(--success);
+      }
+      .opt.locked {
+        cursor: default;
+      }
+      .code {
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--muted);
+        font-size: 0.875rem;
+        line-height: 1.55;
+        tab-size: 4;
+        overflow-x: auto;
+        white-space: pre;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .field label {
+        font-weight: 600;
+      }
+      .hint {
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      textarea.answer {
+        width: 100%;
+        min-height: 120px;
+        padding: 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-mono);
+        font-size: 1rem; /* 16px: no zoom on focus on iOS */
+        line-height: 1.5;
+        resize: vertical;
+      }
+      textarea.answer[aria-invalid="true"],
+      .opts[aria-invalid="true"] .opt {
+        border-color: var(--danger);
+      }
+      .err {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--danger);
+      }
+      .result {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px 14px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+      }
+      .result.ok {
+        border-color: var(--success);
+        background: var(--success-soft);
+      }
+      .result.bad {
+        border-color: var(--danger);
+        background: var(--danger-soft);
+      }
+      .verdict {
+        font-weight: 700;
+      }
+      .ok .verdict {
+        color: var(--success);
+      }
+      .bad .verdict {
+        color: var(--danger);
+      }
+      .result p {
+        max-width: 66ch;
+      }
+      .result .code {
+        background: var(--background);
+      }
+      .notice {
+        padding: 12px 14px;
+        border: 1px solid var(--danger);
+        border-radius: var(--radius);
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+      .actions .btn {
+        width: 100%;
+      }
+      .elided {
+        padding: 8px 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      @container (min-width: 720px) {
+        .brand span {
+          display: inline;
+        }
+        h1 {
+          font-size: 1.75rem;
+          line-height: 1.2;
+        }
+        .actions .btn {
+          width: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <input class="sr" type="radio" name="w" id="w-desk" checked />
+    <input class="sr" type="radio" name="w" id="w-360" />
+    <input class="sr" type="radio" name="w" id="w-320" />
+    <span class="anchor" id="choice"></span><span class="anchor" id="right"></span
+    ><span class="anchor" id="output"></span><span class="anchor" id="wrong"></span
+    ><span class="anchor" id="unanswered"></span><span class="anchor" id="done"></span
+    ><span class="anchor" id="empty"></span><span class="anchor" id="today"></span
+    ><span class="anchor" id="limit"></span><span class="anchor" id="gone"></span
+    ><span class="anchor" id="failed"></span><span class="anchor" id="bar"></span>
+
+    <header class="proto">
+      <p>
+        <strong>Prototype: the review page and its entry in the top bar (DS6, plan item V2).</strong>
+        Drawn, not built; not approved until the owner says so. The questions are Course 1's real
+        quiz items 1 and 7. Pick a state and a width; both work without JavaScript.
+      </p>
+      <nav aria-label="States (not part of the design)">
+        <span>States:</span>
+        <a href="#choice">1 A question (choice)</a>
+        <a href="#right">2 Answered right</a>
+        <a href="#output">3 A question (what it prints)</a>
+        <a href="#wrong">4 Answered wrong</a>
+        <a href="#unanswered">5 Checked with no answer</a>
+        <a href="#done">6 Done for today</a>
+        <a href="#empty">7 Nothing yet (no quiz passed)</a>
+        <a href="#today">8 Nothing due today</a>
+        <a href="#limit">9 Today's five already done</a>
+        <a href="#gone">10 Question no longer waiting</a>
+        <a href="#failed">11 Answer may not be saved</a>
+        <a href="#bar">12 The top-bar entry, with and without items</a>
+      </nav>
+      <p class="widths">
+        <span>Width:</span>
+        <label for="w-desk">Desktop (this window)</label>
+        <label for="w-360">360px</label>
+        <label for="w-320">320px</label>
+      </p>
+    </header>
+
+    <div class="stage">
+      <div class="s s-choice">
+        <p class="label">
+          <strong>1 · A multiple-choice question.</strong> One question at a time (plan 7.0). "Check
+          answer" is the one filled control. The course it comes from is named so the learner knows
+          where it is from.
+        </p>
+      </div>
+      <div class="s s-right">
+        <p class="label">
+          <strong>2 · Answered right</strong> (the requested "re-checked and passed"). The answer,
+          the explanation, and "Next question" as the one filled control. Choices are locked.
+        </p>
+      </div>
+      <div class="s s-output">
+        <p class="label">
+          <strong>3 · A "what does this code print" question.</strong> Graded with the quiz's own
+          rules (plan 7.3): each line trimmed, runs of spaces made one.
+        </p>
+      </div>
+      <div class="s s-wrong">
+        <p class="label">
+          <strong>4 · Answered wrong</strong> (the requested "still fails"). The right output is
+          shown (plan V1: shown whether right or wrong, since the quiz pass already showed it). No
+          guilt, no score; it says when the question comes back (SM-2: a wrong answer returns after
+          one day).
+        </p>
+      </div>
+      <div class="s s-unanswered">
+        <p class="label">
+          <strong>5 · "Check answer" with nothing chosen.</strong> Refused in the browser, the focus
+          goes to the choices, one line says what to do. Nothing is sent.
+        </p>
+      </div>
+      <div class="s s-done">
+        <p class="label">
+          <strong>6 · Done for today.</strong> The way on is Continue to the resume target, named by
+          where it leads (SPEC 13: "finishing it shows the next lesson one click away").
+        </p>
+      </div>
+      <div class="s s-empty">
+        <p class="label">
+          <strong>7 · Nothing to review yet:</strong> the learner has passed no quiz, so nothing is
+          queued (plan N8: questions enter the queue when the quiz is passed).
+        </p>
+      </div>
+      <div class="s s-today">
+        <p class="label">
+          <strong>8 · Nothing due today:</strong> questions are queued, none is due.
+        </p>
+      </div>
+      <div class="s s-limit">
+        <p class="label">
+          <strong>9 · Today's five are done.</strong> The learner opens the page again on the same
+          day. "Today" is the UTC day (plan N9); the time is shown in the device's time zone (sample:
+          UTC+5).
+        </p>
+      </div>
+      <div class="s s-gone">
+        <p class="label">
+          <strong>10 · The question is no longer waiting</strong> (the action answered "not found":
+          answered already in another tab, or the question changed since the quiz was passed and was
+          removed, decision 0012).
+        </p>
+      </div>
+      <div class="s s-failed">
+        <p class="label">
+          <strong>11 · The answer may not have been saved.</strong> Plan V1: if the work after
+          storing an answer fails, the action answers "failed" although the answer was stored, and a
+          retry gets "not found". So the page must not say "not saved" for certain.
+        </p>
+      </div>
+      <div class="s s-bar">
+        <p class="label">
+          <strong>12 · The entry in the top bar.</strong> Three options, each with and without
+          questions waiting. Option A is recommended. Shown at the width chosen above: at 360px and
+          320px the bar wraps to two lines.
+        </p>
+      </div>
+
+      <div class="frame">
+        <!-- ===== The review page: states 1 to 11 ===== -->
+        <div
+          class="s s-choice s-right s-output s-wrong s-unanswered s-done s-empty s-today s-limit s-gone s-failed"
+        >
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main">
+              <a href="prototype-path.html">Path</a>
+              <a href="#choice" aria-current="page">Review</a>
+              <!-- H1 adds Continue: a plain link to /continue -->
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+
+          <main>
+            <div>
+              <h1>Review</h1>
+              <p class="lead">
+                Questions from quizzes you have passed come back here, so you keep what you learned.
+                At most 5 a day.
+              </p>
+            </div>
+
+            <!-- 1, 5: a choice question -->
+            <div class="s s-choice s-unanswered s-right s-gone s-failed">
+              <section class="card" aria-labelledby="count-1">
+                <div>
+                  <p class="count" id="count-1">Question 1 of 3 today</p>
+                  <p class="where">From Course 1 · Python that runs unattended</p>
+                </div>
+                <form onsubmit="return false">
+                  <fieldset>
+                    <legend>What does a generator function return when called?</legend>
+                    <!-- state 1 and 5: open choices -->
+                    <div class="s s-choice s-unanswered">
+                      <div
+                        class="opts"
+                        role="radiogroup"
+                        aria-labelledby="count-1"
+                        aria-describedby="err-1"
+                      >
+                        <label class="opt"
+                          ><input type="radio" name="a1" /><span>The first yielded value</span></label
+                        >
+                        <label class="opt"
+                          ><input type="radio" name="a1" /><span
+                            >A generator object that produces values lazily</span
+                          ></label
+                        >
+                        <label class="opt"
+                          ><input type="radio" name="a1" /><span
+                            >A list of all yielded values</span
+                          ></label
+                        >
+                        <label class="opt"
+                          ><input type="radio" name="a1" /><span
+                            >None until next() is called twice</span
+                          ></label
+                        >
+                      </div>
+                    </div>
+                    <!-- state 2, 10, 11: locked after Check -->
+                    <div class="s s-right s-gone s-failed">
+                      <div class="opts">
+                        <label class="opt locked"
+                          ><input type="radio" name="a1r" disabled /><span
+                            >The first yielded value</span
+                          ></label
+                        >
+                        <div class="s s-right">
+                          <label class="opt locked right"
+                            ><input type="radio" name="a1r" checked disabled /><span
+                              >A generator object that produces values lazily</span
+                            ><span class="why">✓ Your answer · right</span></label
+                          >
+                        </div>
+                        <div class="s s-gone s-failed">
+                          <label class="opt locked"
+                            ><input type="radio" name="a1r" checked disabled /><span
+                              >A generator object that produces values lazily</span
+                            ></label
+                          >
+                        </div>
+                        <label class="opt locked"
+                          ><input type="radio" name="a1r" disabled /><span
+                            >A list of all yielded values</span
+                          ></label
+                        >
+                        <label class="opt locked"
+                          ><input type="radio" name="a1r" disabled /><span
+                            >None until next() is called twice</span
+                          ></label
+                        >
+                      </div>
+                    </div>
+                  </fieldset>
+                </form>
+
+                <div class="s s-unanswered">
+                  <p class="err" id="err-1" role="alert">
+                    Choose an answer, then press Check answer.
+                  </p>
+                </div>
+
+                <div class="s s-right">
+                  <div class="result ok" role="status">
+                    <p class="verdict">✓ Right.</p>
+                    <p>
+                      Calling a generator function creates a generator object; nothing in its body
+                      runs until you iterate.
+                    </p>
+                  </div>
+                </div>
+                <div class="s s-gone">
+                  <p class="notice" role="alert">
+                    This question is no longer waiting for you: it was answered already, perhaps in
+                    another tab, or its quiz has changed since you passed it. Go on to the next one.
+                  </p>
+                </div>
+                <div class="s s-failed">
+                  <p class="notice" role="alert">
+                    Something went wrong on our side, and your answer may not have been saved. Reload
+                    the page to see what is left for today.
+                  </p>
+                </div>
+
+                <p class="actions">
+                  <span class="s s-choice s-unanswered"
+                    ><button class="btn btn-primary" type="button" data-go="#right">
+                      Check answer
+                    </button></span
+                  ><span class="s s-right s-gone"
+                    ><a class="btn btn-primary" href="#output">Next question</a></span
+                  ><span class="s s-failed"
+                    ><a class="btn btn-primary" href="#choice">Reload the page</a></span
+                  >
+                </p>
+              </section>
+            </div>
+
+            <!-- 3, 4: a "what does this code print" question -->
+            <div class="s s-output s-wrong">
+              <section class="card" aria-labelledby="count-2">
+                <div>
+                  <p class="count" id="count-2">Question 2 of 3 today</p>
+                  <p class="where">From Course 1 · Python that runs unattended</p>
+                </div>
+                <p class="q" id="q-2">What does this code print?</p>
+                <pre class="code" tabindex="0" aria-labelledby="q-2" lang="en">
+def g():
+    print("start")
+    yield 1
+    yield 2
+
+x = g()
+print("made")
+print(next(x))</pre
+                >
+                <div class="field">
+                  <label for="ans-2">Your answer</label>
+                  <p class="hint" id="ans-2-hint">
+                    One line per printed line. Spaces at the start and end of a line do not matter.
+                  </p>
+                  <div class="s s-output">
+                    <textarea
+                      class="answer"
+                      id="ans-2"
+                      rows="4"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      aria-describedby="ans-2-hint"
+                    ></textarea>
+                  </div>
+                  <div class="s s-wrong">
+                    <textarea
+                      class="answer"
+                      id="ans-2w"
+                      rows="4"
+                      readonly
+                      aria-label="Your answer"
+                    >
+start
+made
+1</textarea
+                    >
+                  </div>
+                </div>
+
+                <div class="s s-wrong">
+                  <div class="result bad" role="status">
+                    <p class="verdict">✗ Not this time. It prints:</p>
+                    <pre class="code" lang="en">
+made
+start
+1</pre
+                    >
+                    <p>
+                      Calling g() creates a generator but runs none of its body, so 'made' prints
+                      first. next(x) runs the body up to the first yield: 'start' is printed, then 1
+                      is returned and printed.
+                    </p>
+                    <p class="hint">This question comes back in a day.</p>
+                  </div>
+                </div>
+
+                <p class="actions">
+                  <span class="s s-output"
+                    ><button class="btn btn-primary" type="button" data-go="#wrong">
+                      Check answer
+                    </button></span
+                  ><span class="s s-wrong"
+                    ><a class="btn btn-primary" href="#done">Next question</a></span
+                  >
+                </p>
+              </section>
+            </div>
+
+            <!-- 6: done for today -->
+            <div class="s s-done">
+              <section class="card" aria-labelledby="done-h">
+                <h2 class="q" id="done-h">Done for today</h2>
+                <p>You reviewed 3 questions.</p>
+                <p class="hint">
+                  Each question comes back on its own schedule: sooner after a wrong answer, later
+                  after a right one.
+                </p>
+                <p class="actions">
+                  <a class="btn btn-primary" href="prototype-lesson.html"
+                    >Continue: Lesson 4 · Reading a huge file lazily</a
+                  >
+                </p>
+              </section>
+            </div>
+
+            <!-- 7: nothing yet -->
+            <div class="s s-empty">
+              <section class="card" aria-labelledby="empty-h">
+                <h2 class="q" id="empty-h">Nothing to review yet</h2>
+                <p>
+                  When you pass a course's quiz, its questions start coming back here the next day,
+                  at most 5 a day.
+                </p>
+                <p class="actions">
+                  <a class="btn btn-primary" href="prototype-lesson.html"
+                    >Continue: Lesson 4 · Reading a huge file lazily</a
+                  >
+                </p>
+              </section>
+            </div>
+
+            <!-- 8: nothing due today -->
+            <div class="s s-today">
+              <section class="card" aria-labelledby="today-h">
+                <h2 class="q" id="today-h">Nothing to review today</h2>
+                <p>Your next questions come back on a later day.</p>
+                <p class="actions">
+                  <a class="btn btn-primary" href="prototype-lesson.html"
+                    >Continue: Lesson 4 · Reading a huge file lazily</a
+                  >
+                </p>
+              </section>
+            </div>
+
+            <!-- 9: the day's five are done -->
+            <div class="s s-limit">
+              <section class="card" aria-labelledby="limit-h">
+                <h2 class="q" id="limit-h">That was today's review</h2>
+                <p>You have answered 5 questions today. More can be answered after 05:00.</p>
+                <p class="actions">
+                  <a class="btn btn-primary" href="prototype-lesson.html"
+                    >Continue: Lesson 4 · Reading a huge file lazily</a
+                  >
+                </p>
+              </section>
+            </div>
+          </main>
+        </div>
+
+        <!-- ===== 12: the top-bar entry ===== -->
+        <div class="s s-bar">
+          <p class="caption">Option A (recommended): "Review" always shown; no number. Any day.</p>
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main (option A)">
+              <a href="prototype-path.html" aria-current="page">Path</a>
+              <a href="prototype-course.html">Course</a>
+              <a href="#choice">Review</a>
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+
+          <p class="caption">Option B: always shown. No questions waiting today:</p>
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main (option B, nothing waiting)">
+              <a href="prototype-path.html" aria-current="page">Path</a>
+              <a href="prototype-course.html">Course</a>
+              <a href="#choice">Review</a>
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+          <p class="caption">Option B: 3 questions waiting today:</p>
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main (option B, 3 waiting)">
+              <a href="prototype-path.html" aria-current="page">Path</a>
+              <a href="prototype-course.html">Course</a>
+              <a href="#choice"
+                >Review <span class="n" aria-hidden="true">3</span
+                ><span class="sr">: 3 questions today</span></a
+              >
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+
+          <p class="caption">Option C: shown only when questions are waiting. Nothing waiting:</p>
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main (option C, nothing waiting)">
+              <a href="prototype-path.html" aria-current="page">Path</a>
+              <a href="prototype-course.html">Course</a>
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+          <p class="caption">Option C: 3 questions waiting today:</p>
+          <header class="topbar">
+            <a class="brand" href="prototype-path.html" aria-label="Career Coach: your path"
+              ><i></i><span>Career Coach</span></a
+            >
+            <nav aria-label="Main (option C, 3 waiting)">
+              <a href="prototype-path.html" aria-current="page">Path</a>
+              <a href="prototype-course.html">Course</a>
+              <a href="#choice"
+                >Review <span class="n" aria-hidden="true">3</span
+                ><span class="sr">: 3 questions today</span></a
+              >
+              <a href="#" data-stub>Continue</a>
+            </nav>
+          </header>
+          <p class="caption">
+            Options B and C need a count on every page that has the bar. Today the bar reads nothing
+            (plan 7.0), and the only due count that is safe to show (<code>dueReviews</code>, plan
+            V1) also queues missing questions, so it writes. Option A needs neither.
+          </p>
+          <p class="caption" style="padding-bottom: 12px">
+            Order in the bar: Path, Course (where the page knows one), Review, Continue. Continue
+            stays last, next to the content; Review sits before it because it is a side trip.
+          </p>
+        </div>
+      </div>
+
+      <section class="notes" aria-labelledby="n1">
+        <h2 id="n1">At 320px</h2>
+        <ul>
+          <li>
+            The page is one column at every width; choices, the answer box and the result take the
+            full width; the filled control is full width below 720px.
+          </li>
+          <li>
+            The code block in a "what does it print" question keeps its line breaks and scrolls
+            sideways inside its own box if a line is longer than the screen (it is focusable and
+            labelled); the page never does. Course 1's output questions have lines of at most 32
+            characters, which fit at 320px in 14px monospace (estimate, not measured).
+          </li>
+          <li>
+            The top bar with Path, Course, Review and Continue does not fit one line at 320px
+            (estimate: about 355px needed in English, more in Russian): it wraps to two lines, each
+            link still 44px tall. The path-page journey of T2b asserts one line at 320px and would
+            have to change. This is an open question in the note.
+          </li>
+        </ul>
+
+        <h2>Checklist: WCAG AA and SPEC 13 (as drawn)</h2>
+        <table>
+          <tr>
+            <th>Rule</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>Current lesson at most one click away</td>
+            <td>Met: the top bar's Continue on every state, and Continue at the end.</td>
+          </tr>
+          <tr>
+            <td>Nothing needs more than one confirmation</td>
+            <td>Met: Check answer and Next question act on one press.</td>
+          </tr>
+          <tr>
+            <td>No modal on page load</td>
+            <td>Met: none.</td>
+          </tr>
+          <tr>
+            <td>Ctrl+Enter / Ctrl+Right</td>
+            <td>Lesson keys; not used here. Enter in a choice group checks the answer (form submit).</td>
+          </tr>
+          <tr>
+            <td>One primary button; never a dead end</td>
+            <td>
+              One filled control in every state: Check answer, then Next question, then Continue.
+              Every end state leads to the resume target.
+            </td>
+          </tr>
+          <tr>
+            <td>Progress in the learner's terms, never points</td>
+            <td>
+              "Question 1 of 3 today", "You reviewed 3 questions". No score, no streak, no points,
+              no percentage. A count in the bar (options B, C) is a neutral number in an outline, never
+              a red dot.
+            </td>
+          </tr>
+          <tr>
+            <td>What not to build</td>
+            <td>
+              No countdown to midnight, no "don't break your streak", no badge for reviewing, no
+              leaderboard.
+            </td>
+          </tr>
+          <tr>
+            <td>Contrast</td>
+            <td>
+              No new colour pairing: foreground on background 19.79; success on success-soft 6.16;
+              danger on danger-soft 5.86; foreground on success-soft 17.34 and on danger-soft 17.51;
+              subtle-foreground on background 7.44; muted-foreground on background 4.73 (the "From
+              Course 1" line); border-strong as the edge of choices and the answer box 4.73;
+              foreground as the chosen choice's 2px edge 19.79.
+            </td>
+          </tr>
+          <tr>
+            <td>State not by colour alone</td>
+            <td>
+              "✓ Right." / "✗ Not this time." in words; the chosen choice has a 2px edge and the
+              text "Your answer"; errors start with words, not a colour.
+            </td>
+          </tr>
+          <tr>
+            <td>Forms</td>
+            <td>
+              Choices are a radio group in a fieldset whose legend is the question; the answer box
+              has a visible label and hint; errors are tied to the field (<code
+                >aria-describedby</code
+              >) and announced.
+            </td>
+          </tr>
+        </table>
+
+        <h2>Not checked</h2>
+        <p>
+          The designer cannot render pages. Layout, the bar's wrapping at 320px, contrast on a real
+          screen, screen-reader output of the radio group and the result, and keyboard order are
+          unverified here; the implementer renders and measures them.
+        </p>
+      </section>
+    </div>
+
+    <script>
+      /* Prototype only. data-stub links lead to pages that are not prototyped. "Check answer" moves
+         to its result; with no choice made it shows state 5. */
+      document.addEventListener("click", function (e) {
+        var el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+        if (!el) return;
+        if (el.closest("[data-stub]")) return e.preventDefault();
+        var go = el.closest("[data-go]");
+        if (!go) return;
+        var card = go.closest(".card");
+        var picked = card && card.querySelector('input[name="a1"]:checked');
+        var typed = card && card.querySelector("textarea#ans-2");
+        if (card && card.querySelector('input[name="a1"]') && !picked) {
+          location.hash = "#unanswered";
+          return;
+        }
+        if (typed && !typed.value.trim()) {
+          typed.focus();
+          return;
+        }
+        location.hash = go.dataset.go;
+      });
+    </script>
+  </body>
+</html>
