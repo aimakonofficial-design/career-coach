@@ -1,5 +1,9 @@
 # Two new screens for your approval: the project page and the quiz page
 
+## Owner's answers, 2026-12-12
+
+The owner answered the questions P1 to P6 and Q1 to Q7 on 2026-12-12 and approved `prototype-project.html` and `prototype-quiz.html` on those answers. The answers and what they mean are in `docs/decisions/0027-owner-decisions-2026-12-12.md`; the notes below are unchanged.
+
 Designer, 2026-12-07. Plan items DS8 (project) and DS4 (quiz). Neither page is built until you
 approve it (SPEC 15). Open `prototype-project.html` and `prototype-quiz.html` in this folder in any
 browser; each shows every state at desktop width and at 360px, and one at 320px. I cannot open a

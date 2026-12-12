@@ -1,5 +1,9 @@
 # Three new screens for your approval: practice, review, landing
 
+## Owner's answers, 2026-12-12
+
+The owner answered the questions on practice, review and landing on 2026-12-12 and approved the three prototypes on those answers (practice question 3 differs from what `prototype-practice.html` draws). The answers and what they mean are in `docs/decisions/0027-owner-decisions-2026-12-12.md`; the notes below are unchanged.
+
 Designer, 2026-12-08. For the owner. Nothing here is built; each screen waits for your answer (SPEC
 section 15; plan items X1, V2 and LD2 are hard stops until you answer).
 
