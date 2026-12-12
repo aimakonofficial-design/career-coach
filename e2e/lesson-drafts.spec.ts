@@ -414,6 +414,8 @@ test("where the browser keeps nothing (storage switched off, or full), one line 
     };
   });
   await full.goto(lessonPath(2));
+  // Hydrated first: a fill during hydration can land in front of the code (#183).
+  await expect(runButton(full)).toBeEnabled();
   await expect(editor(full)).toHaveValue(WRONG);
   await expect(full.getByText(STORAGE_OFF)).toHaveCount(0);
   await editor(full).fill(RIGHT);
