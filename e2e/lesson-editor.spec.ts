@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { withTestDatabase } from "./database";
-import { grant, signIn, testEmail } from "./helpers";
+import { expectEarlyCaretKept, grant, signIn, testEmail } from "./helpers";
 
 // The lesson's editor (plan item L2a; plan phase 2, section 4.3): a textarea in which Tab
 // inserts four spaces or indents the selected lines, Enter keeps the indentation and adds four
@@ -120,6 +120,13 @@ test("the editor's line and size: the key line is its description, shown only wi
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(sideways).toBeLessThanOrEqual(0);
+});
+
+test("a caret or a selection placed before the page hydrates is kept, with the focus: text typed after lands at the caret and replaces the selection (issue #180)", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, `early-${testInfo.project.name}`);
+  await expectEarlyCaretKept(page, lesson2);
 });
 
 test("where the browser refuses insertText, the editor makes no edit of its own: Tab leaves, Enter starts a plain line, and what is shown, sent and stored is the same", async ({
