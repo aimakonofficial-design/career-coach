@@ -81,7 +81,7 @@ describe("reviewInput", () => {
     expect(ok({ ...base, locale: "de" })).toBe(false);
   });
 
-  it("is strict: a verdict, a schedule, a time, a fingerprint, a user or any other field refuses it", () => {
+  it("is strict: a verdict, a schedule, a time, a fingerprint, a user id or any other field refuses it", () => {
     for (const extra of [
       { correct: true },
       { quality: 5 },
