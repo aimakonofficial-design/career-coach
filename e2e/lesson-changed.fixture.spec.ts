@@ -178,6 +178,7 @@ test("a started lesson whose exercise changed keeps the learner's code; the star
 
   // Show: the block, named, focusable, scrolled inside itself; closed again by Hide.
   await expect(block(page)).toBeHidden();
+  await expect(runButton(page)).toBeEnabled();
   await show(page).click();
   await expect(page.getByRole("button", { name: "Hide the starting code" })).toHaveAttribute(
     "aria-expanded",
