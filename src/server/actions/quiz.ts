@@ -43,7 +43,9 @@ export const submitQuiz = guard(
         await repos.reviewItems.enqueue(input.courseId, new Date(at.getTime() + DAY_MS));
       } catch (error) {
         // The pass is stored: it is answered, and the learner's next review queues the
-        // questions (dueReviews). The architect's ruling of 2026-12-13.
+        // questions (dueReviews). The architect's ruling of 2026-12-13. enqueue's own
+        // refusals ("no such quiz", "the quiz is not passed") are caught here on purpose:
+        // after a graded, stored pass they cannot be true, so they are a fault, reported.
         reportFault(error, "submitQuiz");
       }
     }

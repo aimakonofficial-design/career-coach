@@ -25,6 +25,8 @@ export const answerReview = guard(
     courseId: (input) => input.courseId,
     // Review is never locked (decision 0011 Q17): its questions come from a passed quiz.
     openWhenLocked: true,
+    // A page rendered for another user of this browser grades and stores nothing (issue #166).
+    userTag: (input) => input.user,
   },
   async ({ repos, access, input }) => {
     const at = now();
