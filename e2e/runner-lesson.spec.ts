@@ -957,9 +957,11 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     // The device is back online, but A's page still cannot reach the site while B signs in.
     await context.setOffline(false);
     await signInElsewhere(context, browser, b);
-    // A's page reaches the site again at its next `online`: B's session refuses the pass.
+    // A's page reaches the site again at its next `online`: B's session refuses its first
+    // write there, the queued pass or the text not yet saved, whichever arrives first (both are
+    // sent at `online`; a gate run on c7c325c saw the save refused first), and the page stops.
     const refused = tab.waitForResponse(
-      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 403,
+      (r) => /\/lessons\/2\/(run|code)$/.test(r.url()) && r.status() === 403,
       { timeout: 30_000 },
     );
     await tab.unroute("**/api/**");
