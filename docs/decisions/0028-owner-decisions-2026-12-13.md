@@ -49,3 +49,5 @@ The owner's words, 2026-12-13:
   last-attempt line, the small-phone trim, the Free-plan project sentence or the Python palette.
 - **The SPEC sentences and the landing exercise are awaited from the owner.** No agent edits
   `docs/SPEC.md`, and no agent writes the landing exercise.
+
+Superseded in part by 0029: the split by file was approved the same day.

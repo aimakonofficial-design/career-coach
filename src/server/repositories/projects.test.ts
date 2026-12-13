@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ProgressRefusal } from "./lesson-progress";
-import { parseLink, projectsRepo } from "./projects";
+import { projectsRepo } from "./projects";
 
 type Db = Parameters<typeof projectsRepo>[0];
 type Row = Record<string, unknown>;
@@ -38,41 +38,6 @@ function fakeDb(answers: { raw?: Row[]; one?: Row | null } = {}) {
   const db = { $queryRaw, project } as unknown as Db;
   return { db, repo: projectsRepo(db, "u1", source), $queryRaw, project };
 }
-
-describe("parseLink", () => {
-  it("keeps an https link without credentials, as the URL parser writes it", () => {
-    expect(parseLink(link)).toBe(link);
-    expect(parseLink("https://Example.TEST/a b?q=é#x")).toBe(
-      "https://example.test/a%20b?q=%C3%A9#x",
-    );
-    const longest = `https://example.test/${"a".repeat(2000 - 21)}`;
-    expect(longest).toHaveLength(2000);
-    expect(parseLink(longest)).toBe(longest);
-  });
-
-  it("refuses anything else", () => {
-    for (const text of [
-      "http://example.test/",
-      "javascript:alert(1)",
-      "data:text/html,x",
-      "//example.test/x",
-      "/relative",
-      "example.test",
-      "https://user:pass@example.test/",
-      "https://user@example.test/",
-      `https://example.test/${"a".repeat(2000 - 20)}`,
-      "https://example.test/?q=a\\b",
-      "",
-      42,
-      null,
-      { href: link },
-    ]) {
-      expect(parseLink(text), String(text).slice(0, 40)).toBeNull();
-    }
-    // Longer once parsed: a space becomes %20.
-    expect(parseLink(`https://example.test/${" ".repeat(10)}${"a".repeat(1960)}`)).toBeNull();
-  });
-});
 
 describe("projectsRepo", () => {
   it("refuses to run without a user id", () => {
@@ -131,7 +96,13 @@ describe("projectsRepo", () => {
     const text = strings.join("?");
     expect(text).toMatch(/INSERT INTO "projects"/);
     expect(text).toMatch(/ON CONFLICT \("user_id", "course_id"\) DO UPDATE/);
-    expect(text).toMatch(/jsonb_each\(p\."items" \|\| EXCLUDED\."items"\)/);
+    // Field by field: each changed item is the stored one with the change over it.
+    expect(text).toMatch(/VALUES \(\?, \?, \?, jsonb_strip_nulls\(\?::jsonb\)/);
+    expect(text).toMatch(
+      /jsonb_each\(p\."items" \|\| \(SELECT jsonb_object_agg\(c\."key", jsonb_strip_nulls\(/,
+    );
+    expect(text).toMatch(/THEN p\."items" -> c\."key" ELSE '\{\}'::jsonb END \|\| c\."value"\)\)/);
+    expect(text).toMatch(/FROM jsonb_each\(\?::jsonb\) AS c/);
     expect(text).toMatch(/WHERE e\."key" = ANY\(\?::text\[\]\)/);
     expect(text).toMatch(/WHERE p\."user_id" = \?/);
     for (const part of ["u1", "c1", "github", "d01", "ship-2"]) expect(text).not.toContain(part);
@@ -140,18 +111,43 @@ describe("projectsRepo", () => {
       [ship]: { done: true, href: link },
       [learn]: { done: false },
     });
-    expect(values.slice(4)).toEqual([c1.map((item) => item.key), "u1"]);
+    // The same change twice: inserted as it is, merged over the stored items.
+    expect(values[4]).toBe(values[3]);
+    expect(values.slice(5)).toEqual([c1.map((item) => item.key), "u1"]);
     await expect(fakeDb().repo.save("c1", [{ key: learn, done: true }])).rejects.toThrow(
       /not returned/,
     );
   });
 
-  it("stores the parsed link, and a link only on a build or ship item that is ticked", async () => {
+  it("stores the parsed, trimmed link and only the fields a change names (decision 0027, P3)", async () => {
     const { repo, $queryRaw } = fakeDb({ raw: [{ items: {} }] });
-    await repo.save("c1", [{ key: build, done: true, href: "https://Example.test/x y" }]);
-    expect(JSON.parse($queryRaw.mock.calls[0]![4] as string)).toEqual({
-      [build]: { done: true, href: "https://example.test/x%20y" },
+    const sent = (call: number) => JSON.parse($queryRaw.mock.calls[call]![4] as string) as Row;
+    await repo.save("c1", [{ key: build, href: " https://Example.test/x y\n" }]);
+    // A link alone ticks the item.
+    expect(sent(0)).toEqual({ [build]: { done: true, href: "https://example.test/x%20y" } });
+    await repo.save("c1", [
+      { key: build, done: false },
+      { key: ship, href: null },
+      { key: learn, done: true },
+    ]);
+    // Unticking names no link, so the stored link is kept; a null link clears it alone.
+    expect(sent(1)).toEqual({
+      [build]: { done: false },
+      [ship]: { href: null },
+      [learn]: { done: true },
     });
+    await repo.save("c1", [
+      { key: build, done: true, href: link },
+      { key: ship, done: false, href: null },
+    ]);
+    expect(sent(2)).toEqual({
+      [build]: { done: true, href: link },
+      [ship]: { done: false, href: null },
+    });
+    // 500 code points typed are accepted, however many UTF-16 units.
+    const longest = `https://example.test/${"😀".repeat(10)}${"a".repeat(469)}`;
+    await repo.save("c1", [{ key: build, href: longest }]);
+    expect(sent(3)[build]).toEqual({ done: true, href: new URL(longest).href });
   });
 
   it("refuses what is not the course's own or not the validated shape, before asking the database", async () => {
@@ -191,9 +187,21 @@ describe("projectsRepo", () => {
       ["c1", [{ key: learn, done: true, href: marker }], "invalid"],
       ["c1", [{ key: read, done: true, href: marker }], "invalid"],
       ["c1", [{ key: watch, done: true, href: marker }], "invalid"],
+      // A link with an untick in one change: the link would tick it.
       ["c1", [{ key: build, done: false, href: marker }], "invalid"],
       ["c1", [{ key: build, done: true, href: "http://marker.example.test/" }], "invalid"],
-      ["c1", [{ key: build, done: true, href: null }], "invalid"],
+      ["c1", [{ key: build, href: "http://marker.example.test/" }], "invalid"],
+      ["c1", [{ key: build, href: "" }], "invalid"],
+      ["c1", [{ key: build, href: 42 }], "invalid"],
+      // Over 500 code points typed; within 500, over 2,000 units once percent-encoded.
+      ["c1", [{ key: build, href: `${marker}${"a".repeat(501 - marker.length)}` }], "invalid"],
+      ["c1", [{ key: build, href: `${marker}${"é".repeat(400)}` }], "invalid"],
+      // Clearing a link where an item has none to clear, and a change that names nothing.
+      ["c1", [{ key: learn, href: null }], "invalid"],
+      ["c1", [{ key: watch, done: true, href: null }], "invalid"],
+      ["c1", [{ key: build }], "invalid"],
+      ["c1", [{ key: build, done: null }], "invalid"],
+      ["c1", [{ key: build, done: undefined, href: undefined }], "invalid"],
     ];
     for (const [course, changes, outcome] of refused) {
       const error = await repo
