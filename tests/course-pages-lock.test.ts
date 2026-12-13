@@ -85,31 +85,66 @@ const awaitedLock = (n: ts.Node) =>
   memberUse(n.expression.expression) === "lockOf";
 const contains = (n: ts.Node, test: (m: ts.Node) => boolean): boolean =>
   test(n) || (n.forEachChild((c) => (contains(c, test) ? true : undefined)) ?? false);
+const unwrap = (e: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(e) ? unwrap(e.expression) : e;
+/**
+ * Whether an if's condition exits on a lock: the awaited `lockOf` itself, or an operand of a
+ * top-level `||` chain (parentheses allowed), as in `!course || (await a.lockOf(id))`. Never
+ * under `&&`, `!`, a ternary or a call (security S1 and reviewer 1 on #221).
+ */
+const lockDecides = (condition: ts.Expression): boolean => {
+  const e = unwrap(condition);
+  if (awaitedLock(e)) return true;
+  return (
+    ts.isBinaryExpression(e) &&
+    e.operatorToken.kind === ts.SyntaxKind.BarBarToken &&
+    (lockDecides(e.left) || lockDecides(e.right))
+  );
+};
+/** The text of the course argument `lockOf` was asked with. */
+const lockArgument = (gate: ts.Statement): string | null => {
+  let found: string | null = null;
+  contains(gate, (n) => {
+    if (!awaitedLock(n)) return false;
+    const call = (n as ts.AwaitExpression).expression as ts.CallExpression;
+    found = call.arguments[0]?.getText() ?? null;
+    return true;
+  });
+  return found;
+};
 
 /** What breaks the rule in one exported function, or null. */
 function unitProblem(fn: Fn, reads: { name: string; node: ts.Node }[]): string | null {
   const body = fn.body && ts.isBlock(fn.body) ? fn.body.statements : null;
   if (!body) return "reads in a function without a block body";
   const at = (test: (n: ts.Node) => boolean) => body.findIndex((s) => contains(s, test));
-  const course = at((n) => memberUse(n) === "getCourse");
+  const asked = at((n) => memberUse(n) === "getCourse");
   const lock = at(awaitedLock);
-  if (course < 0) return "reads without asking getCourse first";
+  if (asked < 0) return "reads without asking getCourse first";
   if (lock < 0) return "reads without awaiting lockOf as a statement of its own function";
-  if (course > lock) return "asks lockOf before getCourse";
+  if (asked > lock) return "asks lockOf before getCourse";
   const gate = body[lock]!;
   // Either `if (... await a.lockOf(id) ...) <exit>`, after which every read is gated, or
   // `const lock = await a.lockOf(id)`, whose name must then decide each gated read.
   let name: string | null = null;
   if (ts.isIfStatement(gate)) {
+    if (!lockDecides(gate.expression)) return "the lock's answer does not decide the if";
     if (!exits(gate.thenStatement) || gate.elseStatement) return "the lock's if does not exit";
   } else if (ts.isVariableStatement(gate)) {
     const [d] = gate.declarationList.declarations;
     if (!d || !ts.isIdentifier(d.name) || !d.initializer || !awaitedLock(d.initializer))
       return "the lock's answer is not kept in a name of its own";
+    if (!(gate.declarationList.flags & ts.NodeFlags.Const))
+      return "the lock's answer is kept in a name that can change (not const)";
     name = d.name.text;
   } else return "the lock's answer is not used (neither an if that exits nor a name)";
+  const course = lockArgument(gate);
   for (const { name: reader, node } of reads) {
     if (node.getStart() < gate.getEnd()) return `reads ${reader} before the lock is answered`;
+    // The read names the course the lock was asked about (the same argument text).
+    const args = ts.isCallExpression(node.parent) ? node.parent.arguments : [];
+    if (!args.some((a) => a.getText() === course))
+      return `reads ${reader} of another course than the lock was asked about`;
     if (name === null || UNGATED.has(reader)) continue;
     if (!gatedBy(node, name, body, lock)) return `reads ${reader} without the lock deciding it`;
   }
@@ -144,10 +179,62 @@ function gatedBy(read: ts.Node, name: string, body: ts.NodeArray<ts.Statement>, 
   return false;
 }
 
+/** `courseAccess(…)`, the call that makes the access object. */
+const makesAccess = (n: ts.Node): n is ts.CallExpression =>
+  ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "courseAccess";
+
+/**
+ * Security S2 on #221: the access object is used only as `x.member`. A name bound from
+ * `await courseAccess(…)` may appear only as the object of a property access; the call itself
+ * only as such a name's initializer or as `(await courseAccess(…)).member`. Anything else (an
+ * argument, a JSX attribute, a spread, an alias or assignment, a computed key) could hand the
+ * object to code this pin does not read.
+ */
+function accessProblems(source: ts.SourceFile): string[] {
+  const found: string[] = [];
+  const names = new Set<string>();
+  const ofProperty = (n: ts.Node) =>
+    ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n;
+  const visitCalls = (n: ts.Node) => {
+    if (makesAccess(n)) {
+      const awaited = ts.isAwaitExpression(n.parent) ? n.parent : null;
+      const declaration = awaited?.parent;
+      if (
+        awaited &&
+        declaration &&
+        ts.isVariableDeclaration(declaration) &&
+        declaration.initializer === awaited &&
+        ts.isIdentifier(declaration.name)
+      )
+        names.add(declaration.name.text);
+      else if (!(
+        awaited &&
+        ts.isParenthesizedExpression(awaited.parent) &&
+        ofProperty(awaited.parent)
+      ))
+        found.push("uses courseAccess(…) other than as a name or (await courseAccess(…)).member");
+    }
+    n.forEachChild(visitCalls);
+  };
+  visitCalls(source);
+  const visitNames = (n: ts.Node) => {
+    if (ts.isIdentifier(n) && names.has(n.text)) {
+      const p = n.parent;
+      const declared =
+        (ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isBindingElement(p)) &&
+        p.name === n;
+      if (!declared && !ofProperty(n)) found.push(`uses ${n.text} other than as ${n.text}.member`);
+    }
+    n.forEachChild(visitNames);
+  };
+  visitNames(source);
+  return found;
+}
+
 /** Every problem in one source text. */
 function problems(text: string, file = "page.tsx"): string[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const found: string[] = [];
+  const found: string[] = accessProblems(source);
   const units = new Map<Fn, { name: string; node: ts.Node }[]>();
   const visit = (node: ts.Node) => {
     if (ts.isBindingElement(node)) {
@@ -156,6 +243,9 @@ function problems(text: string, file = "page.tsx"): string[] {
         found.push(`takes ${key.text} out of an object by destructuring`);
     }
     const name = memberUse(node);
+    // Reviewer 3 on #221: a member is only ever called, never taken as a value.
+    if (name && !(ts.isCallExpression(node.parent) && node.parent.expression === node))
+      found.push(`takes ${name} as a value`);
     if (name) {
       const unit = unitOf(node);
       if (!unit) found.push(`uses ${name} outside an exported function`);
@@ -292,13 +382,6 @@ export const Meta = async () => {
   const state = await access.projectState(id);`),
         "the lock's if does not exit",
       ],
-      // Bracket access.
-      [
-        page(`const state = await access["projectState"](id);
-  access.getCourse(l, id);
-  if (await access.lockOf(id)) return redirect(x);`),
-        "reads projectState before the lock is answered",
-      ],
       // lockOf before getCourse.
       [
         page(`if (await access.lockOf(id)) return redirect(x);
@@ -308,6 +391,128 @@ export const Meta = async () => {
       ],
     ];
     for (const [text, problem] of cases) expect(problems(text)).toEqual([problem]);
+    // Bracket access: the read is still seen, and the access object used other than `x.member`.
+    expect(
+      problems(
+        page(`const state = await access["projectState"](id);
+  access.getCourse(l, id);
+  if (await access.lockOf(id)) return redirect(x);`),
+      ),
+    ).toEqual([
+      "uses access other than as access.member",
+      "reads projectState before the lock is answered",
+    ]);
+  });
+
+  it("fails when the lock does not decide the if's exit (security S1 and reviewer 1 on #221)", () => {
+    const read = "\n  const state = await access.projectState(id);";
+    const cases: [string, string][] = [
+      [
+        `access.getCourse(l, id);\n  if (!(await access.lockOf(id))) return redirect(x);${read}`,
+        "the lock's answer does not decide the if",
+      ],
+      [
+        `access.getCourse(l, id);\n  if (cond) { await access.lockOf(id); return null; }${read}`,
+        "the lock's answer does not decide the if",
+      ],
+      [
+        `access.getCourse(l, id);\n  if ((await access.lockOf(id)) && never) return redirect(x);${read}`,
+        "the lock's answer does not decide the if",
+      ],
+      [
+        `access.getCourse(l, id);\n  if (isNull(await access.lockOf(id))) return redirect(x);${read}`,
+        "the lock's answer does not decide the if",
+      ],
+      [
+        `access.getCourse(l, id);\n  if (false && (await access.lockOf(id))) return redirect(x);${read}`,
+        "the lock's answer does not decide the if",
+      ],
+      [
+        `access.getCourse(l, id);\n  if (preview) { await access.lockOf(id); return null; }${read}`,
+        "the lock's answer does not decide the if",
+      ],
+      [
+        `access.getCourse(l, id);\n  if (lockedAnyway ? await access.lockOf(id) : null) return redirect(x);${read}`,
+        "the lock's answer does not decide the if",
+      ],
+    ];
+    for (const [body, problem] of cases) expect(problems(page(body)), body).toEqual([problem]);
+    // Kept: the lesson page's form, a top-level || chain in parentheses.
+    expect(
+      problems(
+        page(
+          `access.getCourse(l, id);\n  if (!course || (await access.lockOf(id))) return {};${read}`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("fails when the lock is kept in a name that can change (reviewer 2 on #221)", () => {
+    expect(
+      problems(
+        page(`access.getCourse(l, id);
+  let lock = await access.lockOf(id);
+  lock = null;
+  if (lock) return redirect(x);
+  const state = await access.projectState(id);`),
+      ),
+    ).toEqual(["the lock's answer is kept in a name that can change (not const)"]);
+  });
+
+  it("fails on a reader taken as a value, and on a read of another course than the lock's", () => {
+    expect(
+      problems(
+        page(`access.getCourse(l, id);
+  if (await access.lockOf(id)) return redirect(x);
+  const read = access.projectState;
+  const state = await read(id);`),
+      ),
+    ).toEqual([
+      "takes projectState as a value",
+      "reads projectState of another course than the lock was asked about",
+    ]);
+    const b = `export default async function P() {
+  b.getCourse(l, id);
+  if (await b.lockOf(id)) return redirect(x);
+  const read = b.projectState;
+  await read(id);
+}`;
+    expect(problems(b)).toEqual([
+      "takes projectState as a value",
+      "reads projectState of another course than the lock was asked about",
+    ]);
+    expect(
+      problems(
+        page(`access.getCourse(l, id);
+  if (await access.lockOf(id)) return redirect(x);
+  const state = await access.projectState(other);`),
+      ),
+    ).toEqual(["reads projectState of another course than the lock was asked about"]);
+  });
+
+  it("fails on every use of the access object but x.member (security S2 on #221)", () => {
+    const gate = `access.getCourse(l, id);\n  if (await access.lockOf(id)) return redirect(x);\n  `;
+    const cases = [
+      "await load(access, id);",
+      "return <Checklist access={access} />;",
+      "const copy = { ...access };",
+      "const other = access;",
+      "let other; other = access;",
+      "const k = 'projectState'; await access[k](id);",
+      "Reflect.get(access, 'projectState');",
+      "Object.values(access);",
+      "const { projectState: read } = access;",
+      "return { access };",
+    ];
+    for (const use of cases)
+      expect(problems(page(gate + use)), use).toContain("uses access other than as access.member");
+    // The call itself only as a name's initializer or (await courseAccess(…)).member.
+    expect(
+      problems(`export async function M() { return helper(await courseAccess(id)); }`),
+    ).toEqual(["uses courseAccess(…) other than as a name or (await courseAccess(…)).member"]);
+    expect(
+      problems(`export async function M() { return (await courseAccess(id)).getCourse(l, id); }`),
+    ).toEqual([]);
   });
 
   it("still refuses everything the text search it replaces refused (plan item J1b-1a)", () => {
@@ -329,9 +534,11 @@ export default async function P() { a.getCourse(x); await a.lockOf(x) }`;
 
   it("fails on destructuring and on reads outside an exported function", () => {
     expect(problems(page(`const { projectState } = access;`))).toEqual([
+      "uses access other than as access.member",
       "takes projectState out of an object by destructuring",
     ]);
     expect(problems(page(`const { getScreen: read } = access;`))).toEqual([
+      "uses access other than as access.member",
       "takes getScreen out of an object by destructuring",
     ]);
     const helper = `async function load(access) { return access.projectState(id); }
