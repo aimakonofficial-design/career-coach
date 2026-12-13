@@ -1,9 +1,9 @@
 # 0032: Owner decision of 2026-12-13, in principle: the repository is public during the build and private again before launch
 
-Date: 2026-12-13. Status: decided by the owner in principle; not in effect. As of this writing the
-visibility is unchanged: in a second message the same day the owner authorised the main session to
-make the single flip described in "The single flip the owner authorised", on a condition, and the
-audit reported something, so the flip has not been made. Going private again stays the owner's
+Date: 2026-12-13. Status: decided by the owner in principle; not in effect. The repository was made public
+on 2026-12-13 by the main session under the owner's override, the single flip described in "The
+single flip the owner authorised" (the main session's record, in that section). That used up the
+authorisation: going private again, and any further visibility or settings change, is the owner's
 action only. Supersedes nothing.
 The rule for going private again (section "The rule for going private again") and the plan for CI
 cost (section "CI cost after it is private again") are the architect's, written at the owner's
@@ -124,16 +124,62 @@ The owner's words, whole and unchanged:
 >
 > Continue.
 
+## The owner's third message, 2026-12-13
+
+The owner's words, whole and unchanged:
+
+> Decisions:
+>
+> 1. I accept that the two personal email addresses in the commit history become public.
+>    No new repository. From now on, set commits to use my GitHub noreply address so no
+>    more are added; tell me if I need to change an account setting for that myself.
+> 2. Yes, delete the 7 unexpired Playwright report artefacts before the flip.
+> 3. The backup guard is the first pull request after the flip, ahead of other new work.
+>    No repository secret is added while public.
+> 4. Batching full runs: not needed while runs are free. Raise it again before the
+>    repository goes private.
+>
+> With that, do the flip under my override as you described, with Actions off during the
+> change. Then re-run the nightly and, if green, merge #212, #214, #213 in that order.
+>
+> Continue.
+
+What it decides, with the owner's number:
+
+1. The two personal email addresses in the commit history become public: accepted. No new
+   repository. From now on commits use the owner's GitHub noreply address; the owner asked to be
+   told of any account setting they must change themselves (see "Left for the owner").
+2. The 7 unexpired Playwright report artefacts are deleted before the flip.
+3. The backup guard (see the audit's "To do") is the first pull request after the flip, ahead of
+   other new work. No repository secret is added while the repository is public.
+4. Batching full runs is closed for now ("not needed while runs are free") and is raised again before
+   the repository goes private (point 6 of the rule).
+
+The flip itself was then done, as the section below records.
+
 ## The single flip the owner authorised
 
 The owner authorised the main session, this one time, to make the repository public, to set "Require approval for all external contributors" and to turn on GitHub's secret scanning and push protection. The condition is in the owner's words: "when the security audit reports nothing that must be fixed or rotated", and "If the audit finds anything at all, stop and tell me instead." A setting that cannot be changed from the command line is given to the owner as exact clicks, for that one only. Going private again stays the owner's action only. After the flip, the refused nightly run 49135663508 is re-run and, if it is green, pull requests #212, #214 and #213 are merged in that order.
 
-**State as of this writing: the flip has NOT been made.** The audit reported something (next section), so the main session stopped and told the owner. No run is started until the repository is public (the owner's billing answer), and work continues locally.
+**What happened (the main session's record, 2026-12-13).** The audit reported one thing to decide, the email addresses (next section), and the main session stopped and told the owner. The owner answered in a third message (below), and the flip was done under the override, with Actions off during the change. The main session:
+
+1. deleted the 7 unexpired Playwright report artefacts;
+2. looked inside the 9 remaining artefacts (`link-status`: the link checker's text reports) and found only link reports, no address and no scanner hit;
+3. set this repository's local commit address to the account's GitHub noreply address;
+4. switched Actions off;
+5. made the repository public;
+6. set fork pull request approval to "all external contributors" (read back from the API as `all_external_contributors`);
+7. turned on secret scanning and push protection (read back as enabled; 0 alerts at that time);
+8. confirmed default workflow permissions read-only, pull request approval by Actions off, 0 secrets, 0 variables, 0 forks and one collaborator (the owner's account);
+9. switched Actions back on;
+10. re-ran the refused nightly 49135663508 (attempt 2).
+
+All three settings could be changed from the command line; none was left to the owner as clicks. **This used up the single authorisation.** Any further visibility or settings change is the owner's. The outcome of the re-run and of the merges of #212, #214 and #213 is not recorded here.
 
 ### Security audit: the findings, 2026-12-13
 
 These are the security agent's and the main session's findings. They are not the owner's words and
-the owner has not answered the question under "Found".
+the owner answered the question under "Found" in their third message.
 
 **Covered.**
 
@@ -158,13 +204,13 @@ the owner has not answered the question under "Found".
 **Found, and the reason the flip was not made.** Two personal email addresses are the author and
 committer addresses of the commits (about 850 and 136 commits) and would become public. They cannot
 be removed without rewriting history, and pull request references cannot be rewritten. The owner
-decides: accept it, or make a new repository with fresh history. Not yet answered; open.
+decided in their third message (below): accepted, no new repository.
 
 **To do before or at the flip.**
 
-- The owner's GitHub email-privacy setting, for future commits.
-- Seven unexpired Playwright report artefacts (not opened): deleted with the owner's OK, or left to
-  expire, about 2026-12-20.
+- The owner's GitHub email-privacy setting, for future commits (see "Left for the owner").
+- Seven unexpired Playwright report artefacts (not opened): deleted with the owner's OK (done, see
+  above).
 - A guard so that `nightly-backup.yml` refuses to run while the repository is public (its artefact,
   an encrypted dump, would be downloadable), and no repository secret added while it is public.
 - The 21 design screenshots were opened and show no personal data.
@@ -175,6 +221,19 @@ false` in `nightly-backup.yml`; old run logs.
 **Not verified.** 512 of the 515 run logs; the contents of artefacts; unreachable commits on GitHub;
 the edit history of pull request and issue text; binary files other than the screenshots; whether
 the app refuses the CI-only `AUTH_SECRET` outside tests.
+
+## Left for the owner (not done by any agent)
+
+- **The account setting "Keep my email addresses private"** (GitHub account Settings, then Emails;
+  the label was not verified today). It is needed because the commits GitHub itself creates when a
+  pull request is squash-merged use the account's address, which the local git setting does not
+  control.
+- **From the audit's checklist, not part of the override and so not done:**
+  - a ruleset on `main` blocking force pushes and deletion;
+  - restricting which actions may run;
+  - Dependabot alerts;
+  - private vulnerability reporting;
+  - interaction limits to collaborators.
 
 ## The rule for going private again
 
@@ -207,6 +266,9 @@ In the terms of the plan and the spec:
      owner making the repository private; the docs agent writes it when the visibility changes.
    - The main session reads the visibility at the start of each phase and reports it. The command
      is believed to be `gh repo view --json visibility`; the architect did not run it.
+6. **Before the owner makes it private (the owner's third message, answer 4):** batching full runs
+   to save minutes is raised with the owner again. It was closed for now as "not needed while runs
+   are free".
 
 ### What must not happen while it is public
 
@@ -321,11 +383,9 @@ this list after question 6.
    (owner's answer 6):** yes, after the current Phase 2 work, only where they cost nothing while
    public, and no third-party account without asking the owner.
 7. Fewer full runs by batching changes is not the architect's to decide and is not proposed here.
-   Does the owner want it considered? **Open:** the owner did not answer this.
+   Does the owner want it considered? **Closed for now (third message, answer 4):** "not needed while runs are free"; raised again before the repository goes private (point 6 of the rule).
 8. What does the owner's plan include in free minutes for a private repository? **Answered (owner's
    answer 7):** GitHub Free, 2,000 included minutes a month for private repositories (the cost
    section gives the arithmetic).
 
-**Also open, from the audit:** whether the owner accepts that their two personal email addresses
-become public in the commit history, or wants a new repository with fresh history (section "Security
-audit").
+The audit's question about the email addresses is closed: see "The owner's third message".
