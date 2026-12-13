@@ -125,6 +125,7 @@ test("counts match after a pass: 0 of 11 and Continue to lesson 1, then a real p
 
   // A real pass of lesson 2, in the lesson page's own words.
   await page.goto(`${coursePath()}/lessons/2`);
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
   await page.getByRole("textbox", { name: "Your code" }).fill(RIGHT);
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(
