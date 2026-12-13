@@ -20,6 +20,7 @@ import {
 import { gradeQuiz, quizQuestion, type GradedQuiz, type QuizQuestion } from "./quiz";
 import { enrollmentsRepo } from "./repositories/enrollments";
 import { lessonProgressRepo } from "./repositories/lesson-progress";
+import { projectsRepo, type ProjectItem } from "./repositories/projects";
 import { quizAttemptsRepo } from "./repositories/quiz-attempts";
 import { usersRepo } from "./repositories/users";
 
@@ -96,6 +97,13 @@ export type CourseAccess = {
    * fingerprint. Null, reading no row, for a course the user may not open and for a locked one.
    */
   courseState(courseId: string): Promise<CourseProgress | null>;
+  /**
+   * This user's own project checklist of a course, for the project page (plan item J1a):
+   * every item in the content's order, keyed by its deliverable's id, ticked or not, with its
+   * link; and whether the course is done. Null, reading no row, for a course the user may not
+   * open and for a locked one (plan section 7.5).
+   */
+  projectState(courseId: string): Promise<{ items: ProjectItem[]; courseDone: boolean } | null>;
   /**
    * The language a course's lessons are written in for this locale, and nothing else of
    * them: the course page's outline needs only that and the titles `getCourse` has. Null
@@ -198,6 +206,8 @@ type Deps = {
     ReturnType<typeof lessonProgressRepo>,
     "get" | "completedCounts" | "forCourse" | "forCourses"
   >;
+  /** This user's project checklists; read only when a page asks for one. */
+  projects(): Pick<ReturnType<typeof projectsRepo>, "get">;
   /** This user's newest quiz pass among the named courses. */
   latestPass: ReturnType<typeof quizAttemptsRepo>["latestPass"];
 };
@@ -317,6 +327,11 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
         note: row?.needsRecheck ? "recheck" : row?.changedSinceStarted ? "changed" : null,
       };
     },
+    async projectState(courseId) {
+      if (!may(courseId) || !exists(courseId) || (await access.lockOf(courseId))) return null;
+      const [items, passed] = await Promise.all([deps.projects().get(courseId), doneSet()]);
+      return items && { items, courseDone: passed.has(courseId) };
+    },
     lessonsLocale: (locale, id) => (may(id) && store.getScreens(locale, id)?.sourceLocale) || null,
     async courseState(courseId) {
       if (!may(courseId) || !exists(courseId) || (await access.lockOf(courseId))) return null;
@@ -428,6 +443,7 @@ export const courseAccess = cache((userId: string): Promise<CourseAccess> => {
     passedCourseIds: () => quizAttemptsRepo(db, userId, contentFingerprints()).passedCourseIds(),
     locksOn: () => isEnabled("course-locks"),
     progress: () => lessonProgressRepo(db, userId, contentFingerprints()),
+    projects: () => projectsRepo(db, userId, contentFingerprints()),
     latestPass: (courseIds) =>
       quizAttemptsRepo(db, userId, contentFingerprints()).latestPass(courseIds),
   });

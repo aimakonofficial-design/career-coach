@@ -40,6 +40,7 @@ const noLocks = {
     forCourses: async () => [],
   }),
   latestPass: async () => null,
+  projects: () => ({ get: async () => null }),
 };
 
 /** Two tracks: an internal one with two courses and a public one that shares a course. */
@@ -888,6 +889,7 @@ describe("lockOf in the access layer (plan item T1)", () => {
       locksOn: () => locksOn,
       progress: noLocks.progress,
       latestPass: noLocks.latestPass,
+      projects: noLocks.projects,
     });
   const previous = (courseId: string) => ({ kind: "previous-course", courseId });
 
@@ -1022,6 +1024,7 @@ describe("lessonState: the learner's own state on a lesson, for the lesson page 
       store: store(),
       progress: (() => repo) as unknown as Progress,
       latestPass: noLocks.latestPass,
+      projects: noLocks.projects,
     });
 
   it("answers the row's status, code and version and this course's count of completed lessons, and nothing else", async () => {
@@ -1195,6 +1198,69 @@ describe("courseState: the learner's own progress in a course, for the course pa
     expect(locked.forCourse).not.toHaveBeenCalled();
     const open = await withRows({ locksOn: true, passed: ["w01-a"] });
     expect(await open.access.courseState("w02-b")).toMatchObject({ done: 2, total: 3 });
+    // The passes are read once for the lock and the state together.
+    expect(open.passedCourseIds).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("projectState: the learner's own checklist of a course, for the project page (plan item J1a)", () => {
+  const items = [
+    { key: "d01", done: true, href: null },
+    { key: "d02", done: true, href: "https://example.test/work" },
+  ];
+  const withChecklist = async ({
+    role = "learner" as "learner" | "admin",
+    trackIds = ["frontier"],
+    locksOn = false,
+    passed = [] as string[],
+  } = {}) => {
+    const get = vi.fn<(courseId: string) => Promise<typeof items | null>>(async (courseId) =>
+      courseId === "w03-c" ? null : items,
+    );
+    const passedCourseIds = vi.fn(async () => passed);
+    const access = await buildCourseAccess({
+      ...noLocks,
+      passedCourseIds,
+      locksOn: () => locksOn,
+      role: async () => role,
+      trackIds: async () => trackIds,
+      store: store(),
+      projects: () => ({ get }),
+    });
+    return { access, get, passedCourseIds };
+  };
+
+  it("answers this course's items as the repository reads them, asking for that course only, and whether the course is done", async () => {
+    const { access, get } = await withChecklist();
+    expect(await access.projectState("w01-a")).toEqual({ items, courseDone: false });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith("w01-a");
+    const done = await withChecklist({ passed: ["w01-a", "w03-c"] });
+    expect(await done.access.projectState("w01-a")).toEqual({ items, courseDone: true });
+    expect(await done.access.projectState("w02-b")).toEqual({ items, courseDone: false });
+    // The content has no checklist for the course: nothing to show.
+    const admin = await withChecklist({ role: "admin", trackIds: [] });
+    expect(await admin.access.projectState("w03-c")).toBeNull();
+  });
+
+  it("is null, reading nothing, for a course the user may not open or the content does not have", async () => {
+    const { access, get, passedCourseIds } = await withChecklist();
+    expect(await access.projectState("w03-c")).toBeNull();
+    expect(await access.projectState("w99-none")).toBeNull();
+    const nobody = await withChecklist({ role: null as unknown as "learner" });
+    expect(await nobody.access.projectState("w01-a")).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+    expect(nobody.get).not.toHaveBeenCalled();
+    expect(passedCourseIds).not.toHaveBeenCalled();
+  });
+
+  it("is null, reading no row, for a locked course, and answers once it is open", async () => {
+    const locked = await withChecklist({ locksOn: true });
+    expect(await locked.access.lockOf("w02-b")).not.toBeNull();
+    expect(await locked.access.projectState("w02-b")).toBeNull();
+    expect(locked.get).not.toHaveBeenCalled();
+    const open = await withChecklist({ locksOn: true, passed: ["w01-a"] });
+    expect(await open.access.projectState("w02-b")).toEqual({ items, courseDone: false });
     // The passes are read once for the lock and the state together.
     expect(open.passedCourseIds).toHaveBeenCalledTimes(1);
   });

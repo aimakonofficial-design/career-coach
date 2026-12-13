@@ -64,6 +64,7 @@ describe("the progress repositories a handler gets from the guard, against a rea
         lockOf: async () => null,
         lessonState: async () => null,
         courseState: async () => null,
+        projectState: async () => null,
         lessonsLocale: () => null,
         pathState: async () => ({
           tracks: [],
