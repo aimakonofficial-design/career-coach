@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { scratchDatabaseUrl } from "../../../tests/helpers/test-database";
 import { lessonProgressRepo } from "./lesson-progress";
@@ -405,6 +405,26 @@ describe("lessonProgressRepo against a real database", () => {
             }
           }
         }
+      }
+    });
+
+    it("a row created through Prisma with no activity takes the database's clock, with the app's ten minutes ahead or behind (item CK2)", async () => {
+      // No production path writes the row this way; a future Prisma `create` would. Only Date
+      // is faked: the app's clock, which Prisma would read for a default it sends itself.
+      const real = Date.now();
+      try {
+        for (const skew of [10 * 60_000, -10 * 60_000]) {
+          await db.lessonProgress.deleteMany({ where: { userId: a } });
+          vi.useFakeTimers({ toFake: ["Date"] });
+          vi.setSystemTime(real + skew);
+          await db.lessonProgress.create({
+            data: { userId: a, courseId: course, screenIndex: 1, status: "started" },
+          });
+          vi.useRealTimers();
+          await near((await row(a, 1)).activityAt);
+        }
+      } finally {
+        vi.useRealTimers();
       }
     });
   });
