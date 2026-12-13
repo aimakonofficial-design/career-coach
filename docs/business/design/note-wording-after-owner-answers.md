@@ -2,6 +2,8 @@
 
 Designer, 2026-12-13. This note follows decision 0027 (`docs/decisions/0027-owner-decisions-2026-12-12.md`). It gives wording and tokens for screens the owner has already approved. It adds no screen and changes no prototype.
 
+Line numbers: variant C's citations ("en line 266" and "line 67") are at commit 41741c6; every other line citation in this note is at fbaa0ea and has moved since #181 merged. I have not renumbered them.
+
 Items 1, 3 and 5 are for the owner to approve. They are listed in plain language at the end. Every uz string is a draft until a native speaker reviews it (CLAUDE.md rule 5). The ru strings are my drafts too.
 
 ## What I read
@@ -147,6 +149,7 @@ The replacement keeps everything before "There is no time limit" and ends with o
 - The server cannot know whether storage works, so it renders the first variant.
 - The page swaps in the second **after hydration if storage is refused, and also on the first write that fails** (storage full, or refused later). After the swap it does not swap back.
 - That is one sentence in the same place, so at most one line of text changes, once.
+- **Security's clarification, 2026-12-13.** The storage-off sentence ("…kept only while this page is open.") is also shown while the page has no "same" answer to its confirmation (opened offline, or a 401 at page load), and swaps to the kept-on-this-device sentence only once "same" arrives and the copy has been read. This follows from security's condition that the page must not say the answers are kept on the device while it is not writing them. The wording of both sentences is unchanged and is still a proposal.
 - If the architect prefers no swap, the lead can end at "There is no time limit.", and the storage-off sentence becomes its own line, as the lesson page's `lesson.storageOff` does (en line 161). That key speaks of code saved to the account, so the quiz would need its own key. That is the architect's call.
 
 **uz word for "account":** the uz strings here use "akkaunt", as `lesson.storageOff` does ("akkauntingizga", uz line 161). `lesson.stopped` and `lesson.signedOut` (uz lines 162 to 163) say "hisobdan chiqdingiz" / "hisobdan chiqqansiz" for signing out. The native reviewer should pick one word for both pages.
@@ -199,15 +202,16 @@ Shown at once when the page stops after a sign-out, as the lesson's stopped line
 
 From security's ruling: the page confirms its user and finds that another account is signed in on this device. The page stops, Submit answers is disabled, and this one line says why. It is shown at once, in the quiz's message place under Submit answers, as variant B is.
 
-- en: ✗ This page has stopped because a different account is signed in on this device. Your answers on this page will not be sent, so they do not count as an attempt. To take this quiz, sign in with your own account and answer it again.
-- ru: ✗ Эта страница остановлена: на этом устройстве выполнен вход в другой аккаунт. Ответы с этой страницы не будут отправлены, поэтому попытка не засчитана. Чтобы пройти этот тест, войдите в свой аккаунт и ответьте на вопросы заново.
-- uz (draft): ✗ Bu sahifa to‘xtatildi: shu qurilmada boshqa akkauntga kirilgan. Bu sahifadagi javoblar yuborilmaydi, shuning uchun urinish hisoblanmaydi. Bu testni topshirish uchun o‘z akkauntingizga kiring va savollarga qaytadan javob bering.
+- en: ✗ This page has stopped because a different account is signed in on this device. Your answers on this page were not accepted and do not count as an attempt. To take this quiz, sign out of that account, sign in with your own, then open this quiz again.
+- ru: ✗ Эта страница остановлена: на этом устройстве выполнен вход в другой аккаунт. Ответы с этой страницы не приняты, и попытка не засчитана. Чтобы пройти тест, выйдите из того аккаунта, войдите в свой и снова откройте этот тест.
+- uz (draft): ✗ Bu sahifa to‘xtatildi: shu qurilmada boshqa akkauntga kirilgan. Bu sahifadagi javoblar qabul qilinmadi va urinish hisoblanmaydi. Testni topshirish uchun o‘sha akkauntdan chiqing, o‘z akkauntingizga kiring va bu testni qaytadan oching.
 
 **Why:**
 
-- It names no account and gives no hint of whose it is: "a different account" is all it says, as `refusal.other_user` (en line 266) does for lessons.
-- It says what happened (the page stopped), what will not happen (the answers on this page will not be sent, so no attempt is used) and what to do (sign in as yourself, then answer again).
-- It says nothing about the device copy, so it is true whether or not the answers were kept. "Answer it again" stays true even if the learner's own answers come back after signing in.
+- It names no account and gives no hint of whose it is. It says only "a different account" and "that account", as `refusal.other_user` (en line 266) does for lessons.
+- "Were not accepted" is true in both ways the page can stop. One is at load, when nothing was sent. The other is after a refused Submit, when the request carried the answers but the server stored and graded nothing. Either way no attempt is used.
+- It tells the learner what to do, step by step: sign out of the other account, sign in as themselves, then open the quiz again. Under security's ruling a stopped page never sends, even after the right learner signs in, so a fresh page is the only way on.
+- It says nothing about whether the answers were kept, or what the reopened quiz will show. It promises only what holds in every case.
 - "Test" in ru and uz follows `course.quiz` (ru "Тест", uz "Test", line 67).
 
 **Button names:** the button is "Submit answers" in the prototype (line 1524). The ru and uz button names above are my drafts; the quiz keys do not exist yet. They must match whatever the quiz page's button key says.
@@ -430,7 +434,7 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
    - The signed-out message depended on a ruling by security: may a quiz page still send its answers after the same learner signs in again? Security ruled on 2026-12-13 (plan section 7.3) that both cases exist, so all three messages below would be built.
      - When the session simply expired: "You are signed out, so your answers were not sent. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
      - After a sign-out on the device, the page stops, and says: "This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again."
-     - When another account is signed in on the device, the page stops, and says: "This page has stopped because a different account is signed in on this device. Your answers on this page will not be sent, so they do not count as an attempt. To take this quiz, sign in with your own account and answer it again."
+     - When another account is signed in on the device, the page stops, and says: "This page has stopped because a different account is signed in on this device. Your answers on this page were not accepted and do not count as an attempt. To take this quiz, sign out of that account, sign in with your own, then open this quiz again."
 3. **Editor colours.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
    - Everything else stays near-black: numbers, names, decorators.
