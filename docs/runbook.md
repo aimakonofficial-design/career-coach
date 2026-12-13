@@ -827,7 +827,8 @@ audit's findings are in that file and are not repeated here):
 5. Sentry: create a project, set `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
    and `SENTRY_AUTH_TOKEN` (build-time, for source maps).
 6. GitHub secrets `BACKUP_DATABASE_URL` (a read-only production role) and `BACKUP_PASSPHRASE`
-   to switch on the nightly backup workflow.
+   to switch on the nightly backup workflow, only once the repository is private again (see
+   Backup).
 7. Uptime check on `/api/health` now, and on the lesson page from Phase 2.
 
 ## Deploy (not yet set up)
@@ -1003,6 +1004,36 @@ indefinitely (decision 0013, item 4; see "The record of grants" above).
 - Secondary: `.github/workflows/nightly-backup.yml` dumps production nightly, restores the dump
   into a scratch Postgres to prove it is usable, and stores an encrypted copy for 14 days
   **(inactive until the two secrets exist)**.
+- The workflow backs up only while the repository is **confirmed private**: artefacts of a
+  public repository can be downloaded by any signed-in GitHub user. Its step after the
+  checkout, `scripts/ci/backup-guard.sh`, asks the GitHub API for the repository's own record
+  with the job's read-only token, and no other step runs unless that record says
+  `"private": true`. An error, a timeout, a rate limit or any other answer counts as "not
+  confirmed".
+  - Public, no backup secret: the job prints "The real backup is off because the repository
+    is public" and ends green.
+  - Public, either secret exists: the job **fails** before any secret is used, saying the
+    secrets must not exist while the repository is public. Delete them.
+  - Visibility not confirmed, either secret exists: the job **fails**, saying the backup did
+    not run tonight. If the repository is private, run the workflow again from `main`; if it
+    is public, delete the two secrets. With no secret it is off and green.
+  - Private, both secrets: the backup runs as described above. Private, neither: nothing
+    runs. Private, only one of the two: the job fails, naming the missing one.
+- **Do not create `BACKUP_DATABASE_URL` or `BACKUP_PASSPHRASE` while the repository is
+  public** (public since 2026-12-13 by the owner's decision). Create them only after it is
+  private.
+- **How to confirm a real backup ran**: the run's guard step prints "The repository is
+  private: the backup runs." **and** the run has a `db-backup` artefact. A green run alone
+  proves nothing: the job is green when the backup is off.
+- Right after the repository goes private, the workflow may be started by hand ("Run
+  workflow") instead of waiting for the night, **only ever on `main`**: a run started on
+  another branch uses that branch's copy of the guard.
+- The first night (or hand-started run) after going private: a red run saying the visibility
+  could not be confirmed means the job's token could not read the repository's record. That
+  is not yet proven to work on a private repository; the guard then needs another way to
+  confirm, and the backup does not run until it has one.
+- **Before a private repository with backups is made public again**, delete the `db-backup`
+  artefacts of the nightly runs (each is kept 14 days) and the two secrets.
 - By hand: `DATABASE_URL=<url> pnpm db:backup` writes `backups/<db>-<timestamp>.dump`.
   `pg_dump` must be at least the server's major version.
 
