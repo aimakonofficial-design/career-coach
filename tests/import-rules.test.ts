@@ -834,6 +834,25 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     }
   });
 
+  /**
+   * The members of the object a repository returns: any line indented four spaces inside it
+   * that is not a comment or a closing bracket, named, or listed as written when it cannot be.
+   */
+  const membersOf = (repo: string) => {
+    const start = repo.search(/^ {2}return \{$/m);
+    const body = repo.slice(start, start + repo.slice(start).search(/^ {2}\};?$/m));
+    return body
+      .split("\n")
+      .slice(1)
+      .filter((line) => /^ {4}\S/.test(line) && !/^ {4}(\/\/|\/\*|\*|[}\])])/.test(line))
+      .map(
+        (line) =>
+          /^ {4}(?:(?:async|get|set|static)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*[<(:,=]/.exec(
+            line,
+          )?.[1] ?? line.trim(),
+      );
+  };
+
   it("every guarded handler in a file that touches lesson rows names the page's user tag (issue #166; security SF2, SF4 and SF6 on #171)", () => {
     // Every member of the object the repository returns is a write or a read, so a new write
     // cannot slip past unclassified. A member is any line indented four spaces inside that
@@ -843,20 +862,6 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     // fails the list.
     const WRITES = ["markRead", "recordRun", "saveCode"];
     const READS = ["completedCounts", "forCourse", "forCourses", "get", "latest"];
-    const membersOf = (repo: string) => {
-      const start = repo.search(/^ {2}return \{$/m);
-      const body = repo.slice(start, start + repo.slice(start).search(/^ {2}\};?$/m));
-      return body
-        .split("\n")
-        .slice(1)
-        .filter((line) => /^ {4}\S/.test(line) && !/^ {4}(\/\/|\/\*|\*|[}\])])/.test(line))
-        .map(
-          (line) =>
-            /^ {4}(?:(?:async|get|set|static)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*[<(:,=]/.exec(
-              line,
-            )?.[1] ?? line.trim(),
-        );
-    };
     const repo = readFileSync(path.join(server, "repositories/lesson-progress.ts"), "utf8");
     expect(membersOf(repo).sort()).toEqual([...WRITES, ...READS].sort());
     // Mutations: each kind of new member is found, and so fails the list.
@@ -915,6 +920,187 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(tagged(without)).toContain(false);
     const aliased = `${lesson}\nexport const wipe = guard({ name: "wipe", schema, limit, courseId }, async ({ repos }) => {\n  const lessons = repos.lessonProgress;\n  return lessons["saveCode"]("c", 1, "", 0);\n});\n`;
     expect(tagged(aliased)).toContain(false);
+  });
+
+  it("every guarded handler in a file that touches quiz attempts or review rows names the page's user tag, answerReview alone excepted until the review-tag item (plan item QZ2a; security's ruling of 2026-12-13, P1 and P2)", () => {
+    // Every member of both repositories is a write or a read (each read from its body: a
+    // write creates, inserts, updates or deletes rows), so a new write cannot slip past.
+    const REPOSITORIES = {
+      "repositories/quiz-attempts.ts": {
+        writes: ["createIfUnderLimit"],
+        reads: ["latest", "latestPass", "passedCourseIds", "since"],
+      },
+      "repositories/review-items.ts": {
+        writes: ["enqueue", "remove", "removeGone", "reschedule"],
+        reads: ["courseIds", "due", "dueCount", "get", "reviewedSince"],
+      },
+    };
+    for (const [file, { writes, reads }] of Object.entries(REPOSITORIES)) {
+      const repo = readFileSync(path.join(server, file), "utf8");
+      expect(membersOf(repo).sort(), file).toEqual([...writes, ...reads].sort());
+    }
+
+    // `answerReview` takes no tag yet: the review-tag item (security's ruling of 2026-12-13;
+    // to merge before V2) gives `reviewInput` its `user` and removes this exemption. Until
+    // then no review page may call it (P2, below). Nothing else is excepted.
+    const EXEMPT = ["answerReview"];
+    /** Each guard() call of a file, comments aside: the name it is given and whether it names userTag. */
+    const calls = (source: string) => {
+      const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      const at = [...code.matchAll(/\bguard\(/g)].map((match) => match.index);
+      return at.map((index, i) => ({
+        name: /([A-Za-z_$][\w$]*)\s*=\s*$/.exec(code.slice(0, index))?.[1] ?? "(unnamed)",
+        tagged: /\buserTag\s*:/.test(code.slice(index, at[i + 1])),
+      }));
+    };
+    const untagged = (source: string) =>
+      calls(source)
+        .filter(({ name, tagged }) => !tagged && !EXEMPT.includes(name))
+        .map(({ name }) => name);
+    const production = sources(src)
+      .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
+      .filter(({ name }) => !/\.test\.tsx?$/.test(name) && name !== "server/guard.ts");
+    const touching = production.filter(
+      ({ source }) => /\b(quizAttempts|reviewItems)\b/.test(source) && calls(source).length > 0,
+    );
+    expect(touching.map(({ name }) => name).sort()).toEqual([
+      "server/actions/quiz.ts",
+      "server/actions/review.ts",
+    ]);
+    for (const { name, source } of touching) expect(untagged(source), name).toEqual([]);
+    expect(touching.flatMap(({ source }) => calls(source))).toEqual([
+      { name: "submitQuiz", tagged: true },
+      { name: "confirmQuizUser", tagged: true },
+      { name: "answerReview", tagged: false },
+    ]);
+
+    // P2: while the exemption is listed, no file of src but the action's own tests reaches
+    // the review action, by any import or re-export (a file inside src/server that passed it
+    // on would open the same way).
+    const actionsFile = (file: string, specifier: string | null, action: string) =>
+      specifier === null ||
+      new RegExp(`(^|/)actions/${action}(\\.[cm]?[jt]sx?)?$`).test(
+        specifier.startsWith(".")
+          ? path.posix.join(path.posix.dirname(`src/${file}`), specifier)
+          : specifier,
+      );
+    // A computed path could be anything, so it counts as reaching, but for the one file whose
+    // only computed import is its own messages: next-intl's request config.
+    const MESSAGES = "await import(`../../messages/${locale}.json`)";
+    const computedOk = ({ name, source }: { name: string; source: string }) =>
+      name === "i18n/request.ts" &&
+      source.split(MESSAGES).length === 2 &&
+      moduleSpecifiers(name, source).filter((specifier) => specifier === null).length === 1;
+    const reaching = (files: typeof production, action: string) =>
+      files
+        .filter((file) =>
+          moduleSpecifiers(file.name, file.source).some(
+            (specifier) =>
+              (specifier !== null || !computedOk(file)) &&
+              actionsFile(file.name, specifier, action),
+          ),
+        )
+        .map(({ name }) => name);
+    const reachesReview = (files: typeof production) =>
+      EXEMPT.length > 0 ? reaching(files, "review") : [];
+    expect(reachesReview(production)).toEqual([]);
+
+    // Mutations: submitQuiz without its tag; a new untagged handler; a page importing the
+    // review action, by the alias, a relative path or a dynamic import; a re-export.
+    const quiz = touching.find(({ name }) => name === "server/actions/quiz.ts")!.source;
+    const without = quiz.replace(
+      /\n\s*\/\/ A page rendered for another user[^\n]*\n\s*userTag: \(input\) => input\.user,/,
+      "",
+    );
+    expect(without).not.toBe(quiz);
+    expect(untagged(without)).toEqual(["submitQuiz"]);
+    const added = `${quiz}\nexport const wipe = guard({ name: "wipe", schema, limit, courseId }, async ({ repos }) => repos.reviewItems.remove("w01-a#0"));\n`;
+    expect(untagged(added)).toEqual(["wipe"]);
+    for (const [name, source] of [
+      ["app/[locale]/review/page.tsx", 'import { answerReview } from "@/server/actions/review";'],
+      [
+        "app/[locale]/review/page.tsx",
+        'import { answerReview } from "../../../server/actions/review";',
+      ],
+      [
+        "components/review-form.tsx",
+        'export const f = () => import("@/server/actions/review.ts");',
+      ],
+      ["server/review-page.ts", 'export { answerReview } from "./actions/review";'],
+      [
+        "app/[locale]/review/page.tsx",
+        "export const f = (m: string) => import(`@/server/actions/${m}`);",
+      ],
+    ] as const) {
+      expect(reachesReview([...production, { name, source }]), source).toEqual([name]);
+    }
+    expect(
+      reachesReview([
+        ...production,
+        { name: "app/x.tsx", source: 'import { submitQuiz } from "@/server/actions/quiz";' },
+      ]),
+    ).toEqual([]);
+
+    // N3: no file outside src/server names confirmQuizUser or can reach it, until the page
+    // that confirms its user is built (removed by QZ2c, which tests the real answer).
+    const outside = production.filter(({ name }) => !name.startsWith("server/"));
+    const reachesConfirm = (files: typeof outside) =>
+      files
+        .filter(({ name, source }) => {
+          if (/\bconfirmQuizUser\b/.test(source)) return true;
+          const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
+          let found = false;
+          const visit = (node: ts.Node) => {
+            const specifier =
+              (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+              node.moduleSpecifier &&
+              ts.isStringLiteral(node.moduleSpecifier)
+                ? node.moduleSpecifier.text
+                : undefined;
+            if (specifier !== undefined && actionsFile(name, specifier, "quiz")) {
+              // Only named imports of other actions: no namespace, no `export *`.
+              const bindings = ts.isImportDeclaration(node)
+                ? node.importClause?.namedBindings
+                : node.exportClause;
+              if (!bindings || ts.isNamespaceImport(bindings) || ts.isNamespaceExport(bindings))
+                found = true;
+            } else if (
+              ts.isCallExpression(node) &&
+              (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+                (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+            ) {
+              const [first] = node.arguments;
+              if (!first || !ts.isStringLiteral(first)) {
+                if (!computedOk({ name, source })) found = true;
+              } else if (actionsFile(name, first.text, "quiz")) found = true;
+            }
+            ts.forEachChild(node, visit);
+          };
+          visit(file);
+          return found;
+        })
+        .map(({ name }) => name);
+    expect(reachesConfirm(outside)).toEqual([]);
+    for (const source of [
+      'import { confirmQuizUser } from "@/server/actions/quiz";',
+      'import { submitQuiz as s, confirmQuizUser as c } from "../../server/actions/quiz";',
+      'import * as quiz from "@/server/actions/quiz";',
+      'export * from "@/server/actions/quiz";',
+      'export const q = () => import("@/server/actions/quiz");',
+      "export const q = (m: string) => import(`@/server/actions/${m}`);",
+    ]) {
+      expect(reachesConfirm([{ name: "app/[locale]/q/page.tsx", source }]), source).toEqual([
+        "app/[locale]/q/page.tsx",
+      ]);
+    }
+    expect(
+      reachesConfirm([
+        {
+          name: "app/[locale]/q/page.tsx",
+          source: 'import { submitQuiz } from "@/server/actions/quiz";',
+        },
+      ]),
+    ).toEqual([]);
   });
 
   it("only these modules import the database client, and none passes it on (condition N1 on item A1)", () => {
