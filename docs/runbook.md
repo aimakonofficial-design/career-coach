@@ -783,9 +783,9 @@ that was copied or forked while it was public.
 1. Is asked again by the main session about batching full CI runs (decision 0032, third message,
    answer 4) and answers before making it private: it was closed for now because runs are free
    while public.
-2. Checks the first run of the nightly backup after going private: the backup's guard (PR #217)
-   should now let it run (its line "The repository is private: the backup runs." and a `db-backup`
-   artefact; both as described for that pull request, not checked against its code).
+2. Checks the first run of the nightly backup after going private: the backup's guard (merged as
+   #217; see Backup, below) should now let it run: its line "The repository is private: the backup
+   runs." and a `db-backup` artefact on the run. A green run alone proves nothing.
 
 Agents delete nothing in the repository's settings, artefacts or history without the owner's
 approval.
