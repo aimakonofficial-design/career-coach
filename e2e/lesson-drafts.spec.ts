@@ -212,7 +212,9 @@ test("typing is saved once, three seconds after the last change, with no page re
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(editor(page)).toHaveValue(typed + STARTER);
-  // Undo after a reload gives nothing the learner did not type (plan 4.3, L2a).
+  // Undo after a reload gives nothing the learner did not type (plan 4.3, L2a); hydrated
+  // first, so that the press reaches the page's own handler.
+  await expect(runButton(page)).toBeEnabled();
   await editor(page).click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor(page)).toHaveValue(typed + STARTER);
@@ -293,6 +295,7 @@ test("two devices: a save from an older version shows the conflict line, nothing
   await page.goto(lessonPath(2));
   await other.goto(lessonPath(2));
   await expect(runButton(other)).toBeEnabled();
+  await expect(runButton(page)).toBeEnabled();
 
   // This device saves first; the other, still on version 0, saves after a pause: refused.
   expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
@@ -414,6 +417,8 @@ test("where the browser keeps nothing (storage switched off, or full), one line 
     };
   });
   await full.goto(lessonPath(2));
+  // Hydrated first: a fill during hydration can land in front of the code (#183).
+  await expect(runButton(full)).toBeEnabled();
   await expect(editor(full)).toHaveValue(WRONG);
   await expect(full.getByText(STORAGE_OFF)).toHaveCount(0);
   await editor(full).fill(RIGHT);
@@ -574,6 +579,7 @@ test("a page holding a conflict whose draft another page removes, with no sign-o
   await page.goto(lessonPath(2));
   await other.goto(lessonPath(2));
   await expect(runButton(other)).toBeEnabled();
+  await expect(runButton(page)).toBeEnabled();
   expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
   expect((await typeAndWaitForSave(other, "# mine\n")).status()).toBe(409);
   await expect(conflictLine(other)).toBeVisible();
@@ -717,6 +723,7 @@ for (const how of ["answered after the page has gone", "stored on hiding, before
     await frames(page);
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${lessonPath(2)}$`));
+    await expect(runButton(page)).toBeEnabled();
     await expect(editor(page)).toHaveValue(WRONG);
     expect((await typeAndWaitForSave(page, RIGHT)).status()).toBe(200);
     await expect(page.getByText(CONFLICT)).toHaveCount(0);

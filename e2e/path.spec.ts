@@ -258,6 +258,7 @@ test("after a real pass, the browser's Back shows the path with the new count", 
   await expect(page).toHaveURL(new RegExp(`/courses/${C1}$`));
   await page.getByRole("link", { name: /^2\. / }).click();
   await expect(page).toHaveURL(/\/lessons\/2$/);
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
   await page.getByRole("textbox", { name: "Your code" }).fill(RIGHT);
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(

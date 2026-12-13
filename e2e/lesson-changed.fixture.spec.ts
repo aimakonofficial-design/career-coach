@@ -178,6 +178,7 @@ test("a started lesson whose exercise changed keeps the learner's code; the star
 
   // Show: the block, named, focusable, scrolled inside itself; closed again by Hide.
   await expect(block(page)).toBeHidden();
+  await expect(runButton(page)).toBeEnabled();
   await show(page).click();
   await expect(page.getByRole("button", { name: "Hide the starting code" })).toHaveAttribute(
     "aria-expanded",
@@ -345,7 +346,8 @@ test("the note at 320 px: no sideways scroll with the starting code open or used
 }, testInfo) => {
   const email = await learner(page, `fixture-changed-320-${testInfo.project.name}`);
   await page.setViewportSize({ width: 320, height: 720 });
-  for (const locale of ["en", "ru", "uz"]) {
+  const run = { en: "Run", ru: "Запустить", uz: "Ishga tushirish" };
+  for (const locale of ["en", "ru", "uz"] as const) {
     // Each language opens the row as it was: the save after Use stored the new fingerprint.
     await withTestDatabase((client) =>
       client.query(
@@ -355,6 +357,8 @@ test("the note at 320 px: no sideways scroll with the starting code open or used
     );
     await oldRow(email, "started", `${MINE}\n# ${"a long line ".repeat(30)}`);
     await page.goto(lesson(2, locale));
+    // Hydrated first: a press during hydration can be lost (#183).
+    await expect(page.getByRole("button", { name: run[locale], exact: true })).toBeEnabled();
     await expect(note(page)).toBeVisible();
     await note(page).getByRole("button").first().click();
     // Named in the page's language: "Starting code", "Начальный код", "Boshlang‘ich kod".
@@ -374,6 +378,9 @@ test("the note at 320 px: no sideways scroll with the starting code open or used
     await targets();
     expect((await saved).status(), locale).toBe(200);
     // The device's draft of the saved starter is newer than the row written again: it goes.
+    // The lesson page is left first: it may still write its draft after the save's answer
+    // has reached the test (#179's run), and a page of the site with no lesson cannot.
+    await page.goto("/favicon.ico");
     await page.evaluate(() => localStorage.clear());
   }
 });

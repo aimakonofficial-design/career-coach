@@ -1,0 +1,1794 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: project page (DS8, awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Every colour is a token from tokens.md; no new token and
+         no new colour pairing. Each frame is a container, so the same page markup lays out as a
+         phone inside a 360px or 320px frame (container queries stand in for the media queries
+         the built page will use). */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* tokens.md section 2 (in globals.css since L1) */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --danger: oklch(0.5 0.19 27);
+        --danger-soft: oklch(0.96 0.02 27);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--muted);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 1rem;
+        line-height: 1.55;
+        overflow-wrap: break-word;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+
+      /* ---------- the document around the frames (not part of the design) ---------- */
+      .doc {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      .doc p,
+      .doc ul,
+      .doc ol {
+        margin: 0 0 8px;
+        max-width: 90ch;
+      }
+      .doc-title {
+        font-size: 1.25rem;
+        font-weight: 700;
+      }
+      .doc .sub,
+      .state .desc,
+      .cap {
+        color: var(--subtle-foreground); /* 6.82:1 on --muted */
+      }
+      .toc a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
+      .state {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 24px 16px;
+        border-top: 1px dashed var(--border-strong);
+      }
+      .state .label {
+        margin: 0 0 4px;
+        font-size: 1.125rem;
+        font-weight: 700;
+      }
+      .state .desc {
+        margin: 0 0 4px;
+        max-width: 90ch;
+      }
+      .open-q {
+        font-weight: 700;
+        color: var(--foreground);
+      }
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+        margin-top: 12px;
+      }
+      .frame {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      .frame.desk {
+        flex: 1 1 720px;
+        max-width: 1100px;
+      }
+      .frame.phone {
+        flex: 0 1 360px;
+        width: 360px;
+        max-width: 100%;
+      }
+      .frame.w320 {
+        flex: 0 1 320px;
+        width: 320px;
+        max-width: 100%;
+      }
+      .cap {
+        margin: 0;
+        font-size: 0.875rem;
+      }
+      /* overflow is left visible on purpose: anything wider than the frame shows as a bug */
+      .screen {
+        container: screen / inline-size;
+        background: var(--background);
+        border: 1px solid var(--border-strong);
+      }
+      .doc table {
+        border-collapse: collapse;
+        margin: 8px 0 16px;
+        font-size: 0.875rem;
+        background: var(--background);
+      }
+      .doc th,
+      .doc td {
+        border: 1px solid var(--border);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      /* ---------- the page ---------- */
+      .screen h1,
+      .screen h2,
+      .screen h3,
+      .screen p,
+      .screen ol,
+      .screen ul {
+        margin: 0;
+      }
+      .screen a {
+        color: inherit;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 10px 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-family: inherit;
+        font-size: 0.9375rem;
+        line-height: 1.3;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .btn-primary:hover {
+        background: oklch(0.3 0 0); /* the approved prototypes' hover, 13.06:1 */
+      }
+
+      /* The shared top bar as built (src/components/top-bar.tsx): brand, Path, Course; H1 adds
+         Continue, drawn here because the friction audit needs it on this page. */
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        padding: 0 16px;
+        min-height: 56px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 44px;
+        min-height: 44px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .topbar nav {
+        margin-left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+        font-size: 0.9375rem;
+      }
+      .topbar nav a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 4px;
+      }
+
+      .screen main {
+        max-width: 768px; /* the built course page's column (max-w-3xl) */
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+      .head {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .eyebrow {
+        font-size: 0.875rem;
+        color: var(--muted-foreground); /* 4.73:1 on white */
+      }
+      .screen h1 {
+        font-size: 1.75rem;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        color: var(--subtle-foreground);
+        max-width: 66ch;
+      }
+      .screen h2 {
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+      .sec {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .sec-h {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 2px 16px;
+      }
+      .count {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+
+      /* headline outcomes: a plain list, nothing to tick */
+      .outcomes {
+        padding: 14px 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+      }
+      .outcomes ul {
+        padding-left: 1.25rem;
+        max-width: 66ch;
+      }
+      .outcomes li + li {
+        margin-top: 4px;
+      }
+
+      /* the checklist */
+      .items {
+        list-style: none;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .item {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        padding: 6px 14px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .tick {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        min-height: 44px;
+        padding-top: 10px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .tick input {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        margin: 2px 0 0;
+        /* not --primary: section 8 counts the controls whose background is --primary */
+        accent-color: var(--foreground);
+        cursor: pointer;
+      }
+      .kind {
+        margin-right: 6px;
+        font-size: 0.875rem;
+        font-weight: 400;
+        color: var(--subtle-foreground); /* 7.44:1 */
+      }
+      .st {
+        padding-top: 10px;
+        font-size: 0.875rem;
+        white-space: nowrap;
+        color: var(--muted-foreground);
+      }
+      .st.ok {
+        color: var(--success); /* 7.04:1 */
+        font-weight: 600;
+      }
+      .body {
+        grid-column: 1 / -1;
+        padding-left: 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      .note {
+        max-width: 66ch;
+      }
+      .note code {
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
+        background: var(--muted);
+        padding: 0 3px;
+        border-radius: 4px;
+      }
+      .res {
+        list-style: none;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 20px;
+      }
+      .res a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        font-size: 0.875rem;
+        text-underline-offset: 4px;
+      }
+      .linkf {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .linkf label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .linkf input {
+        width: 100%;
+        min-height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-family: inherit;
+        font-size: 1rem; /* 16px: no zoom on focus in iOS Safari */
+      }
+      .linkf input::placeholder {
+        color: var(--muted-foreground);
+      }
+      .linkf input[aria-invalid="true"] {
+        border: 2px solid var(--danger);
+      }
+      .msg {
+        grid-column: 1 / -1;
+        font-size: 0.875rem;
+        max-width: 66ch;
+      }
+      .msg.bad {
+        color: var(--danger); /* 6.62:1 */
+        font-weight: 500;
+      }
+      .msg.quiet {
+        color: var(--subtle-foreground);
+      }
+
+      .review p {
+        max-width: 66ch;
+      }
+      .review .sub {
+        color: var(--subtle-foreground);
+        font-size: 0.875rem;
+      }
+      .next {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+      .next p {
+        flex: 1 1 260px;
+        min-width: 0;
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+
+      /* small drawings for the states that are not this page */
+      .mini {
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .mini .card {
+        padding: 14px 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: var(--muted);
+        font-size: 0.875rem;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .quiz-done {
+        font-weight: 600;
+        color: var(--success);
+      }
+
+      @container screen (max-width: 719px) {
+        .brand span {
+          display: none;
+        }
+      }
+      @container screen (max-width: 639px) {
+        .screen h1 {
+          font-size: 1.5rem;
+        }
+        .item {
+          grid-template-columns: minmax(0, 1fr);
+          padding: 6px 12px 12px;
+        }
+        .st {
+          padding-top: 0;
+          padding-left: 32px;
+        }
+        .body {
+          padding-left: 0;
+        }
+        .linkf {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .linkf .btn,
+        .next .btn-primary {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="doc">
+      <p class="doc-title">Prototype: the project page (plan item DS8, built by J1)</p>
+      <p>
+        Status: <strong>drawn for the owner's approval; not approved, not built.</strong> Address:
+        <code>/courses/[courseId]/project</code>. Sources: plan sections 7.4 and 7.5, decision 0011
+        answers 12 to 14 and 17, assumption N19. Sample text is Course 1 ("Python that runs
+        unattended", its real four deliverables); state D uses Course 11 because Course 1 has no
+        headline outcomes. The learner's links are placeholders.
+      </p>
+      <p class="sub">
+        Each state is drawn at desktop width (the frame stands for a 1440px window; the page's
+        column is 768px, as the built course page) and at 360px. One state is also drawn at 320px.
+        Each frame is one page with its own <code>h1</code>; this document around them is not a page
+        to audit. No script is needed to read it; a few lines at the end stop the sample links from
+        leaving the file. Not rendered by the designer (see the end).
+      </p>
+      <p class="sub">
+        "Continue" in the top bar is H1's (not built yet); it is drawn because the friction audit
+        needs it on this page. The rest of the bar is as built (<code>top-bar.tsx</code>).
+      </p>
+      <nav class="toc" aria-label="States in this file">
+        <a href="#a">A. Nothing ticked</a> · <a href="#b">B. Some ticked</a> ·
+        <a href="#c">C. All ticked</a> · <a href="#d">D. With headline outcomes</a> ·
+        <a href="#e">E. Locked or not open</a> · <a href="#f">F. Saving failed</a> ·
+        <a href="#g">G. The sentence per plan</a> · <a href="#h">H. Course already done</a> ·
+        <a href="#w320">320px</a> · <a href="#check">Checklist</a>
+      </nav>
+    </div>
+
+    <!-- ===================================================== A -->
+    <section class="state" id="a" aria-label="State A">
+      <p class="label">A. Nothing ticked (Course 1, Free plan)</p>
+      <p class="desc">
+        The learner arrives from lesson 11's Next ("Project") or the course page's project step.
+        Four items: three Learn, one Build. Only the Build item has a link field. The one filled
+        control leads to the quiz.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Project</h1>
+                <p class="lead">
+                  Tick each item when you have done it. For a Build or Ship item, paste a public
+                  link to what you made; saving the link ticks it.
+                </p>
+              </div>
+              <section class="sec" aria-labelledby="a1-h">
+                <div class="sec-h">
+                  <h2 id="a1-h">Checklist</h2>
+                  <p class="count">0 of 4 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Python data model, iterators,
+                        generators</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Dunder methods, <code>__iter__</code>/<code>__next__</code>, generator
+                        functions, <code>itertools</code>. Write a generator that streams a 2 GB
+                        file line by line without loading it.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a
+                            href="https://docs.python.org/3/tutorial/classes.html#iterators"
+                            data-stub
+                            >Python docs: iterators &amp; generators<span class="sr">
+                              (opens in a new tab)</span
+                            ></a
+                          >
+                        </li>
+                        <li>
+                          <a href="https://docs.python.org/3/library/itertools.html" data-stub
+                            >itertools<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Type hints and pytest</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Annotate everything; run <code>mypy</code>. Write tests for every function
+                        you keep.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://docs.python.org/3/library/typing.html" data-stub
+                            >typing docs<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                        <li>
+                          <a href="https://docs.pytest.org/en/stable/getting-started.html" data-stub
+                            >pytest getting started<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Logging, argparse, retries</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Structured logging to a file, CLI flags, exponential backoff on API calls.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://docs.python.org/3/howto/logging.html" data-stub
+                            >logging HOWTO<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                        <li>
+                          <a href="https://docs.python.org/3/howto/argparse.html" data-stub
+                            >argparse tutorial<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Build</span>Resilient batch script</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a
+                        rate limit, writes results incrementally, and resumes after a crash.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://docs.python.org/3/library/sqlite3.html" data-stub
+                            >sqlite3 module<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                      </ul>
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            autocomplete="url"
+                            spellcheck="false"
+                            placeholder="https://github.com/you/batch-script"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </section>
+              <section class="sec review" aria-labelledby="a1-r">
+                <h2 id="a1-r">Review</h2>
+                <p>On the Free plan, you check your project yourself against the rubric.</p>
+                <p class="sub">Not available yet. (Recommended addition; question P1.)</p>
+              </section>
+              <div class="next">
+                <p>The course is done when its quiz is passed.</p>
+                <a class="btn btn-primary" href="prototype-quiz.html">Next: Quiz</a>
+              </div>
+            </main>
+          </div>
+        </div>
+
+        <div class="frame phone">
+          <p class="cap">360px</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Project</h1>
+                <p class="lead">
+                  Tick each item when you have done it. For a Build or Ship item, paste a public
+                  link to what you made; saving the link ticks it.
+                </p>
+              </div>
+              <section class="sec" aria-labelledby="a2-h">
+                <div class="sec-h">
+                  <h2 id="a2-h">Checklist</h2>
+                  <p class="count">0 of 4 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Python data model, iterators,
+                        generators</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Dunder methods, <code>__iter__</code>/<code>__next__</code>, generator
+                        functions, <code>itertools</code>. Write a generator that streams a 2 GB
+                        file line by line without loading it.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a
+                            href="https://docs.python.org/3/tutorial/classes.html#iterators"
+                            data-stub
+                            >Python docs: iterators &amp; generators</a
+                          >
+                        </li>
+                        <li>
+                          <a href="https://docs.python.org/3/library/itertools.html" data-stub
+                            >itertools</a
+                          >
+                        </li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Type hints and pytest</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Annotate everything; run <code>mypy</code>. Write tests for every function
+                        you keep.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://docs.python.org/3/library/typing.html" data-stub
+                            >typing docs</a
+                          >
+                        </li>
+                        <li>
+                          <a href="https://docs.pytest.org/en/stable/getting-started.html" data-stub
+                            >pytest getting started</a
+                          >
+                        </li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Logging, argparse, retries</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Structured logging to a file, CLI flags, exponential backoff on API calls.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://docs.python.org/3/howto/logging.html" data-stub
+                            >logging HOWTO</a
+                          >
+                        </li>
+                        <li>
+                          <a href="https://docs.python.org/3/howto/argparse.html" data-stub
+                            >argparse tutorial</a
+                          >
+                        </li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Build</span>Resilient batch script</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a
+                        rate limit, writes results incrementally, and resumes after a crash.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://docs.python.org/3/library/sqlite3.html" data-stub
+                            >sqlite3 module</a
+                          >
+                        </li>
+                      </ul>
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            autocomplete="url"
+                            spellcheck="false"
+                            placeholder="https://github.com/you/batch-script"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </section>
+              <section class="sec review" aria-labelledby="a2-r">
+                <h2 id="a2-r">Review</h2>
+                <p>On the Free plan, you check your project yourself against the rubric.</p>
+                <p class="sub">Not available yet. (Recommended addition; question P1.)</p>
+              </section>
+              <div class="next">
+                <p>The course is done when its quiz is passed.</p>
+                <a class="btn btn-primary" href="prototype-quiz.html">Next: Quiz</a>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== B -->
+    <section class="state" id="b" aria-label="State B">
+      <p class="label">B. Some ticked: one Learn item ticked by hand, the Build item by its link</p>
+      <p class="desc">
+        A tick is saved the moment it is made: no Save button, no confirmation. The Build item's
+        link was saved with "Save link" (or Enter in the field), which ticked it. "Saving…" then
+        "Saved" is announced once through one polite status line for the page (not drawn). The rest
+        of the page is as in A; only the checklist is drawn.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop (the checklist only)</p>
+          <div class="screen">
+            <main>
+              <section class="sec" aria-labelledby="b1-h">
+                <div class="sec-h">
+                  <h2 id="b1-h">Checklist</h2>
+                  <p class="count">2 of 4 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Learn</span>Python data model, iterators,
+                        generators</span
+                      ></label
+                    ><span class="st ok">✓ Done</span>
+                    <div class="body">
+                      <p class="note">
+                        Dunder methods, <code>__iter__</code>/<code>__next__</code>, generator
+                        functions, <code>itertools</code>. Write a generator that streams a 2 GB
+                        file line by line without loading it.
+                      </p>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Type hints and pytest</span
+                      ></label
+                    ><span class="st">Not done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Logging, argparse, retries</span
+                      ></label
+                    ><span class="st">Not done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Build</span>Resilient batch script</span
+                      ></label
+                    ><span class="st ok">✓ Done · link saved</span>
+                    <div class="body">
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            spellcheck="false"
+                            value="https://github.com/learner/resilient-batch-script"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+                <p class="msg quiet">
+                  (Notes and resource links of the shortened items are as in A; they are left out
+                  here only to keep the drawing short.)
+                </p>
+              </section>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px (the checklist only)</p>
+          <div class="screen">
+            <main>
+              <section class="sec" aria-labelledby="b2-h">
+                <div class="sec-h">
+                  <h2 id="b2-h">Checklist</h2>
+                  <p class="count">2 of 4 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Learn</span>Python data model, iterators,
+                        generators</span
+                      ></label
+                    ><span class="st ok">✓ Done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Type hints and pytest</span
+                      ></label
+                    ><span class="st">Not done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Learn</span>Logging, argparse, retries</span
+                      ></label
+                    ><span class="st">Not done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Build</span>Resilient batch script</span
+                      ></label
+                    ><span class="st ok">✓ Done · link saved</span>
+                    <div class="body">
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            spellcheck="false"
+                            value="https://github.com/learner/resilient-batch-script"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </section>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== C -->
+    <section class="state" id="c" aria-label="State C">
+      <p class="label">C. All ticked</p>
+      <p class="desc">
+        The count says so in words; nothing celebrates with points or badges. The filled control is
+        still the quiz. On the course page the project step then reads "4 of 4 done" and its
+        Continue leads to the quiz (J1, QZ2).
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop (the end of the page)</p>
+          <div class="screen">
+            <main>
+              <section class="sec" aria-labelledby="c1-h">
+                <div class="sec-h">
+                  <h2 id="c1-h">Checklist</h2>
+                  <p class="count">4 of 4 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Learn</span>Python data model, iterators,
+                        generators</span
+                      ></label
+                    ><span class="st ok">✓ Done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Learn</span>Type hints and pytest</span
+                      ></label
+                    ><span class="st ok">✓ Done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Learn</span>Logging, argparse, retries</span
+                      ></label
+                    ><span class="st ok">✓ Done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Build</span>Resilient batch script</span
+                      ></label
+                    ><span class="st ok">✓ Done · link saved</span>
+                  </li>
+                </ol>
+              </section>
+              <section class="sec review" aria-labelledby="c1-r">
+                <h2 id="c1-r">Review</h2>
+                <p>On the Free plan, you check your project yourself against the rubric.</p>
+                <p class="sub">Not available yet.</p>
+              </section>
+              <div class="next">
+                <p>Every item is done. The course is done when its quiz is passed.</p>
+                <a class="btn btn-primary" href="prototype-quiz.html">Next: Quiz</a>
+              </div>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px (the end of the page)</p>
+          <div class="screen">
+            <main>
+              <section class="sec" aria-labelledby="c2-h">
+                <div class="sec-h">
+                  <h2 id="c2-h">Checklist</h2>
+                  <p class="count">4 of 4 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Learn</span>Logging, argparse, retries</span
+                      ></label
+                    ><span class="st ok">✓ Done</span>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" checked /><span
+                        ><span class="kind">Build</span>Resilient batch script</span
+                      ></label
+                    ><span class="st ok">✓ Done · link saved</span>
+                  </li>
+                </ol>
+              </section>
+              <section class="sec review" aria-labelledby="c2-r">
+                <h2 id="c2-r">Review</h2>
+                <p>On the Free plan, you check your project yourself against the rubric.</p>
+                <p class="sub">Not available yet.</p>
+              </section>
+              <div class="next">
+                <p>Every item is done. The course is done when its quiz is passed.</p>
+                <a class="btn btn-primary" href="prototype-quiz.html">Next: Quiz</a>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== D -->
+    <section class="state" id="d" aria-label="State D">
+      <p class="label">D. A course with headline outcomes (Course 11, its real text)</p>
+      <p class="desc">
+        When <code>course.json</code> has <code>project.deliverables</code>, those strings come
+        first as "What you will have at the end", a plain list with nothing to tick (0011 Q13). Five
+        courses have them today (11, 24, 36, 39, 53); Course 1 does not. Every item here is Build or
+        Ship, so each has a link field. Course 11 is used for its text only; in Phase 2 a learner
+        reaches it only after Course 10 is done.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 11 · Project 1: fine-tune, evaluate, publish</p>
+                <h1>Project</h1>
+                <p class="lead">
+                  Tick each item when you have done it. For a Build or Ship item, paste a public
+                  link to what you made; saving the link ticks it.
+                </p>
+              </div>
+              <section class="sec outcomes" aria-labelledby="d1-o">
+                <h2 id="d1-o">What you will have at the end</h2>
+                <ul>
+                  <li>Dataset on the Hub with datasheet</li>
+                  <li>Fine-tuned model on the Hub with model card</li>
+                  <li>Eval table: base vs fine-tuned, 3 seeds, custom + standard evals</li>
+                  <li>Public write-up including failures and cost</li>
+                </ul>
+              </section>
+              <section class="sec" aria-labelledby="d1-h">
+                <div class="sec-h">
+                  <h2 id="d1-h">Checklist</h2>
+                  <p class="count">0 of 3 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Build</span>Train the final model</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        LoRA (or full) fine-tune of a 3–8B model on your dataset. Sweep LR and
+                        epochs; pick by eval, not loss.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://github.com/huggingface/alignment-handbook" data-stub
+                            >Alignment handbook recipes<span class="sr">
+                              (opens in a new tab)</span
+                            ></a
+                          >
+                        </li>
+                      </ul>
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            spellcheck="false"
+                            placeholder="https://huggingface.co/you/model"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Build</span>Error analysis</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Categorize 50 failures. Fix the top category by changing the data, retrain,
+                        show the delta.
+                      </p>
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            spellcheck="false"
+                            placeholder="https://"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Ship</span>Write-up with real numbers</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        Model card, eval table, what didn't work, cost in GPU-hours. Push model +
+                        dataset + repo + a blog post.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://huggingface.co/docs/hub/model-cards" data-stub
+                            >Model cards<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                        <li>
+                          <a href="https://pages.github.com/" data-stub
+                            >GitHub Pages<span class="sr"> (opens in a new tab)</span></a
+                          >
+                        </li>
+                      </ul>
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            spellcheck="false"
+                            placeholder="https://"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </section>
+              <section class="sec review" aria-labelledby="d1-r">
+                <h2 id="d1-r">Review</h2>
+                <p>On the Free plan, you check your project yourself against the rubric.</p>
+                <p class="sub">Not available yet.</p>
+              </section>
+              <div class="next">
+                <p>The course is done when its quiz is passed.</p>
+                <a class="btn btn-primary" href="prototype-quiz.html">Next: Quiz</a>
+              </div>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px (the top of the page)</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 11 · Project 1: fine-tune, evaluate, publish</p>
+                <h1>Project</h1>
+                <p class="lead">
+                  Tick each item when you have done it. For a Build or Ship item, paste a public
+                  link to what you made; saving the link ticks it.
+                </p>
+              </div>
+              <section class="sec outcomes" aria-labelledby="d2-o">
+                <h2 id="d2-o">What you will have at the end</h2>
+                <ul>
+                  <li>Dataset on the Hub with datasheet</li>
+                  <li>Fine-tuned model on the Hub with model card</li>
+                  <li>Eval table: base vs fine-tuned, 3 seeds, custom + standard evals</li>
+                  <li>Public write-up including failures and cost</li>
+                </ul>
+              </section>
+              <section class="sec" aria-labelledby="d2-h">
+                <div class="sec-h">
+                  <h2 id="d2-h">Checklist</h2>
+                  <p class="count">0 of 3 done</p>
+                </div>
+                <ol class="items">
+                  <li class="item">
+                    <label class="tick"
+                      ><input type="checkbox" /><span
+                        ><span class="kind">Build</span>Train the final model</span
+                      ></label
+                    ><span class="st">Not done</span>
+                    <div class="body">
+                      <p class="note">
+                        LoRA (or full) fine-tune of a 3–8B model on your dataset. Sweep LR and
+                        epochs; pick by eval, not loss.
+                      </p>
+                      <ul class="res">
+                        <li>
+                          <a href="https://github.com/huggingface/alignment-handbook" data-stub
+                            >Alignment handbook recipes</a
+                          >
+                        </li>
+                      </ul>
+                      <div class="linkf">
+                        <label
+                          >Public link to your work<input
+                            type="url"
+                            inputmode="url"
+                            spellcheck="false"
+                            placeholder="https://huggingface.co/you/model"
+                        /></label>
+                        <button class="btn" type="button">Save link</button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+                <p class="msg quiet">(Items 2 and 3 as on desktop.)</p>
+              </section>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== E -->
+    <section class="state" id="e" aria-label="State E">
+      <p class="label">E. The course is locked, or not open to this learner: no project page</p>
+      <p class="desc">
+        Plan 7.5: the project page of a <strong>locked</strong> course redirects to the course page,
+        which shows its lock (K1, approved and built; drawn small on the left with its real strings,
+        for Course 2). A course the learner is <strong>not enrolled in</strong>, or that does not
+        exist, answers the site's one "Page not found" (SPEC 6, decision 0010), drawn on the right
+        with its built strings. Nothing new is drawn for either; both have a way on. Note: the built
+        404 sentence mentions "the lesson number", which reads oddly for a project address; changing
+        it changes an approved screen (question P6).
+      </p>
+      <div class="frames">
+        <div class="frame phone">
+          <p class="cap">Locked: the course page after the redirect (360px, the status card)</p>
+          <div class="screen">
+            <div class="mini">
+              <section class="card" aria-label="Course status">
+                <p class="chips">
+                  <span class="chip"
+                    ><svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true">
+                      <rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor" />
+                      <path
+                        d="M4 5.5V4a2 2 0 0 1 4 0v1.5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                      /></svg
+                    >Locked</span
+                  ><span class="chip">Test out available</span>
+                </p>
+                <p>
+                  This course opens once you pass the quiz of “<a href="#" data-stub
+                    >Python that runs unattended</a
+                  >”.
+                </p>
+              </section>
+            </div>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">Not enrolled, or no such course (360px)</p>
+          <div class="screen">
+            <div class="mini">
+              <p style="font-size: 1.5rem; font-weight: 700">Page not found</p>
+              <p>This page does not exist, or the lesson number is out of range.</p>
+              <p><a class="btn" href="#" data-stub>Back to the start</a></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== F -->
+    <section class="state" id="f" aria-label="State F">
+      <p class="label">F. Saving failed, and a link that is refused</p>
+      <p class="desc">
+        Every message sits under the item it is about, says what happened and what to do, and keeps
+        what the learner typed. A tick that did not save goes back to how it was, so the box never
+        shows something the site does not have. The messages reuse the lesson page's wording where
+        it fits. Only the item is drawn.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop: four cases</p>
+          <div class="screen">
+            <main>
+              <ol class="items" aria-label="Failure cases">
+                <li class="item">
+                  <label class="tick"
+                    ><input type="checkbox" aria-describedby="f1-m1" /><span
+                      ><span class="kind">Learn</span>Type hints and pytest</span
+                    ></label
+                  ><span class="st">Not done</span>
+                  <p class="msg bad" id="f1-m1">
+                    ✗ Not saved: the site could not be reached. Check your connection, then tick it
+                    again.
+                  </p>
+                </li>
+                <li class="item">
+                  <label class="tick"
+                    ><input type="checkbox" /><span
+                      ><span class="kind">Build</span>Resilient batch script</span
+                    ></label
+                  ><span class="st">Not done</span>
+                  <div class="body">
+                    <div class="linkf">
+                      <label
+                        >Public link to your work<input
+                          type="url"
+                          inputmode="url"
+                          spellcheck="false"
+                          value="https://github.com/learner/resilient-batch-script"
+                          aria-describedby="f1-m2"
+                      /></label>
+                      <button class="btn" type="button">Save link</button>
+                      <p class="msg bad" id="f1-m2">
+                        ✗ Your link is not saved yet: the site did not answer. Press Save link
+                        again.
+                      </p>
+                    </div>
+                  </div>
+                </li>
+                <li class="item">
+                  <label class="tick"
+                    ><input type="checkbox" /><span
+                      ><span class="kind">Build</span>Resilient batch script</span
+                    ></label
+                  ><span class="st">Not done</span>
+                  <div class="body">
+                    <div class="linkf">
+                      <label
+                        >Public link to your work<input
+                          type="url"
+                          inputmode="url"
+                          spellcheck="false"
+                          value="github.com/learner/batch"
+                          aria-invalid="true"
+                          aria-describedby="f1-m3"
+                      /></label>
+                      <button class="btn" type="button">Save link</button>
+                      <p class="msg bad" id="f1-m3">
+                        ✗ This is not a full web address. Paste the link as it appears in your
+                        browser, starting with https://
+                      </p>
+                    </div>
+                  </div>
+                </li>
+                <li class="item">
+                  <label class="tick"
+                    ><input type="checkbox" checked aria-describedby="f1-m4" /><span
+                      ><span class="kind">Learn</span>Logging, argparse, retries</span
+                    ></label
+                  ><span class="st ok">✓ Done</span>
+                  <p class="msg bad" id="f1-m4">
+                    ✗ Too many requests in a short time. Wait a minute, then try again.
+                  </p>
+                </li>
+              </ol>
+              <p class="msg quiet">
+                Also, with the built <code>refusal</code> sentences: signed out ("You are signed
+                out. Sign in again, then repeat what you were doing.") and a fault on the site
+                ("Something went wrong on our side and this was not saved. Try again in a moment.").
+                The fourth case shows an untick that was refused: the box went back to ticked.
+              </p>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px: the two link cases</p>
+          <div class="screen">
+            <main>
+              <ol class="items" aria-label="Failure cases">
+                <li class="item">
+                  <label class="tick"
+                    ><input type="checkbox" /><span
+                      ><span class="kind">Build</span>Resilient batch script</span
+                    ></label
+                  ><span class="st">Not done</span>
+                  <div class="body">
+                    <div class="linkf">
+                      <label
+                        >Public link to your work<input
+                          type="url"
+                          inputmode="url"
+                          spellcheck="false"
+                          value="https://github.com/learner/resilient-batch-script"
+                          aria-describedby="f2-m2"
+                      /></label>
+                      <button class="btn" type="button">Save link</button>
+                      <p class="msg bad" id="f2-m2">
+                        ✗ Your link is not saved yet: the site did not answer. Press Save link
+                        again.
+                      </p>
+                    </div>
+                  </div>
+                </li>
+                <li class="item">
+                  <label class="tick"
+                    ><input type="checkbox" /><span
+                      ><span class="kind">Build</span>Resilient batch script</span
+                    ></label
+                  ><span class="st">Not done</span>
+                  <div class="body">
+                    <div class="linkf">
+                      <label
+                        >Public link to your work<input
+                          type="url"
+                          inputmode="url"
+                          spellcheck="false"
+                          value="github.com/learner/batch"
+                          aria-invalid="true"
+                          aria-describedby="f2-m3"
+                      /></label>
+                      <button class="btn" type="button">Save link</button>
+                      <p class="msg bad" id="f2-m3">
+                        ✗ This is not a full web address. Paste the link as it appears in your
+                        browser, starting with https://
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </main>
+          </div>
+        </div>
+      </div>
+      <p class="desc">
+        <span class="open-q">OPEN QUESTION (P4):</span> which links are accepted is not in the SPEC
+        or the plan (J1 says only "bad links … refused with a message"). The message above assumes
+        "an https:// address"; it changes with the answer.
+      </p>
+    </section>
+
+    <!-- ===================================================== G -->
+    <section class="state" id="g" aria-label="State G">
+      <p class="label">G. The review sentence, one per plan (the learner sees only their own)</p>
+      <p class="desc">
+        The owner's words (0011 Q14): "Free sees a self-check against the rubric; Learner gets AI
+        review; Coached gets AI review plus a mentor comment within 48 hours. Say exactly that on
+        the project page per plan." In Phase 2 none of the three exists (no rubric in any course
+        file; AI review is Phase 4; mentor comments Phase 5), and the page has no review button. So
+        each sentence carries a second line, "Not available yet." That line is the designer's
+        recommendation, not the owner's words: <span class="open-q">OPEN QUESTION (P1)</span>.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop: the three variants</p>
+          <div class="screen">
+            <main>
+              <section class="sec review" aria-label="Free">
+                <h2>Review</h2>
+                <p>On the Free plan, you check your project yourself against the rubric.</p>
+                <p class="sub">Not available yet.</p>
+              </section>
+              <section class="sec review" aria-label="Learner">
+                <h2>Review</h2>
+                <p>On the Learner plan, your project gets an AI review.</p>
+                <p class="sub">Not available yet.</p>
+              </section>
+              <section class="sec review" aria-label="Coached">
+                <h2>Review</h2>
+                <p>
+                  On the Coached plan, your project gets an AI review and a mentor's comment within
+                  48 hours.
+                </p>
+                <p class="sub">Not available yet.</p>
+              </section>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px: the longest variant</p>
+          <div class="screen">
+            <main>
+              <section class="sec review" aria-label="Coached">
+                <h2>Review</h2>
+                <p>
+                  On the Coached plan, your project gets an AI review and a mentor's comment within
+                  48 hours.
+                </p>
+                <p class="sub">Not available yet.</p>
+              </section>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== H -->
+    <section class="state" id="h" aria-label="State H">
+      <p class="label">H. The course is already done (its quiz is passed)</p>
+      <p class="desc">
+        The page stays open and editable: a project can be finished after a test-out. Where the
+        filled control leads is not in the plan. Drawn: the next course that is not done, named as
+        on the path ("Go to Course 2"). <span class="open-q">OPEN QUESTION (P5).</span>
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop (the end of the page)</p>
+          <div class="screen">
+            <main>
+              <div class="next">
+                <p><span class="quiz-done">✓ Quiz passed.</span> Course 1 is done.</p>
+                <a class="btn btn-primary" href="#" data-stub>Go to Course 2</a>
+              </div>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px</p>
+          <div class="screen">
+            <main>
+              <div class="next">
+                <p><span class="quiz-done">✓ Quiz passed.</span> Course 1 is done.</p>
+                <a class="btn btn-primary" href="#" data-stub>Go to Course 2</a>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== 320 -->
+    <section class="state" id="w320" aria-label="320px">
+      <p class="label">320px: state B's Build item and the end of the page</p>
+      <p class="desc">
+        At 320px nothing changes from 360px except where lines wrap: the top bar stays one line
+        (brand mark, Path, Course, Continue: about 290px in English, not measured in Russian or
+        Uzbek); the item title wraps under itself, never under the box; the status drops under the
+        title; the link field is the full width less 24px of padding and 32px of gutter (about
+        262px), and a long link scrolls inside the field, as any text field does; "Save link" and
+        "Next: Quiz" take the full width. No line of the page is wider than the frame; a long
+        resource label wraps (the page has <code>overflow-wrap: break-word</code>).
+      </p>
+      <div class="frames">
+        <div class="frame w320">
+          <p class="cap">320px</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <ol class="items" aria-label="Checklist (part)">
+                <li class="item">
+                  <label class="tick"
+                    ><input type="checkbox" checked /><span
+                      ><span class="kind">Build</span>Resilient batch script</span
+                    ></label
+                  ><span class="st ok">✓ Done · link saved</span>
+                  <div class="body">
+                    <p class="note">
+                      A CLI that reads 10k rows from SQLite, calls an HTTP API with retries and a
+                      rate limit, writes results incrementally, and resumes after a crash.
+                    </p>
+                    <div class="linkf">
+                      <label
+                        >Public link to your work<input
+                          type="url"
+                          inputmode="url"
+                          spellcheck="false"
+                          value="https://github.com/learner/resilient-batch-script"
+                      /></label>
+                      <button class="btn" type="button">Save link</button>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+              <div class="next">
+                <p>The course is done when its quiz is passed.</p>
+                <a class="btn btn-primary" href="prototype-quiz.html">Next: Quiz</a>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== checklist -->
+    <section class="doc" id="check" aria-label="Checklist">
+      <p class="doc-title">Checklist: WCAG AA and SPEC section 13</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Result on this page</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Current lesson at most one click away</td>
+            <td>
+              Met once H1 is merged: the top bar's Continue. Until H1, two clicks (Course, then the
+              course page's Continue), as on the built course page today.
+            </td>
+          </tr>
+          <tr>
+            <td>Nothing needs more than one confirmation</td>
+            <td>
+              Met: a tick is one click; a link is one press of Save link (or Enter). Unticking asks
+              nothing.
+            </td>
+          </tr>
+          <tr>
+            <td>No modal on page load</td>
+            <td>Met: no dialog, overlay or pop-up of any kind.</td>
+          </tr>
+          <tr>
+            <td>Ctrl+Enter runs, Ctrl+Right next lesson</td>
+            <td>
+              Not applicable: no code runs on this page and it is not a lesson. No page-level key is
+              added.
+            </td>
+          </tr>
+          <tr>
+            <td>One primary button; never a dead end</td>
+            <td>
+              Met: "Next: Quiz" is the only filled control (state H: "Go to Course 2", question P5).
+              Ticks use <code>accent-color: --foreground</code>, not <code>--primary</code>, so
+              section 8's count of filled controls stays one.
+            </td>
+          </tr>
+          <tr>
+            <td>Progress in the learner's terms, never points</td>
+            <td>Met: "2 of 4 done". No percent, no points, no badge.</td>
+          </tr>
+          <tr>
+            <td>What not to build</td>
+            <td>None present: no timer, scarcity, badge, leaderboard, streak or nagging.</td>
+          </tr>
+          <tr>
+            <td>Phone portrait, no sideways scroll, 44px targets</td>
+            <td>
+              Drawn at 360 and 320px. Every link, button, field and tick row is at least 44px tall
+              (resource links are 44px rows; the tick's label row is 44px with a 20px box). Text
+              14px or larger; body 16px; line at most 66 characters.
+            </td>
+          </tr>
+          <tr>
+            <td>Contrast (computed, tokens.md)</td>
+            <td>
+              Only pairings already in the README: text 19.79; <code>--subtle-foreground</code> 7.44
+              on white; <code>--muted-foreground</code> 4.73 on white (eyebrow, "Not done",
+              placeholder); <code>--success</code> 7.04 and <code>--danger</code> 6.62 on white;
+              filled button 17.16; <code>--border-strong</code> 4.73 (field and button outlines,
+              non-text). No new colour pairing.
+            </td>
+          </tr>
+          <tr>
+            <td>State not by colour alone</td>
+            <td>
+              The box's check mark, "✓ Done" / "Not done" in words, "✗" on every error, a 2px border
+              on a refused field plus <code>aria-invalid</code> and the message linked by
+              <code>aria-describedby</code>.
+            </td>
+          </tr>
+          <tr>
+            <td>Names and order</td>
+            <td>
+              Each box is named by its kind and title; each field by its visible label; resource
+              links say "(opens in a new tab)" to screen readers; Tab order is the reading order.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="sub">
+        Not checked by the designer: rendering (the designer cannot open a browser; nothing here was
+        rendered or measured), real contrast of rendered pixels, the native check box's own outline
+        in each browser, screen-reader output, and the top bar's width in Russian and Uzbek at
+        320px.
+      </p>
+    </section>
+
+    <script>
+      /* Prototype only: sample links do not leave the file. */
+      document.addEventListener("click", function (e) {
+        var el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+        if (el && el.closest("[data-stub]")) e.preventDefault();
+      });
+    </script>
+  </body>
+</html>
