@@ -1,7 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import config, { FIXTURE_SPECS, FIXTURE_URL, MAIN_URL, RUNNER_SPECS } from "../playwright.config";
+import config, {
+  FIXTURE_SPECS,
+  FIXTURE_URL,
+  LESSON_SPECS,
+  MAIN_URL,
+  RUNNER_SPECS,
+} from "../playwright.config";
 
 // Plan item FX1: two servers in one Playwright run. A journey reaches the fixture server
 // only from a fixture project, and a fixture project runs nothing but fixture journeys.
@@ -58,7 +64,9 @@ describe("the two e2e servers", () => {
   it("are reached by separate projects: fixture specs only in the fixture projects, at the fixture address", () => {
     expect(projects.map((project) => project.name)).toEqual([
       "desktop",
+      "desktop-lesson",
       "mobile",
+      "mobile-lesson",
       "runner-desktop",
       "runner-mobile",
       "runner-firefox",
@@ -75,10 +83,20 @@ describe("the two e2e servers", () => {
         expect(project.testMatch, project.name).toBe(RUNNER_SPECS);
         expect(project.testIgnore, project.name).toBe(FIXTURE_SPECS);
         expect(project.use?.baseURL, project.name).toBeUndefined();
+      } else if (project.name?.endsWith("-lesson")) {
+        // Plan item CI6: the lesson spec files run in their own projects, on the main server.
+        expect(project.testMatch, project.name).toBe(LESSON_SPECS);
+        expect(project.testIgnore, project.name).toBeUndefined();
+        expect(project.use?.baseURL, project.name).toBeUndefined();
       } else {
-        // Plan item CI2: the runner's specs run in Chromium in their own projects.
+        // Plan item CI2: the runner's specs run in Chromium in their own projects; CI6: the
+        // lesson specs in theirs.
         expect(project.testMatch, project.name).toBeUndefined();
-        expect(project.testIgnore, project.name).toEqual([FIXTURE_SPECS, RUNNER_SPECS]);
+        expect(project.testIgnore, project.name).toEqual([
+          FIXTURE_SPECS,
+          RUNNER_SPECS,
+          ...LESSON_SPECS,
+        ]);
         expect(project.use?.baseURL, project.name).toBeUndefined();
       }
     }
