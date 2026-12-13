@@ -125,6 +125,15 @@ quoted.
   keeps the lesson page's own bar "until the owner answers whether it takes the shared bar". The
   plan does not mark L4 or H1 as waiting on the bar, although their rows speak of the lesson bar;
   they are the architect's to reconcile with answer 2.
+- **P1 overrides decision 0011, Q14, for the Free sentence.** Decision 0011, answer 14, reads: "Review
+  by plan: Free sees a self-check against the rubric; Learner gets AI review; Coached gets AI review
+  plus a mentor comment within 48 hours. Say exactly that on the project page per plan." The owner's
+  P1 answer ("remove the rubric promise from the Free sentence until rubrics exist") overrides it as
+  far as the Free sentence goes. The Learner and Coached sentences stand.
+- **Quiz Q4 is to be revisited.** It was given as "(a) for now". The owner set no date.
+- **P4's length limit is not the owner's number.** The owner answered "(a) with a length limit" and
+  named no number. The working limit is 500 characters, chosen by the main session, and the owner has
+  been told they can change it.
 - **Plan text still to reconcile (architect).** These sentences of `docs/plans/phase-2.md` now
   disagree with the answers; fixing them needs design judgement, so only their statuses were
   updated:
