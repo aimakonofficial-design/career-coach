@@ -125,7 +125,7 @@ quoted.
   keeps the lesson page's own bar "until the owner answers whether it takes the shared bar". The
   plan does not mark L4 or H1 as waiting on the bar, although their rows speak of the lesson bar;
   they are the architect's to reconcile with answer 2.
-- **P1 overrides decision 0011, Q14, for the Free sentence.** Decision 0011, answer 14, reads: "Review
+- **P1 overrides decision 0011, answer 14, for the Free sentence.** Decision 0011, answer 14, reads: "Review
   by plan: Free sees a self-check against the rubric; Learner gets AI review; Coached gets AI review
   plus a mentor comment within 48 hours. Say exactly that on the project page per plan." The owner's
   P1 answer ("remove the rubric promise from the Free sentence until rubrics exist") overrides it as
