@@ -764,7 +764,8 @@ only the script's reading of each job's conclusion tells a skip from a pass.
 5. Sentry: create a project, set `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
    and `SENTRY_AUTH_TOKEN` (build-time, for source maps).
 6. GitHub secrets `BACKUP_DATABASE_URL` (a read-only production role) and `BACKUP_PASSPHRASE`
-   to switch on the nightly backup workflow.
+   to switch on the nightly backup workflow, only once the repository is private again (see
+   Backup).
 7. Uptime check on `/api/health` now, and on the lesson page from Phase 2.
 
 ## Deploy (not yet set up)
@@ -940,6 +941,20 @@ indefinitely (decision 0013, item 4; see "The record of grants" above).
 - Secondary: `.github/workflows/nightly-backup.yml` dumps production nightly, restores the dump
   into a scratch Postgres to prove it is usable, and stores an encrypted copy for 14 days
   **(inactive until the two secrets exist)**.
+- The workflow backs up only while the repository is **confirmed private**: artefacts of a
+  public repository can be downloaded by any signed-in GitHub user. Its first step after the
+  checkout, `scripts/ci/backup-guard.sh`, asks the GitHub API for the repository's own record
+  with the job's read-only token, and no other step runs unless that record says
+  `"private": true`. An error, a timeout, a rate limit or any other answer counts as public.
+  - Public (or unknown), no backup secret: the job prints "The real backup is off because the
+    repository is public" and ends green.
+  - Public (or unknown), either secret exists: the job **fails** before any secret is used,
+    saying the secrets must not exist while the repository is public. Delete them.
+  - Private, both secrets: the backup runs as described above. Private without both: nothing
+    runs, as before.
+- **Do not create `BACKUP_DATABASE_URL` or `BACKUP_PASSPHRASE` while the repository is
+  public** (public since 2026-12-13, to go private again before Phase 4). Create them only
+  after it is private, and check that the next nightly run backed up rather than failed.
 - By hand: `DATABASE_URL=<url> pnpm db:backup` writes `backups/<db>-<timestamp>.dump`.
   `pg_dump` must be at least the server's major version.
 
