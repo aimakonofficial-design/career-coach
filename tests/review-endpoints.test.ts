@@ -152,6 +152,7 @@ vi.mock("@/server/content", () => {
 
 import * as actions from "@/server/actions/review";
 import { answerReview } from "@/server/actions/review";
+import { userTag } from "@/server/user-tag";
 
 const held = (index: number, change: Partial<Row> = {}): Row => ({
   questionRef: `${COURSE}#${index}`,
@@ -163,10 +164,12 @@ const held = (index: number, change: Partial<Row> = {}): Row => ({
   lastReviewedAt: null,
   ...change,
 });
+/** The review page's user tag for u1, the session's user (plan item RV1, issue #166). */
+const ME = userTag("u1");
 // In Russian, so that grading shows as a read of the Russian quiz: the fingerprint reader
 // reads only the English one.
 const answer = (index: number, given: unknown, extra: object = {}, course = COURSE) =>
-  answerReview({ ref: `${course}#${index}`, locale: "ru", answer: given, ...extra });
+  answerReview({ ref: `${course}#${index}`, locale: "ru", answer: given, user: ME, ...extra });
 const graded = () => wired.getQuiz.filter((call) => !call.startsWith("en "));
 /** What a response must never hold. */
 const FINGERPRINTS = /fingerprint-value|itemHash|contentHash/;
@@ -376,7 +379,7 @@ describe("answerReview (server action)", () => {
       });
     }
     for (const ref of [`${COURSE}#10`, `${COURSE}`, "W01-a#1", `${COURSE}#1 `]) {
-      expect(await answerReview({ ref, locale: "en", answer: 0 }), ref).toEqual({
+      expect(await answerReview({ ref, locale: "en", answer: 0, user: ME }), ref).toEqual({
         ok: false,
         error: "invalid",
       });
@@ -406,7 +409,7 @@ describe("answerReview (server action)", () => {
 
   it("grades in the learner's locale; the fingerprints are always the English build's", async () => {
     for (const locale of ["en", "uz"]) {
-      const result = await answerReview({ ref: `${COURSE}#2`, locale, answer: 2 });
+      const result = await answerReview({ ref: `${COURSE}#2`, locale, answer: 2, user: ME });
       expect(result.ok, locale).toBe(true);
     }
     expect(graded()).toEqual(["uz w01-a"]);
@@ -425,6 +428,57 @@ describe("answerReview (server action)", () => {
       /learner-typed-secret|fingerprint-value|accepted|lock timeout|w01-a/,
     );
     expect(hint).toEqual({ tags: { action: "answerReview" } });
+  });
+});
+
+describe("answerReview and the page's user tag (plan item RV1; security's ruling of 2026-12-13, P3; issue #166)", () => {
+  const floodHits = () => wired.sql.filter(({ text }) => text.includes('"rate_limits"'));
+
+  it("an answer without the tag, or with one of another form, is invalid before the flood limit and any read", async () => {
+    for (const user of [undefined, null, "", ME.slice(1), `${ME}x`, 16]) {
+      expect(await answer(2, 2, { user }), String(user)).toEqual({ ok: false, error: "invalid" });
+    }
+    expect(await answerReview({ ref: `${COURSE}#2`, locale: "ru", answer: 2 })).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+    expect(floodHits()).toEqual([]);
+    expect(wired.reads).toBe(0);
+    expect(graded()).toEqual([]);
+    expect(wired.updates).toEqual([]);
+  });
+
+  it("a page rendered for another user is refused `other_user` before the flood limit, the access check, any read, the grading and the write", async () => {
+    for (const user of [userTag("u2"), "A".repeat(16)]) {
+      expect(await answer(2, 2, { user }), user).toEqual({ ok: false, error: "other_user" });
+    }
+    // Signed in as u2, u1's page is the other user's.
+    wired.session = { user: { id: "u2" } };
+    expect(await answer(2, 2)).toEqual({ ok: false, error: "other_user" });
+    expect(floodHits()).toEqual([]);
+    expect(wired.reads).toBe(0);
+    expect(wired.getQuiz).toEqual([]);
+    expect(wired.updates).toEqual([]);
+    expect(wired.deletes).toEqual([]);
+    expect(wired.captured).toEqual([]);
+    // Signed out, the session is asked first.
+    wired.session = null;
+    expect(await answer(2, 2, { user: userTag("u2") })).toEqual({
+      ok: false,
+      error: "signed_out",
+    });
+  });
+
+  it("the session's own tag grades and reschedules as before; no answer holds a tag", async () => {
+    const answers = [await answer(2, 2), await answer(2, 2, { user: userTag("u2") })];
+    expect(answers.map((result) => result.ok)).toEqual([true, false]);
+    expect(wired.updates).toHaveLength(1);
+    for (const result of answers) {
+      const text = JSON.stringify(result);
+      expect(text).not.toContain(ME);
+      expect(text).not.toContain(userTag("u2"));
+      expect(text).not.toMatch(/"user"/);
+    }
   });
 });
 
