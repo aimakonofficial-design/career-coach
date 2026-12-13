@@ -269,7 +269,7 @@ In the terms of the plan and the spec:
    - Each phase plan written while it is public (`docs/plans/phase-N.md`) names, in its risks, the
      items that would meet point 1 or 3, and the architect marks them "stop: visibility".
    - `docs/runbook.md` gets a short section, "Before the first deployment (repository visibility)", which
-     gives the triggers, then two steps before the flip, then the flip itself; written with this change (PR #218).
+     gives the triggers, one step before going private and one check after it; written with this change (PR #218).
    - The main session reads the visibility at the start of each phase and reports it. The command
      is believed to be `gh repo view --json visibility`; the architect did not run it.
 6. **Before the owner makes it private (the owner's third message, answer 4):** batching full runs
