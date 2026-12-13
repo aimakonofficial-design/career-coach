@@ -327,16 +327,61 @@ Last sentence under C:
 - C still names no account: "that account" and "your own" only.
 - (a) has no instruction, because the only thing to do is wait, and the line says how long.
 
-### 3c. The last attempt, on load (not yet worded by the designer; a proposal for the owner)
+### 3c. The last attempt, on load (the designer's proposal, 2026-12-13; not approved by the owner)
 
-The architect's ruling of 2026-12-13 (plan section 7.3, fifth set). When the learner has a stored attempt for the course, the quiz page shows one neutral line above the questions, from the newest attempt: its score and whether it passed. The working text is below; the designer words it in en, ru and uz.
+The architect's ruling of 2026-12-13 (plan section 7.3, fifth set) says what the line holds. The designer checked this wording against the approved quiz prototype (`docs/business/design/prototype-quiz.html`: state A's head, state F's result, state I's done course). It replaces the architect's working text.
 
-- After a fail: "Your last attempt: 5 of 10. 7 needed."
-- After a pass: "Your last attempt: 8 of 10. Passed."
+#### The line
 
-Nothing else of that attempt is shown on a fresh load: not which items were right or wrong, no accepted answer, no explanation, and no date. The line is neutral in colour, and "Done" stays the course's own state, so after a failed retake of a passed quiz the page shows both. The in-flight lines' "open this quiz to see your result" and "to check" lead to this line.
+After a fail:
 
-This line is not in the quiz prototype the owner approved on 2026-12-12. It is an addition to an approved screen: the owner sees it with QZ2b's screenshots.
+- en: Your last attempt: {score} of {total} right. {needed, plural, one {# is} other {# are}} needed to pass.
+- ru: Последняя попытка: правильных ответов — {score} из {total}. Чтобы сдать тест, нужно {needed}.
+- uz (draft): Oxirgi urinish: {total} ta savoldan {score} tasi to‘g‘ri. Testdan o‘tish uchun {needed} ta kerak.
+
+After a pass:
+
+- en: Your last attempt: {score} of {total} right. Passed.
+- ru: Последняя попытка: правильных ответов — {score} из {total}. Тест сдан.
+- uz (draft): Oxirgi urinish: {total} ta savoldan {score} tasi to‘g‘ri. Testdan o‘tildi.
+
+Agreement for any score from 0 to 10:
+
+- en: "{score} of {total} right" reads correctly for 0, 1 and 10. Only "{needed} is/are" needs a plural, and the ICU plural covers a pass mark of 1. It is 7 today.
+- ru: the sentence is built so that no word depends on the number. "правильных ответов — 5 из 10" puts the noun before the numbers; "из {total}" is the genitive with digits; "нужно {needed}" has no noun. So no plural forms are needed.
+- uz: Uzbek nouns do not change after numerals. "{total} ta savoldan {score} tasi" follows the built `lesson.done` pattern ("{total} ta darsdan {done} tasi"). The native reviewer should confirm "0 tasi" and "Testdan o‘tildi".
+- Word choice: "right" and "are needed" match the prototype's result card ("5 of 10 right", "7 are needed", state F).
+
+#### Where it sits
+
+The last line of the page head, directly above the first question: after the lead, and after the English-fallback notice when there is one. On a course already done (state I) the head reads: course eyebrow; "Quiz"; "✓ Done" chip; "You have passed this quiz, so Course 1 is done. You can take it again for practice; a new result does not change that."; "Go to Course N"; the fallback notice, when there is one; the lead; this line.
+
+Why this order: after a failed retake of a passed quiz, the learner first reads that the course is done and that a new result does not change it, and only then the failed attempt's line, so the two read as cause and consequence, not as a contradiction. The line also sits next to the prefilled answers it concerns (Q1 (a)).
+
+#### Look and screen reader
+
+- A plain `<p>` in `--foreground`, at body size and regular weight.
+- No colour of its own: no `--success` or `--danger`, no ✓ or ✗, no chip and no box (neutral, per the owner's Q5 (a)). "Passed" and "needed to pass" are words, so nothing rests on colour.
+- No `role="status"`, no `aria-live`, no focus and no heading. It is read in document order, between the lead and Question 1, and is not announced on load.
+- Server-rendered with the page, so it never appears or changes after load.
+
+#### Why
+
+- It shows exactly what the architect ruled: score, total, and whether the attempt passed or how many were needed; no per-question marks, no explanations, no date.
+- It counts right answers in the learner's own terms ("5 of 10 right"), not points, as SPEC 13 requires.
+- It is where the stopped-page message (b) sends the learner ("open this quiz to see your result").
+- Its placement and the state I sentence before it keep "Done" and a failed practice retake from contradicting each other.
+
+#### Crowding at 320 px (not measured by the designer)
+
+- Done course after a failed retake: before Question 1 the head holds the eyebrow, title, chip, a three-line done paragraph, a 44 px button, a possible fallback notice, the lead (about six lines at 320 px in English, more in ru and uz) and this line (two lines). On a 320 × 568 screen Question 1 is likely pushed below the first screen. The bulk is the lead plus the done paragraph, which partly repeat each other. If the owner wants Question 1 visible, dropping the lead's "and passing marks this course done" on a done course would win back about one line; that changes an approved string, so it is for the owner.
+- Ordinary fail: the line adds two lines under a six-line lead; the designer expects Question 1's legend still starts on the first screen at 320 px, not measured.
+
+#### A known limit in the stopped-page message (c)
+
+(c) sends the learner here "to check" whether their answers were accepted. With no date, a learner with an earlier stored attempt cannot tell whether the line shows the attempt in question or the earlier one. The architect ruled out a date (hydration; clocks) and accepted this limit on 2026-12-13, and qa agreed it is acceptable (the prefilled answers and the attempt limit are other signs). The designer's alternatives ("today", a relative time, or asking the learner to compare scores) are not adopted. Recorded as a known limit.
+
+This line is not in the quiz prototype the owner approved on 2026-12-12. It is an addition to an approved screen: the owner sees it with QZ2b-1's screenshots before that part merges.
 
 ## 4. Practice page (X1)
 
@@ -545,7 +590,8 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
 - How the stopped line and a stored attempt's result card look together on screen.
 - The QZ2c form of variant B says "no longer kept on this device". Where storage is off on QZ2c and nothing was ever kept, "no longer" is loose. The QZ2b form is true in every case, a further reason for one key (still undecided).
 - The uz verbs in the three stop messages.
-- The wording of "The last attempt, on load" (3c): the architect's working text only, not yet worded by the designer, and not in the approved prototype.
+- The last attempt's line (3c), the designer's could-not-check items: any rendered measurement at 320 px, in any language (Question 1 may be pushed below the first screen on a done course after a failed retake; the lead and the done paragraph partly repeat each other, and dropping "and passing marks this course done" on a done course would win back about one line, which changes an approved string and is for the owner); that the server can supply score, total and pass mark for the newest attempt (the quiz page is not built); the ru and uz are drafts, the uz needs native review ("0 tasi" and "Testdan o‘tildi").
+- Known limit: the stopped-page message (c) sends the learner to this line "to check"; with no date, a learner with an earlier stored attempt cannot tell whether it shows the attempt in question or the earlier one. The architect accepted this on 2026-12-13 and qa agreed; the designer's alternatives are not adopted.
 - That a 401 Submit stores and grades nothing; that a passed course writes no device copy (both rest on the rulings); the ru and uz are drafts, the uz needs native review.
 - Not checked in the in-flight lines: That opening the quiz after signing in shows a stored attempt's result (the quiz page is not built; rests on the architect's ruling and Q1 (a)); that a Submit in flight when another account signs in is stored under this learner and never the other account (security's ruling, not seen in code); whether the lesson's stopped line actually moves focus (only a `ref` was seen in `lesson-workspace.tsx`); the ru and uz are drafts, the uz needs native review.
 
@@ -567,7 +613,7 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
      - On a quiz the learner has already passed, the lead always ends "…kept only while this page is open." (the architect's ruling A1), so practice-retake answers are not kept on the device.
      - If the learner had just pressed Submit when the page stopped, the page first says "Checking whether your answers were accepted: this takes a few seconds." It then says one of these: "Your answers were accepted, and they count as an attempt.", followed by how to sign in and see the result; or "This page could not find out whether your answers were accepted.", followed by how to sign in and check.
      - After a sign-out, the opening sentence in these states reads "…and it will not send anything more, even if you sign in again."
-     - The last attempt, on load (the architect's working text, not yet worded by the designer): above the questions, one neutral line such as "Your last attempt: 5 of 10. 7 needed." or "Your last attempt: 8 of 10. Passed." It is an addition to the approved quiz screen.
+     - The last attempt, on load (the designer's wording; an addition to the approved quiz screen): when the learner has a stored attempt, the quiz page shows one neutral line above the questions: "Your last attempt: 5 of 10 right. 7 are needed to pass." after a fail, or "Your last attempt: 8 of 10 right. Passed." after a pass.
 3. **Editor colours.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
    - Everything else stays near-black: numbers, names, decorators.
