@@ -778,6 +778,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       "zod",
     ]);
     expect(moduleSpecifiers("review-input.ts", source("server/review-input.ts")).sort()).toEqual([
+      "./lesson-input",
       "./quiz-input",
       "@/i18n/locales",
       "zod",
@@ -835,14 +836,23 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
   });
 
   /**
-   * `moduleSpecifiers` of a file, parsed once per file run: the tree is scanned once, and a
-   * mutation that adds one file to it parses only that file.
+   * `moduleSpecifiers` of a file, and its syntax tree, parsed once per file run: the tree is
+   * scanned once, and a mutation that adds one file to it parses only that file. Keyed by the
+   * name and the source, so that a file of the same name with other source is parsed anew.
    */
   const parsed = new Map<string, (string | null)[]>();
   const specifiersOf = (name: string, source: string) => {
     const key = `${name}\0${source}`;
     let found = parsed.get(key);
     if (!found) parsed.set(key, (found = moduleSpecifiers(name, source)));
+    return found;
+  };
+  const trees = new Map<string, ts.SourceFile>();
+  const treeOf = (name: string, source: string) => {
+    const key = `${name}\0${source}`;
+    let found = trees.get(key);
+    if (!found)
+      trees.set(key, (found = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true)));
     return found;
   };
 
@@ -934,7 +944,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(tagged(aliased)).toContain(false);
   });
 
-  it("every guarded handler in a file that touches quiz attempts or review rows names the page's user tag, answerReview alone excepted until plan item RV1 (plan item QZ2a; security's ruling of 2026-12-13, P1 and P2)", () => {
+  it("every guarded or authorized handler in a file that touches quiz attempts or review rows names the page's user tag (plan items QZ2a and RV1; security's ruling of 2026-12-13, P1)", () => {
     // Every member of both repositories is a write or a read (each read from its body: a
     // write creates, inserts, updates or deletes rows), so a new write cannot slip past.
     const REPOSITORIES = {
@@ -952,14 +962,16 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       expect(membersOf(repo).sort(), file).toEqual([...writes, ...reads].sort());
     }
 
-    // `answerReview` takes no tag yet: plan item RV1, the review-tag item (security's ruling
-    // of 2026-12-13; to merge before V2), gives `reviewInput` its `user` and removes this
-    // exemption. Until then no review page may call it (P2, below). Nothing else is excepted.
-    const EXEMPT = ["answerReview"];
-    /** Each guard() call of a file, comments aside: the name it is given and whether it names userTag. */
+    // Nothing is excepted: answerReview takes the tag since plan item RV1, which removed the
+    // exemption security's ruling allowed until then (P1, P2). A route's authorize() is a
+    // handler as guard() is (security, on #198).
+    /**
+     * Each guard() or authorize() call of a file, comments aside: the name it is given and
+     * whether it names userTag.
+     */
     const calls = (source: string) => {
       const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-      const at = [...code.matchAll(/\bguard\(/g)].map((match) => match.index);
+      const at = [...code.matchAll(/\b(guard|authorize)\(/g)].map((match) => match.index);
       return at.map((index, i) => ({
         name: /([A-Za-z_$][\w$]*)\s*=\s*$/.exec(code.slice(0, index))?.[1] ?? "(unnamed)",
         tagged: /\buserTag\s*:/.test(code.slice(index, at[i + 1])),
@@ -967,7 +979,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     };
     const untagged = (source: string) =>
       calls(source)
-        .filter(({ name, tagged }) => !tagged && !EXEMPT.includes(name))
+        .filter(({ tagged }) => !tagged)
         .map(({ name }) => name);
     const production = sources(src)
       .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
@@ -983,12 +995,10 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(touching.flatMap(({ source }) => calls(source))).toEqual([
       { name: "submitQuiz", tagged: true },
       { name: "confirmQuizUser", tagged: true },
-      { name: "answerReview", tagged: false },
+      { name: "answerReview", tagged: true },
     ]);
 
-    // P2: while the exemption is listed, no file of src but the action's own tests reaches
-    // the review action, by any import or re-export (a file inside src/server that passed it
-    // on would open the same way).
+    // Whether a specifier names the file of `action`; null, a computed path, could be any.
     const actionsFile = (file: string, specifier: string | null, action: string) =>
       specifier === null ||
       new RegExp(`(^|/)actions/${action}(\\.[cm]?[jt]sx?)?$`).test(
@@ -1003,22 +1013,9 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       name === "i18n/request.ts" &&
       source.split(MESSAGES).length === 2 &&
       specifiersOf(name, source).filter((specifier) => specifier === null).length === 1;
-    const reaching = (files: typeof production, action: string) =>
-      files
-        .filter((file) =>
-          specifiersOf(file.name, file.source).some(
-            (specifier) =>
-              (specifier !== null || !computedOk(file)) &&
-              actionsFile(file.name, specifier, action),
-          ),
-        )
-        .map(({ name }) => name);
-    const reachesReview = (files: typeof production) =>
-      EXEMPT.length > 0 ? reaching(files, "review") : [];
-    expect(reachesReview(production)).toEqual([]);
 
-    // Mutations: submitQuiz without its tag; a new untagged handler; a page importing the
-    // review action, by the alias, a relative path or a dynamic import; a re-export.
+    // Mutations: submitQuiz or answerReview without its tag; a new untagged handler, made by
+    // guard() or by authorize().
     const quiz = touching.find(({ name }) => name === "server/actions/quiz.ts")!.source;
     const without = quiz.replace(
       /\n\s*\/\/ A page rendered for another user[^\n]*\n\s*userTag: \(input\) => input\.user,/,
@@ -1028,41 +1025,46 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(untagged(without)).toEqual(["submitQuiz"]);
     const added = `${quiz}\nexport const wipe = guard({ name: "wipe", schema, limit, courseId }, async ({ repos }) => repos.reviewItems.remove("w01-a#0"));\n`;
     expect(untagged(added)).toEqual(["wipe"]);
-    for (const [name, source] of [
-      ["app/[locale]/review/page.tsx", 'import { answerReview } from "@/server/actions/review";'],
-      [
-        "app/[locale]/review/page.tsx",
-        'import { answerReview } from "../../../server/actions/review";',
-      ],
-      [
-        "components/review-form.tsx",
-        'export const f = () => import("@/server/actions/review.ts");',
-      ],
-      ["server/review-page.ts", 'export { answerReview } from "./actions/review";'],
-      [
-        "app/[locale]/review/page.tsx",
-        "export const f = (m: string) => import(`@/server/actions/${m}`);",
-      ],
-    ] as const) {
-      expect(reachesReview([...production, { name, source }]), source).toEqual([name]);
-    }
+    const review = touching.find(({ name }) => name === "server/actions/review.ts")!.source;
+    const unreviewed = review.replace(
+      /\n\s*\/\/ A page rendered for another user[^\n]*\n\s*userTag: \(input\) => input\.user,/,
+      "",
+    );
+    expect(unreviewed).not.toBe(review);
+    expect(untagged(unreviewed)).toEqual(["answerReview"]);
+    const authorized = `${review}\nexport async function GET() {\n  const allowed = await authorize(options, {});\n  return allowed.ok ? allowed.context.repos.reviewItems.due(new Date()) : null;\n}\n`;
+    expect(untagged(authorized)).toEqual(["(unnamed)"]);
     expect(
-      reachesReview([
-        ...production,
-        { name: "app/x.tsx", source: 'import { submitQuiz } from "@/server/actions/quiz";' },
-      ]),
+      untagged(
+        authorized.replace(
+          "authorize(options, {})",
+          "authorize({ ...options, userTag: (input) => input.user }, {})",
+        ),
+      ),
     ).toEqual([]);
 
-    // N3: no file outside src/server names confirmQuizUser or can reach it, until the page
-    // that confirms its user is built (removed by QZ2c, which tests the real answer).
-    const outside = production.filter(({ name }) => !name.startsWith("server/"));
-    const reachesConfirm = (files: typeof outside) =>
+    // N3: no file of src but the quiz action's own names confirmQuizUser or can reach it,
+    // until the page that confirms its user is built (removed by QZ2c, which tests the real
+    // answer). Inside src/server too, where a renamed re-export would pass it on (security and
+    // the reviewer, on #198); there only code counts, since an input schema's comment names it.
+    const others = [
+      ...production,
+      { name: "server/guard.ts", source: readFileSync(path.join(server, "guard.ts"), "utf8") },
+    ].filter(({ name }) => name !== "server/actions/quiz.ts");
+    const reachesConfirm = (files: typeof others) =>
       files
         .filter(({ name, source }) => {
-          if (/\bconfirmQuizUser\b/.test(source)) return true;
-          const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
+          const inside = name.startsWith("server/");
+          if (!inside && /\bconfirmQuizUser\b/.test(source)) return true;
+          const file = treeOf(name, source);
           let found = false;
           const visit = (node: ts.Node) => {
+            if (
+              inside &&
+              (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+              /\bconfirmQuizUser\b/.test(node.text)
+            )
+              found = true;
             const declaration =
               ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node : undefined;
             const specifier =
@@ -1092,7 +1094,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
           return found;
         })
         .map(({ name }) => name);
-    expect(reachesConfirm(outside)).toEqual([]);
+    expect(reachesConfirm(others)).toEqual([]);
     for (const source of [
       'import { confirmQuizUser } from "@/server/actions/quiz";',
       'import { submitQuiz as s, confirmQuizUser as c } from "../../server/actions/quiz";',
@@ -1113,6 +1115,39 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
         },
       ]),
     ).toEqual([]);
+    // Inside src/server, among the tree: a renamed re-export, a namespace one, `export *`, a
+    // dynamic import, and the same in a file the tree has (quiz-input.ts, whose comment alone
+    // names it). The tree is parsed already, so each case parses only its own file.
+    const quizInput = readFileSync(path.join(server, "quiz-input.ts"), "utf8");
+    for (const [name, text] of [
+      ["server/review-page.ts", 'export { confirmQuizUser as confirm } from "./actions/quiz";'],
+      [
+        "server/review-page.ts",
+        'import { confirmQuizUser as c } from "./actions/quiz";\nexport const x = c;',
+      ],
+      ["server/actions/index.ts", 'export * from "./quiz";'],
+      ["server/actions/index.ts", 'export * as quiz from "./quiz";'],
+      ["server/x/q.ts", 'export const q = () => import("../actions/quiz");'],
+      [
+        "server/quiz-input.ts",
+        `${quizInput}\nexport { confirmQuizUser as c } from "./actions/quiz";`,
+      ],
+    ] as const) {
+      expect(reachesConfirm([...others, { name, source: text }]), text).toEqual([name]);
+    }
+    // Controls: the same names with harmless source reach nothing (the parse cache is keyed
+    // by the source too); a named import of the other action, and a comment, are not a reach.
+    for (const [name, text] of [
+      [
+        "server/review-page.ts",
+        'import { submitQuiz } from "./actions/quiz";\nexport const s = submitQuiz;',
+      ],
+      ["server/review-page.ts", "// confirmQuizUser is the quiz page's.\nexport const x = 1;"],
+      ["server/actions/index.ts", 'export { submitQuiz } from "./quiz";'],
+      ["server/quiz-input.ts", quizInput],
+    ] as const) {
+      expect(reachesConfirm([...others, { name, source: text }]), text).toEqual([]);
+    }
   });
 
   it("only these modules import the database client, and none passes it on (condition N1 on item A1)", () => {
