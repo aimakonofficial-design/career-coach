@@ -944,8 +944,8 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(tagged(aliased)).toContain(false);
   });
 
-  it("every guarded or authorized handler in a file that touches quiz attempts or review rows names the page's user tag (plan items QZ2a and RV1; security's ruling of 2026-12-13, P1)", () => {
-    // Every member of both repositories is a write or a read (each read from its body: a
+  it("every guarded or authorized handler in a file that touches quiz attempts, review rows or project checklists names the page's user tag (plan items QZ2a, RV1 and J1a; security's ruling of 2026-12-13, P1)", () => {
+    // Every member of the three repositories is a write or a read (each read from its body: a
     // write creates, inserts, updates or deletes rows), so a new write cannot slip past.
     const REPOSITORIES = {
       "repositories/quiz-attempts.ts": {
@@ -956,6 +956,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
         writes: ["enqueue", "remove", "removeGone", "reschedule"],
         reads: ["courseIds", "due", "dueCount", "get", "reviewedSince"],
       },
+      "repositories/projects.ts": { writes: ["save"], reads: ["get"] },
     };
     for (const [file, { writes, reads }] of Object.entries(REPOSITORIES)) {
       const repo = readFileSync(path.join(server, file), "utf8");
@@ -985,14 +986,17 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       .map(({ name, source }) => ({ name: name.split(path.sep).join("/"), source }))
       .filter(({ name }) => !/\.test\.tsx?$/.test(name) && name !== "server/guard.ts");
     const touching = production.filter(
-      ({ source }) => /\b(quizAttempts|reviewItems)\b/.test(source) && calls(source).length > 0,
+      ({ source }) =>
+        /\b(quizAttempts|reviewItems|projects)\b/.test(source) && calls(source).length > 0,
     );
     expect(touching.map(({ name }) => name).sort()).toEqual([
+      "server/actions/project.ts",
       "server/actions/quiz.ts",
       "server/actions/review.ts",
     ]);
     for (const { name, source } of touching) expect(untagged(source), name).toEqual([]);
     expect(touching.flatMap(({ source }) => calls(source))).toEqual([
+      { name: "saveProject", tagged: true },
       { name: "submitQuiz", tagged: true },
       { name: "confirmQuizUser", tagged: true },
       { name: "answerReview", tagged: true },
@@ -1032,6 +1036,15 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     );
     expect(unreviewed).not.toBe(review);
     expect(untagged(unreviewed)).toEqual(["answerReview"]);
+    const project = touching.find(({ name }) => name === "server/actions/project.ts")!.source;
+    const unprojected = project.replace(
+      /\n\s*\/\/ A page rendered for another user[^\n]*\n\s*userTag: \(input\) => input\.user,/,
+      "",
+    );
+    expect(unprojected).not.toBe(project);
+    expect(untagged(unprojected)).toEqual(["saveProject"]);
+    const viaAlias = `${review}\nexport const wipe = guard({ name: "wipe", schema, limit, courseId }, async ({ repos }) => {\n  const { projects } = repos;\n  return projects.save("c", []);\n});\n`;
+    expect(untagged(viaAlias)).toEqual(["wipe"]);
     const authorized = `${review}\nexport async function GET() {\n  const allowed = await authorize(options, {});\n  return allowed.ok ? allowed.context.repos.reviewItems.due(new Date()) : null;\n}\n`;
     expect(untagged(authorized)).toEqual(["(unnamed)"]);
     expect(

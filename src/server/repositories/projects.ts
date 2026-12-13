@@ -1,5 +1,6 @@
 import type { DeliverableKind } from "@/content/types";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { linkProblem, parseLink } from "@/lib/project-link";
 import { ProgressRefusal } from "./lesson-progress";
 
 type Db = Pick<PrismaClient, "$queryRaw" | "project">;
@@ -13,31 +14,16 @@ type Db = Pick<PrismaClient, "$queryRaw" | "project">;
 export type ProjectItemSource = {
   projectItems(courseId: string): readonly { key: string; kind: DeliverableKind }[] | undefined;
 };
-/** One item a learner changes: ticked or not, and for a build or ship item, its link. */
-export type ProjectChange = { key: string; done: boolean; href?: string };
+/**
+ * One item a learner changes (decision 0027, P3): `done`, `href`, or both; a field not named
+ * is kept. A typed link ticks the item unless `done` is given; null clears the link.
+ */
+export type ProjectChange = { key: string; done?: boolean; href?: string | null };
 export type ProjectItem = { key: string; done: boolean; href: string | null };
 
 const MAX_ITEMS = 40;
-const MAX_LINK = 2000;
 const LINKABLE: ReadonlySet<DeliverableKind> = new Set(["build", "ship"]);
 const FIELDS: ReadonlySet<string> = new Set(["key", "done", "href"]);
-
-/**
- * The link as the URL parser writes it, or null: https only, no user name or password, at
- * most 2,000 characters before and after parsing. A backslash, which JSON would write as two
- * characters, is refused, so forty links of 2,000 characters fit the table's limit.
- */
-export function parseLink(text: unknown): string | null {
-  if (typeof text !== "string" || text.length > MAX_LINK) return null;
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return null;
-  return url.href.length <= MAX_LINK && !url.href.includes("\\") ? url.href : null;
-}
 
 const refuse = () => new ProgressRefusal("invalid", "projectsRepo: not a valid checklist change");
 
@@ -94,10 +80,11 @@ export function projectsRepo(db: Db, userId: string, source: ProjectItemSource) 
     },
 
     /**
-     * Changes up to forty items and answers the whole checklist. Each change replaces that
-     * item; the others are kept. A link is allowed only on a build or ship item that is
-     * ticked (assumption N19: the link ticks it). One statement merges into the stored
-     * object, so parallel saves of different items all keep their change.
+     * Changes up to forty items and answers the whole checklist. A change sets only the
+     * fields it names: unticking keeps the link, clearing the link keeps the tick (P3). A
+     * link is allowed only on a build or ship item, checked by `linkProblem` and stored as
+     * `parseLink` writes it; with `done: false` it is refused. One statement merges each
+     * item field by field into the stored object, so parallel saves all keep their change.
      */
     async save(courseId: string, changes: readonly ProjectChange[]): Promise<ProjectItem[]> {
       const items = source.projectItems(courseId);
@@ -105,32 +92,46 @@ export function projectsRepo(db: Db, userId: string, source: ProjectItemSource) 
       const kinds = new Map(items.map((item) => [item.key, item.kind]));
       if (!Array.isArray(changes) || changes.length < 1 || changes.length > MAX_ITEMS)
         throw refuse();
-      // Keys are written only after the Map has them, into an object with no prototype.
-      const value: Record<string, { done: boolean; href?: string }> = Object.create(null);
+      // Keys are written only after the Map has them, into an object with no prototype. A
+      // null link stays in the change, so that the merge removes the stored one.
+      const value: Record<string, { done?: boolean; href?: string | null }> = Object.create(null);
       for (const change of changes as unknown[]) {
         if (change === null || typeof change !== "object") throw refuse();
         const { key, done, href } = change as Record<string, unknown>;
         const kind = typeof key === "string" ? kinds.get(key) : undefined;
         const shaped = Object.keys(change).every((field) => FIELDS.has(field));
-        if (!kind || !shaped || Object.hasOwn(value, key as string) || typeof done !== "boolean")
-          throw refuse();
+        if (!kind || !shaped || Object.hasOwn(value, key as string)) throw refuse();
+        if (done !== undefined && typeof done !== "boolean") throw refuse();
         if (href === undefined) {
+          if (done === undefined) throw refuse();
           value[key as string] = { done };
           continue;
         }
-        const parsed = parseLink(href);
-        if (!parsed || !LINKABLE.has(kind) || !done) throw refuse();
-        value[key as string] = { done, href: parsed };
+        if (!LINKABLE.has(kind)) throw refuse();
+        if (href === null) {
+          value[key as string] = done === undefined ? { href } : { done, href };
+          continue;
+        }
+        const parsed =
+          typeof href === "string" && linkProblem(href) === null ? parseLink(href.trim()) : null;
+        if (!parsed || done === false) throw refuse();
+        value[key as string] = { done: true, href: parsed };
       }
+      const json = JSON.stringify(value);
       // Raw SQL because the merge must be one statement; every value is a bound parameter.
+      // Each changed item is its stored object, if any, with the change's fields over it and
+      // its null fields removed.
       const rows = await db.$queryRaw<{ items: unknown }[]>`
         INSERT INTO "projects" AS p
           ("id", "user_id", "course_id", "items", "created_at", "updated_at")
-        VALUES (${crypto.randomUUID()}, ${userId}, ${courseId}, ${JSON.stringify(value)}::jsonb,
+        VALUES (${crypto.randomUUID()}, ${userId}, ${courseId}, jsonb_strip_nulls(${json}::jsonb),
           timezone('UTC', now()), timezone('UTC', now()))
         ON CONFLICT ("user_id", "course_id") DO UPDATE SET
           "items" = (SELECT COALESCE(jsonb_object_agg(e."key", e."value"), '{}'::jsonb)
-            FROM jsonb_each(p."items" || EXCLUDED."items") AS e
+            FROM jsonb_each(p."items" || (SELECT jsonb_object_agg(c."key", jsonb_strip_nulls(
+                CASE WHEN jsonb_typeof(p."items" -> c."key") = 'object'
+                  THEN p."items" -> c."key" ELSE '{}'::jsonb END || c."value"))
+              FROM jsonb_each(${json}::jsonb) AS c)) AS e
             WHERE e."key" = ANY(${[...kinds.keys()]}::text[])),
           "updated_at" = EXCLUDED."updated_at"
         WHERE p."user_id" = ${userId}
