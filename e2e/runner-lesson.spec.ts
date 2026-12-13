@@ -10,7 +10,14 @@ import {
 } from "@playwright/test";
 import { MAGIC_LINK_DIR } from "../playwright.config";
 import { withTestDatabase } from "./database";
-import { grant, readMagicLink, signIn, testEmail, userTagOf } from "./helpers";
+import {
+  expectEarlyCaretKept,
+  grant,
+  readMagicLink,
+  signIn,
+  testEmail,
+  userTagOf,
+} from "./helpers";
 
 // The lesson in every engine (qa and the reviewer on #131): named `runner-*` so that the
 // four runner projects run it (Chromium on a desktop and a phone, Firefox, WebKit), and
@@ -122,6 +129,16 @@ test.describe("the lesson in this engine", () => {
       return rows[0];
     });
     expect(row).toMatchObject({ status: "completed", attempts: 2, last_code: RIGHT });
+  });
+
+  test("a caret or a selection placed before the page hydrates is kept, with the focus: text typed after lands at the caret and replaces the selection (issue #180)", async ({
+    page,
+  }, testInfo) => {
+    const email = testEmail(`runner-early-${testInfo.project.name}`);
+    await signIn(page, email);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(email, { track: "frontier" });
+    await expectEarlyCaretKept(page, lesson);
   });
 
   test("the editor's keys (plan item L2a): Tab, Tab over two lines, Enter after a colon, Esc to Run, and Run passes", async ({

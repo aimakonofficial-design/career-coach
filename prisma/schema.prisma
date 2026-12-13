@@ -181,6 +181,7 @@ enum LessonStatus {
 // migration (Prisma does not model them). `activity_at` is the learner's last activity in the
 // lesson (a Run's report, a reading, a save to a lesson that is not completed; item ACT1), which
 // orders a learner's place; `updated_at` is any change, a draft in a completed lesson included.
+// Its default is the database's UTC clock, so a Prisma `create` naming none sends none (CK2).
 model LessonProgress {
   id          String       @id @default(cuid())
   userId      String       @map("user_id")
@@ -196,7 +197,7 @@ model LessonProgress {
   completedAt DateTime?    @map("completed_at")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
-  activityAt  DateTime     @default(now()) @map("activity_at")
+  activityAt  DateTime     @default(dbgenerated("timezone('UTC'::text, now())")) @map("activity_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -233,7 +234,9 @@ model PracticeCode {
 // attempt limits hold under parallel submits. Self-reported in the sense of section 4.5:
 // never proof of knowledge. The CHECK constraints are in the migration. `created_at` is the
 // database's UTC clock, the same as a lesson row's `activity_at`, so a pass and a lesson compare
-// by one clock (item CK1, issue #176); Prisma sends no value for it. `taken_at` is the app's.
+// by one clock (item CK1, issue #176); Prisma sends no value for it. It is the time of the insert
+// (`clock_timestamp()`), not of the transaction's start: the pass waits on a lock first (CK2).
+// `taken_at` is the app's.
 model QuizAttempt {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
@@ -242,7 +245,7 @@ model QuizAttempt {
   score     Int
   passed    Boolean
   takenAt   DateTime @map("taken_at")
-  createdAt DateTime @default(dbgenerated("timezone('UTC'::text, now())")) @map("created_at")
+  createdAt DateTime @default(dbgenerated("timezone('UTC'::text, clock_timestamp())")) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
