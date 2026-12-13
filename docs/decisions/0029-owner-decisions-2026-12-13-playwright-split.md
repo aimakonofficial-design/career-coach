@@ -46,10 +46,12 @@ The owner's words, 2026-12-13, after the durations were reported:
   which journeys and no journey, check, worker count, retry or timeout.
 - **The standing rule replaces "a split is the owner's to approve" of decision 0022 only within its
   limits:** two full runs over 20 minutes; the durations name the files; at most 10 more billed
-  minutes per full run, by estimate; reported in the next status note with before and after times.
+  minutes per full run, by estimate; an estimate is all there is before a split, so if the measured times after it show more than 10, that is reported to the owner as exceeding the rule; reported in the next status note with before and after times.
   Anything larger is asked. The 20-minute line itself is unchanged.
 - **The first status note after CI6's first run** reports before and after times.
 - **`CLAUDE.md`'s sentence on the Playwright jobs** is the owner's to change and is not edited.
 - **The five items of point 3** were sent to the owner again in one message with options and
   recommendations. They remain unanswered and unapproved: the quiz wording proposals and the
   last-attempt line, the small-phone trim, the Free-plan project sentence and the Python palette.
+- **qa's reading the same day found that no existing check judges the two lesson files.** A check
+  for the new jobs is proposed to the owner and CI6 waits for the answer (plan row CI6).
