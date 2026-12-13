@@ -1,6 +1,6 @@
 "use server";
 import { now } from "../clock";
-import { guard, refuse } from "../guard";
+import { guard, refuse, reportFault } from "../guard";
 import { quizReport } from "../quiz";
 import { quizInput, quizUserInput } from "../quiz-input";
 
@@ -39,7 +39,13 @@ export const submitQuiz = guard(
     if (!stored.stored) return refuse("rate_limited", stored.retryAt);
     // Only the request that stored this pass queues the questions.
     if (graded.attempt.passed) {
-      await repos.reviewItems.enqueue(input.courseId, new Date(at.getTime() + DAY_MS));
+      try {
+        await repos.reviewItems.enqueue(input.courseId, new Date(at.getTime() + DAY_MS));
+      } catch (error) {
+        // The pass is stored: it is answered, and the learner's next review queues the
+        // questions (dueReviews). The architect's ruling of 2026-12-13.
+        reportFault(error, "submitQuiz");
+      }
     }
     return quizReport(graded);
   },

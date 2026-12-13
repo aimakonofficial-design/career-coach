@@ -395,13 +395,30 @@ describe("submitQuiz (server action)", () => {
     expect(enqueues()).toEqual([]);
   });
 
-  it("a fault while queueing a pass is answered `failed` and reported scrubbed; the pass stays stored", async () => {
-    wired.enqueueFails = lockTimeout();
-    expect(await submit(right)).toEqual({ ok: false, error: "failed" });
-    expect(wired.created).toHaveLength(1);
-    expect(wired.captured).toHaveLength(1);
-    const sent = wired.captured[0]!.error as Error;
-    expect(`${sent.message}\n${sent.stack}`).not.toMatch(/learner-typed-secret|fingerprint-value/);
+  it("a fault while queueing a stored pass is reported once, scrubbed, and the graded report is still the answer (the architect's ruling of 2026-12-13; dueReviews queues the questions later)", async () => {
+    for (const fault of [lockTimeout(), new Error("plain fault")]) {
+      wired.enqueueFails = fault;
+      wired.created = [];
+      wired.captured = [];
+      const result = await submit(right);
+      expect(result).toMatchObject({ ok: true, data: { passed: true, score: 10, passMark: 7 } });
+      expect(result.ok && result.data.items).toHaveLength(10);
+      expect(wired.created).toEqual([
+        { userId: "u1", courseId: COURSE, answers: right, score: 10, passed: true, takenAt: NOW },
+      ]);
+      expect(enqueues().length).toBeGreaterThan(0);
+      expect(wired.captured).toHaveLength(1);
+      const { error, hint } = wired.captured[0]!;
+      const sent = error as Error;
+      expect(`${sent.message}\n${sent.stack}\n${JSON.stringify(hint)}`).not.toMatch(
+        /learner-typed-secret|fingerprint-value|accepted-answer|lock timeout|w01-a|u1/,
+      );
+      expect(hint).toEqual({ tags: { action: "submitQuiz" } });
+    }
+    // A fail queues nothing, so it has nothing to report.
+    wired.captured = [];
+    expect(await submit(sixRight)).toMatchObject({ ok: true, data: { passed: false } });
+    expect(wired.captured).toEqual([]);
   });
 });
 

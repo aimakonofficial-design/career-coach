@@ -922,7 +922,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     expect(tagged(aliased)).toContain(false);
   });
 
-  it("every guarded handler in a file that touches quiz attempts or review rows names the page's user tag, answerReview alone excepted until the review-tag item (plan item QZ2a; security's ruling of 2026-12-13, P1 and P2)", () => {
+  it("every guarded handler in a file that touches quiz attempts or review rows names the page's user tag, answerReview alone excepted until plan item RV1 (plan item QZ2a; security's ruling of 2026-12-13, P1 and P2)", () => {
     // Every member of both repositories is a write or a read (each read from its body: a
     // write creates, inserts, updates or deletes rows), so a new write cannot slip past.
     const REPOSITORIES = {
@@ -940,9 +940,9 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       expect(membersOf(repo).sort(), file).toEqual([...writes, ...reads].sort());
     }
 
-    // `answerReview` takes no tag yet: the review-tag item (security's ruling of 2026-12-13;
-    // to merge before V2) gives `reviewInput` its `user` and removes this exemption. Until
-    // then no review page may call it (P2, below). Nothing else is excepted.
+    // `answerReview` takes no tag yet: plan item RV1, the review-tag item (security's ruling
+    // of 2026-12-13; to merge before V2), gives `reviewInput` its `user` and removes this
+    // exemption. Until then no review page may call it (P2, below). Nothing else is excepted.
     const EXEMPT = ["answerReview"];
     /** Each guard() call of a file, comments aside: the name it is given and whether it names userTag. */
     const calls = (source: string) => {

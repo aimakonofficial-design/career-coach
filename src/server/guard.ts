@@ -240,13 +240,25 @@ function refused(deps: GuardDeps, value: unknown, action: string): Refused {
   // A repository's own "no" (a lesson that is not there, a save for a lesson that has no
   // exercise): known by its class, never by its message, and not reported either.
   if (value instanceof ProgressRefusal) return { ok: false, error: value.outcome };
+  reportSafely(deps, value, action);
+  return { ok: false, error: "failed" };
+}
+
+function reportSafely(deps: GuardDeps, value: unknown, action: string): void {
   try {
     deps.report(reportable(value), action);
   } catch {
     // A reporter that fails must not change the answer.
   }
-  return { ok: false, error: "failed" };
 }
+
+/**
+ * Reports a fault a handler recovers from (the quiz's review queue, plan item QZ2a), as the
+ * guard reports one it answers `failed`: through `reportable`, tagged with the action's
+ * name, never its input.
+ */
+export const reportFault = (error: unknown, action: string) =>
+  reportSafely(defaults, error, action);
 
 /**
  * Builds `guard` over the given dependencies. For this module's own wiring and for tests
