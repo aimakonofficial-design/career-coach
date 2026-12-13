@@ -1051,17 +1051,17 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
           const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
           let found = false;
           const visit = (node: ts.Node) => {
+            const declaration =
+              ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node : undefined;
             const specifier =
-              (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-              node.moduleSpecifier &&
-              ts.isStringLiteral(node.moduleSpecifier)
-                ? node.moduleSpecifier.text
+              declaration?.moduleSpecifier && ts.isStringLiteral(declaration.moduleSpecifier)
+                ? declaration.moduleSpecifier.text
                 : undefined;
-            if (specifier !== undefined && actionsFile(name, specifier, "quiz")) {
+            if (declaration && specifier !== undefined && actionsFile(name, specifier, "quiz")) {
               // Only named imports of other actions: no namespace, no `export *`.
-              const bindings = ts.isImportDeclaration(node)
-                ? node.importClause?.namedBindings
-                : node.exportClause;
+              const bindings = ts.isImportDeclaration(declaration)
+                ? declaration.importClause?.namedBindings
+                : declaration.exportClause;
               if (!bindings || ts.isNamespaceImport(bindings) || ts.isNamespaceExport(bindings))
                 found = true;
             } else if (
