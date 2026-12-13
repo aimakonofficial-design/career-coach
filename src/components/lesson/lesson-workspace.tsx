@@ -286,11 +286,14 @@ export function LessonWorkspace(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runCount]);
 
-  // The caret of a restored draft, once the editor shows its text.
+  // The caret of a restored draft, once the editor shows its text; not over the learner's own,
+  // placed in the editor before the page hydrated (issue #180; the editor puts it back).
   const caret = useRef<{ at: number; text: string }>(null);
   useEffect(() => {
     if (caret.current?.text !== code) return;
-    editor.current?.setSelectionRange(caret.current.at, caret.current.at);
+    const box = editor.current;
+    if (box && document.activeElement !== box)
+      box.setSelectionRange(caret.current.at, caret.current.at);
     caret.current = null;
   }, [code]);
 
