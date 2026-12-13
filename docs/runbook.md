@@ -759,6 +759,53 @@ Two pull requests ready at once: merge one; the other merges `main` in and waits
 again. A skipped job reports "Success" to GitHub's status checks (GitHub's documentation), so
 only the script's reading of each job's conclusion tells a skip from a pass.
 
+## Before the first deployment (repository visibility)
+
+The repository has been public since 2026-12-13, to get free Actions minutes during the build
+(`docs/decisions/0032-owner-decision-2026-12-13-public-repository-during-the-build.md`). Going
+private again is the owner's action only; no agent changes the visibility or any repository setting.
+
+**The repository goes private before the first of these:**
+
+- a person other than the owner can sign in to a deployment of the app (a tester, a friend, the
+  second private user, a paying learner);
+- anything about the product is announced or published outside the repository (a post, a landing
+  page at a public address, a waiting list, an email);
+- a production deployment exists, whether or not anyone has been told its address;
+- the first secret of an account the owner holds (Stripe, Fly.io, a hosting account) is stored in
+  the repository's Actions settings for CI. By the spec that is Phase 4 at the latest.
+
+A staging deployment that only the owner can open is not a trigger. Going private recalls nothing
+that was copied or forked while it was public.
+
+**Before making it private, the owner:**
+
+1. Raises batching of full CI runs with the main session again (decision 0032, third message,
+   answer 4): it was closed for now because runs are free while public.
+2. Deletes nothing in the repository's settings, artefacts or history that has not been approved.
+3. Checks the first run of the nightly backup after going private, so that its guard (PR #217) lets
+   it run and the encrypted dump is not left where a public visitor could download it.
+
+**What must never exist while the repository is public:**
+
+- any repository secret, variable or environment (the backup workflow's two secrets were not stored
+  while public);
+- a real credential, key or token, or personal data about a real person (a learner's email address,
+  a database export), in a commit, an issue, a pull request, a comment, a workflow log or an
+  artefact.
+
+**Left for the owner** (decision 0032, section "Left for the owner (not done by any agent)"; the
+audit's findings are in that file and are not repeated here):
+
+- [ ] The account setting "Keep my email addresses private" (GitHub account Settings, Emails; the
+      label was not verified), so that the commits GitHub creates when a pull request is
+      squash-merged do not carry the account's address.
+- [ ] A ruleset on `main` blocking force pushes and deletion.
+- [ ] Restricting which actions may run.
+- [ ] Dependabot alerts.
+- [ ] Private vulnerability reporting.
+- [ ] Interaction limits to collaborators.
+
 ## First-time setup (not yet set up)
 
 `docs/setup-checklist.md` lists every account and credential with its exact variable name.
