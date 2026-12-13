@@ -5,6 +5,7 @@ import { expect, test, type Browser, type Page, type Response, type Route } from
 import { withTestDatabase } from "./database";
 import { MAGIC_LINK_DIR } from "../playwright.config";
 import { grant, signIn, testEmail } from "./helpers";
+import { test as gated } from "./site-gate";
 
 // Plan for Phase 2, item L3 (sections 4.4 and 8, "The editor remembers"; journey 3; issue
 // #157): the lesson's draft on this device, the saves to the server and the version that
@@ -221,29 +222,68 @@ test("typing is saved once, three seconds after the last change, with no page re
   expect(page.url()).not.toContain("counting");
 });
 
-test("a closed tab with unsaved text: it comes back from this device, over the older saved code, and is saved", async ({
+gated(
+  "a closed tab with unsaved text: it comes back from this device, over the older saved code, and is saved",
+  async ({ page, context, gate }, testInfo) => {
+    test.setTimeout(120_000);
+    const email = await signedIn(page, `closed-${testInfo.project.name}`);
+    await page.goto(lessonPath(2));
+    await expect(runButton(page)).toBeEnabled();
+    expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
+    // The site cannot be reached for saves, the save on closing the tab included: the gate
+    // answers them (e2e/site-gate.ts). Not setOffline: in run 49072545084 the closing save,
+    // sent while offline, reached the site after the context went back online.
+    gate.refuseSaves();
+    await editor(page).fill(RIGHT);
+    await page.close();
+    // The tab sent its text as it closed, and it was refused before it reached the site.
+    await expect.poll(() => gate.refused).toEqual([RIGHT]);
+    gate.open();
+    expect((await storedCode(email))?.last_code).toBe(WRONG);
+
+    const again = await context.newPage();
+    const saved = again.waitForResponse((response) => isSave(response.request()));
+    await again.goto(lessonPath(2));
+    await expect(editor(again)).toHaveValue(RIGHT);
+    expect((await saved).status()).toBe(200);
+    expect((await storedCode(email))?.last_code).toBe(RIGHT);
+    await expect(again.getByText(CONFLICT)).toHaveCount(0);
+    // One save reached the site after the tab closed, the new tab's; none came from the closed one.
+    expect(gate.forwarded).toEqual([WRONG, RIGHT]);
+    expect(gate.refused).toEqual([RIGHT]);
+  },
+);
+
+test("a tab closed with unsaved text while the site can be reached: the closing save stores it, and the next tab shows it and sends nothing", async ({
   page,
   context,
 }, testInfo) => {
   test.setTimeout(120_000);
-  const email = await signedIn(page, `closed-${testInfo.project.name}`);
+  const email = await signedIn(page, `closed-online-${testInfo.project.name}`);
   await page.goto(lessonPath(2));
   await expect(runButton(page)).toBeEnabled();
   expect((await typeAndWaitForSave(page, WRONG)).status()).toBe(200);
-  // Offline, nothing reaches the site, the save on closing the tab included.
-  await context.setOffline(true);
   await editor(page).fill(RIGHT);
   await page.close();
-  await context.setOffline(false);
-  expect((await storedCode(email))?.last_code).toBe(WRONG);
+  // The save sent as the tab closed arrives; the device's draft still says it is unsaved.
+  await expect.poll(async () => (await storedCode(email))?.last_code).toBe(RIGHT);
 
   const again = await context.newPage();
-  const saved = again.waitForResponse((response) => isSave(response.request()));
+  const saves: string[] = [];
+  again.on("request", (request) => isSave(request) && saves.push(request.url()));
+  const confirmed = again.waitForResponse((response) =>
+    response.url().includes(`/lessons/2/tests`),
+  );
   await again.goto(lessonPath(2));
   await expect(editor(again)).toHaveValue(RIGHT);
-  expect((await saved).status()).toBe(200);
-  expect((await storedCode(email))?.last_code).toBe(RIGHT);
+  await expect(runButton(again)).toBeEnabled();
+  expect((await confirmed).status()).toBe(200);
+  // Longer than the pause after which a change is saved (three seconds): nothing is sent,
+  // since the site already holds this text.
+  await again.waitForTimeout(4_000);
+  expect(saves).toEqual([]);
   await expect(again.getByText(CONFLICT)).toHaveCount(0);
+  expect((await storedCode(email))?.last_code).toBe(RIGHT);
 });
 
 test("qa M1 on #165: Next within the pause, then Back at once: the page left and the page back save the same text, and no conflict line follows", async ({
