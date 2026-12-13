@@ -459,12 +459,16 @@ worker reports that Python could not be loaded, and runs no code either.
 `runner-lesson.spec.ts`, `runner-wheels.spec.ts`), run in four
 Playwright projects that run those files only: Chromium on a desktop and on a Pixel 7
 (`runner-desktop`, `runner-mobile`), Firefox (`runner-firefox`) and WebKit
-(`runner-webkit`); `desktop` and `mobile` run every other journey except the fixture
-server's. In CI there are six jobs that run side by side (plan phase 2, 11.8: a job that
-passes 20 minutes on a real run is split, never trimmed, with the owner's approval; item
-CI3; decisions 0022 and 0024): "Playwright desktop (with the fixture server)" (`desktop`,
-`fixture-desktop`), "Playwright mobile (with the fixture server)" (`mobile`,
-`fixture-mobile`), "Playwright runner (Chromium, desktop) and Lighthouse"
+(`runner-webkit`); the two lesson spec files (`LESSON_SPECS` in `playwright.config.ts`:
+`lesson-run.spec.ts`, `lesson-drafts.spec.ts`) run in `desktop-lesson` and `mobile-lesson`,
+which equal `desktop` and `mobile` in everything but their files; `desktop` and `mobile` run
+every other journey except the fixture server's. In CI there are eight jobs that run side by
+side (plan phase 2, 11.8: a job that passes 20 minutes on a real run is split, never
+trimmed, with the owner's approval; items CI3 and CI6; decisions 0022, 0024 and 0029):
+"Playwright desktop (with the fixture server)" (`desktop`, `fixture-desktop`), "Playwright
+mobile (with the fixture server)" (`mobile`, `fixture-mobile`), "Playwright desktop (lesson
+journeys)" (`desktop-lesson`), "Playwright mobile (lesson journeys)" (`mobile-lesson`),
+"Playwright runner (Chromium, desktop) and Lighthouse"
 (`runner-desktop`), "Playwright runner (Chromium, mobile)" (`runner-mobile`), "Playwright
 runner (Firefox)" (`runner-firefox`) and "Playwright runner (WebKit)" (`runner-webkit`).
 Each makes its own build and installs only its own engine.
@@ -476,7 +480,11 @@ those listed in `scripts/ci/runner-journeys.json` ("file › describe › title"
 how many ran in each. A runner journey added, renamed, moved or deleted needs that list
 changed in the same pull request. It reads the JSON report, which is written only with `CI=1`,
 and refuses one written before `E2E_STARTED_AT` (seconds since 1970, set by the job just
-before the run), so a stale report cannot pass. CI runs with one worker and no retries.
+before the run), so a stale report cannot pass. After each lesson job's run
+`scripts/ci/no-skipped-lesson-tests.ts` does the same for that job's lesson project: every
+test of every `LESSON_SPECS` file in the report, each file with at least one, none skipped,
+each passed at its one attempt; it has no pinned list of journeys. CI runs with one worker
+and no retries.
 Locally, `pnpm exec playwright
 install firefox webkit` once, then `pnpm test:e2e --project=runner-firefox`. These are
 Playwright's builds of the engines, not the browsers people install: real Firefox, Safari
@@ -714,7 +722,7 @@ merges:
      in the pull request's head, which is the head on origin;
    - the newest CI run of that head and branch (pull request event) has finished, holds every
      job that `main`'s `ci.yml` names, and each job is a success. A skipped job is accepted
-     only where `main`'s own copy of the filter allows it: the six Playwright jobs and the
+     only where `main`'s own copy of the filter allows it: the eight Playwright jobs and the
      migrations job when every changed file is markdown outside `content/` and
      `tests/fixtures/` (`scripts/ci/docs-only.sh`), the course-code job when its filter says
      it is not needed (`scripts/ci/content-exec-needed.sh`);
