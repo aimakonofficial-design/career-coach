@@ -1554,15 +1554,56 @@ describe("a queued pass (L3b-2b-2)", () => {
     expect(calls.map((c) => c.payload.total)).toEqual([5, 3, 3]);
   });
 
-  it("after the page has gone, a pass with no answer is not queued, and nothing is told (the next PR keeps it)", async () => {
+  it("after the page has gone, a pass with no answer is still queued and the device told", async () => {
     const { request } = fakeFetch(["reject"]);
     const { tell, changed, queuedTold } = teller({ keeps: true });
     const sync = createLessonSync(BASE, 0, request);
     sync.setGone(true);
     await sync.report(checks(5, true), 0, tell);
-    expect(sync.draft(0)).not.toHaveProperty("queued");
-    expect(changed()).toBe(0);
+    expect(sync.draft(0).queued).toEqual(PASS);
+    expect(changed()).toBe(1);
     expect(queuedTold).toEqual([]);
+  });
+
+  it("after the page has gone, a page stopped while its report was on its way tells the device nothing (security)", async () => {
+    let fail = () => {};
+    const request = vi.fn(
+      () => new Promise<Response>((_, no) => (fail = () => no(new TypeError("offline")))),
+    );
+    const { tell, changed } = teller({ keeps: true });
+    const sync = createLessonSync(BASE, 0, request);
+    const report = sync.report(checks(5, true), 0, tell);
+    await settle();
+    sync.setGone(true);
+    sync.stop(tell);
+    fail();
+    await report;
+    expect(changed()).toBe(0);
+  });
+
+  it("a queued send answered after the page has gone is written to the device: recorded, the pass; another answer, the queue as it stands (reviewer)", async () => {
+    for (const [answer, draft] of [
+      [{ status: 200, body: { status: "completed" } }, { passed: true }],
+      [{ status: 404, body: { error: "not_found" } }, { passed: false }],
+    ] as const) {
+      let release = () => {};
+      const held = new Promise<void>((done) => (release = done));
+      const { request } = fakeFetch([answer]);
+      const slow = vi.fn(async (url: string, init: RequestInit) => {
+        await held;
+        return request(url, init);
+      });
+      const { tell, changed } = teller({ keeps: true });
+      const sync = createLessonSync(BASE, 1, slow);
+      sync.open(queuedOpening());
+      const queue = sync.sendQueued(tell);
+      sync.setGone(true);
+      release();
+      await queue;
+      expect(changed()).toBe(1);
+      expect(sync.draft(0)).toMatchObject(draft);
+      expect(sync.draft(0)).not.toHaveProperty("queued");
+    }
   });
 
   it("a halt that removes the draft ends the queue; a sign-out keeps it (reviewer M1)", async () => {

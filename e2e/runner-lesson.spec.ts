@@ -596,9 +596,15 @@ test.describe("the lesson in this engine", () => {
     await expect(verdict(page)).toHaveText("");
     await expect(page.getByTestId("console")).not.toContainText("Nothing has run yet");
     expect(sent.join("")).not.toContain("got");
+    // The same for this Run's refresh: Firefox aborted the reload once when it began 40 ms
+    // after the refresh had (NS_BINDING_ABORTED, full e2e on c3e957c).
+    const refreshedAgain = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === lesson && new URL(r.url()).searchParams.has("_rsc"),
+    );
     await run(page, RIGHT);
     await expect(restored).toHaveCount(0);
     await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await (await refreshedAgain).finished();
     await page.reload();
     await expect(page.locator("[data-restored]")).toContainText("✓ 5 of 5 checks passed");
     // Removed in another tab, the kept output is not written back (security on #174): a
@@ -687,6 +693,7 @@ const OTHER_USER =
   "This page has stopped saving because another tab is now signed in to a different account. Copy any code you want to keep, then reload the page.";
 const UNREACHED =
   "Your result was not saved because the site could not be reached. Check your connection, then press Run again.";
+const COURSE = "Python that runs unattended";
 
 async function offline(page: Page, off: boolean) {
   if (off) await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
@@ -760,7 +767,7 @@ const lessonRow = (email: string) =>
   });
 
 test.describe("offline (plan item L3b-2b-2)", () => {
-  test("the lines under the editor and in the bar; Next stays, keeping the focus, and the status shows once; back online the text is saved and the same press navigates", async ({
+  test("the lines under the editor and in the bar; the page's own links stay, the status shows once; back online the text is saved and the same press navigates", async ({
     page,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -789,11 +796,14 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     const typed = `${WRONG}# typed offline\n`;
     await page.getByRole("textbox", { name: "Your code" }).fill(typed);
 
-    // Next from the keyboard keeps the focus; pressed again, by a click, it still stays.
+    // Next from the keyboard keeps the focus; Previous, the course title and a dot stay too.
     const next = nav.getByRole("link", { name: "Next" });
     await next.focus();
     await page.keyboard.press("Enter");
     await expect(next).toBeFocused();
+    await nav.getByRole("link", { name: "Previous" }).click();
+    await page.getByRole("link", { name: COURSE, exact: true }).click();
+    if (wide(page)) await nav.getByRole("link", { name: /^Lesson 3:/ }).click();
     await next.click();
     await expect(page).toHaveURL(lesson);
     await expect(page.getByRole("textbox", { name: "Your code" })).toHaveValue(typed);
@@ -817,8 +827,8 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(nav.getByText(BAR, { exact: true })).toHaveCount(0);
     await expect(page).toHaveURL(lesson);
     expect((await lessonRow(email))?.last_code).toBe(typed);
-    await next.click();
-    await expect(page).toHaveURL(lesson.replace(/2$/, "3"));
+    await nav.getByRole("link", { name: "Previous" }).click();
+    await expect(page).toHaveURL(lesson.replace(/2$/, "1"));
   });
 
   test("a pass offline: its card and its queue on the device; back online it is recorded and the card becomes the done card in place", async ({
@@ -973,6 +983,59 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await context.setOffline(true);
     await context.setOffline(false);
     expect((await refused).status()).toBe(403);
+    await expect(tab.getByText(OTHER_USER)).toBeVisible();
+    await expect(tab.getByText(DONE_OFFLINE)).toHaveCount(0);
+    const tagA = await userTagOf(a);
+    await expect
+      .poll(() =>
+        tab.evaluate((tag) => Object.keys(localStorage).filter((k) => k.includes(tag)), tagA),
+      )
+      .toEqual([]);
+    expect(await lessonRow(a)).toMatchObject({ status: "started" });
+    expect(await lessonRow(b)).toBeUndefined();
+    expect(passAnswers.filter((status) => status >= 200 && status < 300)).toEqual([]);
+  });
+
+  test("qa's T3, in a fixed order: the page's saves are held until the queued pass is refused, so the pass itself gets B's 403 (other_user); then the page stops, the card goes, nothing of A's is kept and nothing is recorded", async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const a = testEmail(`runner-offline-a2-${testInfo.project.name}`);
+    const b = testEmail(`runner-offline-b2-${testInfo.project.name}`);
+    await signIn(page, a);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(a, { track: "frontier" });
+    const tab = await context.newPage();
+    await open(tab);
+    await warm(tab);
+    await offline(tab, true);
+    await run(tab, RIGHT);
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    await context.setOffline(false);
+    await signInElsewhere(context, browser, b);
+    const passAnswers: number[] = [];
+    tab.on("response", (r) => {
+      if (r.url().endsWith("/lessons/2/run")) passAnswers.push(r.status());
+    });
+    // The text not yet saved waits until the pass has had B's answer (a retry after `online`
+    // sends it again if the first try still met the offline flag).
+    const refused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 403,
+      { timeout: 30_000 },
+    );
+    let release = () => {};
+    const passRefused = new Promise<void>((done) => (release = done));
+    void refused.then(release, release);
+    await tab.route("**/lessons/2/code", async (route) => {
+      await passRefused;
+      await route.continue();
+    });
+    await tab.unroute("**/api/**");
+    await context.setOffline(true);
+    await context.setOffline(false);
+    expect(await (await refused).json()).toEqual({ error: "other_user" });
     await expect(tab.getByText(OTHER_USER)).toBeVisible();
     await expect(tab.getByText(DONE_OFFLINE)).toHaveCount(0);
     const tagA = await userTagOf(a);

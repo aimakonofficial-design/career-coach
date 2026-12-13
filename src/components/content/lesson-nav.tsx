@@ -1,8 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { LessonOfflineBar } from "@/components/lesson/lesson-offline-bar";
-import { NextLink } from "@/components/lesson/lesson-pass";
+import { LessonLink, NextLink } from "@/components/lesson/lesson-pass";
 import { buttonVariants } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -30,13 +29,13 @@ export async function LessonNav({ courseId, current, lessons }: Props) {
       <LessonOfflineBar />
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2">
         {current > 1 ? (
-          <Link
+          <LessonLink
             href={href(current - 1)}
             rel="prev"
             className={cn(buttonVariants({ variant: "outline", size: "lg" }), control)}
           >
             {t("previous")}
-          </Link>
+          </LessonLink>
         ) : (
           <span className={control} aria-hidden="true" />
         )}
@@ -48,7 +47,7 @@ export async function LessonNav({ courseId, current, lessons }: Props) {
         <ol className="hidden items-center gap-1 lg:flex">
           {lessons.map((lesson) => (
             <li key={lesson.n}>
-              <Link
+              <LessonLink
                 href={href(lesson.n)}
                 aria-label={t("dotLabel", { n: lesson.n, title: lesson.title })}
                 title={t("dotLabel", { n: lesson.n, title: lesson.title })}
@@ -56,7 +55,7 @@ export async function LessonNav({ courseId, current, lessons }: Props) {
                 className="group flex size-11 items-center justify-center rounded-full"
               >
                 <span className="bg-border group-hover:bg-foreground/50 group-aria-[current=page]:bg-foreground size-2.5 rounded-full group-aria-[current=page]:size-3.5" />
-              </Link>
+              </LessonLink>
             </li>
           ))}
         </ol>
