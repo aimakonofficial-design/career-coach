@@ -149,6 +149,7 @@ The replacement keeps everything before "There is no time limit" and ends with o
 - The server cannot know whether storage works, so it renders the first variant.
 - The page swaps in the second **after hydration if storage is refused, and also on the first write that fails** (storage full, or refused later). After the swap it does not swap back.
 - That is one sentence in the same place, so at most one line of text changes, once.
+- **The lead on QZ2b (the architect's ruling of 2026-12-13).** "Your answers are kept on this device until you submit them or sign out" is false on a QZ2b page, which keeps nothing on the device. The architect ruled that QZ2b shows the storage-off sentence for every learner, with no swap: "There is no time limit. Your answers are kept only while this page is open." (ru "Ограничения по времени нет. Ваши ответы сохраняются, только пока эта страница открыта."; uz draft "Vaqt cheklovi yo‘q. Javoblaringiz faqat shu sahifa ochiq turganda saqlanadi."). QZ2c brings back the "Storage works" form and the swap rules above. The wording stays a proposal the owner has not approved.
 - **Security's clarification, 2026-12-13.** The storage-off sentence ("…kept only while this page is open.") is also shown while the page has no "same" answer to its confirmation (opened offline, or a 401 at page load), and swaps to the kept-on-this-device sentence only once "same" arrives and the copy has been read. This follows from security's condition that the page must not say the answers are kept on the device while it is not writing them. The wording of both sentences is unchanged and is still a proposal.
 - If the architect prefers no swap, the lead can end at "There is no time limit.", and the storage-off sentence becomes its own line, as the lesson page's `lesson.storageOff` does (en line 161). That key speaks of code saved to the account, so the quiz would need its own key. That is the architect's call.
 
@@ -186,6 +187,8 @@ Shown under Submit answers when a submit is refused because the session is gone,
 
 #### Variant B: the page has stopped
 
+This is the QZ2c form: the sign-out has just cleared a device copy.
+
 Shown at once when the page stops after a sign-out, as the lesson's stopped line is (L3b-2a), not only when Submit is pressed. It goes in the quiz's message place under Submit answers. Whether Submit stays enabled on a stopped page is the architect's.
 
 - en: ✗ This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again.
@@ -197,6 +200,26 @@ Shown at once when the page stops after a sign-out, as the lesson's stopped line
 - It says what happened (the page stopped), what is lost (the device copy) and what is not (no attempt was used; the answers still show).
 - It says what to do next, as `lesson.stopped` does for code (en line 162).
 - "Did not count as an attempt" holds because answers are sent only when the learner presses Submit (plan line 756), and a stopped page sends nothing.
+
+#### Variant B, QZ2b form (a proposal, not approved by the owner)
+
+For QZ2b, which has no device copy. The existing variant B above is the QZ2c form. A page stopped after a sign-out; no answers are kept on the device.
+
+- en: ✗ This page has stopped because you signed out, and it will not send your answers, even if you sign in again. They were not sent and do not count as an attempt. They stay on this page until you reload it: note any you want to keep, then reload the page and sign in again.
+- ru: ✗ Эта страница остановлена, потому что вы вышли из аккаунта, и она не отправит ваши ответы, даже если вы войдёте снова. Ответы не отправлены, и попытка не засчитана. Они видны на этой странице, пока вы её не перезагрузите: запишите нужные ответы, затем перезагрузите страницу и войдите снова.
+- uz (draft): ✗ Bu sahifa to‘xtatildi, chunki siz akkauntdan chiqdingiz: qayta kirsangiz ham, u javoblaringizni yubormaydi. Javoblar yuborilmadi va urinish hisoblanmadi. Ular sahifani qayta yuklaguningizcha shu yerda ko‘rinib turadi: keraklilarini yozib oling, so‘ng sahifani qayta yuklang va qayta kiring.
+
+**Why:**
+
+- It makes no claim about the device. "They stay on this page until you reload it" is true on QZ2b, where the page is the only copy. It is also true on QZ2c, where the sign-out has already cleared the device copy. So this form could replace the QZ2c form as well, if a single key is wanted.
+- "It will not send your answers, even if you sign in again" says what the page will not do. That way the learner does not sign in elsewhere and come back expecting Submit to work, as they may after variant A.
+- "Were not sent and do not count as an attempt" holds because answers go only when Submit is pressed, and a stopped page sends nothing.
+- It says what is safe, for how long, and the way on: note the answers, reload, sign in again. This matches `lesson.stopped` for code.
+- uz keeps "akkauntdan chiqdingiz", as in the other quiz drafts. The native reviewer's choice between "akkaunt" and "hisob" (section 3a) applies here too.
+
+**Variant A and variant C:** no change needed on a page with no device copy; every claim in them is about the open page.
+
+**Open, the designer's remark (undecided):** the QZ2b form could replace the QZ2c form as well, if a single key is wanted.
 
 #### Variant C: another account is signed in on this device (a proposal, not yet approved by the owner)
 
@@ -434,6 +457,7 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
    - The signed-out message depended on a ruling by security: may a quiz page still send its answers after the same learner signs in again? Security ruled on 2026-12-13 (plan section 7.3) that both cases exist, so all three messages below would be built.
      - When the session simply expired: "You are signed out, so your answers were not sent. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
      - After a sign-out on the device, the page stops, and says: "This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again."
+     - On the first version of the quiz page, which keeps nothing on the device, the lead ends "There is no time limit. Your answers are kept only while this page is open.", and a page stopped by a sign-out says: "This page has stopped because you signed out, and it will not send your answers, even if you sign in again. They were not sent and do not count as an attempt. They stay on this page until you reload it: note any you want to keep, then reload the page and sign in again."
      - When another account is signed in on the device, the page stops, and says: "This page has stopped because a different account is signed in on this device. Your answers on this page were not accepted and do not count as an attempt. To take this quiz, sign out of that account, sign in with your own, then open this quiz again."
 3. **Editor colours.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
