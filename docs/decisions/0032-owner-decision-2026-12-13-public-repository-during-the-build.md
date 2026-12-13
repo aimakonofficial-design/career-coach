@@ -59,7 +59,6 @@ minutes, and return it to private before launch (before the first real learner o
 public announcement). Do not change visibility yet.
 
 Security, before I flip it:
-
 1. Scan the full git history, every branch and every pull request for secrets, keys,
    tokens, and personal data. Report anything found and what must be rotated.
 2. Check every workflow is safe with outside pull requests: no secret reachable from a
