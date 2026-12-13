@@ -1,0 +1,1793 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prototype: quiz page and its results (DS4, awaiting owner approval)</title>
+    <style>
+      /* PROTOTYPE. Not application code. Every colour is a token from tokens.md; no new token and
+         no new colour pairing. Each frame is a container, so the same page markup lays out as a
+         phone inside a 360px or 320px frame (container queries stand in for the media queries
+         the built page will use). */
+      :root {
+        /* from src/app/globals.css (:root, light theme) */
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --primary: oklch(0.205 0 0);
+        --primary-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.556 0 0);
+        --border: oklch(0.922 0 0);
+        --radius: 0.625rem;
+        /* tokens.md section 2 (in globals.css since L1) */
+        --subtle-foreground: oklch(0.45 0 0);
+        --border-strong: oklch(0.556 0 0);
+        --success: oklch(0.45 0.12 150);
+        --success-soft: oklch(0.95 0.04 150);
+        --danger: oklch(0.5 0.19 27);
+        --danger-soft: oklch(0.96 0.02 27);
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--muted);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 1rem;
+        line-height: 1.55;
+        overflow-wrap: break-word;
+      }
+      :focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+
+      /* ---------- the document around the frames (not part of the design) ---------- */
+      .doc {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      .doc p,
+      .doc ul,
+      .doc ol {
+        margin: 0 0 8px;
+        max-width: 90ch;
+      }
+      .doc-title {
+        font-size: 1.25rem;
+        font-weight: 700;
+      }
+      .doc .sub,
+      .state .desc,
+      .cap {
+        color: var(--subtle-foreground); /* 6.82:1 on --muted */
+      }
+      .toc a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
+      .state {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 24px 16px;
+        border-top: 1px dashed var(--border-strong);
+      }
+      .state .label {
+        margin: 0 0 4px;
+        font-size: 1.125rem;
+        font-weight: 700;
+      }
+      .state .desc {
+        margin: 0 0 4px;
+        max-width: 90ch;
+      }
+      .open-q {
+        font-weight: 700;
+        color: var(--foreground);
+      }
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+        margin-top: 12px;
+      }
+      .frame {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      .frame.desk {
+        flex: 1 1 720px;
+        max-width: 1100px;
+      }
+      .frame.phone {
+        flex: 0 1 360px;
+        width: 360px;
+        max-width: 100%;
+      }
+      .frame.w320 {
+        flex: 0 1 320px;
+        width: 320px;
+        max-width: 100%;
+      }
+      .cap {
+        margin: 0;
+        font-size: 0.875rem;
+      }
+      /* overflow is left visible on purpose: anything wider than the frame shows as a bug */
+      .screen {
+        container: screen / inline-size;
+        background: var(--background);
+        border: 1px solid var(--border-strong);
+      }
+      .doc table {
+        border-collapse: collapse;
+        margin: 8px 0 16px;
+        font-size: 0.875rem;
+        background: var(--background);
+      }
+      .doc th,
+      .doc td {
+        border: 1px solid var(--border);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      /* ---------- the page ---------- */
+      .screen h1,
+      .screen h2,
+      .screen h3,
+      .screen p,
+      .screen ol,
+      .screen ul,
+      .screen pre {
+        margin: 0;
+      }
+      .screen a {
+        color: inherit;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 10px 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-family: inherit;
+        font-size: 0.9375rem;
+        line-height: 1.3;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--muted);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .btn-primary:hover {
+        background: oklch(0.3 0 0); /* the approved prototypes' hover, 13.06:1 */
+      }
+
+      /* The shared top bar as built (src/components/top-bar.tsx); H1 adds Continue. */
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        padding: 0 16px;
+        min-height: 56px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 44px;
+        min-height: 44px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .brand i {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: var(--foreground);
+      }
+      .topbar nav {
+        margin-left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+        font-size: 0.9375rem;
+      }
+      .topbar nav a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 4px;
+      }
+
+      .screen main {
+        max-width: 768px;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      .head {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .eyebrow {
+        font-size: 0.875rem;
+        color: var(--muted-foreground); /* 4.73:1 on white */
+      }
+      .screen h1 {
+        font-size: 1.75rem;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        color: var(--subtle-foreground); /* 7.44:1 */
+        max-width: 66ch;
+      }
+      .screen h2 {
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: var(--muted);
+        font-size: 0.875rem; /* --foreground on --muted, 18.15:1 */
+      }
+      .notice {
+        padding-left: 12px;
+        border-left: 2px solid var(--border);
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+
+      /* questions */
+      .qs {
+        list-style: none;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      fieldset.q {
+        margin: 0;
+        padding: 16px;
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      fieldset.q.missing {
+        border: 2px solid var(--danger);
+        padding: 15px;
+      }
+      .q legend {
+        float: left; /* keeps the legend inside the box, not on its border */
+        width: 100%;
+        padding: 0;
+        margin-bottom: 12px;
+      }
+      .q legend > span {
+        display: block;
+      }
+      .qn {
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .qt {
+        font-weight: 600;
+        max-width: 66ch;
+      }
+      .q-miss {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--danger); /* 6.62:1 */
+      }
+      .opts {
+        clear: both;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .opt {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid var(--border-strong); /* 4.73:1, non-text */
+        border-radius: var(--radius);
+        cursor: pointer;
+      }
+      .opt input {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        margin: 2px 0 0;
+        accent-color: var(--foreground); /* not --primary: section 8 counts --primary fills */
+        cursor: pointer;
+      }
+      .opt:has(input:checked) {
+        border: 2px solid var(--foreground);
+        padding: 9px 11px;
+        font-weight: 600;
+      }
+      .code {
+        clear: both;
+        padding: 10px 12px;
+        background: var(--muted); /* --foreground on --muted, 18.15:1 */
+        border-radius: var(--radius);
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
+        line-height: 1.55;
+        tab-size: 4;
+        overflow-x: auto; /* the code scrolls inside its block, never the page */
+        white-space: pre;
+      }
+      .ans {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-top: 12px;
+        font-weight: 500;
+      }
+      .ans textarea {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-mono);
+        font-size: 1rem; /* 16px: no zoom on focus in iOS Safari */
+        line-height: 1.5;
+        resize: vertical;
+      }
+      .hint {
+        margin-top: 4px;
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+        max-width: 66ch;
+      }
+      .left-out {
+        padding: 12px 16px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius);
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+
+      /* submit */
+      .submit {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+      .submit .count {
+        flex: 1 1 200px;
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .msg {
+        flex: 1 1 100%;
+        max-width: 66ch;
+        font-size: 0.875rem;
+      }
+      .msg.bad {
+        color: var(--danger);
+        font-weight: 500;
+      }
+      .msg.plain {
+        font-weight: 500;
+      }
+
+      /* results */
+      .result {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 16px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+      }
+      .result.pass {
+        border-color: var(--success);
+        background: var(--success-soft); /* --foreground on it 17.34:1 */
+      }
+      .result.pass h2 {
+        color: var(--success); /* 6.16:1 on --success-soft */
+      }
+      .result p {
+        max-width: 66ch;
+      }
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 12px;
+      }
+      .rlist {
+        list-style: none;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .r {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .r p {
+        max-width: 66ch;
+      }
+      .mk {
+        font-weight: 600;
+        margin-right: 6px;
+      }
+      .mk.ok {
+        color: var(--success); /* 7.04:1 */
+      }
+      .mk.bad {
+        color: var(--danger); /* 6.62:1 */
+      }
+      .rq {
+        font-weight: 500;
+      }
+      .lbl {
+        color: var(--subtle-foreground);
+      }
+      .ex {
+        font-size: 0.875rem;
+        color: var(--subtle-foreground);
+      }
+      .mono {
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
+        background: var(--muted);
+        padding: 0 4px;
+        border-radius: 4px;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+
+      @container screen (max-width: 719px) {
+        .brand span {
+          display: none;
+        }
+      }
+      @container screen (max-width: 639px) {
+        .screen h1 {
+          font-size: 1.5rem;
+        }
+        fieldset.q {
+          padding: 14px 12px;
+        }
+        fieldset.q.missing {
+          padding: 13px 11px;
+        }
+        .submit .btn-primary,
+        .acts .btn {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="doc">
+      <p class="doc-title">
+        Prototype: the quiz page and both results (plan item DS4, built by QZ2)
+      </p>
+      <p>
+        Status: <strong>drawn for the owner's approval; not approved, not built.</strong> Address:
+        <code>/courses/[courseId]/quiz</code>; the result replaces the questions on the same
+        address. Sources: SPEC 3 and 6 (10 items, 6 multiple choice and 4 "what does this code
+        print", pass mark 7, test-out), plan 7.3, 7.5 and "As built (QZ1)", decisions 0011 (Q17) and
+        0015 (N3, N4). Sample text is the real quiz of Course 1 and, for test-out, of Course 2.
+      </p>
+      <p class="sub">
+        Facts taken from the SPEC and plan, not chosen here: pass mark 7 of 10; all ten questions on
+        one page; answers kept in the tab until submitted; a missing answer refused in the browser
+        with the focus on the first; after a fail only which items were wrong, with explanations for
+        the right ones only (N3); five submissions an hour per course and 20 an hour per learner,
+        with the time of the next allowed one shown in the device's time zone (N4); a quiz is never
+        locked; passing marks the course done; the one filled control after a pass leads to the next
+        course of the track that is not done. Where the SPEC and plan are silent, the drawing is
+        marked OPEN QUESTION.
+      </p>
+      <p class="sub">
+        Not drawn on purpose: "Explain my result" (Phase 4, plan 7.6: no model call before
+        <code>ai.ts</code>; nothing that does nothing is drawn), any timer, any score history or
+        ranking. Each state is drawn at desktop width (the page's column is 768px, as the course
+        page) and at 360px; one at 320px. Each frame is one page with its own <code>h1</code>.
+        "Continue" in the top bar is H1's. No script is needed to read this file.
+      </p>
+      <nav class="toc" aria-label="States in this file">
+        <a href="#a">A. Before starting</a> · <a href="#b">B. A multiple-choice item</a> ·
+        <a href="#c">C. An output item</a> · <a href="#d">D. Unanswered on submit</a> ·
+        <a href="#e">E. Passed</a> · <a href="#f">F. Not passed</a> ·
+        <a href="#g">G. Test-out of a locked course</a> · <a href="#h">H. Errors</a> ·
+        <a href="#i">I. A course already done; English fallback</a> · <a href="#w320">320px</a> ·
+        <a href="#check">Checklist</a>
+      </nav>
+    </div>
+
+    <!-- ===================================================== A -->
+    <section class="state" id="a" aria-label="State A">
+      <p class="label">A. Before starting (Course 1, nothing answered)</p>
+      <p class="desc">
+        There is no start screen and no Start button: the questions are the page. The lead says what
+        the quiz is, what passing does, and that there is no time limit. Questions 2 to 6 and 8 to
+        10 are left out of the drawing only.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+                <p class="lead">
+                  10 questions: 6 with four choices, and 4 where you write what a piece of code
+                  prints. 7 right answers pass, and passing marks this course done. There is no time
+                  limit; your answers stay in this tab until you submit.
+                </p>
+              </div>
+              <form action="#" class="qs" aria-label="Questions">
+                <fieldset class="q">
+                  <legend>
+                    <span class="qn">Question 1 of 10</span
+                    ><span class="qt">What does a generator function return when called?</span>
+                  </legend>
+                  <div class="opts">
+                    <label class="opt"
+                      ><input type="radio" name="a1q1" /><span>The first yielded value</span></label
+                    >
+                    <label class="opt"
+                      ><input type="radio" name="a1q1" /><span
+                        >A generator object that produces values lazily</span
+                      ></label
+                    >
+                    <label class="opt"
+                      ><input type="radio" name="a1q1" /><span
+                        >A list of all yielded values</span
+                      ></label
+                    >
+                    <label class="opt"
+                      ><input type="radio" name="a1q1" /><span
+                        >None until next() is called twice</span
+                      ></label
+                    >
+                  </div>
+                </fieldset>
+                <p class="left-out">Questions 2 to 6: four choices each, as question 1.</p>
+                <fieldset class="q">
+                  <legend>
+                    <span class="qn">Question 7 of 10</span
+                    ><span class="qt">What does this code print?</span>
+                  </legend>
+                  <pre class="code" tabindex="0" aria-label="Code for question 7"><code>def g():
+    print("start")
+    yield 1
+    yield 2
+
+x = g()
+print("made")
+print(next(x))</code></pre>
+                  <label class="ans"
+                    >Your answer<textarea
+                      rows="4"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      aria-describedby="a1h7"
+                    ></textarea>
+                  </label>
+                  <p class="hint" id="a1h7">
+                    One printed line per line. Spaces at the start and end of a line do not matter.
+                  </p>
+                </fieldset>
+                <p class="left-out">Questions 8 to 10: as question 7.</p>
+                <div class="submit">
+                  <p class="count">0 of 10 answered</p>
+                  <button class="btn btn-primary" type="button">Submit answers</button>
+                </div>
+              </form>
+            </main>
+          </div>
+        </div>
+
+        <div class="frame phone">
+          <p class="cap">360px</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+                <p class="lead">
+                  10 questions: 6 with four choices, and 4 where you write what a piece of code
+                  prints. 7 right answers pass, and passing marks this course done. There is no time
+                  limit; your answers stay in this tab until you submit.
+                </p>
+              </div>
+              <form action="#" class="qs" aria-label="Questions">
+                <fieldset class="q">
+                  <legend>
+                    <span class="qn">Question 1 of 10</span
+                    ><span class="qt">What does a generator function return when called?</span>
+                  </legend>
+                  <div class="opts">
+                    <label class="opt"
+                      ><input type="radio" name="a2q1" /><span>The first yielded value</span></label
+                    >
+                    <label class="opt"
+                      ><input type="radio" name="a2q1" /><span
+                        >A generator object that produces values lazily</span
+                      ></label
+                    >
+                    <label class="opt"
+                      ><input type="radio" name="a2q1" /><span
+                        >A list of all yielded values</span
+                      ></label
+                    >
+                    <label class="opt"
+                      ><input type="radio" name="a2q1" /><span
+                        >None until next() is called twice</span
+                      ></label
+                    >
+                  </div>
+                </fieldset>
+                <p class="left-out">Questions 2 to 6: four choices each, as question 1.</p>
+                <fieldset class="q">
+                  <legend>
+                    <span class="qn">Question 7 of 10</span
+                    ><span class="qt">What does this code print?</span>
+                  </legend>
+                  <pre class="code" tabindex="0" aria-label="Code for question 7"><code>def g():
+    print("start")
+    yield 1
+    yield 2
+
+x = g()
+print("made")
+print(next(x))</code></pre>
+                  <label class="ans"
+                    >Your answer<textarea
+                      rows="4"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      aria-describedby="a2h7"
+                    ></textarea>
+                  </label>
+                  <p class="hint" id="a2h7">
+                    One printed line per line. Spaces at the start and end of a line do not matter.
+                  </p>
+                </fieldset>
+                <p class="left-out">Questions 8 to 10: as question 7.</p>
+                <div class="submit">
+                  <p class="count">0 of 10 answered</p>
+                  <button class="btn btn-primary" type="button">Submit answers</button>
+                </div>
+              </form>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== B -->
+    <section class="state" id="b" aria-label="State B">
+      <p class="label">B. A multiple-choice item, answered</p>
+      <p class="desc">
+        Four native radio buttons, each a whole row at least 44px tall. The chosen row gets a 2px
+        dark border and bold text, besides the radio's own dot, so the choice is never shown by
+        colour alone. Arrow keys move between options, as in every radio group.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop (one question)</p>
+          <div class="screen">
+            <main>
+              <fieldset class="q">
+                <legend>
+                  <span class="qn">Question 4 of 10</span
+                  ><span class="qt"
+                    >In Example 8, why is <span class="mono">done</span> a set instead of a
+                    list?</span
+                  >
+                </legend>
+                <div class="opts">
+                  <label class="opt"
+                    ><input type="radio" name="b1q4" /><span>Sets keep order</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="b1q4" /><span>SQLite returns sets</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="b1q4" /><span>Lists can't hold integers</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="b1q4" checked /><span
+                      >Membership tests (<span class="mono">x in done</span>) are fast in a set and
+                      slow in a list</span
+                    ></label
+                  >
+                </div>
+              </fieldset>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px</p>
+          <div class="screen">
+            <main>
+              <fieldset class="q">
+                <legend>
+                  <span class="qn">Question 4 of 10</span
+                  ><span class="qt"
+                    >In Example 8, why is <span class="mono">done</span> a set instead of a
+                    list?</span
+                  >
+                </legend>
+                <div class="opts">
+                  <label class="opt"
+                    ><input type="radio" name="b2q4" /><span>Sets keep order</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="b2q4" /><span>SQLite returns sets</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="b2q4" /><span>Lists can't hold integers</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="b2q4" checked /><span
+                      >Membership tests (<span class="mono">x in done</span>) are fast in a set and
+                      slow in a list</span
+                    ></label
+                  >
+                </div>
+              </fieldset>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== C -->
+    <section class="state" id="c" aria-label="State C">
+      <p class="label">C. An output-prediction item, answered</p>
+      <p class="desc">
+        The content gives an output item no question text, so every one reads "What does this code
+        print?". The code is at most 12 lines (SPEC 6) and scrolls sideways inside its own block if
+        a line is long, never the page. The answer box is monospace at 16px, with spelling, capitals
+        and autocomplete off. The hint states the real comparison rule (plan 7.3): each line
+        trimmed, line breaks kept.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop (one question)</p>
+          <div class="screen">
+            <main>
+              <fieldset class="q">
+                <legend>
+                  <span class="qn">Question 9 of 10</span
+                  ><span class="qt">What does this code print?</span>
+                </legend>
+                <pre class="code" tabindex="0" aria-label="Code for question 9"><code>base = 0.5
+for i in range(4):
+    print(base * 2 ** i)</code></pre>
+                <label class="ans"
+                  >Your answer<textarea
+                    rows="4"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    aria-describedby="c1h9"
+                  >
+0.5&#10;1.0&#10;2.0&#10;4.0</textarea>
+                </label>
+                <p class="hint" id="c1h9">
+                  One printed line per line. Spaces at the start and end of a line do not matter.
+                </p>
+              </fieldset>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px</p>
+          <div class="screen">
+            <main>
+              <fieldset class="q">
+                <legend>
+                  <span class="qn">Question 9 of 10</span
+                  ><span class="qt">What does this code print?</span>
+                </legend>
+                <pre class="code" tabindex="0" aria-label="Code for question 9"><code>base = 0.5
+for i in range(4):
+    print(base * 2 ** i)</code></pre>
+                <label class="ans"
+                  >Your answer<textarea
+                    rows="4"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    aria-describedby="c2h9"
+                  >
+0.5&#10;1.0&#10;2.0&#10;4.0</textarea>
+                </label>
+                <p class="hint" id="c2h9">
+                  One printed line per line. Spaces at the start and end of a line do not matter.
+                </p>
+              </fieldset>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== D -->
+    <section class="state" id="d" aria-label="State D">
+      <p class="label">D. Submit pressed with questions 4 and 9 unanswered</p>
+      <p class="desc">
+        Refused in the browser; nothing is sent and nothing is counted against the limit. The focus
+        moves to question 4's first option (drawn with the focus ring), and the page scrolls there.
+        Each unanswered question gets a 2px red border and the words "Not answered yet" inside its
+        legend, so a screen reader hears them when the focus lands. Under Submit, one line lists
+        them all. No dialog.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop: question 4, and the end of the page</p>
+          <div class="screen">
+            <main>
+              <fieldset class="q missing">
+                <legend>
+                  <span class="q-miss">Not answered yet</span
+                  ><span class="qn">Question 4 of 10</span
+                  ><span class="qt"
+                    >In Example 8, why is <span class="mono">done</span> a set instead of a
+                    list?</span
+                  >
+                </legend>
+                <div class="opts">
+                  <label
+                    class="opt"
+                    style="outline: 2px solid var(--foreground); outline-offset: 2px"
+                    ><input type="radio" name="d1q4" /><span>Sets keep order</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="d1q4" /><span>SQLite returns sets</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="d1q4" /><span>Lists can't hold integers</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="d1q4" /><span
+                      >Membership tests (<span class="mono">x in done</span>) are fast in a set and
+                      slow in a list</span
+                    ></label
+                  >
+                </div>
+              </fieldset>
+              <div class="submit">
+                <p class="count">8 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg bad">
+                  ✗ Questions 4 and 9 are not answered yet. Answer them, then submit again.
+                </p>
+              </div>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px: the same</p>
+          <div class="screen">
+            <main>
+              <fieldset class="q missing">
+                <legend>
+                  <span class="q-miss">Not answered yet</span
+                  ><span class="qn">Question 4 of 10</span
+                  ><span class="qt"
+                    >In Example 8, why is <span class="mono">done</span> a set instead of a
+                    list?</span
+                  >
+                </legend>
+                <div class="opts">
+                  <label
+                    class="opt"
+                    style="outline: 2px solid var(--foreground); outline-offset: 2px"
+                    ><input type="radio" name="d2q4" /><span>Sets keep order</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="d2q4" /><span>SQLite returns sets</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="d2q4" /><span>Lists can't hold integers</span></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="d2q4" /><span
+                      >Membership tests (<span class="mono">x in done</span>) are fast in a set and
+                      slow in a list</span
+                    ></label
+                  >
+                </div>
+              </fieldset>
+              <div class="submit">
+                <p class="count">8 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg bad">
+                  ✗ Questions 4 and 9 are not answered yet. Answer them, then submit again.
+                </p>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== E -->
+    <section class="state" id="e" aria-label="State E">
+      <p class="label">E. Passed (8 of 10)</p>
+      <p class="desc">
+        The result replaces the questions; the focus moves to the result's heading. Course 1 is now
+        done. The one filled control leads to the next course of the track that is not done, named
+        as on the path ("Go to Course 2"). Below, every question: right or wrong, the learner's own
+        answer, and (after a pass) the accepted answer and the explanation (plan 7.3). Three of the
+        ten are drawn. The review line is shown only once the review page (V2) exists:
+        <span class="open-q">OPEN QUESTION (Q7)</span>.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+              </div>
+              <section class="result pass" aria-labelledby="e1-h">
+                <h2 id="e1-h" tabindex="-1">✓ Passed: 8 of 10 right</h2>
+                <p>7 were needed. Course 1 is done.</p>
+                <p>Next: Course 2 · Async, concurrency, profiling.</p>
+                <p class="acts"><a class="btn btn-primary" href="#" data-stub>Go to Course 2</a></p>
+                <p class="ex">These questions come back in your daily review, starting tomorrow.</p>
+              </section>
+              <section class="head" aria-labelledby="e1-a">
+                <h2 id="e1-a">Your answers</h2>
+                <ol class="rlist">
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk ok">✓ Right</span>Question 1 · What does a generator function
+                      return when called?
+                    </p>
+                    <p>
+                      <span class="lbl">Your answer:</span> A generator object that produces values
+                      lazily
+                    </p>
+                    <p class="ex">
+                      Calling a generator function creates a generator object; nothing in its body
+                      runs until you iterate.
+                    </p>
+                  </li>
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk bad">✗ Wrong</span>Question 4 · In Example 8, why is
+                      <span class="mono">done</span> a set instead of a list?
+                    </p>
+                    <p><span class="lbl">Your answer:</span> Sets keep order</p>
+                    <p>
+                      <span class="lbl">Right answer:</span> Membership tests (<span class="mono"
+                        >x in done</span
+                      >) are fast in a set and slow in a list
+                    </p>
+                    <p class="ex">
+                      Checking <span class="mono">in</span> on a list scans every element; on a set
+                      it's a hash lookup.
+                    </p>
+                  </li>
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk bad">✗ Wrong</span>Question 8 · What does this code print?
+                    </p>
+                    <pre
+                      class="code"
+                      tabindex="0"
+                      aria-label="Code for question 8"
+                    ><code>def drop_short(docs, min_len=5):
+    for d in docs:
+        if len(d) >= min_len:
+            yield d
+
+docs = [["a"]*4, ["b"]*5, ["c"]*6]
+print(len(list(drop_short(docs))))</code></pre>
+                    <p><span class="lbl">Your answer:</span> <span class="mono">1</span></p>
+                    <p><span class="lbl">Right answer:</span> <span class="mono">2</span></p>
+                    <p class="ex">
+                      4 words is dropped; exactly 5 is kept (&gt;= 5); 6 is kept. Two documents
+                      survive.
+                    </p>
+                  </li>
+                </ol>
+              </section>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px (the result and the first answer)</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+              </div>
+              <section class="result pass" aria-labelledby="e2-h">
+                <h2 id="e2-h" tabindex="-1">✓ Passed: 8 of 10 right</h2>
+                <p>7 were needed. Course 1 is done.</p>
+                <p>Next: Course 2 · Async, concurrency, profiling.</p>
+                <p class="acts"><a class="btn btn-primary" href="#" data-stub>Go to Course 2</a></p>
+                <p class="ex">These questions come back in your daily review, starting tomorrow.</p>
+              </section>
+              <section class="head" aria-labelledby="e2-a">
+                <h2 id="e2-a">Your answers</h2>
+                <ol class="rlist">
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk bad">✗ Wrong</span>Question 4 · In Example 8, why is
+                      <span class="mono">done</span> a set instead of a list?
+                    </p>
+                    <p><span class="lbl">Your answer:</span> Sets keep order</p>
+                    <p>
+                      <span class="lbl">Right answer:</span> Membership tests (<span class="mono"
+                        >x in done</span
+                      >) are fast in a set and slow in a list
+                    </p>
+                    <p class="ex">
+                      Checking <span class="mono">in</span> on a list scans every element; on a set
+                      it's a hash lookup.
+                    </p>
+                  </li>
+                </ol>
+              </section>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== F -->
+    <section class="state" id="f" aria-label="State F">
+      <p class="label">F. Not passed (5 of 10)</p>
+      <p class="desc">
+        The card is neutral, not red: not passing yet is not an error (<span class="open-q"
+          >OPEN QUESTION (Q5)</span
+        >). It says the score, that 7 are needed, which questions were wrong, and what the learner
+        may do and when: try again now. The limit of five an hour per course is not mentioned until
+        it is reached (state H; <span class="open-q">OPEN QUESTION (Q2)</span>). Wrong items show
+        the learner's answer and nothing else; right items show their explanation (N3). "Try again"
+        brings the questions back with the learner's answers still filled in and the focus on the
+        first wrong one (<span class="open-q">OPEN QUESTION (Q1)</span>). "Back to the course" is
+        the way to study first.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+              </div>
+              <section class="result" aria-labelledby="f1-h">
+                <h2 id="f1-h" tabindex="-1">Not passed: 5 of 10 right</h2>
+                <p>7 are needed. Wrong: questions 4, 5, 6, 8 and 10.</p>
+                <p>
+                  You can try again now. Your answers stay filled in, so you only change the ones
+                  marked wrong.
+                </p>
+                <p class="acts">
+                  <button class="btn btn-primary" type="button">Try again</button
+                  ><a class="btn" href="prototype-course.html">Back to the course</a>
+                </p>
+              </section>
+              <section class="head" aria-labelledby="f1-a">
+                <h2 id="f1-a">Your answers</h2>
+                <ol class="rlist">
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk ok">✓ Right</span>Question 1 · What does a generator function
+                      return when called?
+                    </p>
+                    <p>
+                      <span class="lbl">Your answer:</span> A generator object that produces values
+                      lazily
+                    </p>
+                    <p class="ex">
+                      Calling a generator function creates a generator object; nothing in its body
+                      runs until you iterate.
+                    </p>
+                  </li>
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk bad">✗ Wrong</span>Question 4 · In Example 8, why is
+                      <span class="mono">done</span> a set instead of a list?
+                    </p>
+                    <p><span class="lbl">Your answer:</span> Sets keep order</p>
+                  </li>
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk bad">✗ Wrong</span>Question 8 · What does this code print?
+                    </p>
+                    <pre
+                      class="code"
+                      tabindex="0"
+                      aria-label="Code for question 8"
+                    ><code>def drop_short(docs, min_len=5):
+    for d in docs:
+        if len(d) >= min_len:
+            yield d
+
+docs = [["a"]*4, ["b"]*5, ["c"]*6]
+print(len(list(drop_short(docs))))</code></pre>
+                    <p><span class="lbl">Your answer:</span> <span class="mono">1</span></p>
+                  </li>
+                </ol>
+              </section>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px (the result)</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+              </div>
+              <section class="result" aria-labelledby="f2-h">
+                <h2 id="f2-h" tabindex="-1">Not passed: 5 of 10 right</h2>
+                <p>7 are needed. Wrong: questions 4, 5, 6, 8 and 10.</p>
+                <p>
+                  You can try again now. Your answers stay filled in, so you only change the ones
+                  marked wrong.
+                </p>
+                <p class="acts">
+                  <button class="btn btn-primary" type="button">Try again</button
+                  ><a class="btn" href="prototype-course.html">Back to the course</a>
+                </p>
+              </section>
+              <section class="head" aria-labelledby="f2-a">
+                <h2 id="f2-a">Your answers</h2>
+                <ol class="rlist">
+                  <li class="r">
+                    <p class="rq">
+                      <span class="mk bad">✗ Wrong</span>Question 4 · In Example 8, why is
+                      <span class="mono">done</span> a set instead of a list?
+                    </p>
+                    <p><span class="lbl">Your answer:</span> Sets keep order</p>
+                  </li>
+                </ol>
+              </section>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== G -->
+    <section class="state" id="g" aria-label="State G">
+      <p class="label">G. Test-out of a locked course (Course 2, Course 1 not passed)</p>
+      <p class="desc">
+        A quiz is never locked (0011 Q17). The top of the page carries the course page's own lock
+        chips and sentence (built strings), then one line on what passing does. Course 2 has no
+        lessons yet, so the sentence is the "opens" form. After a pass the button follows the plan's
+        rule, the next course that is not done, which is Course 3, not Course 1 (<span
+          class="open-q"
+          >OPEN QUESTION (Q4)</span
+        >). After a fail, the way on is to try again or to go the long way through Course 1.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop: the top of the page</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 2 · Async, concurrency, profiling</p>
+                <h1>Quiz</h1>
+                <p class="chips">
+                  <span class="chip"
+                    ><svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true">
+                      <rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor" />
+                      <path
+                        d="M4 5.5V4a2 2 0 0 1 4 0v1.5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                      /></svg
+                    >Locked</span
+                  ><span class="chip">Test out available</span>
+                </p>
+                <p>
+                  This course opens once you pass the quiz of “Python that runs unattended”. Already
+                  know this material? Passing this quiz marks the course done.
+                </p>
+                <p class="lead">
+                  10 questions: 6 with four choices, and 4 where you write what a piece of code
+                  prints. 7 right answers pass. There is no time limit; your answers stay in this
+                  tab until you submit.
+                </p>
+              </div>
+              <fieldset class="q">
+                <legend>
+                  <span class="qn">Question 1 of 10</span
+                  ><span class="qt"
+                    >What happens when you call a function defined with async def, for example c =
+                    fetch(1)?</span
+                  >
+                </legend>
+                <div class="opts">
+                  <label class="opt"
+                    ><input type="radio" name="g1q1" /><span
+                      >Its body runs immediately and c holds the return value</span
+                    ></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="g1q1" /><span
+                      >A new thread starts running the body</span
+                    ></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="g1q1" /><span
+                      >Python raises an error unless you are inside an event loop</span
+                    ></label
+                  >
+                  <label class="opt"
+                    ><input type="radio" name="g1q1" /><span
+                      >A coroutine object is created; nothing in the body runs until it is awaited
+                      or scheduled</span
+                    ></label
+                  >
+                </div>
+              </fieldset>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px: the top of the page</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 2 · Async, concurrency, profiling</p>
+                <h1>Quiz</h1>
+                <p class="chips">
+                  <span class="chip"
+                    ><svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true">
+                      <rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor" />
+                      <path
+                        d="M4 5.5V4a2 2 0 0 1 4 0v1.5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                      /></svg
+                    >Locked</span
+                  ><span class="chip">Test out available</span>
+                </p>
+                <p>
+                  This course opens once you pass the quiz of “Python that runs unattended”. Already
+                  know this material? Passing this quiz marks the course done.
+                </p>
+                <p class="lead">
+                  10 questions: 6 with four choices, and 4 where you write what a piece of code
+                  prints. 7 right answers pass. There is no time limit; your answers stay in this
+                  tab until you submit.
+                </p>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop: passed by test-out, and not passed (the result cards)</p>
+          <div class="screen">
+            <main>
+              <section class="result pass" aria-labelledby="g3-h">
+                <h2 id="g3-h" tabindex="-1">✓ Passed: 9 of 10 right</h2>
+                <p>7 were needed. Course 2 is done.</p>
+                <p>Next: Course 3 · Data tooling: pandas, polars, DuckDB.</p>
+                <p class="acts"><a class="btn btn-primary" href="#" data-stub>Go to Course 3</a></p>
+              </section>
+              <section class="result" aria-labelledby="g4-h">
+                <h2 id="g4-h" tabindex="-1">Not passed: 4 of 10 right</h2>
+                <p>7 are needed. Wrong: questions 1, 3, 4, 5, 8 and 10.</p>
+                <p>
+                  You can try again now. Or take the course the usual way: it opens once you pass
+                  the quiz of “Python that runs unattended”.
+                </p>
+                <p class="acts">
+                  <button class="btn btn-primary" type="button">Try again</button
+                  ><a class="btn" href="prototype-course.html">Go to Course 1</a>
+                </p>
+              </section>
+              <p class="ex">
+                (Two alternative results drawn one above the other; the page shows one.)
+              </p>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px: not passed by test-out</p>
+          <div class="screen">
+            <main>
+              <section class="result" aria-labelledby="g5-h">
+                <h2 id="g5-h" tabindex="-1">Not passed: 4 of 10 right</h2>
+                <p>7 are needed. Wrong: questions 1, 3, 4, 5, 8 and 10.</p>
+                <p>
+                  You can try again now. Or take the course the usual way: it opens once you pass
+                  the quiz of “Python that runs unattended”.
+                </p>
+                <p class="acts">
+                  <button class="btn btn-primary" type="button">Try again</button
+                  ><a class="btn" href="prototype-course.html">Go to Course 1</a>
+                </p>
+              </section>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== H -->
+    <section class="state" id="h" aria-label="State H">
+      <p class="label">H. Errors and refusals at Submit</p>
+      <p class="desc">
+        Each message appears under Submit in one status line, keeps every answer on the page, and
+        says what to do. The focus stays on Submit. The two limits give the time of the next allowed
+        submission in the device's time zone ("15:42" is a sample). A pass that was stored but whose
+        review entry failed is answered "failed" by the server (plan, "As built (QZ1)"); the third
+        message is worded so that it is true in that case too.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop: the six cases (the page shows one)</p>
+          <div class="screen">
+            <main>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg bad">
+                  ✗ Your answers were not sent: the site could not be reached. They are still here.
+                  Check your connection, then press Submit again.
+                </p>
+              </div>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg bad">
+                  ✗ The site did not answer, so your answers may not be graded. They are still here.
+                  Press Submit again.
+                </p>
+              </div>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg bad">
+                  ✗ Something went wrong on our side. Your answers are still here; press Submit
+                  again in a moment.
+                </p>
+              </div>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg plain">
+                  You have submitted this quiz 5 times in the last hour. You can submit again at
+                  15:42. Your answers are still here.
+                </p>
+              </div>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg plain">
+                  You have submitted 20 quizzes in the last hour. You can submit again at 15:42.
+                  Your answers are still here.
+                </p>
+              </div>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg bad">
+                  ✗ You are signed out. Sign in again, then press Submit. Your answers stay in this
+                  tab.
+                </p>
+              </div>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px: offline, and the course limit</p>
+          <div class="screen">
+            <main>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg bad">
+                  ✗ Your answers were not sent: the site could not be reached. They are still here.
+                  Check your connection, then press Submit again.
+                </p>
+              </div>
+              <div class="submit">
+                <p class="count">10 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+                <p class="msg plain">
+                  You have submitted this quiz 5 times in the last hour. You can submit again at
+                  15:42. Your answers are still here.
+                </p>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+      <p class="desc">
+        <span class="open-q">OPEN QUESTION (Q6):</span> "Your answers stay in this tab" is true only
+        if the learner signs in again in the same tab. A sign-in link from an email opens a new tab,
+        where answers kept in the tab (plan 7.3: <code>sessionStorage</code>) are not there.
+      </p>
+    </section>
+
+    <!-- ===================================================== I -->
+    <section class="state" id="i" aria-label="State I">
+      <p class="label">I. A course already done, and a quiz shown in English on an Uzbek page</p>
+      <p class="desc">
+        Whether a learner may take a passed quiz again is in neither the SPEC nor the plan. Drawn:
+        the quiz stays open for practice and a new result never undoes "done" (plan 7.5: a pass is
+        never undone). The way on is an outline link, so Submit stays the one filled control (<span
+          class="open-q"
+          >OPEN QUESTION (Q3)</span
+        >). The English-fallback line is the built notice's style (plan 9: quiz content falls back
+        to English as lessons do); its wording is new.
+      </p>
+      <div class="frames">
+        <div class="frame desk">
+          <p class="cap">Desktop: the top of the page</p>
+          <div class="screen">
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+                <p class="chips"><span class="chip">✓ Done</span></p>
+                <p>
+                  You have passed this quiz, so Course 1 is done. You can take it again for
+                  practice; a new result does not change that.
+                </p>
+                <p class="acts"><a class="btn" href="#" data-stub>Go to Course 2</a></p>
+                <p class="notice">This quiz is not translated yet; it is shown in English.</p>
+              </div>
+            </main>
+          </div>
+        </div>
+        <div class="frame phone">
+          <p class="cap">360px</p>
+          <div class="screen">
+            <main>
+              <div class="head">
+                <p class="eyebrow">Course 1 · Python that runs unattended</p>
+                <h1>Quiz</h1>
+                <p class="chips"><span class="chip">✓ Done</span></p>
+                <p>
+                  You have passed this quiz, so Course 1 is done. You can take it again for
+                  practice; a new result does not change that.
+                </p>
+                <p class="acts"><a class="btn" href="#" data-stub>Go to Course 2</a></p>
+                <p class="notice">This quiz is not translated yet; it is shown in English.</p>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== 320 -->
+    <section class="state" id="w320" aria-label="320px">
+      <p class="label">320px: an output item with a long line, and Submit</p>
+      <p class="desc">
+        At 320px the layout is the 360px one with less room. Question text and options wrap. A code
+        line longer than the block (here <code>docs = [["a"]*4, ["b"]*5, ["c"]*6]</code>, about 35
+        characters, against about 30 that fit at 14px) scrolls sideways inside the code block, which
+        can take the focus and is named "Code for question 8"; the page itself never scrolls
+        sideways. The answer box and Submit take the full width. The top bar stays one line in
+        English (not measured in Russian or Uzbek).
+      </p>
+      <div class="frames">
+        <div class="frame w320">
+          <p class="cap">320px</p>
+          <div class="screen">
+            <header class="topbar">
+              <a class="brand" href="#" data-stub aria-label="Career Coach: your path"
+                ><i></i><span>Career Coach</span></a
+              >
+              <nav aria-label="Main">
+                <a href="#" data-stub>Path</a><a href="#" data-stub>Course</a
+                ><a href="#" data-stub>Continue</a>
+              </nav>
+            </header>
+            <main>
+              <fieldset class="q">
+                <legend>
+                  <span class="qn">Question 8 of 10</span
+                  ><span class="qt">What does this code print?</span>
+                </legend>
+                <pre
+                  class="code"
+                  tabindex="0"
+                  aria-label="Code for question 8"
+                ><code>def drop_short(docs, min_len=5):
+    for d in docs:
+        if len(d) >= min_len:
+            yield d
+
+docs = [["a"]*4, ["b"]*5, ["c"]*6]
+print(len(list(drop_short(docs))))</code></pre>
+                <label class="ans"
+                  >Your answer<textarea
+                    rows="4"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    aria-describedby="w-h8"
+                  ></textarea>
+                </label>
+                <p class="hint" id="w-h8">
+                  One printed line per line. Spaces at the start and end of a line do not matter.
+                </p>
+              </fieldset>
+              <div class="submit">
+                <p class="count">9 of 10 answered</p>
+                <button class="btn btn-primary" type="button">Submit answers</button>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== checklist -->
+    <section class="doc" id="check" aria-label="Checklist">
+      <p class="doc-title">Checklist: WCAG AA and SPEC section 13</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Result on this page</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Current lesson at most one click away</td>
+            <td>
+              Met once H1 is merged (the top bar's Continue). Until then two clicks, as on the built
+              course page.
+            </td>
+          </tr>
+          <tr>
+            <td>Nothing needs more than one confirmation</td>
+            <td>
+              Met: Submit sends at once, with no "Are you sure?". Try again is one press. A missing
+              answer is shown, not asked about.
+            </td>
+          </tr>
+          <tr>
+            <td>No modal on page load</td>
+            <td>Met: no dialog or overlay in any state.</td>
+          </tr>
+          <tr>
+            <td>Ctrl+Enter runs, Ctrl+Right next lesson</td>
+            <td>
+              Not applicable: nothing runs here (an output item is answered by reading, not by
+              running) and it is not a lesson. No page-level key is added, so Ctrl+Right keeps its
+              usual meaning in the answer box.
+            </td>
+          </tr>
+          <tr>
+            <td>One primary button; never a dead end</td>
+            <td>
+              Met: before a result, Submit; after a pass, "Go to Course N"; after a fail, "Try
+              again" with "Back to the course" (or "Go to Course 1" on a test-out) as an outline.
+              Radios use <code>accent-color: --foreground</code>, not <code>--primary</code>.
+            </td>
+          </tr>
+          <tr>
+            <td>Progress in the learner's terms, never points</td>
+            <td>
+              Met: "8 of 10 answered", "8 of 10 right", "7 are needed". No percent, no points, no
+              ranking, no history of scores.
+            </td>
+          </tr>
+          <tr>
+            <td>What not to build</td>
+            <td>
+              None present: no countdown or time limit, no scarcity wording (the attempt limit is
+              stated only when reached, as a time, not as "only N left"), no badge, no leaderboard.
+            </td>
+          </tr>
+          <tr>
+            <td>Phone portrait, no sideways scroll, 44px targets</td>
+            <td>
+              Drawn at 360 and 320px. Every option row, button, link and answer box is at least 44px
+              tall. Code blocks scroll inside themselves only. Text 14px or larger; body and answer
+              boxes 16px; lines at most 66 characters.
+            </td>
+          </tr>
+          <tr>
+            <td>Contrast (computed, tokens.md)</td>
+            <td>
+              Only pairings already in the README: text 19.79; <code>--foreground</code> on
+              <code>--muted</code> 18.15 (code, chips); <code>--subtle-foreground</code> 7.44;
+              <code>--muted-foreground</code> 4.73 (eyebrow, notice); <code>--success</code> 7.04 on
+              white and 6.16 on <code>--success-soft</code>; text on
+              <code>--success-soft</code> 17.34; <code>--danger</code> 6.62 on white (also the 2px
+              border of an unanswered question, non-text); filled button 17.16;
+              <code>--border-strong</code> 4.73 (option and box outlines). No new colour pairing.
+            </td>
+          </tr>
+          <tr>
+            <td>State not by colour alone</td>
+            <td>
+              ✓ Right / ✗ Wrong in words; the radio's dot plus a 2px border and bold text for the
+              chosen option; "Not answered yet" in words; "Passed" / "Not passed" in the heading.
+            </td>
+          </tr>
+          <tr>
+            <td>Names, order, announcements</td>
+            <td>
+              Each question is a <code>fieldset</code> with its number and text as the legend; each
+              answer box has a visible label and the hint linked to it; code blocks are named. The
+              result's heading takes the focus when it appears. Errors appear in one status line
+              under Submit. Tab order is the reading order.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="sub">
+        Not checked by the designer: rendering (the designer cannot open a browser; nothing here was
+        rendered or measured), real contrast of rendered pixels, how each browser draws native
+        radios, screen-reader output of the legends and the moving focus, the on-screen keyboard
+        over the answer box on a real phone, and the top bar's width in Russian and Uzbek at 320px.
+      </p>
+    </section>
+
+    <script>
+      /* Prototype only: sample links do not leave the file. */
+      document.addEventListener("click", function (e) {
+        var el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+        if (el && el.closest("[data-stub]")) e.preventDefault();
+      });
+    </script>
+  </body>
+</html>
