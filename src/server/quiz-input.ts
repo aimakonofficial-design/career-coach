@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { locales } from "@/i18n/locales";
-import { courseId } from "./lesson-input";
+import { courseId, user } from "./lesson-input";
 
 // What submitQuiz accepts (plan for Phase 2, sections 4.5 and 6). Strict: a score, a pass,
 // a time or a fingerprint in the request refuses it; the server computes the first two
@@ -19,8 +19,13 @@ const text = z
 /** One per question, in order: an option's position, the text typed, or null (unanswered). */
 export const quizAnswer = z.union([z.null(), z.number().int().min(0).max(3), text]);
 
+/** `user` is the quiz page's user tag, which the guard holds to the session's (issue #166). */
 export const quizInput = z.strictObject({
   courseId,
   locale: z.enum(locales),
   answers: z.array(quizAnswer).min(1).max(10),
+  user,
 });
+
+/** What confirmQuizUser accepts: the quiz page's course and user tag (plan section 7.3). */
+export const quizUserInput = z.strictObject({ courseId, user });
