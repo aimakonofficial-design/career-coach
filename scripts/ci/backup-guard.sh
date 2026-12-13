@@ -6,20 +6,25 @@
 #          backup-guard.sh <HTTP status of GET /repos/{owner}/{repo}> <file holding its answer>
 # Writes decision=proceed|off|fail to $GITHUB_OUTPUT and prints one line saying why:
 #   proceed  confirmed private and both secrets set: the backup runs, as before;
-#   off      confirmed private without both secrets (not configured, as before), or not
-#            confirmed private with no secret: nothing runs, the job stays green;
-#   fail     not confirmed private and either secret set: exits 1 before any secret is used.
+#   off      no secret set: nothing runs, the job stays green;
+#   fail     a secret set while not confirmed private, or only one of the two set: exits 1
+#            before any secret is used. Also exits 1 when $GITHUB_OUTPUT is not set.
 # Anything but a 200 whose one JSON object has "private": true (and "visibility", when
 # present, "private") is "not confirmed private". A presence flag that is not exactly
 # "false" counts as set. Prints nothing of the answer.
 set -euo pipefail
 
+if [ -z "${GITHUB_OUTPUT:-}" ]; then
+  echo "::error::Backup refused: GITHUB_OUTPUT is not set, so no decision can be recorded."
+  exit 1
+fi
 status="${1:-}"
 answer="${2:-}"
 set_flag() { [ "${1:-}" != false ]; }
-decide() {
-  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "decision=$1" >>"$GITHUB_OUTPUT"; fi
-}
+decide() { echo "decision=$1" >>"$GITHUB_OUTPUT"; }
+url=false pass=false
+if set_flag "${HAS_DATABASE_URL:-}"; then url=true; fi
+if set_flag "${HAS_PASSPHRASE:-}"; then pass=true; fi
 
 why=""
 if [ "$status" != 200 ]; then
@@ -39,25 +44,37 @@ else
 fi
 
 if [ -z "$why" ]; then
-  if [ "${HAS_DATABASE_URL:-}" = true ] && [ "${HAS_PASSPHRASE:-}" = true ]; then
+  if [ $url = true ] && [ $pass = true ]; then
     decide proceed
     echo "The repository is private: the backup runs."
-  else
+  elif [ $url = false ] && [ $pass = false ]; then
     decide off
     echo "The repository is private, but the backup is not configured: it needs both BACKUP_DATABASE_URL and BACKUP_PASSPHRASE."
+  else
+    missing=BACKUP_PASSPHRASE
+    if [ $url = false ]; then missing=BACKUP_DATABASE_URL; fi
+    decide fail
+    echo "::error::Backup refused: the repository is private, but $missing is missing; the backup needs both BACKUP_DATABASE_URL and BACKUP_PASSPHRASE."
+    exit 1
   fi
   exit 0
 fi
 
 if [ "$why" = public ]; then
-  state="the repository is public"
-else
-  state="the repository is public or its visibility could not be confirmed private ($why)"
+  if [ $url = true ] || [ $pass = true ]; then
+    decide fail
+    echo "::error::Backup refused: the repository is public, and a backup secret (BACKUP_DATABASE_URL or BACKUP_PASSPHRASE) exists. The backup secrets must not exist while it is: delete them (docs/runbook.md, \"Backup\"). Nothing was read or uploaded."
+    exit 1
+  fi
+  decide off
+  echo "::notice::The real backup is off because the repository is public; no backup secret exists, nothing runs."
+  exit 0
 fi
-if set_flag "${HAS_DATABASE_URL:-}" || set_flag "${HAS_PASSPHRASE:-}"; then
+
+if [ $url = true ] || [ $pass = true ]; then
   decide fail
-  echo "::error::Backup refused: $state, and a backup secret (BACKUP_DATABASE_URL or BACKUP_PASSPHRASE) exists. The backup secrets must not exist while it is: delete them (docs/runbook.md, \"Backup\"). Nothing was read or uploaded."
+  echo "::error::Backup refused: the repository's visibility could not be confirmed ($why), so the backup did not run tonight. If the repository is private, run the workflow again from main; if it is public, delete the two secrets BACKUP_DATABASE_URL and BACKUP_PASSPHRASE (docs/runbook.md, \"Backup\")."
   exit 1
 fi
 decide off
-echo "::notice::The real backup is off because $state; no backup secret exists, nothing runs."
+echo "::notice::The real backup is off because the repository is public or its visibility could not be confirmed private ($why); no backup secret exists, nothing runs."
