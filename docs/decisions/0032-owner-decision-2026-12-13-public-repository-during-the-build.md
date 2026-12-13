@@ -1,7 +1,10 @@
 # 0032: Owner decision of 2026-12-13, in principle: the repository is public during the build and private again before launch
 
-Date: 2026-12-13. Status: decided by the owner in principle; not in effect. The visibility is
-unchanged until security's audit reports and the owner changes it personally. Supersedes nothing.
+Date: 2026-12-13. Status: decided by the owner in principle; not in effect. As of this writing the
+visibility is unchanged: in a second message the same day the owner authorised the main session to
+make the single flip described in "The single flip the owner authorised", on a condition, and the
+audit reported something, so the flip has not been made. Going private again stays the owner's
+action only. Supersedes nothing.
 The rule for going private again (section "The rule for going private again") and the plan for CI
 cost (section "CI cost after it is private again") are the architect's, written at the owner's
 request; the parts that need the owner's answer are listed under "Questions for the owner".
@@ -69,27 +72,116 @@ The owner's words, 2026-12-13, whole and unchanged:
 > Tell me when it's safe and I will change the visibility myself. Billing: I will
 > [raise the limit / fix the payment] so the three signed pull requests can merge now.
 
-Recorded without interpretation:
+Recorded without interpretation (the last two paragraphs of the quotation are overtaken by the
+owner's second message below: "Tell me when it's safe and I will change the visibility myself" by
+the single authorised flip, and the bracket by the owner's billing answer):
 
 - The last sentence holds a choice in square brackets that was not filled in. It is quoted as sent.
   Which of the two the owner does, and when the refused runs may be started again, is the owner's
   to say.
 - It is a decision in principle. Nothing changes until security reports on the four points and the
-  owner changes the visibility. No agent changes the visibility or any other repository setting, at
-  any time, in either direction.
+  owner changes the visibility. Apart from the single flip the owner authorised in their second message (below), no agent
+  changes the visibility or any other repository setting, in either direction.
 
-### Security audit: result recorded here when it reports
+## The owner's answers, 2026-12-13 (second message)
 
-Empty on purpose. Security's report on the owner's four points is added here, with its date, by a
-later change to this file. Until then nothing in this file says the repository is safe to make
-public.
+The owner's words, whole and unchanged:
+
+> Decisions:
+>
+> Billing: I am not adding money. Do not start any run now. Keep working locally until
+> the repository is public.
+>
+> Audit: you may install gitleaks with Homebrew for this scan, this once. If that is not
+> possible, give me the exact command to run myself.
+>
+> Owner override, this one time: when the security audit reports nothing that must be
+> fixed or rotated, you do the flip yourself:
+>
+> - make the repository public,
+> - set "Require approval for all external contributors",
+> - turn on GitHub's secret scanning and push protection.
+>   If the audit finds anything at all, stop and tell me instead. If a setting cannot be
+>   changed from the command line, give me the exact clicks for that one only. Update
+>   record 0032 to say I authorised this single flip; going private again stays my action
+>   only.
+>
+> After the flip, re-run the refused nightly (49135663508) and, if green, merge #212,
+> #214, #213 in that order.
+>
+> Record 0032:
+>
+> 1. Your reading of "before launch" is right. A staging deployment only I can open is
+>    not a trigger.
+> 2. Agreed: private again before the first owner-account secret is stored for CI, so
+>    before Phase 4.
+> 3. Accepted: nothing copied or forked while public can be recalled. No licence file.
+> 4. Yes to the reminder in status notes, phase plans and the runbook.
+> 5. "One push per fix round" and "no re-running green runs" stay as they are.
+> 6. Cheaper-runner trials: yes, after current Phase 2 work, only where they cost nothing
+>    while public, and no third-party account without asking me.
+> 7. I am on GitHub Free: 2,000 included minutes a month for private repositories.
+>
+> Continue.
+
+## The single flip the owner authorised
+
+The owner authorised the main session, this one time, to make the repository public, to set "Require approval for all external contributors" and to turn on GitHub's secret scanning and push protection. The condition is in the owner's words: "when the security audit reports nothing that must be fixed or rotated", and "If the audit finds anything at all, stop and tell me instead." A setting that cannot be changed from the command line is given to the owner as exact clicks, for that one only. Going private again stays the owner's action only. After the flip, the refused nightly run 49135663508 is re-run and, if it is green, pull requests #212, #214 and #213 are merged in that order.
+
+**State as of this writing: the flip has NOT been made.** The audit reported something (next section), so the main session stopped and told the owner. No run is started until the repository is public (the owner's billing answer), and work continues locally.
+
+### Security audit: the findings, 2026-12-13
+
+These are the security agent's and the main session's findings. They are not the owner's words and
+the owner has not answered the question under "Found".
+
+**Covered.**
+
+- 988 commits on 66 branches and 145 pull request heads, 4,497 file versions; 145 pull requests, 71
+  issues, 113 comments; the five workflows and the one of pull request #214; 24 job logs from 3 of
+  the 515 runs.
+- First by pattern search. Then, with the owner's permission (their second message), gitleaks 8.30.1
+  was installed with Homebrew on 2026-12-13 and run over all refs (833 non-merge commits scanned; it
+  does not diff the 151 merge commits, which the pattern search covered by file version) and over
+  the saved pull request, issue, comment and log text. Three hits, all deliberate fakes: the
+  `ghp_FAKE...` marker of issue #61's proof in `ci1-proof-marker.txt`, quoted in one pull request,
+  and a test constant in `tests/sentry-output.test.ts`.
+
+**Result for secrets.**
+
+- No real credential was found; nothing needs rotating.
+- `.env` was never committed and is ignored; no key file, dump or Google client-secret file was ever
+  committed.
+- The repository has no Actions secrets, variables or environments. No workflow uses
+  `pull_request_target`. The workflows' tokens are read-only.
+
+**Found, and the reason the flip was not made.** Two personal email addresses are the author and
+committer addresses of the commits (about 850 and 136 commits) and would become public. They cannot
+be removed without rewriting history, and pull request references cannot be rewritten. The owner
+decides: accept it, or make a new repository with fresh history. Not yet answered; open.
+
+**To do before or at the flip.**
+
+- The owner's GitHub email-privacy setting, for future commits.
+- Seven unexpired Playwright report artefacts (not opened): deleted with the owner's OK, or left to
+  expire, about 2026-12-20.
+- A guard so that `nightly-backup.yml` refuses to run while the repository is public (its artefact,
+  an encrypted dump, would be downloadable), and no repository secret added while it is public.
+- The 21 design screenshots were opened and show no personal data.
+
+**Recommended, not blocking.** Actions pinned by commit rather than by tag; `persist-credentials:
+false` in `nightly-backup.yml`; old run logs.
+
+**Not verified.** 512 of the 515 run logs; the contents of artefacts; unreachable commits on GitHub;
+the edit history of pull request and issue text; binary files other than the screenshots; whether
+the app refuses the CI-only `AUTH_SECRET` outside tests.
 
 ## The rule for going private again
 
 The owner's trigger is "before launch (before the first real learner or any public announcement)".
 In the terms of the plan and the spec:
 
-1. **The repository is private before the first of these happens,** whichever phase it falls in:
+1. **The repository is private before the first of these happens (the owner's answer 1: this reading of "before launch" is right; a staging deployment only the owner can open is not a trigger),** whichever phase it falls in:
    - any person other than the owner is invited to, or able to, sign in to a deployment of the app
      (a tester, a friend, the second private user of Phase 6 and a paying learner all count);
    - anything about the product is announced or published outside the repository (a post, a landing
@@ -97,16 +189,16 @@ In the terms of the plan and the spec:
    - a production deployment exists, whether or not anyone has been told its address.
 2. **Latest point, if none of those has happened:** before the first plan item of Phase 6 is built.
    Phase 6 is the launch phase and its stop condition needs a stranger.
-3. **An earlier stop, to be asked each time:** before any plan item stores a secret of an account
-   the owner holds in the repository's Actions settings, or connects a deployment to the
-   repository. By the spec this first happens in Phase 4 (Stripe CLI in CI, the Fly.io runner) or
-   with the first staging deployment, whichever is planned first. The agents stop there and ask the
-   owner whether the repository goes private first. The architect recommends that it does; see
-   question 2.
+3. **An earlier trigger, now the rule (the owner's answer 2, 2026-12-13):** the repository is
+   private again before the first secret of an account the owner holds is stored in the repository's
+   Actions settings for CI, so before Phase 4. The same holds before a deployment is connected to
+   the repository. By the spec this first happens in Phase 4 (Stripe CLI in CI, the Fly.io runner)
+   or with the first staging deployment, whichever is planned first. The agents stop the item
+   there and tell the owner, who makes it private.
 4. **Who does it.** The owner, personally. For every agent the visibility is a hard stop under
    decision 0007 (an account the owner holds; publishing). An agent that sees a trigger of point 1
    or 3 coming stops the item that would cause it and tells the owner.
-5. **Where the reminder lives (proposed; this file only records it).**
+5. **Where the reminder lives (approved by the owner's answer 4, 2026-12-13; this file records the approval, and the edits to status notes, phase plans and the runbook are later changes).**
    - Every status note, while the repository is public, carries one line: that it is public, since
      which date, and whether any trigger of points 1 to 3 is within the next phase.
    - Each phase plan written while it is public (`docs/plans/phase-N.md`) names, in its risks, the
@@ -126,7 +218,7 @@ In the terms of the plan and the spec:
 - No production or staging deployment is connected to the repository, and no deploy key or
   provider token is stored in its settings, without the stop of point 3.
 - No agent approves a workflow run of an outside contributor, merges an outside pull request,
-  answers an outside issue or changes a repository setting. Those are the owner's.
+  answers an outside issue or changes a repository setting. Those are the owner's, apart from the single flip above.
 - Nothing in an issue, a pull request or a status note that the owner would not want read by
   anyone: these are public too, and so are the logs and artefacts of every run still kept by
   GitHub, including those made while it was private.
@@ -141,6 +233,12 @@ the account.
 | ------------------------ | ------------ | --------------------- |
 | Linux 2-core x64 (today) | about $0.58  | about $13.40          |
 | Linux 2-core arm64       | about $0.49  | about $11.20          |
+
+**The owner's plan (answer 7, 2026-12-13):** GitHub Free, with 2,000 included minutes a month for
+private repositories. As arithmetic only, at about 97 billed minutes a full run that is about 20
+full runs a month. For comparison, the day of 2026-12-13 alone used about 2,100 job-minutes by job
+durations (not a bill). The owner is not adding money (their billing answer), so no run is started
+until the repository is public.
 
 - **arm64 saves one sixth at most,** and only for the jobs that can move. Playwright is 8 of the 16
   jobs after CI6 and most of the minutes.
@@ -196,25 +294,38 @@ before the first trial, and a trial that would be billed is asked first.
 - **`scripts/ci/merge-ready.sh` is unchanged,** and so is every gate. Free minutes change the cost
   of a run, not what must pass.
 - **The spending rule stays.** Larger runners are billed on a public repository too, and all
-  runners after it is private again. "Stop and tell me if a run is refused for billing" (decision 0022) stands, with one push per fix round and no re-run of a green run. Whether those two limits
-  may relax while runs are free is the owner's to say (question 5).
-- **Nothing is built from this file.** It adds no plan item. The reminder of point 5 and the trials
-  start only after the owner answers.
+  runners after it is private again. "Stop and tell me if a run is refused for billing" (decision 0022) stands, with one push per fix round and no re-run of a green run. The owner's answer 5 (2026-12-13) keeps both as they are while runs are free.
+- **Nothing is built from this file.** It adds no plan item. The reminder of point 5 (approved) and
+  the trials (approved, answer 6) are later changes; this file records the approvals.
 
-## Questions for the owner
+## Questions for the owner, and the answers of 2026-12-13
+
+The numbers in "Answer" are the owner's own numbering in their second message; it does not match
+this list after question 6.
 
 1. Is the rule of points 1 and 2 the intended reading of "before launch", and does a staging
-   deployment that only the owner can open count as a trigger?
+   deployment that only the owner can open count as a trigger? **Answered (owner's answer 1):** the
+   reading is right; a staging deployment only the owner can open is not a trigger.
 2. Point 3: does the repository go private before the first owner-account secret is stored for CI
-   (Phase 4 by the spec), as the architect recommends, or does it stay public through Phases 4 and
-   5 with those secrets in its settings?
-3. Is the loss described in the first consequence accepted, and is the repository to stay without
-   a licence file while public?
+   (Phase 4 by the spec), or does it stay public through Phases 4 and 5? **Answered (owner's answer
+   2):** private again before the first owner-account secret is stored for CI, so before Phase 4.
+   This is now the rule, not a recommendation.
+3. Is the loss described in the first consequence accepted, and is the repository to stay without a
+   licence file while public? **Answered (owner's answer 3):** accepted that nothing copied or
+   forked while public can be recalled; no licence file.
 4. May the reminder of point 5 be put in place (status-note line, plan risks, runbook section)?
-5. While runs are free, do "one push per fix round" and "no re-running green runs" stay as they
-   are?
-6. May the runner trials be run, and may they be run while the repository is public?
+   **Answered (owner's answer 4):** yes, in status notes, phase plans and the runbook.
+5. While runs are free, do "one push per fix round" and "no re-running green runs" stay as they are?
+   **Answered (owner's answer 5):** they stay as they are.
+6. May the runner trials be run, and may they be run while the repository is public? **Answered
+   (owner's answer 6):** yes, after the current Phase 2 work, only where they cost nothing while
+   public, and no third-party account without asking the owner.
 7. Fewer full runs by batching changes is not the architect's to decide and is not proposed here.
-   Does the owner want it considered?
-8. What does the owner's plan include in free minutes for a private repository? Without it the
-   table above is an upper bound.
+   Does the owner want it considered? **Open:** the owner did not answer this.
+8. What does the owner's plan include in free minutes for a private repository? **Answered (owner's
+   answer 7):** GitHub Free, 2,000 included minutes a month for private repositories (the cost
+   section gives the arithmetic).
+
+**Also open, from the audit:** whether the owner accepts that their two personal email addresses
+become public in the commit history, or wants a new repository with fresh history (section "Security
+audit").
