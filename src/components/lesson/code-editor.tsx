@@ -1,5 +1,6 @@
 "use client";
 
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, Ref } from "react";
 import { cn } from "@/lib/utils";
 import { applyEdit, composing, keyEdit } from "@/runner/editor-keys";
@@ -16,11 +17,36 @@ type Props = {
   lang?: string;
 };
 
+type Selection = { start: number; end: number; direction: "forward" | "backward" | "none" };
+
+/**
+ * The learner's selection in the editor labelled `labelledBy`, if it holds the focus: read when
+ * the page's script first renders it, before React hydrates the node, which collapses the
+ * selection to the start (issue #180). Null on the server and for an editor rendered later.
+ */
+function selectionBeforeHydration(labelledBy: string): Selection | null {
+  if (typeof document === "undefined") return null;
+  const box = document.activeElement;
+  if (!(box instanceof HTMLTextAreaElement) || box.getAttribute("aria-labelledby") !== labelledBy)
+    return null;
+  return { start: box.selectionStart, end: box.selectionEnd, direction: box.selectionDirection };
+}
+
 /**
  * A lesson's code editor (plan phase 2, section 4.3; L2a): a textarea with Tab, Enter after a
  * colon and Esc of its own (src/runner/editor-keys.ts). CodeMirror is parked as L2b.
  */
 export function CodeEditor(props: Props) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(props.ref, () => box.current as HTMLTextAreaElement);
+  // A caret or selection placed before hydration is put back, while the editor holds the focus.
+  const [early] = useState(() => selectionBeforeHydration(props.labelledBy));
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (early && node && document.activeElement === node)
+      node.setSelectionRange(early.start, early.end, early.direction);
+  }, [early]);
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (composing(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "Escape") {
@@ -41,7 +67,7 @@ export function CodeEditor(props: Props) {
   const lines = Math.min(24, props.value.split("\n").length + 2);
   return (
     <textarea
-      ref={props.ref}
+      ref={box}
       aria-labelledby={props.labelledBy}
       aria-describedby={props.describedBy}
       lang={props.lang}
