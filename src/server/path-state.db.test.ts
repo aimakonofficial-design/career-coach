@@ -70,6 +70,7 @@ import { courseAccess } from "./course-access";
 import { db } from "./db";
 import { contentFingerprints } from "./fingerprints";
 import { lessonProgressRepo } from "./repositories/lesson-progress";
+import { quizAttemptsRepo } from "./repositories/quiz-attempts";
 
 describe("pathState against a real database, with two learners (plan item T2a)", () => {
   const tag = `t2a-path-${crypto.randomUUID()}`;
@@ -100,6 +101,19 @@ describe("pathState against a real database, with two learners (plan item T2a)",
       data: { userId, courseId, answers: [0], score: 10, passed: true, takenAt: at(minute) },
     });
   const stateOf = async (userId: string) => (await courseAccess(userId)).pathState("en");
+  // A pass and a lesson's activity are both the database's time, stored to the millisecond,
+  // and a tie goes to the pass (rule 1): a test that means "later" waits until the database's
+  // clock, rounded as the columns round it, has passed the first write's time (item CK1). A
+  // time the database's clock does not pass within a second was not the database's.
+  const afterDatabaseTime = async (than: Date) => {
+    for (let tries = 0; tries < 200; tries++) {
+      const [clock] = await db.$queryRaw<{ now: Date }[]>`
+        SELECT timezone('UTC', now())::timestamp(3) AS now`;
+      if (clock!.now.getTime() > than.getTime()) return;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`the database's clock did not pass ${than.toISOString()}`);
+  };
   const rows = (state: Awaited<ReturnType<typeof stateOf>>) =>
     state.tracks.flatMap((t) => t.parts.flatMap((p) => p.courses));
 
@@ -224,6 +238,7 @@ describe("pathState against a real database, with two learners (plan item T2a)",
     const stored = await db.quizAttempt.findFirstOrThrow({ where: { userId: a } });
     expect(Math.abs(stored.createdAt.getTime() - clock!.now.getTime())).toBeLessThan(60_000);
     // Then, through the repository, lesson 2 of w02-p passed and lesson 3 failed.
+    await afterDatabaseTime(stored.createdAt);
     const lessons = lessonProgressRepo(db, a, contentFingerprints());
     const when = new Date("2099-11-24T09:05:00.000Z");
     await lessons.recordRun("w02-p", 2, { passed: true, total: 1, failedCheck: null }, when);
@@ -303,6 +318,9 @@ describe("pathState against a real database, with two learners (plan item T2a)",
         },
       });
       const lessons = lessonProgressRepo(tashkent, a, contentFingerprints());
+      await afterDatabaseTime(
+        (await db.quizAttempt.findFirstOrThrow({ where: { userId: a } })).createdAt,
+      );
       await lessons.recordRun("w02-p", 2, { passed: false, total: 1, failedCheck: 1 }, at(1));
       const stored = await db.quizAttempt.findFirstOrThrow({ where: { userId: a } });
       const row = await db.lessonProgress.findFirstOrThrow({ where: { userId: a } });
@@ -324,6 +342,58 @@ describe("pathState against a real database, with two learners (plan item T2a)",
       expect((await stateOf(a)).target).toMatchObject({ courseId: "w02-p", n: 3 });
     } finally {
       await tashkent.$disconnect();
+    }
+  });
+
+  it("with the app's clock ten minutes ahead, then behind, a pass and a lesson keep their true order (item CK1, #176)", async () => {
+    // Through the repositories, as the quiz action and a Run's report write them. Only Date is
+    // faked: the app's clock, which Prisma would read for a default it sends itself.
+    const quizzes = quizAttemptsRepo(db, a, { quizItems: () => ["item"] });
+    const lessons = lessonProgressRepo(db, a, contentFingerprints());
+    const passed = { answers: [0], score: 1, passed: true };
+    const failed = { passed: false, total: 1, failedCheck: 1 };
+    const storedPass = async () =>
+      (await db.quizAttempt.findFirstOrThrow({ where: { userId: a } })).createdAt;
+    const real = Date.now();
+    try {
+      for (const skew of [10 * 60_000, -10 * 60_000]) {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(real + skew);
+        // A pass of w01-p, then a lesson of w02-p: the learner is in the middle of w02-p.
+        await db.quizAttempt.deleteMany({ where: { userId: a } });
+        await db.lessonProgress.deleteMany({ where: { userId: a } });
+        expect(await quizzes.createIfUnderLimit("w01-p", passed, new Date())).toEqual({
+          stored: true,
+        });
+        const [clock] = await db.$queryRaw<{ now: Date }[]>`SELECT timezone('UTC', now()) AS now`;
+        expect(Math.abs((await storedPass()).getTime() - clock!.now.getTime())).toBeLessThan(
+          60_000,
+        );
+        await afterDatabaseTime(await storedPass());
+        await lessons.recordRun("w02-p", 2, failed, new Date());
+        let state = await stateOf(a);
+        expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 2 });
+        expect(state.because).toEqual({ kind: "mid-course" });
+
+        // The same two writes the other way round: a lesson of w02-p, then the pass of w01-p.
+        // The pass is the newest: the next course, already started, from its own row.
+        await db.quizAttempt.deleteMany({ where: { userId: a } });
+        await db.lessonProgress.deleteMany({ where: { userId: a } });
+        await lessons.recordRun("w02-p", 2, failed, new Date());
+        const row = await db.lessonProgress.findFirstOrThrow({ where: { userId: a } });
+        await afterDatabaseTime(row.activityAt);
+        await quizzes.createIfUnderLimit("w01-p", passed, new Date());
+        state = await stateOf(a);
+        expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 2 });
+        expect(state.because).toEqual({
+          kind: "next-course",
+          doneCourseId: "w01-p",
+          started: true,
+        });
+        vi.useRealTimers();
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

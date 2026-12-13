@@ -125,7 +125,7 @@ export type GuardOptions<S extends z.ZodType> = {
    * must still be one the user may open. tests/import-rules.test.ts lists who sets it.
    */
   openWhenLocked?: true;
-  /** A lesson page's write: the page's user tag, which must be the session's (issue #166). */
+  /** A lesson or quiz page's write: the page's user tag, which must be the session's (issue #166). */
   userTag?: (input: z.output<S>) => string;
 };
 
@@ -240,13 +240,25 @@ function refused(deps: GuardDeps, value: unknown, action: string): Refused {
   // A repository's own "no" (a lesson that is not there, a save for a lesson that has no
   // exercise): known by its class, never by its message, and not reported either.
   if (value instanceof ProgressRefusal) return { ok: false, error: value.outcome };
+  reportSafely(deps, value, action);
+  return { ok: false, error: "failed" };
+}
+
+function reportSafely(deps: GuardDeps, value: unknown, action: string): void {
   try {
     deps.report(reportable(value), action);
   } catch {
     // A reporter that fails must not change the answer.
   }
-  return { ok: false, error: "failed" };
 }
+
+/**
+ * Reports a fault a handler recovers from (the quiz's review queue, plan item QZ2a), as the
+ * guard reports one it answers `failed`: through `reportable`, tagged with the action's
+ * name, never its input.
+ */
+export const reportFault = (error: unknown, action: string) =>
+  reportSafely(defaults, error, action);
 
 /**
  * Builds `guard` over the given dependencies. For this module's own wiring and for tests

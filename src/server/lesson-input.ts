@@ -8,8 +8,8 @@ import { locales } from "@/i18n/locales";
 /** The form of a course id, as content/schemas has it, and at most 100 characters. */
 export const courseId = z.string().regex(/^(?=.{1,100}$)w[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$/);
 const n = z.number().int().min(1).max(9999);
-/** The lesson page's user tag (src/server/user-tag.ts), sent with each of its writes. */
-const user = z.string().regex(/^[\w-]{16}$/);
+/** A page's user tag (src/server/user-tag.ts), sent with each write of a lesson or quiz page. */
+export const user = z.string().regex(/^[\w-]{16}$/);
 
 /** A lesson number from a path: digits only, or NaN, which no schema here accepts. */
 export const pathNumber = (text: string) => (/^[1-9][0-9]{0,3}$/.test(text) ? Number(text) : NaN);
