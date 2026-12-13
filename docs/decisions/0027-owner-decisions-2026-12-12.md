@@ -165,6 +165,7 @@ quoted.
   9. Row LD2 does not yet say that Python downloads at the first click into the editor (landing 2
      (b)), nor row X1 that a PyTorch task carries a line saying why there is no Run (practice 6),
      nor row QZ2 that the quiz's review line waits for V2 (Q7).
+     The architect has reconciled these in the plan by pull request #187 (2026-12-13). The nine points above are kept as the record of what disagreed.
 - **Landing 5 (a) and SPEC 13.** Answer 5 (a) means the visitor's code is not kept after signing in,
   as planned. SPEC 13, item 1, reads: "Running works without an account; saving progress asks for an
   email." The designer's note lists this as a disagreement. The owner did not say the SPEC would
