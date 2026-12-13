@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { WAIT_MS } from "../src/runner/lesson-sync";
 import { withTestDatabase } from "./database";
 import { grant, signIn, testEmail, userTagOf } from "./helpers";
 
@@ -676,20 +677,25 @@ test.describe("part 3a of L1: what is reported, saving with every Run, and the s
     await page.goto(lessonPath(2));
     await run(page, "x = 0\n"); // Python and the tests are loaded; saved as version 1
     await expect.poll(async () => (await progressRow(email, 2))?.last_code).toBe("x = 0\n");
-    // The next save's answer is held 4 seconds after the server has stored it.
+    // The next save's answer is held until 4 seconds after it was sent, however long the
+    // forward to the server took (issue #209), and must still reach the page inside its bound:
+    // past it, the page re-sends, which is the journey below, not this one.
     const sent: { at: number; baseVersion: number }[] = [];
     let first = true;
     await page.route("**/*", async (route) => {
       const request = route.request();
       if (request.method() !== "POST" || !request.url().endsWith("/code")) return route.fallback();
-      sent.push({
-        at: Date.now(),
-        ...(JSON.parse(request.postData() ?? "{}") as { baseVersion: number }),
-      });
+      const at = Date.now();
+      sent.push({ at, ...(JSON.parse(request.postData() ?? "{}") as { baseVersion: number }) });
       const response = await route.fetch();
       if (first) {
         first = false;
-        await new Promise((resolve) => setTimeout(resolve, 4_000));
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, at + 4_000 - Date.now())));
+        // A second short of the bound: the page's clock started before the request got here.
+        expect(
+          Date.now() - at,
+          `the held answer must reach the page inside its bound (${WAIT_MS} ms); the forward to the server was too slow`,
+        ).toBeLessThan(WAIT_MS - 1_000);
       }
       await route.fulfill({ response });
     });
