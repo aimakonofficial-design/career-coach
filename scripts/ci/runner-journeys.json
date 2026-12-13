@@ -62,5 +62,6 @@
   "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › signed out with a pass queued: one framed line says the lesson is kept; with the tab closed and the learner signed in again, the lesson's page records it when it opens",
   "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › signed out with a pass queued, then signed out in another tab: the card and the kept-lesson line go, and the line is the sign-out's (reviewer M1)",
   "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › a pass queued, then another account signs in on the device: A's page stops with its line, the card goes, nothing of A's is kept and no pass is recorded (qa's T3, reviewer M1)",
+  "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › qa's T3, in a fixed order: the page's saves are held until the queued pass is refused, so the pass itself gets B's 403 (other_user); then the page stops, the card goes, nothing of A's is kept and nothing is recorded",
   "runner-lesson.spec.ts › offline (plan item L3b-2b-2) › where the device keeps nothing, a pass offline is not queued: the not-saved note, no done card, and nothing sent back online"
 ]

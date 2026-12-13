@@ -990,6 +990,59 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     expect(passAnswers.filter((status) => status >= 200 && status < 300)).toEqual([]);
   });
 
+  test("qa's T3, in a fixed order: the page's saves are held until the queued pass is refused, so the pass itself gets B's 403 (other_user); then the page stops, the card goes, nothing of A's is kept and nothing is recorded", async ({
+    page,
+    context,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const a = testEmail(`runner-offline-a2-${testInfo.project.name}`);
+    const b = testEmail(`runner-offline-b2-${testInfo.project.name}`);
+    await signIn(page, a);
+    await expect(page.getByTestId("signed-in-as")).toBeVisible();
+    await grant(a, { track: "frontier" });
+    const tab = await context.newPage();
+    await open(tab);
+    await warm(tab);
+    await offline(tab, true);
+    await run(tab, RIGHT);
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    await context.setOffline(false);
+    await signInElsewhere(context, browser, b);
+    const passAnswers: number[] = [];
+    tab.on("response", (r) => {
+      if (r.url().endsWith("/lessons/2/run")) passAnswers.push(r.status());
+    });
+    // The text not yet saved waits until the pass has had B's answer (a retry after `online`
+    // sends it again if the first try still met the offline flag).
+    const refused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/run") && r.status() === 403,
+      { timeout: 30_000 },
+    );
+    let release = () => {};
+    const passRefused = new Promise<void>((done) => (release = done));
+    void refused.then(release, release);
+    await tab.route("**/lessons/2/code", async (route) => {
+      await passRefused;
+      await route.continue();
+    });
+    await tab.unroute("**/api/**");
+    await context.setOffline(true);
+    await context.setOffline(false);
+    expect(await (await refused).json()).toEqual({ error: "other_user" });
+    await expect(tab.getByText(OTHER_USER)).toBeVisible();
+    await expect(tab.getByText(DONE_OFFLINE)).toHaveCount(0);
+    const tagA = await userTagOf(a);
+    await expect
+      .poll(() =>
+        tab.evaluate((tag) => Object.keys(localStorage).filter((k) => k.includes(tag)), tagA),
+      )
+      .toEqual([]);
+    expect(await lessonRow(a)).toMatchObject({ status: "started" });
+    expect(await lessonRow(b)).toBeUndefined();
+    expect(passAnswers.filter((status) => status >= 200 && status < 300)).toEqual([]);
+  });
+
   test("where the device keeps nothing, a pass offline is not queued: the not-saved note, no done card, and nothing sent back online", async ({
     page,
   }, testInfo) => {
