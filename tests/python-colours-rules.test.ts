@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -46,7 +46,28 @@ function names(file: string): string[] {
 
 const sources = (readdirSync(path.join(root, "src"), { recursive: true }) as string[])
   .map((file) => path.join("src", file).split(path.sep).join("/"))
-  .filter((file) => /\.(ts|tsx|mts|cts)$/.test(file) && !file.startsWith("src/generated/"));
+  .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !file.startsWith("src/generated/"))
+  // (src/app has folders named like scripts: the routes worker.mjs and probe.mjs.)
+  .filter((file) => statSync(path.join(root, file)).isFile());
+
+/** Every module the file names: its imports (moduleSpecifiers) and `new URL(x, import.meta.url)`. */
+function specifiers(file: string, source: string): (string | null)[] {
+  const urls: (string | null)[] = [];
+  const walk = (node: ts.Node) => {
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "URL" &&
+      node.arguments?.[1]?.getText() === "import.meta.url"
+    ) {
+      const first = node.arguments[0]!;
+      urls.push(ts.isStringLiteralLike(first) ? first.text : null);
+    }
+    node.forEachChild(walk);
+  };
+  walk(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
+  return [...moduleSpecifiers(file, source), ...urls];
+}
 
 /** The module a specifier names, as a path from the root without extension; null if not ours. */
 function resolve(from: string, specifier: string): string | null {
@@ -55,7 +76,7 @@ function resolve(from: string, specifier: string): string | null {
     : specifier.startsWith(".")
       ? path.posix.join(path.posix.dirname(from), specifier)
       : null;
-  return bare?.replace(/\.(ts|tsx|js|mjs)$/, "") ?? null;
+  return bare?.replace(/\.[cm]?[jt]sx?$/, "") ?? null;
 }
 
 describe("the Python tokeniser and line model (plan item L2c-1)", () => {
@@ -89,7 +110,7 @@ describe("the Python tokeniser and line model (plan item L2c-1)", () => {
     const importers: string[] = [];
     const computed: string[] = [];
     for (const file of sources) {
-      for (const specifier of moduleSpecifiers(file, readFileSync(path.join(root, file), "utf8"))) {
+      for (const specifier of specifiers(file, readFileSync(path.join(root, file), "utf8"))) {
         if (specifier === null) {
           computed.push(file);
           continue;
@@ -103,14 +124,23 @@ describe("the Python tokeniser and line model (plan item L2c-1)", () => {
     expect([...new Set(computed)]).toEqual(COMPUTED);
   });
 
-  it("the import check sees an import of either module, by alias or relative path", () => {
+  it("the import check sees an import of either module, by alias, relative path or URL, from any script", () => {
     const find = (file: string, code: string) =>
-      moduleSpecifiers(file, code).map((specifier) => specifier && resolve(file, specifier));
+      specifiers(file, code).map((specifier) => specifier && resolve(file, specifier));
     expect(
       find("src/components/lesson/x.tsx", 'import { a } from "@/runner/python-tokens";'),
     ).toEqual(["src/runner/python-tokens"]);
     expect(
       find("src/components/lesson/x.tsx", 'const m = import("../../runner/colour-lines");'),
     ).toEqual(["src/runner/colour-lines"]);
+    expect(
+      find(
+        "src/app/x/worker.mjs",
+        'new Worker(new URL("../../runner/colour-lines.ts", import.meta.url));',
+      ),
+    ).toEqual(["src/runner/colour-lines"]);
+    expect(find("src/app/x/y.js", 'export { a } from "../../runner/python-tokens.js";')).toEqual([
+      "src/runner/python-tokens",
+    ]);
   });
 });

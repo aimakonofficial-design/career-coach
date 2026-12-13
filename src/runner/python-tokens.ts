@@ -2,6 +2,10 @@
  * The editor's Python tokeniser (plan phase 2, section 4.3; L2c): pure, no dependency, one line
  * at a time. A line starts in one of three states: normal, inside ''' or inside """. The classes
  * are a closed list; which of them get a colour is the palette's business (globals.css).
+ *
+ * Known limits, kept on purpose (three states only): a single-quoted string whose line ends with
+ * a backslash goes on to the next line in Python, here it ends with its line; and Python 3.12's
+ * f-strings may nest the same quote (f"{d["k"]}"), here the inner quote ends the string.
  */
 export type Kind =
   "comment" | "string" | "number" | "keyword" | "definition" | "decorator" | "plain";

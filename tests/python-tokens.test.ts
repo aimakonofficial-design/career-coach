@@ -137,6 +137,23 @@ describe("tokenizeLine: the table", () => {
     ["lambda: (yield)", NORMAL, ["keyword:lambda", ": (", "keyword:yield", ")"], NORMAL],
     ["# only a comment '''", NORMAL, ["comment:# only a comment '''"], NORMAL],
     ["x = 1 # '''", NORMAL, ["x = ", "number:1", " ", "comment:# '''"], NORMAL],
+    // A backslash inside a triple-quoted string takes the next character with it.
+    ["\\'''", SINGLE, ["string:\\'''"], SINGLE],
+    ["a\\''' b", SINGLE, ["string:a\\''' b"], SINGLE],
+    ['"""a\\""" b"""', NORMAL, ['string:"""a\\""" b"""'], NORMAL],
+    // Upper-case prefixes, and two letters that are not a prefix.
+    [
+      `R'a' F"b" B'c' Rb'd'`,
+      NORMAL,
+      ["string:R'a'", " ", 'string:F"b"', " ", "string:B'c'", " ", "string:Rb'd'"],
+      NORMAL,
+    ],
+    ["ub'' ff'' ur''", NORMAL, ["ub", "string:''", " ff", "string:''", " ur", "string:''"], NORMAL],
+    // A decorator only at the start of a line.
+    ["a @b", NORMAL, ["a @b"], NORMAL],
+    // Non-ASCII names.
+    ["def naïve():", NORMAL, ["keyword:def", " ", "definition:naïve", "():"], NORMAL],
+    ["ifé = 1", NORMAL, ["ifé = ", "number:1"], NORMAL],
   ];
 
   it.each(table)("%j (state %i)", (line, state, tokens, end) => {

@@ -240,36 +240,105 @@ describe("colourLines", () => {
   });
 
   it("after any series of edits, the lines shown are the text tokenised from the top", () => {
-    // A fixed pseudo-random series, so that a failure can be replayed.
-    let seed = 7;
-    const random = (n: number) => {
-      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-      return seed % n;
-    };
-    const pieces = ['"""', "'''", "x = 1", "# c", "def f():", "    'a'", "", "@d", "b'\\''", "…"];
-    const { lines, shown, finish } = layer();
-    let current: string[] = ["start"];
-    for (let round = 0; round < 400; round += 1) {
-      const at = random(current.length + 1);
-      const action = random(4);
-      const added = Array.from({ length: 1 + random(round % 50 === 0 ? 500 : 3) }, () =>
-        pieces
-          .slice(0, 1 + random(3))
-          .map(() => pieces[random(pieces.length)])
-          .join(" "),
-      );
-      if (action === 0) current.splice(at, 0, ...added);
-      else if (action === 1 && current.length > 1) current.splice(at, 1 + random(3));
-      else if (action === 2) current.splice(at, 1, ...added.slice(0, 1));
-      else current[Math.min(at, current.length - 1)]! += pieces[random(pieces.length)]!;
-      if (current.length === 0) current = [""];
-      if (current.length > 1_500) current.splice(random(500), 700);
-      expect(lines.set(current.join("\n"))).toBe(true);
-      // Sometimes the next edit comes before every line is painted.
-      if (random(3) === 0) lines.step();
-      else finish();
+    const pieces = [
+      '"""',
+      "'''",
+      "x = 1",
+      "# c",
+      "def f():",
+      "    'a'",
+      "",
+      "@d",
+      "b'\\''",
+      "…",
+      "x = 1",
+    ];
+    for (const first of [7, 1_234, 99_991]) {
+      // A fixed pseudo-random series, so that a failure can be replayed; drawn from the high
+      // bits, as the low bits of this generator repeat with a short period.
+      let seed = first;
+      const random = (n: number) => {
+        seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+        return Math.floor(seed / 65_536) % n;
+      };
+      const { lines, shown, finish } = layer();
+      let current: string[] = ["start"];
+      for (let round = 0; round < 400; round += 1) {
+        const at = random(current.length + 1);
+        const action = random(5);
+        const added = Array.from({ length: 1 + random(round % 40 === 0 ? 400 : 4) }, () =>
+          Array.from({ length: 1 + random(3) }, () => pieces[random(pieces.length)]).join(" "),
+        );
+        if (action === 0) current.splice(at, 0, ...added);
+        else if (action === 1 && current.length > 1) current.splice(at, 1 + random(3));
+        else if (action === 2) current.splice(at, 1, ...added.slice(0, 1));
+        else if (action === 3 && at > 0)
+          current.splice(at - 1, 2, current.slice(at - 1, at + 1).join(""));
+        else current[Math.min(at, current.length - 1)]! += pieces[random(pieces.length)]!;
+        if (current.length === 0) current = [""];
+        if (current.length > 1_500) current.splice(random(500), 700);
+        expect(lines.set(current.join("\n"))).toBe(true);
+        // Often the next edit comes while work is pending, cut short at one of several budgets.
+        if (random(2) === 0) lines.step([1, 7, 50, 200][random(4)]);
+        else {
+          finish();
+          expect(
+            shown.map((el) => el.tokens),
+            `seed ${first}, round ${round}`,
+          ).toEqual(expected(current.join("\n")));
+        }
+      }
+      finish();
+      expect(shown.map((el) => el.tokens)).toEqual(expected(current.join("\n")));
     }
+  });
+
+  it("one of two identical lines removed leaves one line", () => {
+    for (const [before, after] of [
+      ["a\na", "a"],
+      ["a\na\na", "a\na"],
+      ["x\na\na\ny", "x\na\ny"],
+    ] as const) {
+      const { lines, shown, finish } = layer();
+      lines.set(before);
+      finish();
+      lines.set(after);
+      finish();
+      expect(
+        shown.map((el) => el.tokens),
+        after,
+      ).toEqual(expected(after));
+    }
+  });
+
+  /** 600 lines, a string from 300 to 400, painted; then lines 0 and 1 edited, cut short after 0. */
+  function cutShort() {
+    const parts = layer();
+    const text = Array.from({ length: 600 }, (_, i) => `n = ${i}`)
+      .with(300, '"""')
+      .with(400, '"""');
+    parts.lines.set(text.join("\n"));
+    parts.finish();
+    const edited = text.with(0, "n = 00").with(1, "n = 11");
+    parts.lines.set(edited.join("\n"));
+    expect(parts.lines.step(1)).toBe(false);
+    return { ...parts, edited };
+  }
+
+  it("a removal below work cut short, joining lines whose states differ, is checked", () => {
+    const { lines, shown, finish, edited } = cutShort();
+    // The opening quote goes: line 301 was inside the string and now follows code.
+    const after = [...edited.slice(0, 300), ...edited.slice(301)].join("\n");
+    lines.set(after);
     finish();
-    expect(shown.map((el) => el.tokens)).toEqual(expected(current.join("\n")));
+    expect(shown.map((el) => el.tokens)).toEqual(expected(after));
+  });
+
+  it("fresh lines added below work cut short are painted", () => {
+    const { lines, shown, finish, edited } = cutShort();
+    const after = [...edited.slice(0, 500), "def g():", "    return 'g'", ...edited.slice(500)];
+    lines.set(after.join("\n"));
+    finish();
+    expect(shown.map((el) => el.tokens)).toEqual(expected(after.join("\n")));
   });
 });
