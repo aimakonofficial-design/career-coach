@@ -5,11 +5,11 @@ import { CodeBlock } from "@/components/content/code-block";
 import { ContentHtml, ContentList } from "@/components/content/content-html";
 import { FallbackNotice } from "@/components/content/fallback-notice";
 import { LessonNav } from "@/components/content/lesson-nav";
-import { LessonPass } from "@/components/lesson/lesson-pass";
+import { LessonLink, LessonPass } from "@/components/lesson/lesson-pass";
 import { LessonWorkspace } from "@/components/lesson/lesson-workspace";
 import { fieldLang } from "@/content/fallback";
 import { isLocale } from "@/i18n/locales";
-import { Link, redirect } from "@/i18n/navigation";
+import { redirect } from "@/i18n/navigation";
 import { auth } from "@/server/auth";
 import { courseAccess } from "@/server/course-access";
 import { userTag } from "@/server/user-tag";
@@ -94,12 +94,12 @@ export default async function LessonPage({ params }: Props) {
   const page = (
     <div className="flex min-h-dvh flex-col">
       <header className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 pt-4">
-        <Link
+        <LessonLink
           href={`/courses/${courseId}`}
           className="text-muted-foreground inline-flex min-h-11 items-center self-start text-sm underline-offset-4 hover:underline"
         >
           <span lang={fieldLang(course, "title", locale)}>{course.title}</span>
-        </Link>
+        </LessonLink>
         <h1 className="text-2xl font-semibold tracking-tight" lang={lang}>
           {screen.title}
         </h1>
