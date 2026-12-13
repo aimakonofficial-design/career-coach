@@ -19,9 +19,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Nothing about a course is read before the session is known (as on the course page).
   const session = await auth();
   if (!session?.user || !isLocale(locale)) return {};
-  const course = (await courseAccess(session.user.id)).getCourse(locale, courseId);
+  const access = await courseAccess(session.user.id);
+  const course = access.getCourse(locale, courseId);
+  // A locked course's project page redirects, and its title is not in that answer either.
+  if (!course || (await access.lockOf(courseId))) return {};
   const t = await getTranslations({ locale, namespace: "course" });
-  return course ? { title: `${t("project")} · ${course.title}` } : {};
+  return { title: `${t("project")} · ${course.title}` };
 }
 
 /**

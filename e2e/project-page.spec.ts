@@ -12,9 +12,10 @@ const course = "w01-python-that-runs-unattended";
 const next = "w02-async-concurrency-profiling";
 const projectPath = (locale = "en") => `/${locale}/courses/${course}/project`;
 // qa's `https://example.test/a?b=<x>&c=%41`, as stored: the repository shows only a link in
-// the URL parser's own form, which writes `<x>` as `%3Cx%3E`. The page must escape the `&`
-// and must not decode the `%` escapes.
-const LINK = "https://example.test/a?b=%3Cx%3E&c=%41";
+// the URL parser's own form, which writes `<x>` as `%3Cx%3E`. The apostrophe in the path is the
+// other character the parser leaves raw (reviewer on #221). The page must escape the `'` and
+// the `&` and must not decode the `%` escapes.
+const LINK = "https://example.test/it's/a?b=%3Cx%3E&c=%41";
 
 async function learner(page: Page, name: string) {
   const email = testEmail(`project-${name}`);
@@ -77,9 +78,14 @@ test("nothing, some and every item done: the statuses, the count, a stored link 
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await expect(link).not.toHaveAttribute("target", /.*/);
   const html = await (await page.request.get(projectPath())).text();
-  expect(html).toContain('href="https://example.test/a?b=%3Cx%3E&amp;c=%41"');
-  expect(html).toContain(">https://example.test/a?b=%3Cx%3E&amp;c=%41<");
-  expect(html).not.toContain("<x>");
+  // As served in the markup (the router's data in <script> holds it as a JS string): the
+  // apostrophe and the ampersand escaped, the % escapes as stored.
+  const markup = html.replace(/<script\b[\s\S]*?<\/script>/g, "");
+  const served = "https://example.test/it&#x27;s/a?b=%3Cx%3E&amp;c=%41";
+  expect(markup).toContain(`href="${served}"`);
+  expect(markup).toContain(`>${served}<`);
+  expect(markup).not.toContain("<x>");
+  expect(markup).not.toContain("it's/a");
   await expect(page.getByTestId("item-d01").getByText("Your link:")).toHaveCount(0);
   await expectWayBack(page, { ...back, filled: "Back to course" });
 

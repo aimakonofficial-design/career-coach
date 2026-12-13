@@ -31,7 +31,17 @@ test("the headline outcomes above the checklist, in English and Russian; the loc
     await expect(outcomes.getByRole("listitem")).toHaveText([outcome]);
     await fitsAt(page, 320);
   }
-  for (const locale of ["en", "ru"]) {
+  // The page's title names the course; a locked course's answers carry none (as the lesson's).
+  const answers = async (locale: string, course: string) => {
+    const url = `/${locale}/courses/${course}/project`;
+    const html = await page.request.get(url, { maxRedirects: 0 });
+    const rsc = await page.request.get(url, { maxRedirects: 0, headers: { RSC: "1" } });
+    return (await html.text()) + (await rsc.text());
+  };
+  const titles = { en: "Project · Fixture", ru: "Проект · " };
+  expect(await answers("en", first)).toContain(`${titles.en} first course`);
+  for (const locale of ["en", "ru"] as const) {
+    expect(await answers(locale, second), locale).not.toContain(titles[locale]);
     await page.goto(`/${locale}/courses/${second}/project`);
     await expect(page).toHaveURL(new RegExp(`/${locale}/courses/${second}$`));
     await expect(page.getByTestId("course-locked")).toBeVisible();
