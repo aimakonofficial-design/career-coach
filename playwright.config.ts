@@ -67,9 +67,15 @@ export default defineConfig({
   // runner's journeys time out under that load (seen locally with three engines at once).
   workers: isCI ? 1 : undefined,
   // The JSON report is read after the run by scripts/ci/no-skipped-runner-tests.ts and
-  // scripts/ci/no-skipped-fixture-tests.ts.
+  // scripts/ci/no-skipped-fixture-tests.ts. The last one prints each test's duration and the
+  // slowest tests (plan item CI5); it writes no file and never changes the run's result.
   reporter: isCI
-    ? [["github"], ["html", { open: "never" }], ["json", { outputFile: E2E_RESULTS }]]
+    ? [
+        ["github"],
+        ["html", { open: "never" }],
+        ["json", { outputFile: E2E_RESULTS }],
+        ["./scripts/ci/durations-reporter.ts"],
+      ]
     : "list",
   expect: { timeout: 15_000 },
   use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
