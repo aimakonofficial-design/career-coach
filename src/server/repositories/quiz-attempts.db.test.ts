@@ -190,6 +190,53 @@ describe("quizAttemptsRepo against a real database", () => {
     expect(await count(a)).toBe(1);
   });
 
+  it("a pass that waited on the learner's row is stamped when it is inserted, not when its transaction began (item CK2)", async () => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let locked: (pid: number) => void = () => {};
+    const granted = new Promise<number>((resolve) => (locked = resolve));
+    // Another connection holds the row, and reads the database's clock, rounded as the column
+    // rounds it, just before it lets go.
+    const holder = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${a} FOR NO KEY UPDATE`;
+        const [me] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        locked(me!.pid);
+        await released;
+        const [clock] = await tx.$queryRaw<{ at: Date }[]>`
+          SELECT timezone('UTC', clock_timestamp())::timestamp(3) AS at`;
+        return clock!.at;
+      },
+      { timeout: 20_000 },
+    );
+    try {
+      const pid = await granted;
+      const submit = repo(a).createIfUnderLimit(courses[0]!, pass, at);
+      // The submit's transaction has begun once its backend is seen waiting on the holder.
+      const blocked = async () => {
+        for (let tries = 0; tries < 400; tries++) {
+          const [row] = await db.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+          if (row!.n > 0) return;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        throw new Error("the submit was never seen waiting on the learner's row");
+      };
+      await blocked();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      release();
+      const releasedAt = await holder;
+      expect(await submit).toEqual({ stored: true });
+      const stored = await db.quizAttempt.findFirstOrThrow({ where: { userId: a } });
+      // Not earlier; the two can round to the same millisecond.
+      expect(stored.createdAt.getTime()).toBeGreaterThanOrEqual(releasedAt.getTime());
+    } finally {
+      release();
+      await holder.catch(() => {});
+    }
+  });
+
   it("a row held longer than the lock timeout fails the submit within seconds and stores nothing", async () => {
     const release = await hold(a);
     // Released whatever happens: a failed assertion must not leave the row held for the

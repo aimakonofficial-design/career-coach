@@ -396,4 +396,56 @@ describe("pathState against a real database, with two learners (plan item T2a)",
       vi.useRealTimers();
     }
   });
+
+  it("a lesson written while the pass waits on the learner's row is older than the pass, which is inserted after it (item CK2)", async () => {
+    const quizzes = quizAttemptsRepo(db, a, { quizItems: () => ["item"] });
+    const lessons = lessonProgressRepo(db, a, contentFingerprints());
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let locked: (pid: number) => void = () => {};
+    const granted = new Promise<number>((resolve) => (locked = resolve));
+    // A second request of the same learner holds the row, as a parallel submit would.
+    const holder = db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${a} FOR NO KEY UPDATE`;
+        const [me] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        locked(me!.pid);
+        await released;
+      },
+      { timeout: 20_000 },
+    );
+    try {
+      const pid = await granted;
+      const submit = quizzes.createIfUnderLimit(
+        "w01-p",
+        { answers: [0], score: 1, passed: true },
+        new Date(),
+      );
+      const blocked = async () => {
+        for (let tries = 0; tries < 400; tries++) {
+          const [row] = await db.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+          if (row!.n > 0) return;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        throw new Error("the pass was never seen waiting on the learner's row");
+      };
+      await blocked();
+      // The lesson lands during the wait: a key share on the row does not wait.
+      await lessons.recordRun("w02-p", 2, { passed: false, total: 1, failedCheck: 1 }, new Date());
+      const row = await db.lessonProgress.findFirstOrThrow({ where: { userId: a } });
+      await afterDatabaseTime(row.activityAt);
+      release();
+      await holder;
+      expect(await submit).toEqual({ stored: true });
+    } finally {
+      release();
+      await holder.catch(() => {});
+    }
+    // The pass is the newest: the next course, already started, from its own row.
+    const state = await stateOf(a);
+    expect(state.target).toMatchObject({ kind: "lesson", courseId: "w02-p", n: 2 });
+    expect(state.because).toEqual({ kind: "next-course", doneCourseId: "w01-p", started: true });
+  });
 });
