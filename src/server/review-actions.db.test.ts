@@ -94,9 +94,15 @@ describe("answerReview and the due selection against a real database", () => {
   const right = [0, 1, 2, 3, 0, 1, ...[6, 7, 8, 9].map((n) => `accepted-answer-${n}`)];
   const correct = (index: number) => right[index];
   const responses: string[] = [];
-  const answer = async (ref: string, given: unknown, userId = a) => {
+  /** Answered under `userId`'s session, from a page rendered for `user` (its own, unless set). */
+  const answer = async (
+    ref: string,
+    given: unknown,
+    userId = a,
+    user: unknown = userTag(userId),
+  ) => {
     wired.userId = userId;
-    const result = await answerReview({ ref, locale: "en", answer: given });
+    const result = await answerReview({ ref, locale: "en", answer: given, user });
     responses.push(JSON.stringify(result));
     return result;
   };
@@ -222,6 +228,62 @@ describe("answerReview and the due selection against a real database", () => {
     expect((await answer("w01-q#0", 0, b)).ok).toBe(true);
     expect(await row(b, "w01-q#0")).toMatchObject({ repetitions: 1 });
     expect(await row(a, "w01-q#0")).toMatchObject({ repetitions: 0 });
+  });
+
+  it("A's review page under B's session (plan item RV1; security's ruling of 2026-12-13, P3; issue #166): refused `other_user` while B holds a due row of the same reference; B's row, B's five a day and B's flood limit untouched; B's own page answers as before", async () => {
+    // B passed the same course a day before A, so both hold w01-q#0, due when A's page asks.
+    wired.now = new Date(PASSED.getTime() - DAY);
+    await pass("w01-q", b);
+    wired.now = PASSED;
+    await pass("w01-q");
+    wired.now = new Date(PASSED.getTime() + DAY);
+    const before = { a: await row(a, "w01-q#0"), b: await row(b, "w01-q#0") };
+    expect(before.b).toMatchObject({ repetitions: 0, intervalDays: 0, lastReviewedAt: null });
+    expect(before.b!.dueAt.getTime()).toBeLessThanOrEqual(wired.now.getTime());
+    expect(await refs(b)).toContain("w01-q#0");
+    const reviewHits = (userId: string) =>
+      db.rateLimit.count({ where: { userId, bucket: "answerReview" } });
+
+    for (const user of [userTag(a), "A".repeat(16)]) {
+      expect(await answer("w01-q#0", correct(0), b, user), user).toEqual({
+        ok: false,
+        error: "other_user",
+      });
+    }
+    // Without the tag, or with one of another form: `invalid`, and nothing either.
+    for (const user of [null, "", userTag(b).slice(1)]) {
+      expect(await answer("w01-q#0", correct(0), b, user), String(user)).toEqual({
+        ok: false,
+        error: "invalid",
+      });
+    }
+    wired.userId = b;
+    expect(await answerReview({ ref: "w01-q#0", locale: "en", answer: correct(0) })).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+    expect(await row(b, "w01-q#0")).toEqual(before.b);
+    expect(await row(a, "w01-q#0")).toEqual(before.a);
+    expect(await db.reviewItem.count({ where: { userId: b } })).toBe(10);
+    expect((await due(b)).answeredToday).toBe(0);
+    expect(await reviewHits(b)).toBe(0);
+    expect(await reviewHits(a)).toBe(0);
+    expect(wired.captured).toEqual([]);
+
+    // B's own page: graded and rescheduled for B, with one flood-limit count; A's row stays.
+    expect(await answer("w01-q#0", correct(0), b)).toMatchObject({
+      ok: true,
+      data: { correct: true },
+    });
+    expect(await row(b, "w01-q#0")).toMatchObject({
+      dueAt: new Date(wired.now.getTime() + DAY),
+      intervalDays: 1,
+      repetitions: 1,
+      lastReviewedAt: wired.now,
+    });
+    expect(await row(a, "w01-q#0")).toEqual(before.a);
+    expect((await due(b)).answeredToday).toBe(1);
+    expect(await reviewHits(b)).toBe(1);
   });
 
   it("backfill: a pass whose questions were never queued is queued by the selection, due a day later, once", async () => {
