@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { LessonOfflineBar } from "@/components/lesson/lesson-offline-bar";
 import { NextLink } from "@/components/lesson/lesson-pass";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
@@ -26,6 +27,7 @@ export async function LessonNav({ courseId, current, lessons }: Props) {
       aria-label={t("navigation")}
       className="bg-background/95 sticky bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
+      <LessonOfflineBar />
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2">
         {current > 1 ? (
           <Link

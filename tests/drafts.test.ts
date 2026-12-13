@@ -160,6 +160,57 @@ describe("reconcile: a pass recorded from this device", () => {
   });
 });
 
+describe("a queued pass (L3b-2b-2; the architect's Q2): a field of the lesson's draft", () => {
+  const queued = { passed: true, total: 5, failedCheck: null } as const;
+
+  it("reconcile carries it into the opening, whatever the code; none without a draft", () => {
+    expect(reconcile(draft({ queued }), server).queued).toEqual(queued);
+    expect(reconcile(draft({ queued, dirty: true, baseVersion: 0 }), server).queued).toEqual(
+      queued,
+    );
+    expect(reconcile(draft({ queued, baseVersion: 9 }), server).queued).toEqual(queued);
+    expect(reconcile(draft({}), server).queued).toBeUndefined();
+    expect(reconcile(null, server).queued).toBeUndefined();
+  });
+
+  it("is written and read back with the draft; a record from before it still reads, with none", () => {
+    const storage = fakeStorage();
+    expect(write(asStorage(storage), "k", draft({ queued }))).toBe(true);
+    expect(readDraft(asStorage(storage), "k")).toEqual(draft({ queued }));
+    storage.map.set("old", JSON.stringify(draft({})));
+    expect(readDraft(asStorage(storage), "old")).toEqual(draft({}));
+    expect(readDraft(asStorage(storage), "old")).not.toHaveProperty("queued");
+  });
+
+  it("one of the wrong shape is dropped, and the draft's text kept", () => {
+    const storage = fakeStorage();
+    const bad = [
+      "yes",
+      null,
+      { ...queued, passed: false },
+      { ...queued, total: 0 },
+      { ...queued, total: 201 },
+      { ...queued, total: 2.5 },
+      { ...queued, total: null },
+      { ...queued, failedCheck: 1 },
+      { passed: true, total: 5 },
+      { ...queued, extra: "x" },
+    ];
+    for (const value of bad) {
+      storage.map.set("k", JSON.stringify({ ...draft({}), queued: value }));
+      const read = readDraft(asStorage(storage), "k");
+      expect(read, JSON.stringify(value)).toEqual(draft({}));
+    }
+  });
+
+  it("after the page has gone, a queue kept before stays with the draft (L3b-2b-2; the next PR writes a new one)", () => {
+    const key = "cc:draft:me:c:2";
+    const storage = fakeStorage({ [key]: JSON.stringify(draft({ queued })) });
+    expect(updateKept(asStorage(storage), key, false)).toBe(true);
+    expect(readDraft(asStorage(storage), key)).toEqual(draft({ queued }));
+  });
+});
+
 describe("keys, reading and writing", () => {
   it("keys are per user, course and lesson, under the site's prefix", () => {
     expect(deviceKeys("u1", "c", 2)).toEqual({

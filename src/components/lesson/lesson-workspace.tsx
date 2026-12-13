@@ -18,6 +18,7 @@ import type { LiveOutput } from "@/runner/stream";
 import { CodeEditor } from "./code-editor";
 import { LessonChangedNote, type Used } from "./lesson-changed-note";
 import { LessonConsole } from "./lesson-console";
+import { offlineLine } from "./offline";
 import { usePassed } from "./lesson-pass";
 import { useLessonSync } from "./use-lesson-sync";
 
@@ -52,7 +53,7 @@ export function LessonWorkspace(props: Props) {
   const { courseId, n } = props;
   const t = useTranslations("lesson");
   const refusal = useTranslations("refusal");
-  const { passed, pass } = usePassed();
+  const { passed, pass, setCopy } = usePassed();
   const router = useRouter();
   const [code, setCode] = useState(props.code);
   const [phase, setPhase] = useState<RunnerState["phase"]>("loading");
@@ -96,7 +97,12 @@ export function LessonWorkspace(props: Props) {
   // Read once, like `user`: the refresh after a Run does not take the note away (ruling D2.2);
   // a pass recorded here takes the re-check's.
   const [changed, setChanged] = useState(props.changed);
-  // The undo of "Use the starting code", until the next edit or Run.
+  // The browser's own word on the connection (designer, L3b-2b-2), and a pass queued on the
+  // device while it was off: its card until the server records it.
+  const [online, setOnline] = useState(true);
+  const [queued, setQueued] = useState(false);
+  const [doneHere, setDoneHere] = useState(false);
+  // The undo of "Use the starting code", until the next edit, Run, or conflict answer.
   const [used, setUsed] = useState<Used | null>(null);
   const stoppedLine = useRef<HTMLParagraphElement>(null);
   // The latest Run, one at a time, and its save and report (plan 7.1).
@@ -113,6 +119,13 @@ export function LessonWorkspace(props: Props) {
       pass();
       setChanged((was) => (was?.note === "recheck" ? undefined : was));
       if (latest) setDone(props.done + (props.completed ? 0 : 1));
+    },
+    // The card in place of the done card until the queued pass is recorded (designer, line 3);
+    // Next waits for the server (#131; the architect's addendum).
+    queued: (latest) => {
+      if (noDraft.current) return false;
+      if (latest) setDoneHere(true);
+      return true;
     },
     // Drops the router's cached pages (Back would show them as they were); this page's
     // state is kept (issue #157). After the page has gone, the mark alone: the course and path
@@ -149,6 +162,9 @@ export function LessonWorkspace(props: Props) {
       }
       setConflict(conflict);
       setHalted(halted);
+      setQueued(sync.now.queued);
+      // The bar's line says a copy is kept only while one is (designer, L3b-2b-2).
+      setCopy(halted && halted !== "signed_out" ? "gone" : noDraft.current ? "none" : "kept");
     },
     // Others' copies go only once the server has shown this page's user is the session's: a
     // page shown again from the router's cache may be another user's (security SF5 on #171).
@@ -182,6 +198,8 @@ export function LessonWorkspace(props: Props) {
       const body = (await answer.json()) as Partial<Tests> & { error?: unknown; same?: unknown };
       if (answer.ok && typeof body.tests === "string") {
         sync.confirm(body.same, tell);
+        // Once when the page opens; again at each `online` (the architect's Q2).
+        void sync.sendQueued(tell);
         return (tests.current = { tests: body.tests, testMessages: { ...body.testMessages } });
       }
       // An older browser sends no fetch metadata: it is told it is not supported (section 9).
@@ -207,6 +225,10 @@ export function LessonWorkspace(props: Props) {
       sync.open(opening);
       setConflict(opening.conflict);
       if (opening.passed) pass();
+      if (opening.queued && store) {
+        setQueued(true);
+        setDoneHere(true);
+      }
       setCode(opening.code);
       caret.current = { at: opening.cursor, text: opening.code };
       if (opening.save) void sync.save(-1, opening.code, tell);
@@ -219,6 +241,17 @@ export function LessonWorkspace(props: Props) {
     };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("storage", cleared);
+    // Offline, the pause line gives way to the offline line, and does not come back; online,
+    // the queued pass and any unsaved text are sent (the designer's C1).
+    const connection = () => {
+      setOnline(navigator.onLine);
+      setPauseLine(null);
+      if (navigator.onLine) void sync.online(tell);
+    };
+    setOnline(navigator.onLine);
+    setCopy(store ? "kept" : "none");
+    window.addEventListener("online", connection);
+    window.addEventListener("offline", connection);
     // Python is fetched when the page is idle, or, to spare a metered connection, at the
     // first focus in the editor (section 4.2).
     const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -228,6 +261,9 @@ export function LessonWorkspace(props: Props) {
     return () => {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("storage", cleared);
+      window.removeEventListener("online", connection);
+      window.removeEventListener("offline", connection);
+      setCopy(null);
       sync.leave(tell);
       runner.current?.dispose();
       runner.current = null;
@@ -285,6 +321,7 @@ export function LessonWorkspace(props: Props) {
         setPauseLine(null);
         setRestored(undefined);
         setUsed(null);
+        setDoneHere(false);
         saved = sync.save(id, code, tell);
         return runOnce();
       },
@@ -433,7 +470,7 @@ export function LessonWorkspace(props: Props) {
                   // undo end, so that no undo puts back older text over it (M1 and qa on #178).
                   setUsed(null);
                   setCode(sync.now.text);
-                  runButton.current?.focus();
+                  (runButton.current ?? editor.current)?.focus();
                 }}
               >
                 {t(keep ? "keepMine" : "useIt")}
@@ -441,21 +478,30 @@ export function LessonWorkspace(props: Props) {
             ))}
           </div>
         )}
-        {pauseLine && <p className="text-danger text-sm">{pauseLine}</p>}
+        {/* The pause line's slot: offline, the offline line takes it (designer, L3b-2b-2). */}
+        {!online && !halted ? (
+          <p className="text-danger text-sm">
+            {t(offlineLine({ storageOff, conflict: conflict !== null }))}
+          </p>
+        ) : (
+          pauseLine && <p className="text-danger text-sm">{pauseLine}</p>
+        )}
         {storageOff && <p className="text-subtle-foreground">{t("storageOff")}</p>}
         {/* One line for why the page stopped; other_user's replaces another (L3b-2a). */}
         {halted && (
           <p
             ref={stoppedLine}
-            // Clear of the lesson's bar at the foot of the screen when scrolled to.
-            className="border-danger bg-danger-soft text-danger scroll-mb-24 rounded-lg border p-3"
+            // Clear of the lesson's bar, with its offline line, when scrolled to (designer, 6).
+            className="border-danger bg-danger-soft text-danger scroll-mb-40 rounded-lg border p-3"
           >
             {halted === "other_user"
               ? refusal("other_user")
               : t(
-                  { stopped: "stopped", changed: "accountChanged", signed_out: "signedOut" }[
-                    halted
-                  ],
+                  {
+                    stopped: "stopped",
+                    changed: "accountChanged",
+                    signed_out: queued ? "signedOutQueued" : "signedOut",
+                  }[halted],
                 )}
           </p>
         )}
@@ -477,9 +523,12 @@ export function LessonWorkspace(props: Props) {
       />
       {/* Refusals and the done card: one polite region, there from the start. */}
       <div aria-live="polite" className="flex flex-col gap-3" data-notes>
-        {done !== undefined && (
+        {/* A pass queued here: its card, then in place the done card once it is recorded. */}
+        {(done !== undefined || (doneHere && queued)) && (
           <p className="border-success bg-success-soft text-success rounded-lg border p-3 font-semibold">
-            {t("done", { n, done, total: props.total })}
+            {done !== undefined
+              ? t("done", { n, done, total: props.total })
+              : t("doneOffline", { n })}
           </p>
         )}
         {notes.map((text, index) => (
