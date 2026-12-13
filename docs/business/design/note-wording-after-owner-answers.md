@@ -2,6 +2,8 @@
 
 Designer, 2026-12-13. This note follows decision 0027 (`docs/decisions/0027-owner-decisions-2026-12-12.md`). It gives wording and tokens for screens the owner has already approved. It adds no screen and changes no prototype.
 
+Line numbers: variant C's citations ("en line 266" and "line 67") are at commit 41741c6; every other line citation in this note is at fbaa0ea and has moved since #181 merged. I have not renumbered them.
+
 Items 1, 3 and 5 are for the owner to approve. They are listed in plain language at the end. Every uz string is a draft until a native speaker reviews it (CLAUDE.md rule 5). The ru strings are my drafts too.
 
 ## What I read
@@ -147,6 +149,9 @@ The replacement keeps everything before "There is no time limit" and ends with o
 - The server cannot know whether storage works, so it renders the first variant.
 - The page swaps in the second **after hydration if storage is refused, and also on the first write that fails** (storage full, or refused later). After the swap it does not swap back.
 - That is one sentence in the same place, so at most one line of text changes, once.
+- **A course already passed (the architect's ruling A1, 2026-12-13).** On a quiz the learner has already passed, the lead always ends with the storage-off sentence ("…kept only while this page is open."), whatever the browser can do, because the page writes no copy there and a retake is practice. The wording is unchanged and is a proposal the owner has not approved.
+- **The lead on QZ2b (the architect's ruling of 2026-12-13).** "Your answers are kept on this device until you submit them or sign out" is false on a QZ2b page, which keeps nothing on the device. The architect ruled that QZ2b shows the storage-off sentence for every learner, with no swap: "There is no time limit. Your answers are kept only while this page is open." (ru "Ограничения по времени нет. Ваши ответы сохраняются, только пока эта страница открыта."; uz draft "Vaqt cheklovi yo‘q. Javoblaringiz faqat shu sahifa ochiq turganda saqlanadi."). QZ2c brings back the "Storage works" form and the swap rules above. The wording stays a proposal the owner has not approved.
+- **Security's clarification, 2026-12-13.** The storage-off sentence ("…kept only while this page is open.") is also shown while the page has no "same" answer to its confirmation (opened offline, or a 401 at page load), and swaps to the kept-on-this-device sentence only once "same" arrives and the copy has been read. This follows from security's condition that the page must not say the answers are kept on the device while it is not writing them. The wording of both sentences is unchanged and is still a proposal.
 - If the architect prefers no swap, the lead can end at "There is no time limit.", and the storage-off sentence becomes its own line, as the lesson page's `lesson.storageOff` does (en line 161). That key speaks of code saved to the account, so the quiz would need its own key. That is the architect's call.
 
 **uz word for "account":** the uz strings here use "akkaunt", as `lesson.storageOff` does ("akkauntingizga", uz line 161). `lesson.stopped` and `lesson.signedOut` (uz lines 162 to 163) say "hisobdan chiqdingiz" / "hisobdan chiqqansiz" for signing out. The native reviewer should pick one word for both pages.
@@ -160,15 +165,15 @@ My first replacement ("Sign in again, then press Submit answers on this page. Ke
 - after an explicit sign-out in this tab or another, the lesson rules that Q6 (b) adopts stop the page, and a stopped page sends nothing, even after the same learner signs in again (L3b-2a); a reload then finds nothing, because the device copy was cleared;
 - the bar's Sign in link in the same tab leaves the page, against "Keep this page open".
 
-**Which variant applies is not mine to decide.** Whether a quiz page may still submit after the same learner signs in again is for security and the architect to rule under QZ2's brief (plan line 756, "security's to confirm or change"). Both variants are below, so the implementer has text whichever way the ruling goes.
+**Which variant applies is not mine to decide.** Whether a quiz page may still submit after the same learner signs in again is for security and the architect to rule under QZ2's brief (plan line 756, "security's to confirm or change"). Both variants are below, so the implementer has text whichever way the ruling goes. Security ruled on 2026-12-13 (plan section 7.3): variant A is for a session that simply expired, variant B is for a sign-out on the device, and a third state, another account signed in on the device, gets variant C below.
 
 #### Variant A: the page may submit after the same learner signs in again
 
 Shown under Submit answers when a submit is refused because the session is gone, and the page has not stopped.
 
-- en: ✗ You are signed out, so your answers were not sent. They are still on this page: keep this tab open. [Sign in in a new tab], then come back here and press Submit answers.
-- ru: ✗ Вы вышли из аккаунта, поэтому ответы не отправлены. Они остались на этой странице: не закрывайте эту вкладку. [Войдите в новой вкладке], затем вернитесь сюда и нажмите «Отправить ответы».
-- uz (draft): ✗ Siz akkauntdan chiqqansiz, shuning uchun javoblar yuborilmadi. Ular shu sahifada qoldi: bu oynani yopmang. [Yangi oynada kiring], so‘ng shu yerga qaytib, «Javoblarni yuborish»ni bosing.
+- en: ✗ You are signed out, so your answers were not accepted. They are still on this page: keep this tab open. [Sign in in a new tab], then come back here and press Submit answers.
+- ru: ✗ Вы вышли из аккаунта, поэтому ответы не приняты. Они остались на этой странице: не закрывайте эту вкладку. [Войдите в новой вкладке], затем вернитесь сюда и нажмите «Отправить ответы».
+- uz (draft): ✗ Siz akkauntdan chiqqansiz, shuning uchun javoblar qabul qilinmadi. Ular shu sahifada qoldi: bu oynani yopmang. [Yangi oynada kiring], so‘ng shu yerga qaytib, «Javoblarni yuborish»ni bosing.
 
 **For the implementer:**
 
@@ -178,26 +183,205 @@ Shown under Submit answers when a submit is refused because the session is gone,
 
 **Why:**
 
-- It says what happened (not sent) and what is safe (the answers on this page).
+- It says what happened and what is safe. The answers were not accepted: the Submit answered 401 carried them, and the server stored and graded nothing. The answers are still on this page. "Not accepted" is the word variants B and C use, so all three messages describe a refused Submit the same way.
 - It gives a way to sign in that does not leave the page.
 
 #### Variant B: the page has stopped
 
+This is the QZ2c form: the sign-out has just cleared a device copy.
+
 Shown at once when the page stops after a sign-out, as the lesson's stopped line is (L3b-2a), not only when Submit is pressed. It goes in the quiz's message place under Submit answers. Whether Submit stays enabled on a stopped page is the architect's.
 
-- en: ✗ This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again.
-- ru: ✗ Эта страница остановлена, потому что вы вышли из аккаунта. Ответы не отправлены, поэтому попытка не засчитана. На этом устройстве они больше не хранятся, и после перезагрузки исчезнут со страницы: запишите нужные ответы, затем перезагрузите страницу и войдите снова.
-- uz (draft): ✗ Bu sahifa to‘xtatildi, chunki siz akkauntdan chiqdingiz. Javoblar yuborilmadi, shuning uchun urinish hisoblanmadi. Ular endi shu qurilmada saqlanmaydi va sahifa qayta yuklanganda yo‘qoladi: keraklilarini yozib oling, so‘ng sahifani qayta yuklang va qayta kiring.
+- en: ✗ This page has stopped because you signed out, and it will not send your answers, even if you sign in again. Answers not yet accepted were not recorded and do not count as an attempt. They are no longer kept on this device and will be gone once you reload or leave this page: note any you want to keep, then reload the page and sign in again.
+- ru: ✗ Эта страница остановлена, потому что вы вышли из аккаунта, и она не отправит ваши ответы, даже если вы войдёте снова. Ответы, которые ещё не были приняты, не записаны и не засчитываются как попытка. На этом устройстве они больше не хранятся и исчезнут, когда вы перезагрузите страницу или уйдёте с неё: запишите нужные ответы, затем перезагрузите страницу и войдите снова.
+- uz (draft): ✗ Bu sahifa to‘xtatildi, chunki siz akkauntdan chiqdingiz: qayta kirsangiz ham, u javoblaringizni yubormaydi. Hali qabul qilinmagan javoblar qayd etilmadi va urinish sifatida hisoblanmaydi. Ular endi shu qurilmada saqlanmaydi va sahifani qayta yuklaganingizda yoki undan chiqib ketganingizda yo‘qoladi: keraklilarini yozib oling, so‘ng sahifani qayta yuklang va qayta kiring.
 
 **Why:**
 
-- It says what happened (the page stopped), what is lost (the device copy) and what is not (no attempt was used; the answers still show).
+- It says what happened (the page stopped, and will not send even after signing in again). It says what is lost: the device copy, and the on-page copy once the page is reloaded or left. And it says what is not lost: answers not yet accepted used no attempt.
+- "Answers not yet accepted were not recorded and do not count as an attempt" stays true when an earlier Submit from this page was stored. Its result card stays on screen, and the sentence does not speak of it. It is also true after a Submit answered 401, which carried the answers but stored nothing.
 - It says what to do next, as `lesson.stopped` does for code (en line 162).
-- "Did not count as an attempt" holds because answers are sent only when the learner presses Submit (plan line 756), and a stopped page sends nothing.
+- It now carries "even if you sign in again", as the QZ2b form does, because both forms stop the same way.
+
+#### Variant B, QZ2b form (a proposal, not approved by the owner)
+
+For QZ2b, which has no device copy. The existing variant B above is the QZ2c form. A page stopped after a sign-out; no answers are kept on the device.
+
+- en: ✗ This page has stopped because you signed out, and it will not send your answers, even if you sign in again. Answers not yet accepted were not recorded and do not count as an attempt. They stay on this page until you reload or leave it: note any you want to keep, then reload the page and sign in again.
+- ru: ✗ Эта страница остановлена, потому что вы вышли из аккаунта, и она не отправит ваши ответы, даже если вы войдёте снова. Ответы, которые ещё не были приняты, не записаны и не засчитываются как попытка. Они видны на этой странице, пока вы её не перезагрузите или не уйдёте с неё: запишите нужные ответы, затем перезагрузите страницу и войдите снова.
+- uz (draft): ✗ Bu sahifa to‘xtatildi, chunki siz akkauntdan chiqdingiz: qayta kirsangiz ham, u javoblaringizni yubormaydi. Hali qabul qilinmagan javoblar qayd etilmadi va urinish sifatida hisoblanmaydi. Ular sahifani qayta yuklaguningizcha yoki undan chiqib ketguningizcha shu yerda ko‘rinib turadi: keraklilarini yozib oling, so‘ng sahifani qayta yuklang va qayta kiring.
+
+**Why:**
+
+- It makes no claim about the device. "They stay on this page until you reload or leave it" is true on QZ2b, where the page is the only copy. It is also true on QZ2c, where the sign-out has already cleared the device copy. So this form could replace the QZ2c form as well, if a single key is wanted.
+- "It will not send your answers, even if you sign in again" says what the page will not do. That way the learner does not sign in elsewhere and come back expecting Submit to work, as they may after variant A.
+- "Answers not yet accepted were not recorded and do not count as an attempt" is true whether or not an earlier Submit was stored (its result card stays) and after a Submit answered 401 (sent, not stored).
+- It says what is safe, for how long, and the way on: note the answers, reload, sign in again. This matches `lesson.stopped` for code.
+- uz keeps "akkauntdan chiqdingiz", as in the other quiz drafts. The native reviewer's choice between "akkaunt" and "hisob" (section 3a) applies here too.
+
+**Variant A and variant C:** no change needed on a page with no device copy; every claim in them is about the open page.
+
+**Open, the designer's remark (undecided):** the QZ2b form could replace the QZ2c form as well, if a single key is wanted.
+
+**The designer recommends one key, the QZ2b form, for both QZ2b and QZ2c (a proposal for the owner, not decided; until decided, the plan keeps both forms).** Its text claims only what holds on every stopped page: it will not send, answers not yet accepted were not recorded, and they stay on this page until reloaded or left. That is true whether a device copy existed, was cleared, or was never written (storage off, or a course already passed). Two keys would need a rule tracking whether a copy was ever written, and the only thing the second key adds is a device clause the learner cannot act on.
+
+#### Variant C: another account is signed in on this device (a proposal, not yet approved by the owner)
+
+From security's ruling: the page confirms its user and finds that another account is signed in on this device. The page stops, Submit answers is disabled, and this one line says why. It is shown at once, in the quiz's message place under Submit answers, as variant B is.
+
+- en: ✗ This page has stopped because a different account is signed in on this device. Answers from this page not yet accepted were not recorded and do not count as an attempt. To take this quiz, sign out of that account, sign in with your own, then open this quiz again.
+- ru: ✗ Эта страница остановлена: на этом устройстве выполнен вход в другой аккаунт. Ответы с этой страницы, которые ещё не были приняты, не записаны и не засчитываются как попытка. Чтобы пройти тест, выйдите из того аккаунта, войдите в свой и снова откройте этот тест.
+- uz (draft): ✗ Bu sahifa to‘xtatildi: shu qurilmada boshqa akkauntga kirilgan. Bu sahifadagi hali qabul qilinmagan javoblar qayd etilmadi va urinish sifatida hisoblanmaydi. Testni topshirish uchun o‘sha akkauntdan chiqing, o‘z akkauntingizga kiring va bu testni qaytadan oching.
+
+**Why:**
+
+- It names no account and gives no hint of whose it is. It says only "a different account" and "that account", as `refusal.other_user` (en line 266) does for lessons.
+- "Answers from this page not yet accepted were not recorded and do not count as an attempt" is true in every case: when nothing was sent, after a refused Submit (sent, nothing stored), and when an earlier Submit was stored. In that last case the result card stays on screen and the sentence does not speak of it.
+- It tells the learner what to do, step by step: sign out of the other account, sign in as themselves, then open the quiz again. Under security's ruling a stopped page never sends, even after the right learner signs in, so a fresh page is the only way on.
+- It says nothing about whether the answers were kept, or what the reopened quiz will show. It promises only what holds in every case.
+- "Test" in ru and uz follows `course.quiz` (ru "Тест", uz "Test", line 67).
 
 **Button names:** the button is "Submit answers" in the prototype (line 1524). The ru and uz button names above are my drafts; the quiz keys do not exist yet. They must match whatever the quiz page's button key says.
 
 ---
+
+#### A Submit in flight when the page stops (a proposal, not approved by the owner)
+
+Each full message is the variant's opening sentence, then the outcome line, then a last sentence that fits that outcome. A refusal shows the normal stop line (and, by security's C4, `failed`, a network error after sending and any unrecognised answer show the (c) lines). The designer used the QZ2b wording of variant B, following the one-key recommendation.
+
+##### Opening sentences
+
+Variant B, in these three states (the designer changes "it will not send your answers" to "it will not send anything more", because beside (b) the former reads as a contradiction; the designer notes this wording could replace B's opening everywhere, which would keep one key: undecided):
+
+- en: This page has stopped because you signed out, and it will not send anything more, even if you sign in again.
+- ru: Эта страница остановлена, потому что вы вышли из аккаунта, и больше ничего не отправит, даже если вы войдёте снова.
+- uz (draft): Bu sahifa to‘xtatildi, chunki siz akkauntdan chiqdingiz: qayta kirsangiz ham, u boshqa hech narsa yubormaydi.
+
+Variant C, unchanged:
+
+- en: This page has stopped because a different account is signed in on this device.
+- ru: Эта страница остановлена: на этом устройстве выполнен вход в другой аккаунт.
+- uz (draft): Bu sahifa to‘xtatildi: shu qurilmada boshqa akkauntga kirilgan.
+
+##### (a) While the Submit has no answer yet (no last sentence; replaced within 10 seconds by (b), (c) or the refusal stop line)
+
+- en: Checking whether your answers were accepted: this takes a few seconds.
+- ru: Проверяем, были ли приняты ваши ответы: это займёт несколько секунд.
+- uz (draft): Javoblaringiz qabul qilinganini tekshiryapmiz: bu bir necha soniya oladi.
+
+##### (b) The Submit was answered 200 and stored
+
+Middle line, with no order in time (the server can store the attempt after the page has already stopped):
+
+- en: Your answers were accepted, and they count as an attempt.
+- ru: Ваши ответы приняты и засчитаны как попытка.
+- uz (draft): Javoblaringiz qabul qilindi va urinish sifatida hisoblanadi.
+
+Last sentence under B:
+
+- en: Sign in again and open this quiz to see your result.
+- ru: Войдите снова и откройте этот тест, чтобы увидеть результат.
+- uz (draft): Natijani ko‘rish uchun qayta kiring va bu testni oching.
+
+Last sentence under C:
+
+- en: To see your result, sign out of that account, sign in with your own, then open this quiz again.
+- ru: Чтобы увидеть результат, выйдите из того аккаунта, войдите в свой и снова откройте этот тест.
+- uz (draft): Natijani ko‘rish uchun o‘sha akkauntdan chiqing, o‘z akkauntingizga kiring va bu testni qaytadan oching.
+
+##### (c) The page could not find out (no answer within 10 seconds, `failed`, a network error after sending, an unrecognised answer)
+
+Middle line, true in all four cases:
+
+- en: This page could not find out whether your answers were accepted.
+- ru: Странице не удалось узнать, приняты ли ваши ответы.
+- uz (draft): Sahifa javoblaringiz qabul qilinganini aniqlay olmadi.
+
+Last sentence under B (keeps "note your answers", because they may not have been accepted):
+
+- en: They stay on this page until you reload or leave it: note any you want to keep, then sign in again and open this quiz to check.
+- ru: Они видны на этой странице, пока вы её не перезагрузите или не уйдёте с неё: запишите нужные ответы, затем войдите снова и откройте этот тест, чтобы проверить.
+- uz (draft): Ular sahifani qayta yuklaguningizcha yoki undan chiqib ketguningizcha shu yerda ko‘rinib turadi: keraklilarini yozib oling, so‘ng qayta kiring va tekshirish uchun bu testni oching.
+
+Last sentence under C:
+
+- en: To check, sign out of that account, sign in with your own, then open this quiz again.
+- ru: Чтобы проверить, выйдите из того аккаунта, войдите в свой и снова откройте этот тест.
+- uz (draft): Tekshirish uchun o‘sha akkauntdan chiqing, o‘z akkauntingizga kiring va bu testni qaytadan oching.
+
+##### Screen reader
+
+- The stop message sits in one container that is on the page from load and empty until needed: `aria-live="polite"` with `aria-atomic="true"`. It is not `role="alert"`.
+- Its text changes at most twice: once to the (a) message when the page stops, then once to (b), (c) or the refusal stop line. Each change replaces the whole message, so it is read once and never repeated.
+- The (a) text is static: no animated dots, no countdown, no "still checking" re-insert. A visual spinner, if there is one, is `aria-hidden`.
+- If the stopped line moves focus to itself, do one or the other, not both: focus once on the first change and keep the region polite, but do not move focus again on the second change.
+
+##### Why
+
+- Each full message says what happened, what became of the answers, and the one thing to do.
+- "Accepted" is used throughout, as in A, B and C.
+- (b) says the answers count as an attempt only when the server answered that it stored one. It claims no order in time, because the server can store the attempt after the page has already stopped. "Will not send anything more" is about the page from now on, so the two do not conflict. It is never shown beside the "do not count as an attempt" sentence.
+- "Will not send anything more" keeps B's promise.
+- (b) sends the learner to the quiz for the result, because a stopped page draws no result card (the architect's ruling).
+- (c) says only that the page could not find out. It is true for no answer within 10 seconds, a server error, a network error after sending, and an answer the page does not recognise. In each case the answers may have been stored, so it keeps "note your answers" under B and sends the learner to check.
+- C still names no account: "that account" and "your own" only.
+- (a) has no instruction, because the only thing to do is wait, and the line says how long.
+
+### 3c. The last attempt, on load (the designer's proposal, 2026-12-13; not approved by the owner)
+
+The architect's ruling of 2026-12-13 (plan section 7.3, fifth set) says what the line holds. The designer checked this wording against the approved quiz prototype (`docs/business/design/prototype-quiz.html`: state A's head, state F's result, state I's done course). It replaces the architect's working text.
+
+#### The line
+
+After a fail:
+
+- en: Your last attempt: {score} of {total} right. {needed, plural, one {# is} other {# are}} needed to pass.
+- ru: Последняя попытка: правильных ответов — {score} из {total}. Чтобы сдать тест, нужно {needed}.
+- uz (draft): Oxirgi urinish: {total} ta savoldan {score} tasi to‘g‘ri. Testdan o‘tish uchun {needed} ta kerak.
+
+After a pass:
+
+- en: Your last attempt: {score} of {total} right. Passed.
+- ru: Последняя попытка: правильных ответов — {score} из {total}. Тест сдан.
+- uz (draft): Oxirgi urinish: {total} ta savoldan {score} tasi to‘g‘ri. Testdan o‘tildi.
+
+Agreement for any score from 0 to 10:
+
+- en: "{score} of {total} right" reads correctly for 0, 1 and 10. Only "{needed} is/are" needs a plural, and the ICU plural covers a pass mark of 1. It is 7 today.
+- ru: the sentence is built so that no word depends on the number. "правильных ответов — 5 из 10" puts the noun before the numbers; "из {total}" is the genitive with digits; "нужно {needed}" has no noun. So no plural forms are needed.
+- uz: Uzbek nouns do not change after numerals. "{total} ta savoldan {score} tasi" follows the built `lesson.done` pattern ("{total} ta darsdan {done} tasi"). The native reviewer should confirm "0 tasi" and "Testdan o‘tildi".
+- Word choice: "right" and "are needed" match the prototype's result card ("5 of 10 right", "7 are needed", state F).
+
+#### Where it sits
+
+The last line of the page head, directly above the first question: after the lead, and after the English-fallback notice when there is one. On a course already done (state I) the head reads: course eyebrow; "Quiz"; "✓ Done" chip; "You have passed this quiz, so Course 1 is done. You can take it again for practice; a new result does not change that."; "Go to Course N"; the fallback notice, when there is one; the lead; this line.
+
+Why this order: after a failed retake of a passed quiz, the learner first reads that the course is done and that a new result does not change it, and only then the failed attempt's line, so the two read as cause and consequence, not as a contradiction. The line also sits next to the prefilled answers it concerns (Q1 (a)).
+
+#### Look and screen reader
+
+- A plain `<p>` in `--foreground`, at body size and regular weight.
+- No colour of its own: no `--success` or `--danger`, no ✓ or ✗, no chip and no box (neutral, per the owner's Q5 (a)). "Passed" and "needed to pass" are words, so nothing rests on colour.
+- No `role="status"`, no `aria-live`, no focus and no heading. It is read in document order, between the lead and Question 1, and is not announced on load.
+- Server-rendered with the page, so it never appears or changes after load.
+
+#### Why
+
+- It shows exactly what the architect ruled: score, total, and whether the attempt passed or how many were needed; no per-question marks, no explanations, no date.
+- It counts right answers in the learner's own terms ("5 of 10 right"), not points, as SPEC 13 requires.
+- It is where the stopped-page message (b) sends the learner ("open this quiz to see your result").
+- Its placement and the state I sentence before it keep "Done" and a failed practice retake from contradicting each other.
+
+#### Crowding at 320 px (not measured by the designer)
+
+- Done course after a failed retake: before Question 1 the head holds the eyebrow, title, chip, a three-line done paragraph, a 44 px button, a possible fallback notice, the lead (about six lines at 320 px in English, more in ru and uz) and this line (two lines). On a 320 × 568 screen Question 1 is likely pushed below the first screen. The bulk is the lead plus the done paragraph, which partly repeat each other. If the owner wants Question 1 visible, dropping the lead's "and passing marks this course done" on a done course would win back about one line; that changes an approved string, so it is for the owner.
+- Ordinary fail: the line adds two lines under a six-line lead; the designer expects Question 1's legend still starts on the first screen at 320 px, not measured.
+
+#### A known limit in the stopped-page message (c)
+
+(c) sends the learner here "to check" whether their answers were accepted. With no date, a learner with an earlier stored attempt cannot tell whether the line shows the attempt in question or the earlier one. The architect ruled out a date (hydration; clocks) and accepted this limit on 2026-12-13, and qa agreed it is acceptable (the prefilled answers and the attempt limit are other signs). The designer's alternatives ("today", a relative time, or asking the learner to compare scores) are not adopted. Recorded as a known limit.
+
+This line is not in the quiz prototype the owner approved on 2026-12-12. It is an addition to an approved screen: the owner sees it with QZ2b-1's screenshots before that part merges.
 
 ## 4. Practice page (X1)
 
@@ -243,7 +427,7 @@ Shown at once when the page stops after a sign-out, as the lesson's stopped line
 
 ### 4c. Ctrl+Right on the last task, Ctrl+Left on the first
 
-The owner's practice 4 is "as between lessons". On lessons, Ctrl+Left does what Previous does, which is nothing on lesson 1 (plan line 226, section 4.3).
+The owner's answer to practice 4 was "4 yes" (decision 0027, line 44). The words "as between lessons" are the plan's, not the owner's: decision 0027's table (line 80) and plan line 747 put the agreed option as Ctrl+Right and Ctrl+Left moving between tasks "as between lessons". On lessons, Ctrl+Left does what Previous does, which is nothing on lesson 1 (plan line 226, section 4.3).
 
 - **Last task:** Ctrl+Right does what the filled "Back to course" does: it goes back to the course (`prototype-practice.html` lines 1227 to 1229). The key hint already reads "Ctrl + → back to the course" (line 1226).
 - **First task:** Ctrl+Left does nothing, as on lesson 1. The "← Course" control (lines 1182 to 1186) stays the way back by click or Tab.
@@ -399,8 +583,17 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
 - Whether Geist Mono as loaded has a true italic.
 - Whether anything turns `.dark` on today.
 - What the project route will count as a character, and whether the practice code route saves code. Neither route is built at fbaa0ea, as far as I read.
-- How quiz answers join the clearing. Plan line 756 says the `cc:` prefix is what sign-out and the sign-in page clear, but that is the architect's brief, which awaits security. Whether a quiz page may submit after the same learner signs in again (3b's two variants) is part of the same ruling.
+- How quiz answers join the clearing. Plan line 756 says the `cc:` prefix is what sign-out and the sign-in page clear, but that is the architect's brief, which awaits security. Whether a quiz page may submit after the same learner signs in again (3b's variants A and B) is part of the same ruling. Security has since ruled (2026-12-13, plan section 7.3); I have not checked this note's other sentences against that ruling beyond 3b.
 - The quiz, practice and Run key names in ru and uz. The new keys do not exist yet; the names above are suggestions.
+- QZ2b's plan item and code.
+- That "accepted" matches the server exactly (an answered Submit that was stored, and nothing else).
+- How the stopped line and a stored attempt's result card look together on screen.
+- The QZ2c form of variant B says "no longer kept on this device". Where storage is off on QZ2c and nothing was ever kept, "no longer" is loose. The QZ2b form is true in every case, a further reason for one key (still undecided).
+- The uz verbs in the three stop messages.
+- The last attempt's line (3c), the designer's could-not-check items: any rendered measurement at 320 px, in any language (Question 1 may be pushed below the first screen on a done course after a failed retake; the lead and the done paragraph partly repeat each other, and dropping "and passing marks this course done" on a done course would win back about one line, which changes an approved string and is for the owner); that the server can supply score, total and pass mark for the newest attempt (the quiz page is not built); the ru and uz are drafts, the uz needs native review ("0 tasi" and "Testdan o‘tildi").
+- Known limit: the stopped-page message (c) sends the learner to this line "to check"; with no date, a learner with an earlier stored attempt cannot tell whether it shows the attempt in question or the earlier one. The architect accepted this on 2026-12-13 and qa agreed; the designer's alternatives are not adopted.
+- That a 401 Submit stores and grades nothing; that a passed course writes no device copy (both rest on the rulings); the ru and uz are drafts, the uz needs native review.
+- Not checked in the in-flight lines: That opening the quiz after signing in shows a stored attempt's result (the quiz page is not built; rests on the architect's ruling and Q1 (a)); that a Submit in flight when another account signs in is stored under this learner and never the other account (security's ruling, not seen in code); whether the lesson's stopped line actually moves focus (only a `ref` was seen in `lesson-workspace.tsx`); the ru and uz are drafts, the uz needs native review.
 
 ---
 
@@ -412,9 +605,15 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
    - The Learner and Coached sentences stay as drawn, each with "Not available yet."
 2. **Quiz page.**
    - The lead ends "There is no time limit. Your answers are kept on this device until you submit them or sign out." In a browser that cannot keep them, it ends "…Your answers are kept only while this page is open."
-   - The signed-out message depends on a ruling by security and the architect: may a quiz page still send its answers after the same learner signs in again?
-     - If yes: "You are signed out, so your answers were not sent. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
-     - If no, the page stops, and says: "This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again."
+   - The signed-out message depended on a ruling by security: may a quiz page still send its answers after the same learner signs in again? Security ruled on 2026-12-13 (plan section 7.3) that both cases exist, so all three messages below would be built.
+     - When the session simply expired: "You are signed out, so your answers were not accepted. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
+     - After a sign-out on the device, the page stops and says: "This page has stopped because you signed out, and it will not send your answers, even if you sign in again. Answers not yet accepted were not recorded and do not count as an attempt. They are no longer kept on this device and will be gone once you reload or leave this page: note any you want to keep, then reload the page and sign in again."
+     - On the first version of the quiz page, which keeps nothing on the device, the lead ends "There is no time limit. Your answers are kept only while this page is open." A page stopped by a sign-out says: "This page has stopped because you signed out, and it will not send your answers, even if you sign in again. Answers not yet accepted were not recorded and do not count as an attempt. They stay on this page until you reload or leave it: note any you want to keep, then reload the page and sign in again."
+     - When another account is signed in on the device, the page stops and says: "This page has stopped because a different account is signed in on this device. Answers from this page not yet accepted were not recorded and do not count as an attempt. To take this quiz, sign out of that account, sign in with your own, then open this quiz again."
+     - On a quiz the learner has already passed, the lead always ends "…kept only while this page is open." (the architect's ruling A1), so practice-retake answers are not kept on the device.
+     - If the learner had just pressed Submit when the page stopped, the page first says "Checking whether your answers were accepted: this takes a few seconds." It then says one of these: "Your answers were accepted, and they count as an attempt.", followed by how to sign in and see the result; or "This page could not find out whether your answers were accepted.", followed by how to sign in and check.
+     - After a sign-out, the opening sentence in these states reads "…and it will not send anything more, even if you sign in again."
+     - The last attempt, on load (the designer's wording; an addition to the approved quiz screen): when the learner has a stored attempt, the quiz page shows one neutral line above the questions: "Your last attempt: 5 of 10 right. 7 are needed to pass." after a fail, or "Your last attempt: 8 of 10 right. Passed." after a pass.
 3. **Editor colours.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
    - Everything else stays near-black: numbers, names, decorators.
