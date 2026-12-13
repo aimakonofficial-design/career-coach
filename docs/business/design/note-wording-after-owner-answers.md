@@ -271,11 +271,11 @@ Variant C, unchanged:
 
 ##### (b) The Submit was answered 200 and stored
 
-Middle line:
+Middle line, with no order in time (the server can store the attempt after the page has already stopped):
 
-- en: Your answers were accepted before the page stopped, and they count as an attempt.
-- ru: Ваши ответы были приняты до остановки страницы и засчитаны как попытка.
-- uz (draft): Javoblaringiz sahifa to‘xtashidan oldin qabul qilindi va urinish sifatida hisoblanadi.
+- en: Your answers were accepted, and they count as an attempt.
+- ru: Ваши ответы приняты и засчитаны как попытка.
+- uz (draft): Javoblaringiz qabul qilindi va urinish sifatida hisoblanadi.
 
 Last sentence under B:
 
@@ -289,13 +289,13 @@ Last sentence under C:
 - ru: Чтобы увидеть результат, выйдите из того аккаунта, войдите в свой и снова откройте этот тест.
 - uz (draft): Natijani ko‘rish uchun o‘sha akkauntdan chiqing, o‘z akkauntingizga kiring va bu testni qaytadan oching.
 
-##### (c) No answer within 10 seconds
+##### (c) The page could not find out (no answer within 10 seconds, `failed`, a network error after sending, an unrecognised answer)
 
-Middle line:
+Middle line, true in all four cases:
 
-- en: No answer arrived in time, so this page cannot tell whether your answers were accepted.
-- ru: Ответ не пришёл вовремя, поэтому страница не может определить, приняты ли ваши ответы.
-- uz (draft): Javob o‘z vaqtida kelmadi, shuning uchun sahifa javoblaringiz qabul qilinganini aniqlay olmaydi.
+- en: This page could not find out whether your answers were accepted.
+- ru: Странице не удалось узнать, приняты ли ваши ответы.
+- uz (draft): Sahifa javoblaringiz qabul qilinganini aniqlay olmadi.
 
 Last sentence under B (keeps "note your answers", because they may not have been accepted):
 
@@ -319,12 +319,24 @@ Last sentence under C:
 ##### Why
 
 - Each full message says what happened, what became of the answers, and the one thing to do.
-- "Accepted" is used throughout, as in A, B and C. (b) says the answers count as an attempt only when one was stored, so it is never shown beside the "do not count as an attempt" sentence.
-- "Will not send anything more" keeps B's promise without contradicting (b).
+- "Accepted" is used throughout, as in A, B and C.
+- (b) says the answers count as an attempt only when the server answered that it stored one. It claims no order in time, because the server can store the attempt after the page has already stopped. "Will not send anything more" is about the page from now on, so the two do not conflict. It is never shown beside the "do not count as an attempt" sentence.
+- "Will not send anything more" keeps B's promise.
 - (b) sends the learner to the quiz for the result, because a stopped page draws no result card (the architect's ruling).
-- (c) states only the uncertainty, and keeps "note your answers" under B in case nothing was stored.
+- (c) says only that the page could not find out. It is true for no answer within 10 seconds, a server error, a network error after sending, and an answer the page does not recognise. In each case the answers may have been stored, so it keeps "note your answers" under B and sends the learner to check.
 - C still names no account: "that account" and "your own" only.
 - (a) has no instruction, because the only thing to do is wait, and the line says how long.
+
+### 3c. The last attempt, on load (not yet worded by the designer; a proposal for the owner)
+
+The architect's ruling of 2026-12-13 (plan section 7.3, fifth set). When the learner has a stored attempt for the course, the quiz page shows one neutral line above the questions, from the newest attempt: its score and whether it passed. The working text is below; the designer words it in en, ru and uz.
+
+- After a fail: "Your last attempt: 5 of 10. 7 needed."
+- After a pass: "Your last attempt: 8 of 10. Passed."
+
+Nothing else of that attempt is shown on a fresh load: not which items were right or wrong, no accepted answer, no explanation, and no date. The line is neutral in colour, and "Done" stays the course's own state, so after a failed retake of a passed quiz the page shows both. The in-flight lines' "open this quiz to see your result" and "to check" lead to this line.
+
+This line is not in the quiz prototype the owner approved on 2026-12-12. It is an addition to an approved screen: the owner sees it with QZ2b's screenshots.
 
 ## 4. Practice page (X1)
 
@@ -533,6 +545,7 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
 - How the stopped line and a stored attempt's result card look together on screen.
 - The QZ2c form of variant B says "no longer kept on this device". Where storage is off on QZ2c and nothing was ever kept, "no longer" is loose. The QZ2b form is true in every case, a further reason for one key (still undecided).
 - The uz verbs in the three stop messages.
+- The wording of "The last attempt, on load" (3c): the architect's working text only, not yet worded by the designer, and not in the approved prototype.
 - That a 401 Submit stores and grades nothing; that a passed course writes no device copy (both rest on the rulings); the ru and uz are drafts, the uz needs native review.
 - Not checked in the in-flight lines: That opening the quiz after signing in shows a stored attempt's result (the quiz page is not built; rests on the architect's ruling and Q1 (a)); that a Submit in flight when another account signs in is stored under this learner and never the other account (security's ruling, not seen in code); whether the lesson's stopped line actually moves focus (only a `ref` was seen in `lesson-workspace.tsx`); the ru and uz are drafts, the uz needs native review.
 
@@ -552,8 +565,9 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
      - On the first version of the quiz page, which keeps nothing on the device, the lead ends "There is no time limit. Your answers are kept only while this page is open." A page stopped by a sign-out says: "This page has stopped because you signed out, and it will not send your answers, even if you sign in again. Answers not yet accepted were not recorded and do not count as an attempt. They stay on this page until you reload or leave it: note any you want to keep, then reload the page and sign in again."
      - When another account is signed in on the device, the page stops and says: "This page has stopped because a different account is signed in on this device. Answers from this page not yet accepted were not recorded and do not count as an attempt. To take this quiz, sign out of that account, sign in with your own, then open this quiz again."
      - On a quiz the learner has already passed, the lead always ends "…kept only while this page is open." (the architect's ruling A1), so practice-retake answers are not kept on the device.
-     - If the learner had just pressed Submit when the page stopped, the page first says "Checking whether your answers were accepted: this takes a few seconds." It then says one of these: "Your answers were accepted before the page stopped, and they count as an attempt.", followed by how to sign in and see the result; or "No answer arrived in time, so this page cannot tell whether your answers were accepted.", followed by how to sign in and check.
+     - If the learner had just pressed Submit when the page stopped, the page first says "Checking whether your answers were accepted: this takes a few seconds." It then says one of these: "Your answers were accepted, and they count as an attempt.", followed by how to sign in and see the result; or "This page could not find out whether your answers were accepted.", followed by how to sign in and check.
      - After a sign-out, the opening sentence in these states reads "…and it will not send anything more, even if you sign in again."
+     - The last attempt, on load (the architect's working text, not yet worded by the designer): above the questions, one neutral line such as "Your last attempt: 5 of 10. 7 needed." or "Your last attempt: 8 of 10. Passed." It is an addition to the approved quiz screen.
 3. **Editor colours.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
    - Everything else stays near-black: numbers, names, decorators.
