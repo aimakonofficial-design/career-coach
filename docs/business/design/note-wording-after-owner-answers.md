@@ -8,9 +8,13 @@ Items 1, 3 and 5 are for the owner to approve. They are listed in plain language
 
 - Decision 0027: in full.
 - `docs/plans/phase-2.md`:
+  - line 226 (section 4.3, the keys: "Ctrl+Left what Previous does (nothing on lesson 1)");
   - line 232 (L2c);
   - lines 300 to 321 (the per-user draft rules and the sign-in page's clearing);
-  - section 7.0 (lines 673 to 692);
+  - section 7.0 (lines 673 to 709; the top bar at line 696);
+  - section 7.2's practice paragraph (line 747);
+  - section 7.3's brief for answers on the device (line 756) and its working text (line 762);
+  - section 7.4 (line 770) and the answered question at line 1142 (P1);
   - rows TB1 (line 1231), J1 (1234), QZ2 (1235), X1 (1236) and V2 (1237).
 - My two notes:
   - `note-new-screens-project-quiz.md`;
@@ -21,7 +25,7 @@ Items 1, 3 and 5 are for the owner to approve. They are listed in plain language
   - `prototype-practice.html`: lines 885 to 898, 1084 to 1090 and 1176 to 1247;
   - `prototype-review.html`: lines 626 to 644 and 908 to 944.
 - `tokens.md`, in full.
-- `messages/en.json`, `ru.json` and `uz.json`: `plans` (lines 13 to 16), `nav` (265 to 270), `course.continue` (72), `lesson.storageOff` (en 161), and `lesson.recheck`, `lesson.changed` and `lesson.starter` (167 to 179).
+- `messages/en.json`, `ru.json` and `uz.json`: `plans` (lines 13 to 16), `nav` (265 to 270), `course.continue` (72), `lesson.storageOff`, `lesson.stopped` and `lesson.signedOut` (161 to 163), and `lesson.recheck`, `lesson.changed` and `lesson.starter` (167 to 179).
 - `refusal.not_configured` (en line 263).
 - Source:
   - `src/components/lesson/code-editor.tsx` line 49: the editor is `bg-background`.
@@ -41,33 +45,43 @@ I did not read SPEC section 13 again for this note. I relied on the checklist as
 - **Where:** the project page's "Review" section, under its heading (`prototype-project.html` lines 696 to 700). The learner sees only their own plan's sentence.
 - **State:** a learner on the Free plan, in every state of the page.
 
-**What changes:** today's Free sentence is "On the Free plan, you check your project yourself against the rubric." followed by "Not available yet." (prototype lines 698 to 699). The owner's P1 condition removes the rubric. The Learner and Coached sentences, each with "Not available yet.", stand as drawn (lines 1562 to 1573).
+**What changes:** today's Free sentence is "On the Free plan, you check your project yourself against the rubric." followed by "Not available yet." (prototype lines 698 to 699).
 
-**Recommended:** one sentence, with no "Not available yet." after it.
+The owner's P1 (b) keeps "Not available yet." after each plan's sentence and drops the rubric promise from the Free sentence (plan line 1142). Section 7.4 (line 770) and row J1's check ("'Not available yet.' after each plan's sentence", line 1234) require the second line.
 
-|            | Text                                                 |
-| ---------- | ---------------------------------------------------- |
-| en         | On the Free plan, you check your project yourself.   |
-| ru         | На бесплатном тарифе вы проверяете свой проект сами. |
-| uz (draft) | Bepul tarifda loyihangizni o‘zingiz tekshirasiz.     |
+The Learner and Coached sentences, each with "Not available yet.", stand as drawn (lines 1562 to 1573).
 
-**Why:**
+### 1a. The version that conforms to P1 (b): J1 builds this one unless the owner approves 1b
 
-- Without the rubric, what is left is true today: the learner ticks each item themselves.
+The Free sentence promises the self-check the owner named in 0011 answer 14 ("Free sees a self-check"), without the rubric. "Not available yet." then has something to refer to: no self-check exists on the page.
+
+- Sentence:
+  - en: On the Free plan, your project gets a self-check.
+  - ru: На бесплатном тарифе для проекта есть самопроверка.
+  - uz (draft): Bepul tarifda loyihangiz uchun o‘z-o‘zini tekshirish bor.
+- The second line, the same for all three plans:
+  - en: Not available yet.
+  - ru: Пока недоступно.
+  - uz (draft): Hozircha mavjud emas.
+
+No message key holds "Not available yet." at fbaa0ea, so its ru and uz are new drafts too.
+
+### 1b. Recommended, a departure from P1 (b): one sentence and no second line
+
+- en: On the Free plan, your project is not reviewed: you check it yourself.
+- ru: На бесплатном тарифе проект никто не проверяет: вы проверяете его сами.
+- uz (draft): Bepul tarifda loyihangizni hech kim tekshirmaydi: uni o‘zingiz tekshirasiz.
+
+**Why I recommend it:**
+
+- It is true today and stays true until rubrics or a self-check tool exist. Each learner ticks the items themselves.
+- 1a sends a Free learner looking for a self-check the page does not have, which is the problem the owner's P1 was meant to stop with the rubric.
+- qa prefers this wording for the same reason. It replaces my first draft ("On the Free plan, you check your project yourself."), which said less plainly that no one else looks at the project.
 - "Not available yet." after a true sentence would say that something is missing when nothing is.
-- The ru and uz plan names follow `plans.free` (ru "Бесплатный", uz "Bepul", line 14).
 
-**This departs from P1 (b) as worded.** P1 (b) puts "Not available yet." after every plan's sentence. Dropping it for Free is my reading of the owner's condition, not the owner's words.
+**It changes the owner's answer P1 (b),** which puts "Not available yet." after every plan's sentence. It is for the owner to approve. Until they do, J1 builds 1a.
 
-**One alternative,** if the owner wants the Free learner told plainly that nobody else looks at the project:
-
-|            | Text                                                                        |
-| ---------- | --------------------------------------------------------------------------- |
-| en         | On the Free plan, your project is not reviewed: you check it yourself.      |
-| ru         | На бесплатном тарифе проект никто не проверяет: вы проверяете его сами.     |
-| uz (draft) | Bepul tarifda loyihangizni hech kim tekshirmaydi: uni o‘zingiz tekshirasiz. |
-
-It is also without "Not available yet.", and it makes no promise about rubrics.
+The ru and uz plan names in both versions follow `plans.free` (ru "Бесплатный", uz "Bepul", line 14).
 
 ---
 
@@ -79,15 +93,16 @@ It is also without "Not available yet.", and it makes no promise about rubrics.
 - **Accessibility:** same `aria-invalid="true"` on the input, the same `aria-describedby` to the message, and the same ✗ prefix.
 - **State:** "Save link" was pressed with a link longer than the limit. The working limit is 500 characters; it is the main session's number, not the owner's (decision 0027, line 142).
 
-|            | Text                                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| en         | ✗ This link is too long: the limit is {max, number} characters. Paste a shorter link to the same work.            |
-| ru         | ✗ Ссылка слишком длинная: можно не больше {max, number} символов. Вставьте более короткую ссылку на ту же работу. |
-| uz (draft) | ✗ Havola juda uzun: ko‘pi bilan {max, number} ta belgi. Shu ishga qisqaroq havola qo‘ying.                        |
+The message:
+
+- en: ✗ This link is too long: the limit is {max, number} characters. Paste a shorter link to the same work, for example from the site's own Share or Copy link button.
+- ru: ✗ Ссылка слишком длинная: можно не больше {max, number} символов. Вставьте более короткую ссылку на ту же работу, например из кнопки «Поделиться» или «Копировать ссылку» на самом сайте.
+- uz (draft): ✗ Havola juda uzun: ko‘pi bilan {max, number} ta belgi. Shu ishga qisqaroq havola qo‘ying, masalan, saytning o‘zidagi «Ulashish» yoki «Havolani nusxalash» tugmasidan.
 
 **Why:**
 
 - It names the limit and one action, as the existing message does.
+- The "for example" clause tells a learner where a shorter link comes from (qa's N1).
 - `{max}` comes from the same constant the server checks, so the owner can change the number without a wording change.
 
 **For the implementer:**
@@ -101,46 +116,84 @@ It is also without "Not available yet.", and it makes no promise about rubrics.
 
 Under Q6 (b), unsent answers are kept on this device, per user, under the lesson drafts' rules, and removed on submit.
 
-Under those rules, the sign-in page's clearing removes another user's drafts and the drafts left after a sign-out (plan lines 314 and 319). That means answers may not survive an explicit sign-out. With storage switched off, nothing is kept on the device, and the answers live only on the open page.
+The quiz brief says the `cc:` prefix "is what sign-out and the sign-in page clear" (plan line 756). So answers do not survive an explicit sign-out on this device. With storage switched off, nothing is kept on the device, and the answers live only on the open page.
 
 ### 3a. The lead (quiz page, under the title; all states with questions)
 
 The lead currently ends: "There is no time limit; your answers stay in this tab until you submit." (`prototype-quiz.html` lines 595 to 596, 1333 to 1334).
 
-The replacement keeps everything before "There is no time limit" and ends with one of two sentences:
+The replacement keeps everything before "There is no time limit" and ends with one of two variants.
 
-| Variant       | en                                                                                              | ru                                                                                                                       | uz (draft)                                                                                                       |
-| ------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| Storage works | There is no time limit. Your answers are kept on this device until you submit them or sign out. | Ограничения по времени нет. Ваши ответы хранятся на этом устройстве, пока вы их не отправите или не выйдете из аккаунта. | Vaqt cheklovi yo‘q. Javoblaringiz ularni yuborguningizcha yoki hisobdan chiqquningizcha shu qurilmada saqlanadi. |
-| Storage off   | There is no time limit. Your answers are kept only while this page is open.                     | Ограничения по времени нет. Ваши ответы сохраняются, только пока эта страница открыта.                                   | Vaqt cheklovi yo‘q. Javoblaringiz faqat shu sahifa ochiq turganda saqlanadi.                                     |
+**Storage works:**
+
+- en: There is no time limit. Your answers are kept on this device until you submit them or sign out.
+- ru: Ограничения по времени нет. Ваши ответы хранятся на этом устройстве, пока вы их не отправите или не выйдете из аккаунта.
+- uz (draft): Vaqt cheklovi yo‘q. Javoblaringiz ularni yuborguningizcha yoki akkauntdan chiqquningizcha shu qurilmada saqlanadi.
+
+**Storage off:**
+
+- en: There is no time limit. Your answers are kept only while this page is open.
+- ru: Ограничения по времени нет. Ваши ответы сохраняются, только пока эта страница открыта.
+- uz (draft): Vaqt cheklovi yo‘q. Javoblaringiz faqat shu sahifa ochiq turganda saqlanadi.
 
 **Why:**
 
 - Each variant says only what holds in its case.
-- "or sign out" is there because the clearing may remove the answers.
+- "or sign out" is there because the clearing removes the answers (plan line 756).
 - Answers removed for another user are not this learner's concern, so the lead does not mention them.
 
 **For the implementer:**
 
-- The server cannot know whether storage works, so it renders the first variant. The page swaps in the second after hydration if storage is refused.
+- The server cannot know whether storage works, so it renders the first variant.
+- The page swaps in the second **after hydration if storage is refused, and also on the first write that fails** (storage full, or refused later). After the swap it does not swap back.
 - That is one sentence in the same place, so at most one line of text changes, once.
 - If the architect prefers no swap, the lead can end at "There is no time limit.", and the storage-off sentence becomes its own line, as the lesson page's `lesson.storageOff` does (en line 161). That key speaks of code saved to the account, so the quiz would need its own key. That is the architect's call.
 
-### 3b. Submit pressed while signed out (under the Submit button; the session is gone)
+**uz word for "account":** the uz strings here use "akkaunt", as `lesson.storageOff` does ("akkauntingizga", uz line 161). `lesson.stopped` and `lesson.signedOut` (uz lines 162 to 163) say "hisobdan chiqdingiz" / "hisobdan chiqqansiz" for signing out. The native reviewer should pick one word for both pages.
+
+### 3b. The signed-out messages
 
 Today it reads: "✗ You are signed out. Sign in again, then press Submit. Your answers stay in this tab." (`prototype-quiz.html` lines 1526 to 1527).
 
-|            | Text                                                                                                                                   |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| en         | ✗ You are signed out. Sign in again, then press Submit answers on this page. Keep this page open: your answers are on it.              |
-| ru         | ✗ Вы вышли из аккаунта. Войдите снова, затем нажмите «Отправить ответы» на этой странице. Не закрывайте её: ваши ответы на ней.        |
-| uz (draft) | ✗ Siz hisobdan chiqqansiz. Qayta kiring, so‘ng shu sahifada «Javoblarni yuborish»ni bosing. Sahifani yopmang: javoblaringiz shu yerda. |
+My first replacement ("Sign in again, then press Submit answers on this page. Keep this page open: your answers are on it.") can be false, for two reasons:
+
+- after an explicit sign-out in this tab or another, the lesson rules that Q6 (b) adopts stop the page, and a stopped page sends nothing, even after the same learner signs in again (L3b-2a); a reload then finds nothing, because the device copy was cleared;
+- the bar's Sign in link in the same tab leaves the page, against "Keep this page open".
+
+**Which variant applies is not mine to decide.** Whether a quiz page may still submit after the same learner signs in again is for security and the architect to rule under QZ2's brief (plan line 756, "security's to confirm or change"). Both variants are below, so the implementer has text whichever way the ruling goes.
+
+#### Variant A: the page may submit after the same learner signs in again
+
+Shown under Submit answers when a submit is refused because the session is gone, and the page has not stopped.
+
+- en: ✗ You are signed out, so your answers were not sent. They are still on this page: keep this tab open. [Sign in in a new tab], then come back here and press Submit answers.
+- ru: ✗ Вы вышли из аккаунта, поэтому ответы не отправлены. Они остались на этой странице: не закрывайте эту вкладку. [Войдите в новой вкладке], затем вернитесь сюда и нажмите «Отправить ответы».
+- uz (draft): ✗ Siz akkauntdan chiqqansiz, shuning uchun javoblar yuborilmadi. Ular shu sahifada qoldi: bu oynani yopmang. [Yangi oynada kiring], so‘ng shu yerga qaytib, «Javoblarni yuborish»ni bosing.
+
+**For the implementer:**
+
+- The bracketed words are a link to the sign-in page that opens a new tab (`target="_blank"`, `rel="noopener"`). The words say "new tab", so nobody is surprised by it (WCAG 3.2.5, advisory).
+- A sign-in link from the email also opens a tab of its own. The learner comes back to this tab either way.
+- The line promises only the page. That holds with storage on or off, and after a clearing.
 
 **Why:**
 
-- If the session ended because of a sign-out, the sign-in page's clearing may already have removed the device copy. Saying "kept on this device" could then be false.
-- The answers on the open page are always there, with storage on or off. So the line promises only the page.
-- After a session that simply expired, the device copy also survives. That is what Q6 (b) is for, and the journey in row QZ2 tests it. The line does not need to say so.
+- It says what happened (not sent) and what is safe (the answers on this page).
+- It gives a way to sign in that does not leave the page.
+
+#### Variant B: the page has stopped
+
+Shown at once when the page stops after a sign-out, as the lesson's stopped line is (L3b-2a), not only when Submit is pressed. It goes in the quiz's message place under Submit answers. Whether Submit stays enabled on a stopped page is the architect's.
+
+- en: ✗ This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again.
+- ru: ✗ Эта страница остановлена, потому что вы вышли из аккаунта. Ответы не отправлены, поэтому попытка не засчитана. На этом устройстве они больше не хранятся, и после перезагрузки исчезнут со страницы: запишите нужные ответы, затем перезагрузите страницу и войдите снова.
+- uz (draft): ✗ Bu sahifa to‘xtatildi, chunki siz akkauntdan chiqdingiz. Javoblar yuborilmadi, shuning uchun urinish hisoblanmadi. Ular endi shu qurilmada saqlanmaydi va sahifa qayta yuklanganda yo‘qoladi: keraklilarini yozib oling, so‘ng sahifani qayta yuklang va qayta kiring.
+
+**Why:**
+
+- It says what happened (the page stopped), what is lost (the device copy) and what is not (no attempt was used; the answers still show).
+- It says what to do next, as `lesson.stopped` does for code (en line 162).
+- "Did not count as an attempt" holds because answers are sent only when the learner presses Submit (plan line 756), and a stopped page sends nothing.
 
 **Button names:** the button is "Submit answers" in the prototype (line 1524). The ru and uz button names above are my drafts; the quiz keys do not exist yet. They must match whatever the quiz page's button key says.
 
@@ -190,19 +243,22 @@ Today it reads: "✗ You are signed out. Sign in again, then press Submit. Your 
 
 ### 4c. Ctrl+Right on the last task, Ctrl+Left on the first
 
-**Rule: each key does exactly what the visible control on its side does.**
+The owner's practice 4 is "as between lessons". On lessons, Ctrl+Left does what Previous does, which is nothing on lesson 1 (plan line 226, section 4.3).
 
-- **Last task:** Ctrl+Right goes back to the course. The control on the right is "Back to course" (`prototype-practice.html` lines 1227 to 1229), and the key hint already reads "Ctrl + → back to the course" (line 1226).
-- **First task:** Ctrl+Left also goes back to the course. The control on the left is "← Course", labelled "Back to the course: …" (lines 1182 to 1186).
-- **No new key hint for Ctrl+Left:** the prototype shows only the Ctrl+→ hint.
+- **Last task:** Ctrl+Right does what the filled "Back to course" does: it goes back to the course (`prototype-practice.html` lines 1227 to 1229). The key hint already reads "Ctrl + → back to the course" (line 1226).
+- **First task:** Ctrl+Left does nothing, as on lesson 1. The "← Course" control (lines 1182 to 1186) stays the way back by click or Tab.
+- **No key hint for Ctrl+Left:** the prototype shows only the Ctrl+→ hint.
 
-**Why:** a key that does what the button beside it does never surprises anyone, and neither key is ever a dead end.
+**Why:**
+
+- Both follow the lesson rule, so the keys behave the same on both pages.
+- Ctrl+Right on the last task still never leaves a dead end.
+- On lessons, the last lesson's Next is also "Back to course" (`src/components/content/lesson-nav.tsx` line 66).
 
 **Conditions:**
 
 - Inside the editor the keys do nothing special (practice 4).
 - Offline, they go through the same guard as the links.
-- On lessons, Ctrl+Left on lesson 1 has no Previous to mirror (`src/components/content/lesson-nav.tsx` lines 30 to 40 render an empty span there). L4 decides that case, not this note.
 
 ---
 
@@ -328,7 +384,7 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
 | ------------ | ------ | ---------- | ---------- |
 | `nav.review` | Review | Повторение | Takrorlash |
 
-- **Order:** Path, Course, Review, Continue, as drawn (`prototype-review.html` lines 913 to 916). Row V2 notes that this place is the prototype's, not the owner's.
+- **Order:** Path, Course, Review, Continue, as drawn (`prototype-review.html` lines 913 to 916) and as plan line 696 reads it. Row V2 notes that this place is the prototype's, not the owner's.
   - Continue stays last, so at 320px it is the item that wraps to the second line.
   - Every link stays 44px tall. The current page keeps `aria-current="page"`.
 - **Line count:** my estimate is still that the four labels need about 355px in English and more in Russian (note, line 142). So at 320px the bar is two lines after V2, as answer review 2 (a) allows, and one line before it. I have not measured this.
@@ -343,17 +399,22 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
 - Whether Geist Mono as loaded has a true italic.
 - Whether anything turns `.dark` on today.
 - What the project route will count as a character, and whether the practice code route saves code. Neither route is built at fbaa0ea, as far as I read.
-- Whether the clearing removes a signed-out learner's own quiz answers in every case. The plan's table (lines 314 to 321) covers lesson drafts; how quiz answers join those rules waits for security's answer (row QZ2).
+- How quiz answers join the clearing. Plan line 756 says the `cc:` prefix is what sign-out and the sign-in page clear, but that is the architect's brief, which awaits security. Whether a quiz page may submit after the same learner signs in again (3b's two variants) is part of the same ruling.
 - The quiz, practice and Run key names in ru and uz. The new keys do not exist yet; the names above are suggestions.
 
 ---
 
 ## For the owner to approve
 
-1. **Project page, Free plan.** The sentence becomes "On the Free plan, you check your project yourself.", with no rubric and no "Not available yet." after it, because what it describes is already true. The other choice is "On the Free plan, your project is not reviewed: you check it yourself." The Learner and Coached sentences stay as drawn, each with "Not available yet."
+1. **Project page, Free plan.** Your answer P1 (b) puts "Not available yet." after every plan's review sentence.
+   - What J1 builds unless you say otherwise follows your answer exactly: "On the Free plan, your project gets a self-check." then "Not available yet."
+   - My recommendation changes your answer P1 (b): the one sentence "On the Free plan, your project is not reviewed: you check it yourself.", with no "Not available yet." after it. It is true today, and it does not send a learner looking for a self-check tool that does not exist. qa agrees.
+   - The Learner and Coached sentences stay as drawn, each with "Not available yet."
 2. **Quiz page.**
-   - The lead ends "There is no time limit. Your answers are kept on this device until you submit them or sign out." In a browser that keeps nothing, it ends "…Your answers are kept only while this page is open."
-   - The signed-out message becomes "You are signed out. Sign in again, then press Submit answers on this page. Keep this page open: your answers are on it."
+   - The lead ends "There is no time limit. Your answers are kept on this device until you submit them or sign out." In a browser that cannot keep them, it ends "…Your answers are kept only while this page is open."
+   - The signed-out message depends on a ruling by security and the architect: may a quiz page still send its answers after the same learner signs in again?
+     - If yes: "You are signed out, so your answers were not sent. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
+     - If no, the page stops, and says: "This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again."
 3. **Editor colours.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
    - Everything else stays near-black: numbers, names, decorators.
