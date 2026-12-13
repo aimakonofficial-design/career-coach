@@ -835,6 +835,18 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
   });
 
   /**
+   * `moduleSpecifiers` of a file, parsed once per file run: the tree is scanned once, and a
+   * mutation that adds one file to it parses only that file.
+   */
+  const parsed = new Map<string, (string | null)[]>();
+  const specifiersOf = (name: string, source: string) => {
+    const key = `${name}\0${source}`;
+    let found = parsed.get(key);
+    if (!found) parsed.set(key, (found = moduleSpecifiers(name, source)));
+    return found;
+  };
+
+  /**
    * The members of the object a repository returns: any line indented four spaces inside it
    * that is not a comment or a closing bracket, named, or listed as written when it cannot be.
    */
@@ -990,11 +1002,11 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     const computedOk = ({ name, source }: { name: string; source: string }) =>
       name === "i18n/request.ts" &&
       source.split(MESSAGES).length === 2 &&
-      moduleSpecifiers(name, source).filter((specifier) => specifier === null).length === 1;
+      specifiersOf(name, source).filter((specifier) => specifier === null).length === 1;
     const reaching = (files: typeof production, action: string) =>
       files
         .filter((file) =>
-          moduleSpecifiers(file.name, file.source).some(
+          specifiersOf(file.name, file.source).some(
             (specifier) =>
               (specifier !== null || !computedOk(file)) &&
               actionsFile(file.name, specifier, action),
