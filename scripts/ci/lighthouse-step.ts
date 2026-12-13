@@ -13,7 +13,13 @@ export const TITLE_AUDIT = "lesson-document-title";
 // In performance and accessibility, the best run of each address (Lighthouse CI's own rule).
 export const MIN_SCORE = 0.9;
 const CATEGORIES = ["performance", "accessibility"] as const;
-const BLOCKING = "total-blocking-time";
+// Printed per run with its milliseconds: blocking time, and since issue #175 how fast the
+// server answered and when the largest paint came, to tell a cold server from a slow page.
+const TIMES = [
+  ["total-blocking-time", "Total Blocking Time"],
+  ["server-response-time", "server response time"],
+  ["largest-contentful-paint", "Largest Contentful Paint"],
+] as const;
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** Passes output on line by line, the token replaced; `leaked` says whether it was there. */
@@ -142,7 +148,7 @@ export function auditProblems(reports: Report[], expected: Expected[], since: nu
 }
 
 /**
- * Every run's scores and Total Blocking Time, and each address's best, one line each. They
+ * Every run's scores and times, and each address's best, one line each. They
  * hold only the configured addresses and numbers; they are printed through the token's guard.
  */
 export function scoreLines(reports: Report[], expected: Expected[]): string[] {
@@ -155,10 +161,12 @@ export function scoreLines(reports: Report[], expected: Expected[]): string[] {
     const of = (category: string) => own.map((report) => report.categories?.[category]?.score);
     own.forEach((report, i) => {
       const [performance, accessibility] = CATEGORIES.map((c) => report.categories?.[c]?.score);
-      const time = report.audits?.[BLOCKING]?.numericValue;
-      const blocking = typeof time === "number" ? `${Math.round(time)} ms` : shown(time);
+      const times = TIMES.map(([audit, name]) => {
+        const time = report.audits?.[audit]?.numericValue;
+        return `${name} ${Number.isFinite(time) ? `${Math.round(Number(time))} ms` : shown(time)}`;
+      });
       lines.push(
-        `${url} run ${i + 1}: performance ${shown(performance)}, accessibility ${shown(accessibility)}, Total Blocking Time ${blocking}`,
+        `${url} run ${i + 1}: performance ${shown(performance)}, accessibility ${shown(accessibility)}, ${times.join(", ")}`,
       );
     });
     if (own.length > 0)
