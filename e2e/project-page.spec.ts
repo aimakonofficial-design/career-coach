@@ -69,7 +69,9 @@ test("nothing, some and every item done: the statuses, the count, a stored link 
   await expect(page.getByTestId("item-d04")).toContainText("Not done");
   const link = page.getByTestId("item-d04").getByRole("link", { name: LINK, exact: true });
   await expect(link).toBeVisible();
-  await expect(page.getByTestId("item-d04")).toContainText(`Your link: ${LINK}`);
+  // "Your link:" then the address, as text (a flex row: no space between them in the DOM).
+  await expect(page.getByTestId("item-d04").getByText("Your link:", { exact: true })).toBeVisible();
+  await expect(link).toHaveText(LINK);
   // A plain anchor, the address exactly as stored, in the same tab.
   await expect(link).toHaveAttribute("href", LINK);
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
