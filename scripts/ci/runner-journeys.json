@@ -48,6 +48,7 @@
   "runner.spec.ts › what the server sends › copying Pyodide's files leaves the working tree as it was",
   "runner.spec.ts › one build, promoted › started as production with another origin: the policy names that origin, and /dev/runner is 404",
   "runner-lesson.spec.ts › the lesson in this engine › lesson 2: a wrong submission names its check, a pass is recorded, and Next becomes the filled button",
+  "runner-lesson.spec.ts › the lesson in this engine › a caret or a selection placed before the page hydrates is kept, with the focus: text typed after lands at the caret and replaces the selection (issue #180)",
   "runner-lesson.spec.ts › the lesson in this engine › the editor's keys (plan item L2a): Tab, Tab over two lines, Enter after a colon, Esc to Run, and Run passes",
   "runner-lesson.spec.ts › the lesson in this engine › the draft (plan item L3): typed and reloaded before any save, the text and the caret come back, and undo adds nothing",
   "runner-lesson.spec.ts › the lesson in this engine › qa M1 on #171: a page rendered for A and refreshed under B's session by its own Run keeps A's keys; after a reload B's page neither shows nor saves A's text",

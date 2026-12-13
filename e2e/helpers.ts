@@ -104,6 +104,84 @@ export function filledControls(page: Page) {
 }
 
 /**
+ * Opens `url` with the page's script chunks held back, so that the server's HTML is shown and
+ * not yet hydrated (issue #180, plan item ED1): `act` runs then, with Run still disabled, as a
+ * learner on a slow device acts. The chunks are let through after it, and this resolves once
+ * the page has hydrated (Run enabled), with the route taken off.
+ */
+export async function beforeHydration(page: Page, url: string, act: () => Promise<void>) {
+  const held: (() => Promise<void>)[] = [];
+  let open = false;
+  const chunks = /\/_next\/static\/chunks\/.+\.js(\?.*)?$/;
+  await page.route(chunks, (route) => {
+    if (open) return route.continue();
+    held.push(() => route.continue());
+  });
+  await page.goto(url, { waitUntil: "commit" });
+  const run = page.getByRole("button", { name: "Run", exact: true });
+  await expect(page.getByRole("textbox", { name: "Your code" })).toBeVisible();
+  await expect(run).toBeDisabled();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await act();
+  // Still the server's HTML: nothing of the page's own script ran while the learner acted.
+  await expect(run).toBeDisabled();
+  open = true;
+  await Promise.all(held.splice(0).map((go) => go()));
+  await expect(run).toBeEnabled();
+  await page.unroute(chunks);
+}
+
+/** The editor's selection: start, end, and whether it has the focus. */
+const selectionOf = (page: Page) =>
+  page.getByRole("textbox", { name: "Your code" }).evaluate((box: HTMLTextAreaElement) => ({
+    start: box.selectionStart,
+    end: box.selectionEnd,
+    focused: document.activeElement === box,
+  }));
+
+/**
+ * Issue #180 (plan item ED1), on a lesson page with an editor, signed in, with no draft yet: a
+ * caret placed before hydration, and then a selection over the saved text with this device's
+ * draft (and its own caret) in place, are where the learner put them once the page has
+ * hydrated, with the focus, and what is typed then lands there.
+ */
+export async function expectEarlyCaretKept(page: Page, url: string) {
+  const editor = page.getByRole("textbox", { name: "Your code" });
+  // A caret three characters before the end, by the keys (Home and End do nothing with a
+  // phone's user agent; Ctrl+End or Cmd+End does).
+  let text = "";
+  let at = 0;
+  await beforeHydration(page, url, async () => {
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+    text = await editor.inputValue();
+    at = text.length - 3;
+    expect(await selectionOf(page)).toEqual({ start: at, end: at, focused: true });
+  });
+  expect(await selectionOf(page)).toEqual({ start: at, end: at, focused: true });
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith("/code") && response.request().method() === "POST",
+  );
+  await page.keyboard.type("#");
+  text = `${text.slice(0, at)}#${text.slice(at)}`;
+  await expect(editor).toHaveValue(text);
+  expect((await saved).status()).toBe(200);
+
+  // Everything selected before hydration, over the saved text, while the device's draft of it
+  // holds a caret of its own (after the "#"): the selection stands, not the draft's caret.
+  await beforeHydration(page, url, async () => {
+    await expect(editor).toHaveValue(text);
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+A");
+    expect(await selectionOf(page)).toEqual({ start: 0, end: text.length, focused: true });
+  });
+  expect(await selectionOf(page)).toEqual({ start: 0, end: text.length, focused: true });
+  await page.keyboard.type("print(1)");
+  await expect(editor).toHaveValue("print(1)");
+}
+
+/**
  * The user tag a lesson page sends with every write, for an e2e user: what
  * src/server/user-tag.ts makes of the account's id (issue #166).
  */
