@@ -72,8 +72,9 @@ vi.mock("./content", () => {
   };
 });
 
-import { submitQuiz } from "./actions/quiz";
+import { confirmQuizUser, submitQuiz } from "./actions/quiz";
 import { db } from "./db";
+import { userTag } from "./user-tag";
 
 describe("submitQuiz against a real database", () => {
   const tag = `qz1-actions-${crypto.randomUUID()}`;
@@ -95,9 +96,15 @@ describe("submitQuiz against a real database", () => {
   const sixRight = [0, 1, 2, 3, 0, 1, "no", "no", null, "no"];
   /** Every answer the action gave in this file: the leak search reads them all at the end. */
   const responses: { passed: boolean | null; text: string }[] = [];
-  const submit = async (answers: unknown[], courseId = courses[0]!, userId = a) => {
+  /** As the page sends it: with the tag of the user it was rendered for, the session's unless given. */
+  const submit = async (
+    answers: unknown[],
+    courseId = courses[0]!,
+    userId = a,
+    user: unknown = userTag(userId),
+  ) => {
     wired.userId = userId;
-    const result = await submitQuiz({ courseId, locale: "en", answers });
+    const result = await submitQuiz({ courseId, locale: "en", answers, user });
     responses.push({
       passed: result.ok ? result.data.passed : null,
       text: JSON.stringify(result),
@@ -254,6 +261,58 @@ describe("submitQuiz against a real database", () => {
     expect(`${sent.name} ${sent.message}\n${sent.stack}`).not.toMatch(
       /learner-typed-secret|accepted-answer|fingerprint-value|w01-q/,
     );
+  });
+
+  it("A's page under B's session (issue #166, security's ruling of 2026-12-13): a pass is refused `other_user`, and B has no attempt row, no review item and no flood-limit count; B's own page stores as before", async () => {
+    // A passed once already: A's rows are not B's to add to, nor touched by B's refusals.
+    expect(await submit(right, courses[0], a)).toMatchObject({ ok: true, data: { passed: true } });
+    const before = { attempts: await attempts(a), reviews: await reviews(a) };
+    for (const user of [userTag(a), "A".repeat(16)]) {
+      expect(await submit(right, courses[0], b, user), user).toEqual({
+        ok: false,
+        error: "other_user",
+      });
+    }
+    expect(await attempts(b)).toEqual([]);
+    expect(await reviews(b)).toEqual([]);
+    expect(await db.rateLimit.count({ where: { userId: b } })).toBe(0);
+    expect(await attempts(a)).toEqual(before.attempts);
+    expect(await reviews(a)).toEqual(before.reviews);
+    expect(wired.captured).toEqual([]);
+    // Without the tag, or with one of another form: `invalid`, and nothing either.
+    for (const user of [null, "", userTag(b).slice(1)]) {
+      expect(await submit(right, courses[0], b, user), String(user)).toEqual({
+        ok: false,
+        error: "invalid",
+      });
+    }
+    expect(await submitQuiz({ courseId: courses[0], locale: "en", answers: right })).toEqual({
+      ok: false,
+      error: "invalid",
+    });
+    expect(await db.rateLimit.count({ where: { userId: b } })).toBe(0);
+    expect(await attempts(b)).toEqual([]);
+    // B's own page: graded, stored and queued for B, with one flood-limit count.
+    expect(await submit(right, courses[0], b)).toMatchObject({ ok: true, data: { passed: true } });
+    expect(await attempts(b)).toHaveLength(1);
+    expect(await reviews(b)).toHaveLength(10);
+    expect(await db.rateLimit.count({ where: { userId: b, bucket: "submitQuiz" } })).toBe(1);
+  });
+
+  it("the confirmation answers `same` for the session's own tag and `other_user` for another's, writes nothing but its own flood-limit count, and echoes no tag", async () => {
+    wired.userId = b;
+    const same = await confirmQuizUser({ courseId: courses[2], user: userTag(b) });
+    const other = await confirmQuizUser({ courseId: courses[2], user: userTag(a) });
+    expect(same).toEqual({ ok: true, data: { same: true } });
+    expect(other).toEqual({ ok: false, error: "other_user" });
+    for (const answer of [same, other]) {
+      expect(JSON.stringify(answer)).not.toMatch(new RegExp(`${userTag(a)}|${userTag(b)}`));
+    }
+    expect(await db.rateLimit.findMany({ where: { userId: { in: [a, b] } } })).toMatchObject([
+      { userId: b, bucket: "confirmQuizUser", count: 1 },
+    ]);
+    expect(await attempts(b)).toEqual([]);
+    expect(await reviews(b)).toEqual([]);
   });
 
   it("no answer of this file holds a fingerprint; no answer but a pass holds an accepted answer or a correct index", () => {

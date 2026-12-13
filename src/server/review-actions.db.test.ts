@@ -85,6 +85,7 @@ import { contentFingerprints } from "./fingerprints";
 import { quizAttemptsRepo } from "./repositories/quiz-attempts";
 import { reviewItemsRepo } from "./repositories/review-items";
 import { dueReviews } from "./review";
+import { userTag } from "./user-tag";
 
 describe("answerReview and the due selection against a real database", () => {
   const tag = `v1-review-${crypto.randomUUID()}`;
@@ -101,7 +102,8 @@ describe("answerReview and the due selection against a real database", () => {
   };
   const pass = async (courseId: string, userId = a) => {
     wired.userId = userId;
-    expect(await submitQuiz({ courseId, locale: "en", answers: right })).toMatchObject({
+    const user = userTag(userId);
+    expect(await submitQuiz({ courseId, locale: "en", answers: right, user })).toMatchObject({
       ok: true,
       data: { passed: true },
     });

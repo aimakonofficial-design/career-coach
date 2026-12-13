@@ -41,7 +41,15 @@ vi.mock("./env", () => ({
 vi.mock("@sentry/nextjs", () => ({ captureException: wired.captureException }));
 
 import * as guardModule from "./guard";
-import { authorize, createAuthorize, createGuard, guard, refuse, type GuardDeps } from "./guard";
+import {
+  authorize,
+  createAuthorize,
+  createGuard,
+  guard,
+  refuse,
+  reportFault,
+  type GuardDeps,
+} from "./guard";
 import { ProgressRefusal } from "./repositories/lesson-progress";
 
 const ORIGIN = "https://app.example.test";
@@ -189,6 +197,7 @@ describe("refuse: a handler's own refusal", () => {
       "createGuard",
       "guard",
       "refuse",
+      "reportFault",
     ]);
     expect(Object.isFrozen(real)).toBe(true);
   });
@@ -496,5 +505,25 @@ describe("guard, authorize and refuse: as application code imports them", () => 
     expect(result.ok).toBe(true);
     expect(await run({ ...input, n: 404 })).toEqual({ ok: false, error: "not_found" });
     expect(wired.captureException).not.toHaveBeenCalled();
+  });
+
+  it("reportFault reports as the guard does: a database error without its message, tagged with the action; a reporter that throws changes nothing (plan item QZ2a)", () => {
+    wired.captureException.mockClear();
+    const fault = Object.assign(
+      new Error('Raw query failed: values ["u-wired","w01-a#0","fingerprint-value-0"]'),
+      { name: "PrismaClientKnownRequestError", code: "P2010", clientVersion: "7.10.1" },
+    );
+    expect(reportFault(fault, "submitQuiz")).toBeUndefined();
+    expect(wired.captureException).toHaveBeenCalledTimes(1);
+    const [sent, hint] = wired.captureException.mock.calls[0] as unknown as [Error, unknown];
+    expect(sent.name).toBe("PrismaClientKnownRequestError");
+    expect((sent as Error & { code?: string }).code).toBe("P2010");
+    expect(`${sent.message}\n${sent.stack}`).not.toMatch(/u-wired|w01-a|fingerprint-value/);
+    expect(hint).toEqual({ tags: { action: "submitQuiz" } });
+    wired.captureException.mockImplementationOnce(() => {
+      throw new Error("reporter down");
+    });
+    expect(() => reportFault(new Error("x"), "submitQuiz")).not.toThrow();
+    wired.captureException.mockClear();
   });
 });

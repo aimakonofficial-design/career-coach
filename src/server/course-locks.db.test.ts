@@ -119,7 +119,7 @@ describe("the course lock against a real database (plan item T1)", () => {
   };
   const quiz = (courseId: string, answers: unknown[]) => {
     wired.headers = { origin: ORIGIN };
-    return submitQuiz({ courseId, locale: "en", answers });
+    return submitQuiz({ courseId, locale: "en", answers, user: me() });
   };
   const save = async (courseId: string) => {
     wired.headers = { origin: ORIGIN, "content-type": "application/json" };
