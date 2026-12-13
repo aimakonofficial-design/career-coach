@@ -105,18 +105,25 @@ quoted.
   for lesson drafts. Security rules on it before it is built. It replaces the plan's "answers kept
   in `sessionStorage` until submitted" (plan 7.3).
 - **Practice 6 (a).** A PyTorch task is listed and opens, with a line saying why there is no Run.
-- **The SPEC changes are the owner's to make.** They are the "CodeMirror 6 with Python mode"
-  sentence (SPEC 7) and SPEC 9's spaced review under the Learner plan. No agent edits
+- **The SPEC changes are the owner's to make.** They are the places where `docs/SPEC.md` names
+  CodeMirror (two, below) and SPEC 9's spaced review under the Learner plan. No agent edits
   `docs/SPEC.md`. Until the owner does, the plan records the disagreement.
+- **CodeMirror is named in two places in the SPEC.** The owner wrote "I will change the SPEC
+  sentence", in the singular. Both places would need changing. In SPEC 7, the stack table row reads
+  "Editor | CodeMirror 6 with Python mode | Light, accessible, mobile-tolerant". In SPEC 11, the
+  Phase 2 prompt reads "In the right pane: CodeMirror 6 editor with Python mode, a Run button …".
+  The main session has told the owner.
 - **Syntax colours (#155)** are built for the plain editor and measured on the lesson page before
   merging.
 - **The landing page** is built behind its flag and published only once Phase 3's questionnaire
   exists. Publishing stays a separate owner decision. The exercise content will come from the
   owner; SPEC 13's example is used meanwhile.
 - **Review is free on every plan.** That is a pricing decision by the owner.
-- **Each page's pull request is shown to the owner with screenshots before it merges.** The owner
-  wrote: "if I want a change I will say so before each page's pull request merges." The five
-  prototypes are approved on these answers.
+- **The owner can ask for a change before each page's pull request merges.** The owner's words are
+  only: "if I want a change I will say so before each page's pull request merges." Showing each pull
+  request with screenshots before it merges is the main session's way of doing that, not something
+  the owner asked for. The five prototypes are approved on these answers. As the owner asked, the main
+  session opened the five prototypes in the owner's browser on 2026-12-12.
 - **Plan items that were waiting on these answers** (docs/plans/phase-2.md): J1 (project page,
   DS8), QZ2 (quiz page, DS4), X1 (practice page, DS5), V2 (review page, DS6) and LD2 (landing page,
   DS7), the five the plan's "Order" paragraph says waited on a new screen, and G1 and Z1, which
@@ -158,3 +165,23 @@ quoted.
   9. Row LD2 does not yet say that Python downloads at the first click into the editor (landing 2
      (b)), nor row X1 that a PyTorch task carries a line saying why there is no Run (practice 6),
      nor row QZ2 that the quiz's review line waits for V2 (Q7).
+- **Landing 5 (a) and SPEC 13.** Answer 5 (a) means the visitor's code is not kept after signing in,
+  as planned. SPEC 13, item 1, reads: "Running works without an account; saving progress asks for an
+  email." The designer's note lists this as a disagreement. The owner did not say the SPEC would
+  change here, so it stands as a disagreement with no SPEC change promised. The main session has
+  told the owner.
+- **Quiz Q6 (b) makes two strings of the approved quiz prototype untrue.** In
+  `prototype-quiz.html`, the quiz lead ends "There is no time limit; your answers stay in this tab
+  until you submit." and the signed-out error ends "Your answers stay in this tab." Under Q6 (b) the
+  answers are kept on the device. The designer proposes new wording, and the owner sees it before
+  the quiz page (QZ2) merges.
+- **P4 needs a message for a link that is too long.** The only link error the project prototype
+  draws is the not-a-full-web-address one. The project page (J1) needs a too-long message, with
+  wording from the designer.
+- **States the answers do not cover (for the architect).** The owner has not decided any of these:
+  1. Quiz Q4 when every course is done. The designer suggested "Go to your path"; unanswered.
+  2. Whether a retake of a passed quiz counts toward the five submissions an hour (the designer's
+     note, Q3, says "I assume yes (same server rule)").
+  3. Landing 2 (b): a Run pressed before any click into the editor must also start the download.
+  4. The landing page with the flag on but no landing file. The prototype recommends the sign-in
+     page.
