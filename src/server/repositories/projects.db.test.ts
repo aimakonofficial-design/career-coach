@@ -92,14 +92,87 @@ describe("the projects table", () => {
         { key: keys[2], done: false, href: null },
       ]);
       expect(await repo(a).get(course)).toEqual(saved);
-      // Unticking a linked item replaces it: the link goes with the tick.
+      // Unticking a linked item keeps its link (decision 0027, P3).
       await repo(a).save(course, [{ key: keys[1]!, done: false }]);
-      expect((await repo(a).get(course))?.[2]).toEqual({ key: keys[1], done: false, href: null });
+      expect((await repo(a).get(course))?.[2]).toEqual({ key: keys[1], done: false, href: link });
       // The other learner has their own checklist.
       expect((await repo(b).get(course))?.some((item) => item.done)).toBe(false);
       await repo(b).save(course, [{ key: keys[2]!, done: true }]);
       expect((await repo(a).get(course))?.[3]?.done).toBe(false);
       expect(await db.project.count({ where: { userId: a } })).toBe(1);
+    });
+
+    it("a change sets only the fields it names: a link ticks, an untick keeps the link, clearing the link keeps the tick (P3)", async () => {
+      const item = async () => (await repo(a).get(course))?.[1];
+      await repo(a).save(course, [{ key: keys[0]!, href: ` ${link}\n` }]);
+      expect(await item()).toEqual({ key: keys[0], done: true, href: link });
+      await repo(a).save(course, [{ key: keys[0]!, done: false }]);
+      expect(await item()).toEqual({ key: keys[0], done: false, href: link });
+      await repo(a).save(course, [{ key: keys[0]!, done: true }]);
+      await repo(a).save(course, [{ key: keys[0]!, href: null }]);
+      expect(await item()).toEqual({ key: keys[0], done: true, href: null });
+      // The cleared link is gone from the row, not stored as null.
+      const stored = (await db.project.findFirstOrThrow({ where: { userId: a } })).items;
+      expect(stored).toEqual({ [keys[0]!]: { done: true } });
+      // A link with an untick in one change is refused, and changes nothing.
+      await expect(
+        repo(a).save(course, [{ key: keys[0]!, done: false, href: link }]),
+      ).rejects.toMatchObject({ outcome: "invalid" });
+      expect(await item()).toEqual({ key: keys[0], done: true, href: null });
+      // Clearing a link on a first save, with no row yet, stores no null either.
+      await repo(b).save(course, [{ key: keys[2]!, href: null }]);
+      expect((await db.project.findFirstOrThrow({ where: { userId: b } })).items).toEqual({
+        [keys[2]!]: {},
+      });
+      expect((await repo(b).get(course))?.[3]).toEqual({ key: keys[2], done: false, href: null });
+    });
+
+    it("parallel saves of two fields of the same item both survive, round after round", async () => {
+      const other = "https://example.test/other";
+      for (let round = 0; round < 20; round += 1) {
+        await repo(a).save(course, [{ key: keys[0]!, href: link }]);
+        await repo(a).save(course, [{ key: keys[0]!, done: false }]);
+        // A tick and a cleared link at once: whichever runs second keeps the first one's field.
+        await Promise.all([
+          repo(a).save(course, [{ key: keys[0]!, done: true }]),
+          repo(a).save(course, [{ key: keys[0]!, href: null }]),
+          repo(a).save(course, [{ key: keys[1]!, href: other }]),
+        ]);
+        expect((await repo(a).get(course))?.slice(1, 3), `round ${round}`).toEqual([
+          { key: keys[0], done: true, href: null },
+          { key: keys[1], done: true, href: other },
+        ]);
+        await repo(a).save(course, [{ key: keys[1]!, done: false, href: null }]);
+      }
+      expect(await db.project.count({ where: { userId: a } })).toBe(1);
+    });
+
+    it("a link stored before the 500 limit (501 to 2,000 characters) still reads, unticks and clears; replacing it takes 500 or fewer", async () => {
+      const older = `https://example.test/${"a".repeat(1979)}`;
+      expect(older).toHaveLength(2000);
+      await db.project.create({
+        data: { userId: a, courseId: course, items: { [keys[0]!]: { done: true, href: older } } },
+      });
+      const item = async () => (await repo(a).get(course))?.[1];
+      expect(await item()).toEqual({ key: keys[0], done: true, href: older });
+      await repo(a).save(course, [{ key: keys[0]!, done: false }]);
+      expect(await item()).toEqual({ key: keys[0], done: false, href: older });
+      for (const typed of [older, `https://example.test/${"a".repeat(480)}`]) {
+        await expect(repo(a).save(course, [{ key: keys[0]!, href: typed }])).rejects.toMatchObject({
+          outcome: "invalid",
+        });
+      }
+      expect(await item()).toEqual({ key: keys[0], done: false, href: older });
+      const shorter = `https://example.test/${"a".repeat(479)}`;
+      expect(shorter).toHaveLength(500);
+      await repo(a).save(course, [{ key: keys[0]!, href: shorter }]);
+      expect(await item()).toEqual({ key: keys[0], done: true, href: shorter });
+      await db.project.update({
+        where: { userId_courseId: { userId: a, courseId: course } },
+        data: { items: { [keys[0]!]: { done: true, href: older } } },
+      });
+      await repo(a).save(course, [{ key: keys[0]!, href: null }]);
+      expect(await item()).toEqual({ key: keys[0], done: true, href: null });
     });
 
     it("a key the content no longer has is not read, and is dropped from the row at the next save", async () => {
@@ -165,13 +238,16 @@ describe("the projects table", () => {
 
     it("the largest valid checklist, saved through the repository, fits the table's limit", async () => {
       content[course] = keys.map((key) => ({ key, kind: "build" as const }));
-      // 2,000 characters after parsing, each one that needs no escaping in JSON.
-      const longest = `https://example.test/${"a".repeat(1979)}`;
-      expect(longest).toHaveLength(2000);
-      await repo(a).save(
+      // 355 code points typed, within the 500; 2,000 characters after parsing, each one that
+      // needs no escaping in JSON.
+      const typed = `https://example.test/${"é".repeat(329)}aaaaa`;
+      const longest = new URL(typed).href;
+      expect([[...typed].length, longest.length]).toEqual([355, 2000]);
+      const saved = await repo(a).save(
         course,
-        keys.map((key) => ({ key, done: true, href: longest })),
+        keys.map((key) => ({ key, done: true, href: typed })),
       );
+      expect(saved.every((item) => item.href === longest)).toBe(true);
       const [{ size }] = await db.$queryRaw<[{ size: number }]>`
         SELECT char_length("items"::text) AS "size" FROM "projects" WHERE "user_id" = ${a}`;
       expect(keys.every((key) => key.length === 24)).toBe(true);
