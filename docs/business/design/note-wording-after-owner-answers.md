@@ -576,6 +576,65 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
 
 ---
 
+## 7. Project page gaps found before J1 (2026-12-13)
+
+The designer's wording, 2026-12-13, for the gaps the J1 implementer found before building. Every line below is a draft and is not approved by the owner. Only the English is in the source for this section. The Russian and Uzbek drafts exist in the designer's report of 2026-12-13 and are to be added when J1b-1 is built, except the two pairs below that carry all three languages. The Uzbek needs native review. Items 1, 2, 3a, 3b and 3c are new wording on approved screens; item 4 departs from the owner's answer P2 until QZ2b-3 (plan section 15, rows J1b-1 and QZ2b-3).
+
+### The course page and the path page (row J1c)
+
+- `course.continueProject`
+  - en: Continue: Project
+  - ru: Продолжить: проект
+  - uz (draft): Davom etish: loyiha
+- `course.projectCount`
+  - en: {done} of {total} done
+  - ru: выполнено {done} из {total}
+  - uz (draft): {total} tadan {done} tasi bajarildi
+- Path page, with every lesson completed and an item unticked: reuse "Continue: Project". With every item ticked and no quiz page yet: "Go to Course {n}".
+
+### The page's refusals (row J1b-1)
+
+- `project.otherUser`
+  - en: ✗ This page has stopped saving because another tab is now signed in to a different account. Copy any link you have not saved yet, then reload the page.
+- `project.notFound` (on a save)
+  - en: ✗ Not saved: this course's project is not open to you now. Go back to the course page and open it from there.
+- `project.signedOut`
+  - en: ✗ Not saved: you are signed out. Copy any link you have not saved yet, then sign in again and repeat it.
+  - This changes what the project prototype's state F note planned.
+
+### The link that is too long (row J1b-2)
+
+- en: ✗ This link is too long: the limit is {max, number} characters. Paste a shorter link to the same work, for example from the site's own Share or Copy link button.
+- The text is trimmed at both ends before counting, and the count is in Unicode code points.
+
+### No "Next: Quiz" button until the quiz page is linked (row J1b-1)
+
+The designer recommends, as the architect ruled on 2026-12-13, that the page has no quiz button until QZ2b-3. The primary action is a filled "Back to course" (`lesson.backToCourse`).
+
+- `project.quizNotOpen`, while not every item is ticked
+  - en: The course is done when its quiz is passed. The quiz is not open yet.
+- `project.allDoneQuizNotOpen`, with every item ticked
+  - en: Every item is done. The course is done when its quiz is passed; the quiz is not open yet.
+
+### The page's sentence for an `invalid` answer (row J1b-2)
+
+The architect's working text, 2026-12-13, which the designer words in J1b-2:
+
+- en: This could not be saved. Check that the link is a full https:// address of at most 500 characters, or reload the page and try again.
+
+### For the owner to approve
+
+When J1b-1's screenshots are shown, the message must say: "Next: Quiz" is added, filled at all times as the owner answered, when the quiz page is linked (QZ2b-3); until then the page says the quiz is next. The owner was told on 2026-12-13 that this departs from the letter of P2 for a period. J1b-2 is the complete page.
+
+### Not checked by the designer
+
+- The line lengths at 320 px in Russian and Uzbek.
+- That `aria-describedby` is read once.
+- How the page stops after `other_user`.
+- What browsers copy for addresses with non-ASCII characters.
+
+---
+
 ## Could not verify
 
 - Anything rendered: the 320px line counts, label widths, the italic width, and the selection's look in each browser.
