@@ -193,7 +193,7 @@ describe("quizAttemptsRepo against a real database", () => {
   it("a pass that waited on the learner's row is stamped when it is inserted, not when its transaction began (item CK2)", async () => {
     let release = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
-    let locked = (_pid: number) => {};
+    let locked: (pid: number) => void = () => {};
     const granted = new Promise<number>((resolve) => (locked = resolve));
     // Another connection holds the row, and reads the database's clock, rounded as the column
     // rounds it, just before it lets go.
@@ -215,9 +215,10 @@ describe("quizAttemptsRepo against a real database", () => {
       // The submit's transaction has begun once its backend is seen waiting on the holder.
       const blocked = async () => {
         for (let tries = 0; tries < 400; tries++) {
-          const [row] = await db.$queryRaw<{ n: bigint }[]>`
-            SELECT count(*) AS n FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
-          if (row!.n > 0n) return;
+          const [row] = await db.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+          if (row!.n > 0) return;
           await new Promise((resolve) => setTimeout(resolve, 5));
         }
         throw new Error("the submit was never seen waiting on the learner's row");

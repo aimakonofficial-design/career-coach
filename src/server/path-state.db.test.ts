@@ -402,7 +402,7 @@ describe("pathState against a real database, with two learners (plan item T2a)",
     const lessons = lessonProgressRepo(db, a, contentFingerprints());
     let release = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
-    let locked = (_pid: number) => {};
+    let locked: (pid: number) => void = () => {};
     const granted = new Promise<number>((resolve) => (locked = resolve));
     // A second request of the same learner holds the row, as a parallel submit would.
     const holder = db.$transaction(
@@ -423,9 +423,10 @@ describe("pathState against a real database, with two learners (plan item T2a)",
       );
       const blocked = async () => {
         for (let tries = 0; tries < 400; tries++) {
-          const [row] = await db.$queryRaw<{ n: bigint }[]>`
-            SELECT count(*) AS n FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
-          if (row!.n > 0n) return;
+          const [row] = await db.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+          if (row!.n > 0) return;
           await new Promise((resolve) => setTimeout(resolve, 5));
         }
         throw new Error("the pass was never seen waiting on the learner's row");
