@@ -70,6 +70,31 @@ describe("colourLines", () => {
     expect(shown.map((el) => el.tokens)).toEqual(expected("def f():\n    return 1\n"));
   });
 
+  it("an ordinary keystroke, a character, Enter or Backspace, repaints at most two lines", () => {
+    const { lines, made, finish } = layer();
+    const code =
+      "def f(n):\n    total = 0  # sum\n    for i in range(n):\n        total += i\n    return total";
+    const text = "x = 1\ny = 2";
+    lines.set(text);
+    finish();
+    made();
+    // Typed key by key in the middle of the text, then taken back key by key.
+    const at = text.indexOf("\n");
+    let typed = "";
+    for (const char of code) {
+      typed += char;
+      lines.set(text.slice(0, at) + typed + text.slice(at));
+      finish();
+      expect(made(), JSON.stringify(typed)).toBeLessThanOrEqual(2);
+    }
+    while (typed) {
+      typed = typed.slice(0, -1);
+      lines.set(text.slice(0, at) + typed + text.slice(at));
+      finish();
+      expect(made(), JSON.stringify(typed)).toBeLessThanOrEqual(2);
+    }
+  });
+
   it("an edit inside one line repaints that line only", () => {
     const { lines, shown, made } = layer();
     const before = Array.from({ length: 10 }, (_, i) => `x${i} = ${i}`).join("\n");
@@ -236,7 +261,7 @@ describe("colourLines", () => {
       if (action === 0) current.splice(at, 0, ...added);
       else if (action === 1 && current.length > 1) current.splice(at, 1 + random(3));
       else if (action === 2) current.splice(at, 1, ...added.slice(0, 1));
-      else current[Math.min(at, current.length - 1)] += pieces[random(pieces.length)];
+      else current[Math.min(at, current.length - 1)]! += pieces[random(pieces.length)]!;
       if (current.length === 0) current = [""];
       if (current.length > 1_500) current.splice(random(500), 700);
       expect(lines.set(current.join("\n"))).toBe(true);

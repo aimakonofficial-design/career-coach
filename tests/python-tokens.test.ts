@@ -141,6 +141,10 @@ describe("tokenizeLine: the table", () => {
 
   it.each(table)("%j (state %i)", (line, state, tokens, end) => {
     expect(read(line, state)).toEqual([tokens, end]);
+    const joined = tokenizeLine(line, state)
+      .tokens.map((token) => token.text)
+      .join("");
+    expect(joined).toBe(line);
   });
 
   it("every keyword of Python 3 is a keyword, and nothing else is", () => {
