@@ -188,3 +188,5 @@ quoted.
      page.
 
 See 0030: for the project page, the owner had no objection on 2026-12-13 to shipping without "Next: Quiz" until the quiz page is linked (P2 (a)), provided the page still has a visible way back to the course.
+
+See 0031: the owner chose on 2026-12-13, answer 4 B, one sentence and no second line for the Free plan's project sentence, which changes P1 (b) for the Free plan only.
