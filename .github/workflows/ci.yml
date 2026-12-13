@@ -168,12 +168,13 @@ jobs:
       - name: Database tests (real Postgres)
         run: pnpm test:db
 
-  # Playwright in six jobs side by side (plan phase 2, section 11.8; item CI3; the owner's
-  # decision of 2026-12-08): a job that passes 20 minutes on a real run is split with the
-  # owner's approval, never trimmed and never retried. Each makes its own build: the first web
-  # server compiles the fixture content and builds the app, the second starts the same build
-  # as the fixture server (plan item FX1). Each is skipped only when "What needs to run?"
-  # answers that the change is docs only (item CI4); nothing else may make one conditional.
+  # Playwright in eight jobs side by side (plan phase 2, section 11.8; items CI3 and CI6; the
+  # owner's decisions of 2026-12-08 and 2026-12-13): a job that passes 20 minutes on a real run
+  # is split with the owner's approval, never trimmed and never retried. Each makes its own
+  # build: the first web server compiles the fixture content and builds the app, the second
+  # starts the same build as the fixture server (plan item FX1). Each is skipped only when
+  # "What needs to run?" answers that the change is docs only (item CI4); nothing else may
+  # make one conditional.
   e2e-desktop:
     name: Playwright desktop (with the fixture server)
     needs: changes
@@ -237,6 +238,74 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report-mobile, path: playwright-report, retention-days: 7 }
+
+  # The two lesson spec files (LESSON_SPECS in playwright.config.ts), one project per job
+  # (plan item CI6; decision 0029): with them the two jobs above reached 20 minutes. Both
+  # servers start here too (the configuration starts them for every project); these files
+  # use only the main one.
+  e2e-desktop-lesson:
+    name: Playwright desktop (lesson journeys)
+    needs: changes
+    if: needs.changes.outputs.full != 'false'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: career_coach_ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        # No later step uses git credentials: keep the job token out of .git/config (issue #129).
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm exec playwright install --with-deps chromium
+      # The check below refuses a report written before this moment (a stale one).
+      - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - run: pnpm test:e2e --project=desktop-lesson
+      - name: No lesson journey skipped or retried (desktop-lesson)
+        run: pnpm exec tsx scripts/ci/no-skipped-lesson-tests.ts .tmp/e2e-results.json desktop-lesson
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report-desktop-lesson, path: playwright-report, retention-days: 7 }
+
+  e2e-mobile-lesson:
+    name: Playwright mobile (lesson journeys)
+    needs: changes
+    if: needs.changes.outputs.full != 'false'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: career_coach_ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        # No later step uses git credentials: keep the job token out of .git/config (issue #129).
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm exec playwright install --with-deps chromium
+      # The check below refuses a report written before this moment (a stale one).
+      - run: echo "E2E_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - run: pnpm test:e2e --project=mobile-lesson
+      - name: No lesson journey skipped or retried (mobile-lesson)
+        run: pnpm exec tsx scripts/ci/no-skipped-lesson-tests.ts .tmp/e2e-results.json mobile-lesson
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report-mobile-lesson, path: playwright-report, retention-days: 7 }
 
   # The runner's specs, one project per job (plan item CI3): as two jobs of two projects
   # they passed 20 minutes (22m15s in Chromium; 20m08s, 23m01s and 23m54s in Firefox and

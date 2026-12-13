@@ -17,6 +17,13 @@ export const FIXTURE_SPECS = "**/*.fixture.spec.ts";
 // on a phone, Firefox and WebKit. desktop and mobile ignore them, so each spec file runs in
 // exactly one project of each Chromium pair (plan item CI2; tests/ci-skipped-tests.test.ts).
 export const RUNNER_SPECS = "runner*.spec.ts";
+// The two lesson spec files run in their own projects, desktop-lesson and mobile-lesson, and
+// CI jobs (plan item CI6; decision 0029). This one list is their testMatch, desktop's and
+// mobile's testIgnore, and the files scripts/ci/no-skipped-lesson-tests.ts judges.
+export const LESSON_SPECS = ["lesson-run.spec.ts", "lesson-drafts.spec.ts"];
+// One object per device: a lesson project differs from its parent in its name and files only.
+const DESKTOP = { use: { ...devices["Desktop Chrome"] } };
+const MOBILE = { use: { ...devices["Pixel 7"] } };
 /**
  * The fixture server's fixed clock (TEST_NOW). Far in the future (SI1): the main server, on
  * the real clock, deletes sign-in counts whose window started a day before its own time,
@@ -81,12 +88,10 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
   // SPEC section 14: journeys must pass on desktop and on a phone in portrait.
   projects: [
-    {
-      name: "desktop",
-      testIgnore: [FIXTURE_SPECS, RUNNER_SPECS],
-      use: { ...devices["Desktop Chrome"] },
-    },
-    { name: "mobile", testIgnore: [FIXTURE_SPECS, RUNNER_SPECS], use: { ...devices["Pixel 7"] } },
+    { name: "desktop", ...DESKTOP, testIgnore: [FIXTURE_SPECS, RUNNER_SPECS, ...LESSON_SPECS] },
+    { name: "desktop-lesson", ...DESKTOP, testMatch: LESSON_SPECS },
+    { name: "mobile", ...MOBILE, testIgnore: [FIXTURE_SPECS, RUNNER_SPECS, ...LESSON_SPECS] },
+    { name: "mobile-lesson", ...MOBILE, testMatch: LESSON_SPECS },
     // The runner's specs in Chromium (in CI their own job, plan item CI2) and in the other
     // two engines (plan phase 2, section 11.4).
     {
