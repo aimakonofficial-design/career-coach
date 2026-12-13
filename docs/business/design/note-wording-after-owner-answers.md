@@ -160,7 +160,7 @@ My first replacement ("Sign in again, then press Submit answers on this page. Ke
 - after an explicit sign-out in this tab or another, the lesson rules that Q6 (b) adopts stop the page, and a stopped page sends nothing, even after the same learner signs in again (L3b-2a); a reload then finds nothing, because the device copy was cleared;
 - the bar's Sign in link in the same tab leaves the page, against "Keep this page open".
 
-**Which variant applies is not mine to decide.** Whether a quiz page may still submit after the same learner signs in again is for security and the architect to rule under QZ2's brief (plan line 756, "security's to confirm or change"). Both variants are below, so the implementer has text whichever way the ruling goes.
+**Which variant applies is not mine to decide.** Whether a quiz page may still submit after the same learner signs in again is for security and the architect to rule under QZ2's brief (plan line 756, "security's to confirm or change"). Both variants are below, so the implementer has text whichever way the ruling goes. Security ruled on 2026-12-13 (plan section 7.3): variant A is for a session that simply expired, variant B is for a sign-out on the device, and a third state, another account signed in on the device, gets variant C below.
 
 #### Variant A: the page may submit after the same learner signs in again
 
@@ -194,6 +194,21 @@ Shown at once when the page stops after a sign-out, as the lesson's stopped line
 - It says what happened (the page stopped), what is lost (the device copy) and what is not (no attempt was used; the answers still show).
 - It says what to do next, as `lesson.stopped` does for code (en line 162).
 - "Did not count as an attempt" holds because answers are sent only when the learner presses Submit (plan line 756), and a stopped page sends nothing.
+
+#### Variant C: another account is signed in on this device (a proposal, not yet approved by the owner)
+
+From security's ruling: the page confirms its user and finds that another account is signed in on this device. The page stops, Submit answers is disabled, and this one line says why. It is shown at once, in the quiz's message place under Submit answers, as variant B is.
+
+- en: ✗ This page has stopped because a different account is signed in on this device. Your answers on this page will not be sent, so they do not count as an attempt. To take this quiz, sign in with your own account and answer it again.
+- ru: ✗ Эта страница остановлена: на этом устройстве выполнен вход в другой аккаунт. Ответы с этой страницы не будут отправлены, поэтому попытка не засчитана. Чтобы пройти этот тест, войдите в свой аккаунт и ответьте на вопросы заново.
+- uz (draft): ✗ Bu sahifa to‘xtatildi: shu qurilmada boshqa akkauntga kirilgan. Bu sahifadagi javoblar yuborilmaydi, shuning uchun urinish hisoblanmaydi. Bu testni topshirish uchun o‘z akkauntingizga kiring va savollarga qaytadan javob bering.
+
+**Why:**
+
+- It names no account and gives no hint of whose it is: "a different account" is all it says, as `refusal.other_user` (en line 266) does for lessons.
+- It says what happened (the page stopped), what will not happen (the answers on this page will not be sent, so no attempt is used) and what to do (sign in as yourself, then answer again).
+- It says nothing about the device copy, so it is true whether or not the answers were kept. "Answer it again" stays true even if the learner's own answers come back after signing in.
+- "Test" in ru and uz follows `course.quiz` (ru "Тест", uz "Test", line 67).
 
 **Button names:** the button is "Submit answers" in the prototype (line 1524). The ru and uz button names above are my drafts; the quiz keys do not exist yet. They must match whatever the quiz page's button key says.
 
@@ -243,7 +258,7 @@ Shown at once when the page stops after a sign-out, as the lesson's stopped line
 
 ### 4c. Ctrl+Right on the last task, Ctrl+Left on the first
 
-The owner's practice 4 is "as between lessons". On lessons, Ctrl+Left does what Previous does, which is nothing on lesson 1 (plan line 226, section 4.3).
+The owner's answer to practice 4 was "4 yes" (decision 0027, line 44). The words "as between lessons" are the plan's, not the owner's: decision 0027's table (line 80) and plan line 747 put the agreed option as Ctrl+Right and Ctrl+Left moving between tasks "as between lessons". On lessons, Ctrl+Left does what Previous does, which is nothing on lesson 1 (plan line 226, section 4.3).
 
 - **Last task:** Ctrl+Right does what the filled "Back to course" does: it goes back to the course (`prototype-practice.html` lines 1227 to 1229). The key hint already reads "Ctrl + → back to the course" (line 1226).
 - **First task:** Ctrl+Left does nothing, as on lesson 1. The "← Course" control (lines 1182 to 1186) stays the way back by click or Tab.
@@ -399,7 +414,7 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
 - Whether Geist Mono as loaded has a true italic.
 - Whether anything turns `.dark` on today.
 - What the project route will count as a character, and whether the practice code route saves code. Neither route is built at fbaa0ea, as far as I read.
-- How quiz answers join the clearing. Plan line 756 says the `cc:` prefix is what sign-out and the sign-in page clear, but that is the architect's brief, which awaits security. Whether a quiz page may submit after the same learner signs in again (3b's two variants) is part of the same ruling.
+- How quiz answers join the clearing. Plan line 756 says the `cc:` prefix is what sign-out and the sign-in page clear, but that is the architect's brief, which awaits security. Whether a quiz page may submit after the same learner signs in again (3b's variants A and B) is part of the same ruling. Security has since ruled (2026-12-13, plan section 7.3); I have not checked this note's other sentences against that ruling beyond 3b.
 - The quiz, practice and Run key names in ru and uz. The new keys do not exist yet; the names above are suggestions.
 
 ---
@@ -412,9 +427,10 @@ These are at `messages/*.json` lines 268 to 269 and in `top-bar.tsx` lines 26 to
    - The Learner and Coached sentences stay as drawn, each with "Not available yet."
 2. **Quiz page.**
    - The lead ends "There is no time limit. Your answers are kept on this device until you submit them or sign out." In a browser that cannot keep them, it ends "…Your answers are kept only while this page is open."
-   - The signed-out message depends on a ruling by security and the architect: may a quiz page still send its answers after the same learner signs in again?
-     - If yes: "You are signed out, so your answers were not sent. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
-     - If no, the page stops, and says: "This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again."
+   - The signed-out message depended on a ruling by security: may a quiz page still send its answers after the same learner signs in again? Security ruled on 2026-12-13 (plan section 7.3) that both cases exist, so all three messages below would be built.
+     - When the session simply expired: "You are signed out, so your answers were not sent. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
+     - After a sign-out on the device, the page stops, and says: "This page has stopped because you signed out. Your answers were not sent, so they did not count as an attempt. They are no longer kept on this device, and reloading will clear them from this page: note any you want to keep, then reload the page and sign in again."
+     - When another account is signed in on the device, the page stops, and says: "This page has stopped because a different account is signed in on this device. Your answers on this page will not be sent, so they do not count as an attempt. To take this quiz, sign in with your own account and answer it again."
 3. **Editor colours.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
    - Everything else stays near-black: numbers, names, decorators.
