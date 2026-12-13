@@ -808,10 +808,20 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       "server/actions/quiz.ts",
       "server/actions/review.ts",
     ]);
-    // One action in each file, and that one sets it.
+    // These actions in each file, and each sets it once: the quiz's submit and the quiz
+    // page's confirmation of its user (plan item QZ2a), and the review's answer.
+    const actionsOf = (source: string) =>
+      [...source.matchAll(/^export const (\w+) = guard\(/gm)].map((match) => match[1]);
+    expect(setters.map(({ source }) => actionsOf(source))).toEqual([
+      ["submitQuiz", "confirmQuizUser"],
+      ["answerReview"],
+    ]);
     for (const { name, source } of setters) {
-      expect(source.match(/\bopenWhenLocked\s*:\s*true\b/g), name).toHaveLength(1);
-      expect(source.match(/=\s*guard\(/g), name).toHaveLength(1);
+      const calls = source.split(/=\s*guard\(/).slice(1);
+      expect(calls, name).toHaveLength(actionsOf(source).length);
+      for (const call of calls) {
+        expect(call.match(/\bopenWhenLocked\s*:\s*true\b/g), name).toHaveLength(1);
+      }
     }
     // Every other guarded endpoint asks the lock: the lesson actions and both lesson routes.
     for (const name of [

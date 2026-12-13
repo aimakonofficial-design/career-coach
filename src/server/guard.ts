@@ -125,7 +125,7 @@ export type GuardOptions<S extends z.ZodType> = {
    * must still be one the user may open. tests/import-rules.test.ts lists who sets it.
    */
   openWhenLocked?: true;
-  /** A lesson page's write: the page's user tag, which must be the session's (issue #166). */
+  /** A lesson or quiz page's write: the page's user tag, which must be the session's (issue #166). */
   userTag?: (input: z.output<S>) => string;
 };
 
