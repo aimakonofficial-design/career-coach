@@ -42,11 +42,9 @@ The owner's words, 2026-12-13, the third message of the day:
 
 Each is the main session's or the architect's reading of the owner's words, not the owner's.
 
-- **(a) The main session's reading: CI6 is built with the new check.** Its first status note says
-  what the check adds per full run, as the owner asked.
+- **(a) The main session's reading: CI6 is built with the new check.** The next status note says what the check adds per full run, as the owner asked: an estimate if CI6 has no full run yet, and the measured figure in the first note after CI6's first run.
 - **(b) The main session's reading: the project page ships without "Next: Quiz" until QZ2b-3.**
-  The owner's condition, "provided the page still has a visible way back to the course", is met by
-  the filled "Back to course" control in row J1b-1 (the designer's choice). It must be kept by any
+  The owner's condition, "provided the page still has a visible way back to the course", is met by the "Back to course" control in row J1b-1 (the designer's choice): filled, or a plain link in the one state where another control is filled (the course done, "Go to Course N"; the architect's ruling), and never removed. It must be kept by any
   later change to that page, with a journey that asserts the control is visible. "Next: Quiz" is
   added in QZ2b-3, "the pull request that links the quiz page". For the project page this settles
   the departure from decision 0027's P2 (a) for the period before QZ2b-3.
