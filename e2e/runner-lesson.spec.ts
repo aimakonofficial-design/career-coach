@@ -596,9 +596,15 @@ test.describe("the lesson in this engine", () => {
     await expect(verdict(page)).toHaveText("");
     await expect(page.getByTestId("console")).not.toContainText("Nothing has run yet");
     expect(sent.join("")).not.toContain("got");
+    // The same for this Run's refresh: Firefox aborted the reload once when it began 40 ms
+    // after the refresh had (NS_BINDING_ABORTED, full e2e on c3e957c).
+    const refreshedAgain = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === lesson && new URL(r.url()).searchParams.has("_rsc"),
+    );
     await run(page, RIGHT);
     await expect(restored).toHaveCount(0);
     await expect(verdict(page)).toHaveText("✓ 5 of 5 checks passed");
+    await (await refreshedAgain).finished();
     await page.reload();
     await expect(page.locator("[data-restored]")).toContainText("✓ 5 of 5 checks passed");
     // Removed in another tab, the kept output is not written back (security on #174): a
