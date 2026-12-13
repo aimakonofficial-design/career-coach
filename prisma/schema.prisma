@@ -231,7 +231,9 @@ model PracticeCode {
 // passed quiz stays passed whatever changes in the content later (decision 0012). Inserted
 // only by src/server/repositories/quiz-attempts.ts, under a lock per learner, so the
 // attempt limits hold under parallel submits. Self-reported in the sense of section 4.5:
-// never proof of knowledge. The CHECK constraints are in the migration.
+// never proof of knowledge. The CHECK constraints are in the migration. `created_at` is the
+// database's UTC clock, the same as a lesson row's `activity_at`, so a pass and a lesson compare
+// by one clock (item CK1, issue #176); Prisma sends no value for it. `taken_at` is the app's.
 model QuizAttempt {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
@@ -240,7 +242,7 @@ model QuizAttempt {
   score     Int
   passed    Boolean
   takenAt   DateTime @map("taken_at")
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt DateTime @default(dbgenerated("timezone('UTC'::text, now())")) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
