@@ -773,23 +773,31 @@ private again is the owner's action only; no agent changes the visibility or any
   page at a public address, a waiting list, an email);
 - a production deployment exists, whether or not anyone has been told its address;
 - the first secret of an account the owner holds (Stripe, Fly.io, a hosting account) is stored in
-  the repository's Actions settings for CI. By the spec that is Phase 4 at the latest.
+  the repository's Actions settings for CI. So before Phase 4 (the owner's words).
 
 A staging deployment that only the owner can open is not a trigger. Going private recalls nothing
 that was copied or forked while it was public.
 
 **Before making it private, the owner:**
 
-1. Raises batching of full CI runs with the main session again (decision 0032, third message,
-   answer 4): it was closed for now because runs are free while public.
-2. Deletes nothing in the repository's settings, artefacts or history that has not been approved.
-3. Checks the first run of the nightly backup after going private, so that its guard (PR #217) lets
-   it run and the encrypted dump is not left where a public visitor could download it.
+1. Is asked again by the main session about batching full CI runs (decision 0032, third message,
+   answer 4) and answers before making it private: it was closed for now because runs are free
+   while public.
+2. Checks the first run of the nightly backup after going private: the backup's guard (PR #217)
+   should now let it run (its line "The repository is private: the backup runs." and a `db-backup`
+   artefact; both as described for that pull request, not checked against its code).
+
+Agents delete nothing in the repository's settings, artefacts or history without the owner's
+approval.
+
+The other direction: if a private repository that has backups is ever made public again, first
+delete the `db-backup` artefacts and the two backup secrets.
 
 **What must never exist while the repository is public:**
 
-- any repository secret, variable or environment (the backup workflow's two secrets were not stored
-  while public);
+- any repository secret (the owner's words: "No repository secret is added while public"; the
+  backup workflow's two secrets were not stored while public), and, as the security agent's
+  caution and not the owner's words, any repository variable or environment;
 - a real credential, key or token, or personal data about a real person (a learner's email address,
   a database export), in a commit, an issue, a pull request, a comment, a workflow log or an
   artefact.
