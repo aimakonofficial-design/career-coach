@@ -957,6 +957,11 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     // The device is back online, but A's page still cannot reach the site while B signs in.
     await context.setOffline(false);
     await signInElsewhere(context, browser, b);
+    // Every answer to the page's pass from here on: the server never accepts it.
+    const passAnswers: number[] = [];
+    tab.on("response", (r) => {
+      if (r.url().endsWith("/lessons/2/run")) passAnswers.push(r.status());
+    });
     // A's page reaches the site again at its next `online`: B's session refuses its first
     // write there, the queued pass or the text not yet saved, whichever arrives first (both are
     // sent at `online`; a gate run on c7c325c saw the save refused first), and the page stops.
@@ -978,6 +983,7 @@ test.describe("offline (plan item L3b-2b-2)", () => {
       .toEqual([]);
     expect(await lessonRow(a)).toMatchObject({ status: "started" });
     expect(await lessonRow(b)).toBeUndefined();
+    expect(passAnswers.filter((status) => status >= 200 && status < 300)).toEqual([]);
   });
 
   test("where the device keeps nothing, a pass offline is not queued: the not-saved note, no done card, and nothing sent back online", async ({
