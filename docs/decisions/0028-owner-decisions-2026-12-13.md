@@ -51,3 +51,5 @@ The owner's words, 2026-12-13:
   `docs/SPEC.md`, and no agent writes the landing exercise.
 
 Superseded in part by 0029: the split by file was approved the same day.
+
+Answered in 0031.

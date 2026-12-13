@@ -42,6 +42,8 @@ I did not read SPEC section 13 again for this note. I relied on the checklist as
 
 ## 1. Project page (J1): the Free plan's review sentence
 
+**Owner's answer, 2026-12-13 (decision 0031, 4 B):** version 1b is chosen: "On the Free plan, your project is not reviewed: you check it yourself.", with no second line. This changes P1 (b) for the Free plan only; the Learner and Coached sentences keep "Not available yet."
+
 **Where and when:**
 
 - **Where:** the project page's "Review" section, under its heading (`prototype-project.html` lines 696 to 700). The learner sees only their own plan's sentence.
@@ -115,6 +117,8 @@ The message:
 ---
 
 ## 3. Quiz page (QZ2): two strings made untrue by Q6 (b)
+
+**Owner's answer, 2026-12-13 (decision 0031):** 1.1 A (the lead's two endings, 3a), 1.2 A, 1.3 A, 1.4 A and 1.5 A (the signed-out, stopped-page and in-flight messages, 3b) and 2 A (the last-attempt line, 3c) are approved, in English, as decision 0031 quotes them, which is the text where this note's variants differ in wording. The ru and uz were not shown to the owner and remain drafts; the uz needs a native reviewer. 3 A: the small-phone trim is decided later, from a 320px screenshot with and without it, once the done-course state is built.
 
 Under Q6 (b), unsent answers are kept on this device, per user, under the lesson drafts' rules, and removed on submit.
 
@@ -327,9 +331,9 @@ Last sentence under C:
 - C still names no account: "that account" and "your own" only.
 - (a) has no instruction, because the only thing to do is wait, and the line says how long.
 
-### 3c. The last attempt, on load (the designer's proposal, 2026-12-13; not approved by the owner)
+### 3c. The last attempt, on load (the designer's wording, 2026-12-13; approved by the owner on 2026-12-13, decision 0031, 2 A, English only)
 
-The architect's ruling of 2026-12-13 (plan section 7.3, fifth set) says what the line holds. The designer checked this wording against the approved quiz prototype (`docs/business/design/prototype-quiz.html`: state A's head, state F's result, state I's done course). It replaces the architect's working text.
+The architect's ruling of 2026-12-13 (plan section 7.3, fifth set) says what the line holds. The designer checked this wording against the approved quiz prototype (`docs/business/design/prototype-quiz.html`: state A's head, state F's result, state I's done course). It replaces the architect's working text. The owner approved the English lines ("Your last attempt: 5 of 10 right. 7 are needed to pass." after a fail, "Your last attempt: 8 of 10 right. Passed." after a pass); the ru and uz below are the designer's drafts, were not shown to the owner, and the uz needs a native reviewer.
 
 #### The line
 
@@ -447,6 +451,8 @@ The owner's answer to practice 4 was "4 yes" (decision 0027, line 44). The words
 ---
 
 ## 5. Python colours for the plain editor (L2c, #155)
+
+**Owner's answer, 2026-12-13 (decision 0031, 5 A):** the three-class palette is approved as shown (keywords medium blue, text in quotes amber-brown, comments grey, the selection a light grey tint). The italic of comments is conditional: it stays only if the coloured text and the typed text line up within half a pixel in Chromium, Firefox and WebKit (the architect's rule), otherwise comments are upright grey. The dark values were not shown and are not approved by that answer.
 
 ### Recommendation: three coloured classes, everything else in `--foreground`
 
@@ -658,11 +664,11 @@ When J1b-1's screenshots are shown, the message must say: "Next: Quiz" is added,
 
 ## For the owner to approve
 
-1. **Project page, Free plan.** Your answer P1 (b) puts "Not available yet." after every plan's review sentence.
+1. **Project page, Free plan. Answered 2026-12-13 (decision 0031, 4 B): 1b is chosen.** Your answer P1 (b) puts "Not available yet." after every plan's review sentence.
    - What J1 builds unless you say otherwise follows your answer exactly: "On the Free plan, your project gets a self-check." then "Not available yet."
    - My recommendation changes your answer P1 (b): the one sentence "On the Free plan, your project is not reviewed: you check it yourself.", with no "Not available yet." after it. It is true today, and it does not send a learner looking for a self-check tool that does not exist. qa agrees.
    - The Learner and Coached sentences stay as drawn, each with "Not available yet."
-2. **Quiz page.**
+2. **Quiz page. Answered 2026-12-13 (decision 0031, 1.1 A to 1.5 A and 2 A): approved in English; 3 A: the small-phone trim is decided later from a 320px screenshot.**
    - The lead ends "There is no time limit. Your answers are kept on this device until you submit them or sign out." In a browser that cannot keep them, it ends "…Your answers are kept only while this page is open."
    - The signed-out message depended on a ruling by security: may a quiz page still send its answers after the same learner signs in again? Security ruled on 2026-12-13 (plan section 7.3) that both cases exist, so all three messages below would be built.
      - When the session simply expired: "You are signed out, so your answers were not accepted. They are still on this page: keep this tab open. Sign in in a new tab, then come back here and press Submit answers."
@@ -673,7 +679,7 @@ When J1b-1's screenshots are shown, the message must say: "Next: Quiz" is added,
      - If the learner had just pressed Submit when the page stopped, the page first says "Checking whether your answers were accepted: this takes a few seconds." It then says one of these: "Your answers were accepted, and they count as an attempt.", followed by how to sign in and see the result; or "This page could not find out whether your answers were accepted.", followed by how to sign in and check.
      - After a sign-out, the opening sentence in these states reads "…and it will not send anything more, even if you sign in again."
      - The last attempt, on load (the designer's wording; an addition to the approved quiz screen): when the learner has a stored attempt, the quiz page shows one neutral line above the questions: "Your last attempt: 5 of 10 right. 7 are needed to pass." after a fail, or "Your last attempt: 8 of 10 right. Passed." after a pass.
-3. **Editor colours.**
+3. **Editor colours. Answered 2026-12-13 (decision 0031, 5 A): the three-class palette is approved; the italic is conditional on the half-pixel rule; the dark values were not shown and are not approved.**
    - Three colours only: keywords medium blue, text in quotes amber-brown, comments grey (in italic if it lines up exactly).
    - Everything else stays near-black: numbers, names, decorators.
    - A selection is a light grey tint.
