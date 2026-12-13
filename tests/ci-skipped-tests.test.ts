@@ -2,7 +2,10 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { devices } from "@playwright/test";
 import { describe, expect, it } from "vitest";
+import playwrightConfig, { FIXTURE_SPECS, LESSON_SPECS, RUNNER_SPECS } from "../playwright.config";
 import {
   checkRunnerReport,
   RUNNER_JOURNEYS,
@@ -429,8 +432,65 @@ const pinnedConcurrency = [
 const packageJson = readFileSync(path.resolve(import.meta.dirname, "../package.json"), "utf8");
 
 /**
+ * Plan items CI2 and CI6: what is wrong with the projects each spec file runs in, judged by
+ * the file's name alone: a fixture spec in the fixture server's two projects, a runner spec in
+ * the runner's four, a lesson spec (LESSON_SPECS) in the two lesson projects, and every other
+ * spec in desktop and mobile, so a file runs in exactly one project of each pair.
+ */
+function selectionProblems(
+  projectsOf: ReadonlyMap<string, ReadonlySet<string>>,
+  onDisk: readonly string[],
+): string[] {
+  return onDisk.flatMap((file) => {
+    const expected = file.endsWith(".fixture.spec.ts")
+      ? ["fixture-desktop", "fixture-mobile"]
+      : /^runner[\w-]*\.spec\.ts$/.test(file)
+        ? ["runner-desktop", "runner-firefox", "runner-mobile", "runner-webkit"]
+        : (LESSON_SPECS as readonly string[]).includes(file)
+          ? ["desktop-lesson", "mobile-lesson"]
+          : ["desktop", "mobile"];
+    const got = [...(projectsOf.get(file) ?? [])].sort();
+    return JSON.stringify(got) === JSON.stringify(expected)
+      ? []
+      : [`${file}: runs in ${got.join(", ")}, not ${expected.join(", ")}`];
+  });
+}
+
+type Project = NonNullable<typeof playwrightConfig.projects>[number];
+/**
+ * Plan item CI6: what makes a lesson project differ from its main project in more than its
+ * name and files, read from the loaded configuration. The lesson project matches the very
+ * LESSON_SPECS list and ignores nothing; the main one ignores every lesson file.
+ */
+function parityProblems(projects: readonly Project[]): string[] {
+  const problems: string[] = [];
+  const without = (project: Project) => {
+    const rest: Record<string, unknown> = { ...project };
+    for (const key of ["name", "testMatch", "testIgnore"]) delete rest[key];
+    return rest;
+  };
+  for (const main of ["desktop", "mobile"]) {
+    const parent = projects.find((project) => project.name === main);
+    const lesson = projects.find((project) => project.name === `${main}-lesson`);
+    if (!parent || !lesson) {
+      problems.push(`${parent ? `${main}-lesson` : main}: no such project`);
+      continue;
+    }
+    if (!isDeepStrictEqual(without(parent), without(lesson)))
+      problems.push(`${main}-lesson: differs from ${main} in more than its name and files`);
+    if (lesson.testMatch !== LESSON_SPECS)
+      problems.push(`${main}-lesson: its testMatch is not LESSON_SPECS`);
+    if (lesson.testIgnore !== undefined) problems.push(`${main}-lesson: has a testIgnore`);
+    const ignored = [parent.testIgnore ?? []].flat();
+    if (!LESSON_SPECS.every((file) => ignored.includes(file)))
+      problems.push(`${main}: does not ignore LESSON_SPECS`);
+  }
+  return problems;
+}
+
+/**
  * What would quietly switch the Playwright gate off, or let a flaky journey pass on a
- * second try. Empty when the six jobs and the configuration are as they must be.
+ * second try. Empty when the eight jobs and the configuration are as they must be.
  */
 function playwrightGateProblems(ci: string, config: string, pkg = packageJson): string[] {
   const problems: string[] = [];
@@ -438,6 +498,8 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     `run: pnpm exec tsx scripts/ci/no-skipped-runner-tests.ts .tmp/e2e-results.json ${projects}\n`;
   const fixtureCheck = (projects: string) =>
     `run: pnpm exec tsx scripts/ci/no-skipped-fixture-tests.ts .tmp/e2e-results.json ${projects}\n`;
+  const lessonCheck = (projects: string) =>
+    `run: pnpm exec tsx scripts/ci/no-skipped-lesson-tests.ts .tmp/e2e-results.json ${projects}\n`;
   const upload = (name: string) =>
     stepText(
       "uses: actions/upload-artifact@v4",
@@ -486,6 +548,20 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
         upload("playwright-report-mobile"),
       ],
     },
+    // Plan item CI6: the lesson spec files, one project per job, each checked after its run.
+    ...(["desktop", "mobile"] as const).map((device) => ({
+      id: `e2e-${device}-lesson`,
+      engines: "chromium",
+      projects: [`${device}-lesson`],
+      checks: [lessonCheck(`${device}-lesson`)],
+      after: [
+        checkStep(
+          `No lesson journey skipped or retried (${device}-lesson)`,
+          lessonCheck(`${device}-lesson`),
+        ),
+        upload(`playwright-report-${device}-lesson`),
+      ],
+    })),
     // Plan item CI3: the runner's specs, one project per job; Lighthouse after runner-desktop.
     {
       id: "e2e-runner-desktop",
@@ -659,6 +735,14 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     problems.push(
       `the runner checks name ${runnerChecked.join(", ")}, not each of ${RUNNER_PROJECTS.join(", ")} once`,
     );
+  // Plan item CI6: each lesson project is checked once over the workflow.
+  const lessonChecked = codeLines(ci)
+    .flatMap((line) => /no-skipped-lesson-tests\.ts \S+ (.*)$/.exec(line)?.[1]?.split(/\s+/) ?? [])
+    .sort();
+  if (JSON.stringify(lessonChecked) !== JSON.stringify(["desktop-lesson", "mobile-lesson"]))
+    problems.push(
+      `the lesson checks name ${lessonChecked.join(", ")}, not each of desktop-lesson, mobile-lesson once`,
+    );
   const reports = jobs.map(
     ({ id }) => /^ {8}with: \{ name: ([\w-]+), path: playwright-report,/m.exec(jobOf(ci, id))?.[1],
   );
@@ -695,12 +779,22 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
   const every = [
     "desktop",
     "mobile",
+    "desktop-lesson",
+    "mobile-lesson",
     ...RUNNER_PROJECTS,
     "fixture-desktop",
     "fixture-mobile",
   ].sort();
   if (JSON.stringify(named) !== JSON.stringify(every))
-    problems.push(`the jobs run ${named.join(", ")}, not the eight projects`);
+    problems.push(`the jobs run ${named.join(", ")}, not the ten projects`);
+  // Plan item CI6: every project of the configuration is run by some job.
+  const configured = [...config.matchAll(/^\s*(?:\{ )?name: "([\w-]+)",/gm)]
+    .map((match) => match[1])
+    .sort();
+  if (JSON.stringify(configured) !== JSON.stringify(every))
+    problems.push(
+      `the configuration's projects are ${configured.join(", ")}, not the ten projects`,
+    );
   if (!/^\s*retries: isCI \? 0 : \d+,$/m.test(config)) problems.push("CI retries are not 0");
   if (!/^\s*workers: isCI \? 1 : undefined,$/m.test(config)) problems.push("CI workers are not 1");
   if (
@@ -723,17 +817,29 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
     if (!runnerSpecs || !project.test(config))
       problems.push(`${name}: not a ${device} project limited to the runner's specs`);
   }
-  for (const [name, device] of [
-    ["desktop", "Desktop Chrome"],
-    ["mobile", "Pixel 7"],
+  // Plan item CI6: each main project and its lesson project share one device object and
+  // differ only in their files: the lesson project matches LESSON_SPECS, the main one ignores
+  // them with the fixture and runner specs.
+  const lessonSpecs = config.includes(
+    'export const LESSON_SPECS = ["lesson-run.spec.ts", "lesson-drafts.spec.ts"];',
+  );
+  for (const [name, device, shared] of [
+    ["desktop", "Desktop Chrome", "DESKTOP"],
+    ["mobile", "Pixel 7", "MOBILE"],
   ]) {
+    const object = config.includes(`const ${shared} = { use: { ...devices["${device}"] } };`);
     const project = new RegExp(
-      `\\{\\s*name: "${name}",\\s*testIgnore: \\[FIXTURE_SPECS, RUNNER_SPECS\\],\\s*use: \\{ \\.\\.\\.devices\\["${device}"\\] \\},?\\s*\\}`,
+      `\\{ name: "${name}", \\.\\.\\.${shared}, testIgnore: \\[FIXTURE_SPECS, RUNNER_SPECS, \\.\\.\\.LESSON_SPECS\\] \\},\\n`,
     );
-    if (!runnerSpecs || !project.test(config))
+    if (!runnerSpecs || !lessonSpecs || !object || !project.test(config))
       problems.push(
-        `${name}: not a ${device} project ignoring exactly the fixture and runner specs`,
+        `${name}: not a ${device} project ignoring exactly the fixture, runner and lesson specs`,
       );
+    const lesson = new RegExp(
+      `\\{ name: "${name}-lesson", \\.\\.\\.${shared}, testMatch: LESSON_SPECS \\},\\n`,
+    );
+    if (!lessonSpecs || !object || !lesson.test(config))
+      problems.push(`${name}-lesson: not a ${device} project matching exactly the lesson specs`);
   }
   return problems;
 }
@@ -745,12 +851,13 @@ function playwrightGateProblems(ci: string, config: string, pkg = packageJson): 
 // (plan item CI2). The line became 20 minutes (decision 0022). Both runner jobs then passed
 // 20 (22m15s; 20m08s, 23m01s, 23m54s), so each runner project has its own job and
 // Lighthouse runs after `runner-desktop` (item CI3; the owner's decision of 2026-12-08: six
-// jobs, not eight).
+// jobs, not eight). The two fixture jobs then reached 20 minutes, and the two lesson spec
+// files got two jobs of their own, with a check after each (item CI6; decision 0029).
 describe("the Playwright jobs", () => {
   const ci = readFileSync(path.resolve(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
   const config = readFileSync(path.resolve(import.meta.dirname, "../playwright.config.ts"), "utf8");
 
-  it("run, check and gate all eight projects in six jobs (each checked after its run), with Lighthouse, no retries and one worker", () => {
+  it("run, check and gate all ten projects in eight jobs (each checked after its run), with Lighthouse, no retries and one worker", () => {
     expect(playwrightGateProblems(ci, config)).toEqual([]);
   });
 
@@ -792,15 +899,99 @@ describe("the Playwright jobs", () => {
       onDisk.filter((name) => /^runner[\w-]*\.spec\.ts$/.test(name)).length,
     ).toBeGreaterThanOrEqual(5);
     expect([...projectsOf.keys()].sort()).toEqual(onDisk);
-    for (const file of onDisk) {
-      const expected = file.endsWith(".fixture.spec.ts")
-        ? ["fixture-desktop", "fixture-mobile"]
-        : /^runner[\w-]*\.spec\.ts$/.test(file)
-          ? ["runner-desktop", "runner-firefox", "runner-mobile", "runner-webkit"]
-          : ["desktop", "mobile"];
-      expect([...(projectsOf.get(file) ?? [])].sort(), file).toEqual(expected);
-    }
+    expect(selectionProblems(projectsOf, onDisk)).toEqual([]);
+    // Plan item CI6, each direction: a lesson file also run by desktop, a lesson file left out
+    // of desktop-lesson, and a file of desktop's moved out of it.
+    const changed = (file: string, change: (projects: Set<string>) => void) => {
+      const copy = new Map([...projectsOf].map(([name, set]) => [name, new Set(set)]));
+      const projects = copy.get(file);
+      if (projects) change(projects);
+      return selectionProblems(copy, onDisk);
+    };
+    expect(changed("lesson-run.spec.ts", (projects) => projects.add("desktop"))).toEqual([
+      "lesson-run.spec.ts: runs in desktop, desktop-lesson, mobile-lesson, not desktop-lesson, mobile-lesson",
+    ]);
+    expect(
+      changed("lesson-drafts.spec.ts", (projects) => projects.delete("desktop-lesson")),
+    ).toEqual(["lesson-drafts.spec.ts: runs in mobile-lesson, not desktop-lesson, mobile-lesson"]);
+    expect(changed("fixture-server.spec.ts", (projects) => projects.delete("mobile"))).toEqual([
+      "fixture-server.spec.ts: runs in desktop, not desktop, mobile",
+    ]);
   }, 60_000);
+
+  // Plan item CI6: the lesson list names two files on disk by their whole names, and can match
+  // no fixture spec (fixture-server.spec.ts stays in desktop and mobile, whose fixture check
+  // judges it) and no runner spec.
+  it("LESSON_SPECS names lesson files on disk, none a fixture or runner spec", () => {
+    const onDisk = readdirSync(path.resolve(import.meta.dirname, "../e2e"));
+    expect([...LESSON_SPECS].sort()).toEqual(["lesson-drafts.spec.ts", "lesson-run.spec.ts"]);
+    for (const file of LESSON_SPECS) {
+      expect(file).toMatch(/^[\w-]+\.spec\.ts$/);
+      expect(file).not.toMatch(/fixture|^runner/);
+      expect(onDisk).toContain(file);
+    }
+  });
+
+  it("each lesson project is its main project in everything but its name and files", () => {
+    const projects = playwrightConfig.projects ?? [];
+    expect(parityProblems(projects)).toEqual([]);
+    const mobileLesson = projects.find((project) => project.name === "mobile-lesson");
+    expect(mobileLesson?.use).toEqual(devices["Pixel 7"]);
+    const change = (name: string, edit: (project: Project) => Project) =>
+      parityProblems(projects.map((project) => (project.name === name ? edit(project) : project)));
+    const differs = (name: string) =>
+      `${name}: differs from ${name.replace("-lesson", "")} in more than its name and files`;
+    // The row's mutation: the device dropped from mobile-lesson.
+    expect(change("mobile-lesson", (p) => ({ ...p, use: undefined }))).toEqual([
+      differs("mobile-lesson"),
+    ]);
+    expect(
+      change("mobile-lesson", (p) => ({ ...p, use: { ...devices["Desktop Chrome"] } })),
+    ).toEqual([differs("mobile-lesson")]);
+    for (const extra of [
+      { retries: 2 },
+      { timeout: 120_000 },
+      { grep: /x/ },
+      { dependencies: ["setup"] },
+    ])
+      expect(change("desktop-lesson", (p) => ({ ...p, ...extra }))).toEqual([
+        differs("desktop-lesson"),
+      ]);
+    expect(change("desktop-lesson", (p) => ({ ...p, testMatch: [...LESSON_SPECS] }))).toEqual([
+      "desktop-lesson: its testMatch is not LESSON_SPECS",
+    ]);
+    expect(change("desktop-lesson", (p) => ({ ...p, testIgnore: "lesson-run.spec.ts" }))).toEqual([
+      "desktop-lesson: has a testIgnore",
+    ]);
+    expect(change("mobile", (p) => ({ ...p, testIgnore: [FIXTURE_SPECS, RUNNER_SPECS] }))).toEqual([
+      "mobile: does not ignore LESSON_SPECS",
+    ]);
+    expect(parityProblems(projects.filter((project) => project.name !== "desktop-lesson"))).toEqual(
+      ["desktop-lesson: no such project"],
+    );
+  });
+
+  // Plan item CI6: a branch on the name "mobile" or "desktop" would be skipped in silence in
+  // mobile-lesson and desktop-lesson. None in the lesson specs or the modules they import.
+  it("the lesson specs, and the e2e modules they import, do not branch on the project's name", () => {
+    const dir = path.resolve(import.meta.dirname, "../e2e");
+    const branch =
+      /project\.name\s*[!=]==?|project\.name\s*\.\s*\w+\(|switch\s*\([^)]*project\.name/;
+    const read = new Set<string>();
+    const visit = (file: string) => {
+      if (read.has(file)) return;
+      read.add(file);
+      const text = readFileSync(path.join(dir, file), "utf8");
+      expect(branch.test(text), file).toBe(false);
+      for (const match of text.matchAll(/from "\.\/([\w-]+)"/g)) visit(`${match[1]}.ts`);
+    };
+    for (const file of LESSON_SPECS) visit(file);
+    expect([...read].sort()).toEqual(
+      [...LESSON_SPECS, "database.ts", "helpers.ts", "site-gate.ts"].sort(),
+    );
+    // The pattern finds the comparison that does exist, in a spec that stays in mobile.
+    expect(branch.test(readFileSync(path.join(dir, "lesson.spec.ts"), "utf8"))).toBe(true);
+  });
 
   // Each change below would switch part of the gate off and leave CI green; each is seen.
   // Each names the problem it must cause, or every problem when it must cause several.
@@ -899,7 +1090,7 @@ describe("the Playwright jobs", () => {
     [
       "the fixture server's project dropped from the desktop job",
       () => [ci.replace(" --project=fixture-desktop\n", "\n"), config],
-      "the jobs run desktop, fixture-mobile, mobile, runner-desktop, runner-firefox, runner-mobile, runner-webkit, not the eight projects",
+      "the jobs run desktop, desktop-lesson, fixture-mobile, mobile, mobile-lesson, runner-desktop, runner-firefox, runner-mobile, runner-webkit, not the ten projects",
     ],
     [
       "the run's start time not recorded",
@@ -1056,7 +1247,7 @@ describe("the Playwright jobs", () => {
         ci.replace("name: playwright-report-webkit,", "name: playwright-report-firefox,"),
         config,
       ],
-      "the Playwright reports are not named once each: playwright-report-desktop, playwright-report-mobile, playwright-report-runner-desktop, playwright-report-runner-mobile, playwright-report-firefox, playwright-report-firefox",
+      "the Playwright reports are not named once each: playwright-report-desktop, playwright-report-mobile, playwright-report-desktop-lesson, playwright-report-mobile-lesson, playwright-report-runner-desktop, playwright-report-runner-mobile, playwright-report-firefox, playwright-report-firefox",
     ],
     [
       "the runner-desktop job made to run everything",
@@ -1135,6 +1326,8 @@ describe("the Playwright jobs", () => {
       [
         "e2e-desktop",
         "e2e-mobile",
+        "e2e-desktop-lesson",
+        "e2e-mobile-lesson",
         "e2e-runner-desktop",
         "e2e-runner-mobile",
         "e2e-firefox",
@@ -1160,8 +1353,9 @@ describe("the Playwright jobs", () => {
         `${id}: no such job`,
       ],
     ]),
+    // Plan item CI6: eight jobs; a ninth is refused.
     [
-      "a seventh job running Playwright",
+      "a ninth job running Playwright",
       () => [
         ci.replace(
           "  security:\n",
@@ -1169,7 +1363,7 @@ describe("the Playwright jobs", () => {
         ),
         config,
       ],
-      "the Playwright jobs are e2e-desktop, e2e-firefox, e2e-mobile, e2e-more, e2e-runner-desktop, e2e-runner-mobile, e2e-webkit, not e2e-desktop, e2e-firefox, e2e-mobile, e2e-runner-desktop, e2e-runner-mobile, e2e-webkit",
+      "the Playwright jobs are e2e-desktop, e2e-desktop-lesson, e2e-firefox, e2e-mobile, e2e-mobile-lesson, e2e-more, e2e-runner-desktop, e2e-runner-mobile, e2e-webkit, not e2e-desktop, e2e-desktop-lesson, e2e-firefox, e2e-mobile, e2e-mobile-lesson, e2e-runner-desktop, e2e-runner-mobile, e2e-webkit",
     ],
   );
   // Security on #105: a check is matched as a whole step, not as a piece of text.
@@ -1395,7 +1589,9 @@ describe("the Playwright jobs", () => {
   const projectLine = (name: string) =>
     new RegExp(`name: "${name}",\\n\\s*testMatch: RUNNER_SPECS,`);
   const ignoring = (name: string) =>
-    new RegExp(`(name: "${name}",\\s*testIgnore: \\[FIXTURE_SPECS), RUNNER_SPECS\\]`);
+    new RegExp(
+      `(name: "${name}", \\.\\.\\.\\w+, testIgnore: \\[FIXTURE_SPECS), RUNNER_SPECS, \\.\\.\\.LESSON_SPECS\\]`,
+    );
   mutations.push(
     [
       "the runner projects limited to runner.spec.ts again (the probe's files would not run there)",
@@ -1462,13 +1658,19 @@ describe("the Playwright jobs", () => {
     ],
     [
       "desktop ignoring one pattern more",
-      () => [ci, config.replace(ignoring("desktop"), '$1, RUNNER_SPECS, "lesson*.spec.ts"]')],
-      "desktop: not a Desktop Chrome project ignoring exactly the fixture and runner specs",
+      () => [
+        ci,
+        config.replace(
+          ignoring("desktop"),
+          '$1, RUNNER_SPECS, ...LESSON_SPECS, "course*.spec.ts"]',
+        ),
+      ],
+      "desktop: not a Desktop Chrome project ignoring exactly the fixture, runner and lesson specs",
     ],
     [
       "mobile running the runner's specs again (twice in Chromium on a phone)",
-      () => [ci, config.replace(ignoring("mobile"), "$1]")],
-      "mobile: not a Pixel 7 project ignoring exactly the fixture and runner specs",
+      () => [ci, config.replace(ignoring("mobile"), "$1, ...LESSON_SPECS]")],
+      "mobile: not a Pixel 7 project ignoring exactly the fixture, runner and lesson specs",
     ],
   );
   // Plan item CI4 (decision 0025): when the jobs run. Each change below would let a job be
@@ -1483,48 +1685,54 @@ describe("the Playwright jobs", () => {
     return ci.replace(body, body.replace(from, to));
   };
   mutations.push(
-    ...(["e2e-desktop", "e2e-webkit", "migrations"] as const).flatMap((id): Mutation[] => [
-      [
-        `${id} run only when "full" is exactly true`,
-        () => [inJob(id, "full != 'false'", "full == 'true'"), config],
-        notIf(id),
-      ],
-      [
-        `${id} skipped on every pull request that is not docs only as well`,
-        () => [
-          inJob(
-            id,
-            "full != 'false'\n",
-            "full != 'false' && github.event_name != 'pull_request'\n",
-          ),
-          config,
+    ...(["e2e-desktop", "e2e-webkit", "e2e-mobile-lesson", "migrations"] as const).flatMap(
+      (id): Mutation[] => [
+        [
+          `${id} run only when "full" is exactly true`,
+          () => [inJob(id, "full != 'false'", "full == 'true'"), config],
+          notIf(id),
         ],
-        notIf(id),
-      ],
-      [
-        `${id} waiting on changes and static`,
-        () => [inJob(id, "    needs: changes\n", "    needs: [changes, static]\n"), config],
-        notNeeds(id),
-      ],
-      [
-        `${id} with the if: and without the needs:`,
-        () => [inJob(id, "    needs: changes\n", ""), config],
-        notNeeds(id),
-      ],
-      [
-        `${id} given a second if:`,
-        () => [inJob(id, gated, `${gated}    if: always()\n`), config],
-        notIf(id),
-      ],
-      [
-        `${id}'s two lines moved away from its name`,
-        () => [
-          inJob(id, `${gated}    runs-on: ubuntu-latest\n`, `    runs-on: ubuntu-latest\n${gated}`),
-          config,
+        [
+          `${id} skipped on every pull request that is not docs only as well`,
+          () => [
+            inJob(
+              id,
+              "full != 'false'\n",
+              "full != 'false' && github.event_name != 'pull_request'\n",
+            ),
+            config,
+          ],
+          notIf(id),
         ],
-        `${id}: the two lines are not directly under its name`,
+        [
+          `${id} waiting on changes and static`,
+          () => [inJob(id, "    needs: changes\n", "    needs: [changes, static]\n"), config],
+          notNeeds(id),
+        ],
+        [
+          `${id} with the if: and without the needs:`,
+          () => [inJob(id, "    needs: changes\n", ""), config],
+          notNeeds(id),
+        ],
+        [
+          `${id} given a second if:`,
+          () => [inJob(id, gated, `${gated}    if: always()\n`), config],
+          notIf(id),
+        ],
+        [
+          `${id}'s two lines moved away from its name`,
+          () => [
+            inJob(
+              id,
+              `${gated}    runs-on: ubuntu-latest\n`,
+              `    runs-on: ubuntu-latest\n${gated}`,
+            ),
+            config,
+          ],
+          `${id}: the two lines are not directly under its name`,
+        ],
       ],
-    ]),
+    ),
     ...(["static", "unit", "content", "security", "changes"] as const).map((id): Mutation => [
       `${id} given the docs-only condition`,
       () => [ci.replace(jobHead(id), `  ${id}:\n${gated}    name: `), config],
@@ -1618,6 +1826,188 @@ describe("the Playwright jobs", () => {
         config,
       ],
       "the concurrency is not the pinned one",
+    ],
+  );
+  // Plan item CI6: the lesson projects and their two jobs. Each change below would let a lesson
+  // journey run twice, not at all, on another device, or unchecked.
+  const lessonRun = (device: string) => `- run: pnpm test:e2e --project=${device}-lesson\n`;
+  const lessonCheck = check("no-skipped-lesson-tests", "desktop-lesson");
+  const lessonProject = (name: string, shared: string) =>
+    `{ name: "${name}", ...${shared}, testMatch: LESSON_SPECS },\n`;
+  const notLesson = (name: string, device: string) =>
+    `${name}-lesson: not a ${device} project matching exactly the lesson specs`;
+  mutations.push(
+    [
+      "mobile-lesson without its device",
+      () => [
+        ci,
+        config.replace(
+          lessonProject("mobile-lesson", "MOBILE"),
+          '{ name: "mobile-lesson", testMatch: LESSON_SPECS },\n',
+        ),
+      ],
+      notLesson("mobile", "Pixel 7"),
+    ],
+    [
+      "mobile-lesson on the desktop device",
+      () => [
+        ci,
+        config.replace(
+          lessonProject("mobile-lesson", "MOBILE"),
+          lessonProject("mobile-lesson", "DESKTOP"),
+        ),
+      ],
+      notLesson("mobile", "Pixel 7"),
+    ],
+    [
+      "MOBILE on another phone",
+      () => [ci, config.replace('devices["Pixel 7"] } };', 'devices["Pixel 5"] } };')],
+      [
+        "mobile: not a Pixel 7 project ignoring exactly the fixture, runner and lesson specs",
+        notLesson("mobile", "Pixel 7"),
+      ],
+    ],
+    [
+      "desktop-lesson given a retry",
+      () => [
+        ci,
+        config.replace(
+          lessonProject("desktop-lesson", "DESKTOP"),
+          '{ name: "desktop-lesson", ...DESKTOP, testMatch: LESSON_SPECS, retries: 2 },\n',
+        ),
+      ],
+      notLesson("desktop", "Desktop Chrome"),
+    ],
+    [
+      "desktop-lesson given a filter before its name",
+      () => [
+        ci,
+        config.replace(
+          lessonProject("desktop-lesson", "DESKTOP"),
+          '{ grepInvert: /./, name: "desktop-lesson", ...DESKTOP, testMatch: LESSON_SPECS },\n',
+        ),
+      ],
+      notLesson("desktop", "Desktop Chrome"),
+    ],
+    [
+      "desktop-lesson matching one lesson file only",
+      () => [
+        ci,
+        config.replace(
+          lessonProject("desktop-lesson", "DESKTOP"),
+          '{ name: "desktop-lesson", ...DESKTOP, testMatch: "lesson-run.spec.ts" },\n',
+        ),
+      ],
+      notLesson("desktop", "Desktop Chrome"),
+    ],
+    [
+      "desktop running the lesson files again",
+      () => [ci, config.replace(ignoring("desktop"), "$1, RUNNER_SPECS]")],
+      "desktop: not a Desktop Chrome project ignoring exactly the fixture, runner and lesson specs",
+    ],
+    [
+      "LESSON_SPECS widened to every lesson file",
+      () => [
+        ci,
+        config.replace(
+          'export const LESSON_SPECS = ["lesson-run.spec.ts", "lesson-drafts.spec.ts"];',
+          'export const LESSON_SPECS = ["lesson*.spec.ts"];',
+        ),
+      ],
+      [
+        "desktop: not a Desktop Chrome project ignoring exactly the fixture, runner and lesson specs",
+        notLesson("desktop", "Desktop Chrome"),
+        notLesson("mobile", "Pixel 7"),
+      ],
+    ],
+    [
+      "a project in the configuration that no job runs",
+      () => [
+        ci,
+        config.replace(
+          lessonProject("mobile-lesson", "MOBILE"),
+          `${lessonProject("mobile-lesson", "MOBILE")}    { name: "tablet", ...MOBILE },\n`,
+        ),
+      ],
+      "the configuration's projects are desktop, desktop-lesson, fixture-desktop, fixture-mobile, mobile, mobile-lesson, runner-desktop, runner-firefox, runner-mobile, runner-webkit, tablet, not the ten projects",
+    ],
+    [
+      "the lesson check missing after the desktop lesson job",
+      () => [ci.replace(lessonCheck, ""), config],
+      [
+        "e2e-desktop-lesson: does not run: pnpm exec tsx scripts/ci/no-skipped-lesson-tests.ts .tmp/e2e-results.json desktop-lesson after the run",
+        "the lesson checks name mobile-lesson, not each of desktop-lesson, mobile-lesson once",
+      ],
+    ],
+    [
+      "the lesson check naming the other lesson project",
+      () => [ci.replace(lessonCheck, check("no-skipped-lesson-tests", "mobile-lesson")), config],
+      [
+        pinned("e2e-desktop-lesson"),
+        "the lesson checks name mobile-lesson, mobile-lesson, not each of desktop-lesson, mobile-lesson once",
+      ],
+    ],
+    [
+      "the lesson job checked with the fixture check instead",
+      () => [ci.replace(lessonCheck, check("no-skipped-fixture-tests", "desktop-lesson")), config],
+      pinned("e2e-desktop-lesson"),
+    ],
+    [
+      "the lesson check moved before its run",
+      () => [
+        ci
+          .replace(lessonCheck, "")
+          .replace(
+            lessonRun("desktop"),
+            `- name: early\n${lessonCheck}      ${lessonRun("desktop")}`,
+          ),
+        config,
+      ],
+      "e2e-desktop-lesson: does not run: pnpm exec tsx scripts/ci/no-skipped-lesson-tests.ts .tmp/e2e-results.json desktop-lesson after the run",
+    ],
+    [
+      "the start time overridden on the lesson check",
+      () => [ci.replace(lessonCheck, `        env: { E2E_STARTED_AT: 1 }\n${lessonCheck}`), config],
+      pinned("e2e-desktop-lesson"),
+    ],
+    [
+      "the lesson check allowed to fail",
+      () => [ci.replace(lessonCheck, `        continue-on-error: true\n${lessonCheck}`), config],
+      "e2e-desktop-lesson: has continue-on-error",
+    ],
+    [
+      "the mobile lesson job running desktop-lesson too",
+      () => [
+        ci.replace(
+          lessonRun("mobile"),
+          "- run: pnpm test:e2e --project=mobile-lesson --project=desktop-lesson\n",
+        ),
+        config,
+      ],
+      "desktop-lesson: in more than one job (e2e-desktop-lesson, e2e-mobile-lesson)",
+    ],
+    [
+      "the lesson projects run in the main jobs instead",
+      () => [
+        ci
+          .replace(lessonRun("desktop"), "- run: pnpm test:e2e\n")
+          .replace(lessonRun("mobile"), "- run: pnpm test:e2e\n")
+          .replace(desktopRun, desktopRun.replace("\n", " --project=desktop-lesson\n"))
+          .replace(mobileRun, mobileRun.replace("\n", " --project=mobile-lesson\n")),
+        config,
+      ],
+      [
+        "e2e-desktop: does not run --project=desktop --project=fixture-desktop",
+        "e2e-desktop-lesson: names , not exactly desktop-lesson",
+      ],
+    ],
+    [
+      "the lesson job installing another engine",
+      () => [
+        inJob("e2e-mobile-lesson", "--with-deps chromium\n", "--with-deps chromium firefox\n"),
+        config,
+      ],
+      "e2e-mobile-lesson: does not install chromium",
     ],
   );
   it.each([
