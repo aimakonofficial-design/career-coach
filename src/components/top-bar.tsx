@@ -9,7 +9,13 @@ const link =
  * Course when the page already knows a course. Plain links, no script, no read of its own and
  * no language switch; H1 adds Continue. It takes plain data only (ruling on #160, R3).
  */
-export async function TopBar({ on, course }: { on: "path" | "course"; course: string | null }) {
+export async function TopBar({
+  on,
+  course,
+}: {
+  on: "path" | "course" | "project";
+  course: string | null;
+}) {
   const t = await getTranslations();
   const name = t("app.name");
   return (

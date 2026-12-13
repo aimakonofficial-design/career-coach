@@ -1,62 +1,206 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// Issue #103 (security, conditions for K1, J1, X1) and security S3 on #154: every page under a
-// course asks whether the course opens (`getCourse`), then whether it is locked (`lockOf`),
-// before it reads anything of a lesson or the learner's progress in it. A source rule, in the
-// style of tests/import-rules.test.ts: it reads the text, so it is a pin, not a proof.
-const courseDir = path.join(__dirname, "..", "src", "app", "[locale]", "courses", "[courseId]");
-const READERS = [
-  ".getScreens(",
-  ".getScreen(",
-  ".lessonState(",
-  ".courseState(",
-  ".lessonsLocale(",
-];
+// Issue #103 (security, conditions for K1, J1, X1), security S3 on #154 and security's pass on
+// #159: every page under a course asks whether the course opens (`getCourse`), then whether it
+// is locked (`lockOf`), and lets the answer decide, before it reads anything else of the course.
+// Plan item J1b-1 made this pin fail when the order does not hold: it parses each file with the
+// TypeScript compiler (comments and strings are not code), so a reader is seen however it is
+// named in the source, and the lock's answer must gate the read, not merely come first.
+const root = path.join(__dirname, "..");
+const courseDir = path.join(root, "src", "app", "[locale]", "courses", "[courseId]");
 
-function pages(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return pages(full);
-    return entry.name === "page.tsx" ? [full] : [];
-  });
+/** The members of `CourseAccess`, read from its declaration, so a new reader is covered at once. */
+function accessMembers(): string[] {
+  const file = path.join(root, "src", "server", "course-access.ts");
+  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+  const found = source.statements.find(
+    (s): s is ts.TypeAliasDeclaration =>
+      ts.isTypeAliasDeclaration(s) && s.name.text === "CourseAccess",
+  );
+  if (!found || !ts.isTypeLiteralNode(found.type)) throw new Error("CourseAccess not found");
+  return found.type.members.flatMap((m) =>
+    m.name && ts.isIdentifier(m.name) ? [m.name.text] : [],
+  );
+}
+const MEMBERS = new Set(accessMembers());
+/** The two questions asked first; every other member reads something of the course. */
+const GATES = new Set(["getCourse", "lockOf"]);
+/**
+ * Read after the lock whatever it answers: the course page's outline of a locked course needs
+ * the language of the lesson titles, and this answers that and nothing else (#154, S1).
+ */
+const UNGATED = new Set(["lessonsLocale"]);
+
+type Fn = ts.FunctionLikeDeclaration;
+const isFn = (n: ts.Node): n is Fn =>
+  ts.isFunctionDeclaration(n) ||
+  ts.isFunctionExpression(n) ||
+  ts.isArrowFunction(n) ||
+  ts.isMethodDeclaration(n);
+const exported = (n: ts.Node) =>
+  ts.canHaveModifiers(n) &&
+  (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+
+/** The exported function a node is in, or null: a helper or module-level code is not one. */
+function unitOf(node: ts.Node): Fn | null {
+  let outer: Fn | null = null;
+  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) if (isFn(n)) outer = n;
+  if (!outer) return null;
+  if (ts.isFunctionDeclaration(outer)) return exported(outer) ? outer : null;
+  const declaration = outer.parent;
+  const statement = declaration?.parent?.parent;
+  return declaration && ts.isVariableDeclaration(declaration) && statement && exported(statement)
+    ? outer
+    : null;
 }
 
-/** Each exported function of a page, by name, as its own text. */
-function functionsOf(source: string): { name: string; body: string }[] {
-  const starts = [...source.matchAll(/export (?:default )?async function (\w+)/g)];
-  return starts.map((match, i) => ({
-    name: match[1] ?? "",
-    body: source.slice(match.index, starts[i + 1]?.index ?? source.length),
-  }));
-}
-
-/** What breaks the order in one function, or null. */
-function orderProblem(body: string): string | null {
-  const read = READERS.map((reader) => body.indexOf(reader)).filter((at) => at >= 0);
-  if (read.length === 0) return null;
-  const course = body.indexOf(".getCourse(");
-  const lock = body.indexOf(".lockOf(");
-  const first = Math.min(...read);
-  if (course < 0 || course > first) return "reads a lesson or a row before getCourse";
-  if (lock < 0 || lock > first) return "reads a lesson or a row before lockOf";
-  if (course > lock) return "asks lockOf before getCourse";
+/** A use of a member of the access object: `a.name` or `a["name"]`. */
+function memberUse(node: ts.Node): string | null {
+  if (ts.isPropertyAccessExpression(node) && MEMBERS.has(node.name.text)) return node.name.text;
+  if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression) &&
+    MEMBERS.has(node.argumentExpression.text)
+  )
+    return node.argumentExpression.text;
   return null;
 }
 
-describe("pages under a course ask getCourse, then lockOf, before reading a lesson or a row", () => {
-  const found = pages(courseDir);
+const exits = (s: ts.Statement): boolean =>
+  ts.isReturnStatement(s) ||
+  ts.isThrowStatement(s) ||
+  (ts.isExpressionStatement(s) &&
+    ts.isCallExpression(s.expression) &&
+    ts.isIdentifier(s.expression.expression) &&
+    ["notFound", "redirect"].includes(s.expression.expression.text)) ||
+  (ts.isBlock(s) && s.statements.length > 0 && exits(s.statements[s.statements.length - 1]!));
 
-  it("finds the course page and the lesson page", () => {
+/** `await <x>.lockOf(...)`, exactly. */
+const awaitedLock = (n: ts.Node) =>
+  ts.isAwaitExpression(n) &&
+  ts.isCallExpression(n.expression) &&
+  memberUse(n.expression.expression) === "lockOf";
+const contains = (n: ts.Node, test: (m: ts.Node) => boolean): boolean =>
+  test(n) || (n.forEachChild((c) => (contains(c, test) ? true : undefined)) ?? false);
+
+/** What breaks the rule in one exported function, or null. */
+function unitProblem(fn: Fn, reads: { name: string; node: ts.Node }[]): string | null {
+  const body = fn.body && ts.isBlock(fn.body) ? fn.body.statements : null;
+  if (!body) return "reads in a function without a block body";
+  const at = (test: (n: ts.Node) => boolean) => body.findIndex((s) => contains(s, test));
+  const course = at((n) => memberUse(n) === "getCourse");
+  const lock = at(awaitedLock);
+  if (course < 0) return "reads without asking getCourse first";
+  if (lock < 0) return "reads without awaiting lockOf as a statement of its own function";
+  if (course > lock) return "asks lockOf before getCourse";
+  const gate = body[lock]!;
+  // Either `if (... await a.lockOf(id) ...) <exit>`, after which every read is gated, or
+  // `const lock = await a.lockOf(id)`, whose name must then decide each gated read.
+  let name: string | null = null;
+  if (ts.isIfStatement(gate)) {
+    if (!exits(gate.thenStatement) || gate.elseStatement) return "the lock's if does not exit";
+  } else if (ts.isVariableStatement(gate)) {
+    const [d] = gate.declarationList.declarations;
+    if (!d || !ts.isIdentifier(d.name) || !d.initializer || !awaitedLock(d.initializer))
+      return "the lock's answer is not kept in a name of its own";
+    name = d.name.text;
+  } else return "the lock's answer is not used (neither an if that exits nor a name)";
+  for (const { name: reader, node } of reads) {
+    if (node.getStart() < gate.getEnd()) return `reads ${reader} before the lock is answered`;
+    if (name === null || UNGATED.has(reader)) continue;
+    if (!gatedBy(node, name, body, lock)) return `reads ${reader} without the lock deciding it`;
+  }
+  return null;
+}
+
+/** Whether the lock's name `name` keeps the read from a locked course. */
+function gatedBy(read: ts.Node, name: string, body: ts.NodeArray<ts.Statement>, from: number) {
+  const is = (e: ts.Expression, negated: boolean): boolean =>
+    negated
+      ? ts.isPrefixUnaryExpression(e) &&
+        e.operator === ts.SyntaxKind.ExclamationToken &&
+        is(e.operand, false)
+      : ts.isIdentifier(e) && e.text === name;
+  // An `if (lock) <exit>` between the lock and the read.
+  for (const s of body.slice(from + 1)) {
+    if (s.getStart() > read.getStart()) break;
+    if (ts.isIfStatement(s) && is(s.expression, false) && exits(s.thenStatement)) return true;
+  }
+  // Or the read sits on the unlocked side of `lock ? … : read`, `!lock ? read : …`, or an if.
+  for (let n: ts.Node = read; n.parent; n = n.parent) {
+    const p = n.parent;
+    if (ts.isConditionalExpression(p)) {
+      if (n === p.whenFalse && is(p.condition, false)) return true;
+      if (n === p.whenTrue && is(p.condition, true)) return true;
+    }
+    if (ts.isIfStatement(p)) {
+      if (n === p.elseStatement && is(p.expression, false)) return true;
+      if (n === p.thenStatement && is(p.expression, true)) return true;
+    }
+  }
+  return false;
+}
+
+/** Every problem in one source text. */
+function problems(text: string, file = "page.tsx"): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const units = new Map<Fn, { name: string; node: ts.Node }[]>();
+  const visit = (node: ts.Node) => {
+    if (ts.isBindingElement(node)) {
+      const key = node.propertyName ?? node.name;
+      if (ts.isIdentifier(key) && MEMBERS.has(key.text))
+        found.push(`takes ${key.text} out of an object by destructuring`);
+    }
+    const name = memberUse(node);
+    if (name) {
+      const unit = unitOf(node);
+      if (!unit) found.push(`uses ${name} outside an exported function`);
+      else if (!GATES.has(name)) units.set(unit, [...(units.get(unit) ?? []), { name, node }]);
+    }
+    node.forEachChild(visit);
+  };
+  visit(source);
+  for (const [unit, reads] of units) {
+    const problem = unitProblem(unit, reads);
+    if (problem) found.push(problem);
+  }
+  return found;
+}
+
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return files(full);
+    return /\.tsx?$/.test(entry.name) ? [full] : [];
+  });
+}
+
+describe("pages under a course ask getCourse, then lockOf, and let its answer gate every read", () => {
+  const found = files(courseDir);
+
+  it("reads the readers from CourseAccess, the project page's included", () => {
+    for (const reader of ["getScreens", "getScreen", "getTests", "lessonState", "courseState"])
+      expect(MEMBERS).toContain(reader);
+    expect(MEMBERS).toContain("projectState");
+    expect(MEMBERS).toContain("lessonsLocale");
+  });
+
+  it("finds every file under a course: the course, lesson and project pages", () => {
     const names = found.map((file) => path.relative(courseDir, file)).sort();
-    expect(names).toEqual(["lessons/[n]/page.tsx", "page.tsx"]);
+    expect(names).toEqual([
+      "lessons/[n]/page.tsx",
+      "page.tsx",
+      "project/not-found.tsx",
+      "project/page.tsx",
+    ]);
   });
 
   it.each(found.map((file) => [path.relative(courseDir, file), file]))("%s", (_name, file) => {
-    const fns = functionsOf(readFileSync(file, "utf8"));
-    expect(fns.length).toBeGreaterThan(0);
-    for (const { name, body } of fns) expect(orderProblem(body), name).toBeNull();
+    expect(problems(readFileSync(file, "utf8"), file)).toEqual([]);
   });
 
   it("the course page reads no lesson at all: only titles (getCourse) and their language", () => {
@@ -64,19 +208,137 @@ describe("pages under a course ask getCourse, then lockOf, before reading a less
     expect(source).not.toContain(".getScreens(");
     expect(source).not.toContain(".getScreen(");
   });
+});
 
-  it("the rule notices each way of breaking it", () => {
-    const ok = "a.getCourse(x); await a.lockOf(x); a.getScreen(x)";
-    expect(orderProblem(ok)).toBeNull();
-    expect(orderProblem("a.getScreen(x); a.getCourse(x); a.lockOf(x)")).not.toBeNull();
-    expect(orderProblem("a.getCourse(x); a.courseState(x); a.lockOf(x)")).not.toBeNull();
-    expect(orderProblem("a.getCourse(x); a.lessonState(x)")).not.toBeNull();
-    expect(orderProblem("a.lockOf(x); a.getCourse(x); a.lessonsLocale(x)")).not.toBeNull();
-    expect(orderProblem("nothing read")).toBeNull();
-    const two = functionsOf(
-      "export async function generateMetadata() { a.getScreen(x) }\nexport default async function P() { a.getCourse(x); a.lockOf(x) }",
-    );
-    expect(two.map(({ name }) => name)).toEqual(["generateMetadata", "P"]);
-    expect(orderProblem(two[0]?.body ?? "")).not.toBeNull();
+describe("the rule notices each way of breaking it (security on #159)", () => {
+  const page = (body: string) =>
+    `export default async function P() {\n  const access = await courseAccess(id);\n${body}\n}`;
+  const ok = [
+    page(`const course = access.getCourse(l, id);
+  if (!course) notFound();
+  if (await access.lockOf(id)) return redirect(x);
+  const state = await access.projectState(id);`),
+    page(`const course = access.getCourse(l, id);
+  const lock = await access.lockOf(id);
+  const state = lock ? null : await access.courseState(id);
+  const from = access.lessonsLocale(l, id);`),
+    page(`const course = access.getCourse(l, id);
+  const lock = await access.lockOf(id);
+  if (lock) return redirect(x);
+  const state = await access.projectState(id);`),
+    `export async function generateMetadata() {
+  const course = access.getCourse(l, id);
+  if (!course || (await access.lockOf(id))) return {};
+  return access.getScreen(l, id, n);
+}
+export const Meta = async () => {
+  access.getCourse(l, id);
+  if (await access.lockOf(id)) { return null; }
+  return access.projectState(id);
+};`,
+  ];
+
+  it("passes the orders the pages use", () => {
+    for (const text of ok) expect(problems(text)).toEqual([]);
+  });
+
+  it("fails a mutation that reads the project before lockOf (plan item J1b-1)", () => {
+    const mutated = page(`const course = access.getCourse(l, id);
+  const state = await access.projectState(id);
+  if (await access.lockOf(id)) return redirect(x);`);
+    expect(problems(mutated)).toEqual(["reads projectState before the lock is answered"]);
+  });
+
+  it("fails on each way a text search was fooled", () => {
+    const cases: [string, string][] = [
+      // A comment or a string naming the gates.
+      [
+        page(`// access.getCourse(l, id); await access.lockOf(id);
+  const s = "access.lockOf(";
+  const state = await access.projectState(id);`),
+        "reads without asking getCourse first",
+      ],
+      // The lock asked and its answer thrown away.
+      [
+        page(`access.getCourse(l, id);
+  void access.lockOf(id);
+  const state = await access.projectState(id);`),
+        "reads without awaiting lockOf as a statement of its own function",
+      ],
+      [
+        page(`access.getCourse(l, id);
+  await access.lockOf(id);
+  const state = await access.projectState(id);`),
+        "the lock's answer is not used (neither an if that exits nor a name)",
+      ],
+      // Kept in a name that decides nothing.
+      [
+        page(`access.getCourse(l, id);
+  const lock = await access.lockOf(id);
+  const state = await access.projectState(id);`),
+        "reads projectState without the lock deciding it",
+      ],
+      // On the locked side of the condition.
+      [
+        page(`access.getCourse(l, id);
+  const lock = await access.lockOf(id);
+  const state = lock ? await access.projectState(id) : null;`),
+        "reads projectState without the lock deciding it",
+      ],
+      // An if on the lock that does not leave.
+      [
+        page(`access.getCourse(l, id);
+  if (await access.lockOf(id)) console.log(1);
+  const state = await access.projectState(id);`),
+        "the lock's if does not exit",
+      ],
+      // Bracket access.
+      [
+        page(`const state = await access["projectState"](id);
+  access.getCourse(l, id);
+  if (await access.lockOf(id)) return redirect(x);`),
+        "reads projectState before the lock is answered",
+      ],
+      // lockOf before getCourse.
+      [
+        page(`if (await access.lockOf(id)) return redirect(x);
+  access.getCourse(l, id);
+  const state = await access.projectState(id);`),
+        "asks lockOf before getCourse",
+      ],
+    ];
+    for (const [text, problem] of cases) expect(problems(text)).toEqual([problem]);
+  });
+
+  it("still refuses everything the text search it replaces refused (plan item J1b-1a)", () => {
+    // The old test's own cases, each as the body of an exported function.
+    const fn = (body: string) => `export default async function P() { ${body} }`;
+    expect(problems(fn("a.getScreen(x); a.getCourse(x); await a.lockOf(x);"))).not.toEqual([]);
+    expect(problems(fn("a.getCourse(x); a.courseState(x); await a.lockOf(x);"))).not.toEqual([]);
+    expect(problems(fn("a.getCourse(x); a.lessonState(x);"))).not.toEqual([]);
+    expect(problems(fn("await a.lockOf(x); a.getCourse(x); a.lessonsLocale(x);"))).not.toEqual([]);
+    expect(problems(fn("nothing read"))).toEqual([]);
+    const two = `export async function generateMetadata() { a.getScreen(x) }
+export default async function P() { a.getCourse(x); await a.lockOf(x) }`;
+    expect(problems(two)).toEqual(["reads without asking getCourse first"]);
+    // The old rule let the lock's answer go unused; this one refuses that too.
+    expect(problems(fn("a.getCourse(x); await a.lockOf(x); a.getScreen(x);"))).toEqual([
+      "the lock's answer is not used (neither an if that exits nor a name)",
+    ]);
+  });
+
+  it("fails on destructuring and on reads outside an exported function", () => {
+    expect(problems(page(`const { projectState } = access;`))).toEqual([
+      "takes projectState out of an object by destructuring",
+    ]);
+    expect(problems(page(`const { getScreen: read } = access;`))).toEqual([
+      "takes getScreen out of an object by destructuring",
+    ]);
+    const helper = `async function load(access) { return access.projectState(id); }
+${ok[0]}`;
+    expect(problems(helper)).toEqual(["uses projectState outside an exported function"]);
+    expect(problems(`const top = access.getTests(l, id, 1);`)).toEqual([
+      "uses getTests outside an exported function",
+    ]);
   });
 });

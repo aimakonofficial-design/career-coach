@@ -64,6 +64,7 @@
     "lessons": "Lessons",
     "lessonsPending": "The lessons for this course are being prepared.",
     "project": "Project",
+    "projectCount": "{done} of {total} done",
     "quiz": "Quiz",
     "quizStep": "10 questions, pass mark 7",
     "yourProgress": "Your progress in this course",
@@ -98,9 +99,20 @@
       "watch": "Watch"
     }
   },
+  "project": {
+    "outcomes": "What you will have at the end",
+    "checklist": "Checklist",
+    "notDone": "Not done",
+    "done": "✓ Done",
+    "yourLink": "Your link:",
+    "quizNotOpen": "The course is done when its quiz is passed. The quiz is not open yet.",
+    "allDoneQuizNotOpen": "Every item is done. The course is done when its quiz is passed; the quiz is not open yet.",
+    "courseDone": "✓ Quiz passed. Course {week} is done."
+  },
   "notFound": {
     "title": "Page not found",
     "body": "This page does not exist, or the lesson number is out of range.",
+    "general": "This page does not exist or is not open to you.",
     "back": "Back to the start"
   },
   "lesson": {
@@ -286,6 +298,7 @@
     "start": "Start: Lesson {n} · <name>{title}</name>",
     "now": "Now: Course {week} · <name>{title}</name>",
     "goToCourse": "Go to Course {week}",
+    "goToPath": "Go to your path",
     "courseDoneNext": "Course {week} is done. Next: Course {next} · <name>{title}</name>.",
     "allDone": "Every course in this track is done.",
     "chipActive": "Active",
