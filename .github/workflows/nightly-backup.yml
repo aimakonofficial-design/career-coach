@@ -2,7 +2,11 @@ name: Nightly backup and restore test
 
 # Dumps the production database, proves the dump restores into a scratch
 # Postgres, and keeps an encrypted copy for 14 days. Does nothing until the
-# BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets exist.
+# BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets exist, and runs
+# only while the repository is confirmed private: artefacts of a public
+# repository can be downloaded by any signed-in GitHub user. While it is public
+# (or its visibility cannot be read) and either secret exists, the job fails
+# before any secret is used (scripts/ci/backup-guard.sh; docs/runbook.md).
 # The managed provider's point-in-time recovery stays the primary backup.
 on:
   schedule:
@@ -23,39 +27,52 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s
           --health-timeout 3s --health-retries 10
-    env:
-      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    # Each secret goes to the one step that needs it, after the guard; never to the job.
     steps:
-      - name: Skip when not configured
-        id: configured
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # GitHub documents no event payload for scheduled runs, so the visibility is asked
+      # of the API with the job's read-only token; any other answer counts as public.
+      - name: Back up only while the repository is private
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL != '' }}
+          HAS_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE != '' }}
         run: |
-          if [ -n "$DATABASE_URL" ] && [ -n "$BACKUP_PASSPHRASE" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
-        if: steps.configured.outputs.ok == 'true'
+          status="$(curl -sS --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/repository.json" \
+            -w '%{http_code}' -H @- -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY" \
+            <<<"Authorization: Bearer $GH_TOKEN")" || status="curl exit $?"
+          bash scripts/ci/backup-guard.sh "$status" "$RUNNER_TEMP/repository.json"
       - name: Install a pg_dump that matches the server
-        if: steps.configured.outputs.ok == 'true'
+        if: steps.guard.outputs.decision == 'proceed'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -q postgresql-client-16
       - name: Backup
-        if: steps.configured.outputs.ok == 'true'
+        if: steps.guard.outputs.decision == 'proceed'
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
         run: scripts/backup.sh backups
       - name: Tested restore
-        if: steps.configured.outputs.ok == 'true'
+        if: steps.guard.outputs.decision == 'proceed'
         env:
           TARGET_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/restore_scratch
           CONFIRM_RESTORE: restore_scratch
         run: scripts/restore.sh backups/*.dump
       - name: Encrypt
-        if: steps.configured.outputs.ok == 'true'
+        if: steps.guard.outputs.decision == 'proceed'
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           for f in backups/*.dump; do
             gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 "$f"
             rm "$f"
           done
-      - uses: actions/upload-artifact@v4
-        if: steps.configured.outputs.ok == 'true'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.guard.outputs.decision == 'proceed'
         with: { name: db-backup, path: backups/*.gpg, retention-days: 14 }
