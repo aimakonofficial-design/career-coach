@@ -29,7 +29,7 @@ jobs:
           --health-timeout 3s --health-retries 10
     # Each secret goes to the one step that needs it, after the guard; never to the job.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       # GitHub documents no event payload for scheduled runs, so the visibility is asked
@@ -73,6 +73,6 @@ jobs:
             gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 "$f"
             rm "$f"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.guard.outputs.decision == 'proceed'
         with: { name: db-backup, path: backups/*.gpg, retention-days: 14 }
