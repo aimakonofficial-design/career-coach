@@ -29,7 +29,7 @@ The owner's words, 2026-12-13, the fourth message of the day:
 >
 > Continue.
 
-What each answer chose, with the text exactly as shown to the owner (English):
+What each answer chose, with the wording exactly as shown to the owner (English); the layout of this list is this file's:
 
 - **1.1 A, the lead's last sentence.** Two endings, each shown only where true. Where answers are
   kept on the device: "There is no time limit. Your answers are kept on this device until you
@@ -91,7 +91,7 @@ Each is the main session's or the architect's reading of the owner's words, not 
   selection tint as shown.** The italic of comments is not part of what is guaranteed (the architect's
   half-pixel rule; upright grey otherwise). The dark values exist, are not shown anywhere on the site
   and were not in the pictures, so this answer does not approve them (the main session's cautious
-  reading). The palette no longer blocks L2c-2's merge; its measurement condition still does.
+  reading). The architect ruled on 2026-12-13 that they stay in the stylesheet, defined and unused, and that the first item that switches the dark theme on shows them to the owner before it merges. The palette no longer blocks L2c-2's merge; its measurement condition still does.
 - **(e) The main session's reading: the 400-line limit of CLAUDE.md is counted as plain changed
-  lines** (numstat), whitespace-only changes included, in answer to "The L2c split into two items is
+  lines** (numstat), whitespace-only changes included; it is a count of production code, and the exclusions CLAUDE.md already gives (tests, fixtures, schemas, lock files, generated files and hash manifests) are unchanged, in answer to "The L2c split into two items is
   fine. Lines are counted plainly; no new reading."
