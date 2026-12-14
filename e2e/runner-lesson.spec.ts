@@ -767,6 +767,22 @@ async function warm(page: Page) {
     })
     .toBe(true);
 }
+/**
+ * The lesson tab is closed and the same learner signs in again in the first tab: the lesson's
+ * page records the queued pass when it opens, and the device's queue is empty.
+ */
+async function signedInAgainRecords(page: Page, tab: Page, email: string) {
+  await tab.close();
+  await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
+  await signIn(page, email);
+  await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  const recorded = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
+  await page.goto(lesson);
+  expect((await recorded).status()).toBe(200);
+  await expect(page.getByText(DONE)).toBeVisible();
+  expect(await queuedOf(page)).toBeUndefined();
+  expect((await lessonRow(email))?.status).toBe("completed");
+}
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const queuedOf = (page: Page) =>
   page.evaluate(() => {
@@ -901,30 +917,76 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await offline(tab, true);
     await run(tab, RIGHT);
     await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
-    // The session ends while offline: the queued pass is answered 401 when back.
+    // The session ends while offline: the queued pass is answered 401 when back. The text not
+    // yet saved waits until the pass has had its 401: a 401 on either write stops the page, so
+    // the code save's, first, would leave the pass's retry unsent (plan item FL1, issue #223).
     await tab.context().clearCookies();
     const refused = tab.waitForResponse(
       (r) => r.url().endsWith("/lessons/2/run") && r.status() === 401,
       { timeout: 30_000 },
     );
+    let release = () => {};
+    const passRefused = new Promise<void>((done) => (release = done));
+    void refused.then(release, release);
+    await tab.route("**/lessons/2/code", async (route) => {
+      await passRefused;
+      await route.continue();
+    });
     await offline(tab, false);
     expect((await refused).status()).toBe(401);
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeInViewport();
     expect(await queuedOf(tab)).toEqual({ passed: true, total: 5, failedCheck: null });
     expect((await lessonRow(email))?.status).toBe("started");
+    await signedInAgainRecords(page, tab, email);
+  });
 
-    // The tab is closed; the same learner signs in again in the first tab.
-    await tab.close();
-    await rm(path.join(MAGIC_LINK_DIR, `${encodeURIComponent(email)}.txt`), { force: true });
+  test("signed out with a pass queued, and the first run after coming back online fails unanswered: the code save's 401 stops the page, no run is sent again, and the lesson's page records the pass when it next opens signed in (plan item FL1, issue #223)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const email = testEmail(`runner-offline-first-${testInfo.project.name}`);
     await signIn(page, email);
     await expect(page.getByTestId("signed-in-as")).toBeVisible();
-    const recorded = page.waitForResponse((r) => r.url().endsWith("/lessons/2/run"));
-    await page.goto(lesson);
-    expect((await recorded).status()).toBe(200);
-    await expect(page.getByText(DONE)).toBeVisible();
-    expect(await queuedOf(page)).toBeUndefined();
-    expect((await lessonRow(email))?.status).toBe("completed");
+    await grant(email, { track: "frontier" });
+    const tab = await page.context().newPage();
+    await open(tab);
+    await warm(tab);
+    await offline(tab, true);
+    await run(tab, RIGHT);
+    await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
+    await tab.context().clearCookies();
+    // From the moment the tab is back online: every pass sent, and the first one aborted once,
+    // as if it had still met the offline flag (the failure the trace of #223 shows).
+    let online = false;
+    const passes: string[] = [];
+    tab.on("request", (r) => {
+      if (online && r.url().endsWith("/lessons/2/run")) passes.push(r.url());
+    });
+    let aborted = false;
+    await tab.route("**/lessons/2/run", async (route) => {
+      if (!online) return route.fallback();
+      if (aborted) return route.continue();
+      aborted = true;
+      return route.abort("internetdisconnected");
+    });
+    const codeRefused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/code") && r.status() === 401,
+      { timeout: 30_000 },
+    );
+    online = true;
+    await offline(tab, false);
+    await codeRefused;
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeInViewport();
+    // The page has stopped: its pending retry of the pass is not sent.
+    const sentAtStop = passes.length;
+    expect(sentAtStop).toBeLessThanOrEqual(1);
+    await tab.waitForTimeout(3_000);
+    expect(passes).toHaveLength(sentAtStop);
+    expect(await queuedOf(tab)).toEqual({ passed: true, total: 5, failedCheck: null });
+    expect((await lessonRow(email))?.status).toBe("started");
+    await signedInAgainRecords(page, tab, email);
   });
 
   test("signed out with a pass queued, then signed out in another tab: the card and the kept-lesson line go, and the line is the sign-out's (reviewer M1)", async ({
