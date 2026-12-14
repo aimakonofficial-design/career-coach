@@ -932,10 +932,26 @@ test.describe("offline (plan item L3b-2b-2)", () => {
       await passRefused;
       await route.continue();
     });
+    const codeRefused = tab.waitForResponse(
+      (r) => r.url().endsWith("/lessons/2/code") && r.status() === 401,
+      { timeout: 30_000 },
+    );
+    let passes = 0;
+    tab.on("request", (r) => {
+      if (r.url().endsWith("/lessons/2/run")) passes += 1;
+    });
     await offline(tab, false);
     expect((await refused).status()).toBe(401);
+    const passesAtRefusal = passes;
+    // The held save is let go, and has its own 401.
+    await codeRefused;
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeInViewport();
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toHaveCount(1);
+    // The page has stopped: no pass leaves it after the 401, past the 2-second retry.
+    await tab.waitForTimeout(3_000);
+    expect(passes).toBe(passesAtRefusal);
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toHaveCount(1);
     expect(await queuedOf(tab)).toEqual({ passed: true, total: 5, failedCheck: null });
     expect((await lessonRow(email))?.status).toBe("started");
     await signedInAgainRecords(page, tab, email);
@@ -957,18 +973,32 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await expect(tab.getByText(DONE_OFFLINE)).toBeVisible();
     await tab.context().clearCookies();
     // From the moment the tab is back online: every pass sent, and the first one aborted once,
-    // as if it had still met the offline flag (the failure the trace of #223 shows).
+    // as if it had still met the offline flag (the failure the trace of #223 shows). The text
+    // not yet saved waits until that pass has been aborted, so the order is always this one.
     let online = false;
     const passes: string[] = [];
+    const order: string[] = [];
     tab.on("request", (r) => {
       if (online && r.url().endsWith("/lessons/2/run")) passes.push(r.url());
     });
+    tab.on("response", (r) => {
+      if (r.url().endsWith("/lessons/2/code") && r.status() === 401) order.push("code 401");
+    });
     let aborted = false;
+    let releaseCode = () => {};
+    const passAborted = new Promise<void>((done) => (releaseCode = done));
     await tab.route("**/lessons/2/run", async (route) => {
       if (!online) return route.fallback();
       if (aborted) return route.continue();
       aborted = true;
-      return route.abort("internetdisconnected");
+      await route.abort("internetdisconnected");
+      order.push("run aborted");
+      releaseCode();
+    });
+    await tab.route("**/lessons/2/code", async (route) => {
+      if (!online) return route.fallback();
+      await passAborted;
+      await route.continue();
     });
     const codeRefused = tab.waitForResponse(
       (r) => r.url().endsWith("/lessons/2/code") && r.status() === 401,
@@ -979,11 +1009,14 @@ test.describe("offline (plan item L3b-2b-2)", () => {
     await codeRefused;
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeVisible();
     await expect(tab.getByText(SIGNED_OUT_QUEUED)).toBeInViewport();
+    await expect(tab.getByText(SIGNED_OUT_QUEUED)).toHaveCount(1);
+    // The aborted pass came first, then the save's 401 stopped the page.
+    expect(aborted).toBe(true);
+    expect(order.slice(0, 2)).toEqual(["run aborted", "code 401"]);
     // The page has stopped: its pending retry of the pass is not sent.
-    const sentAtStop = passes.length;
-    expect(sentAtStop).toBeLessThanOrEqual(1);
+    expect(passes).toHaveLength(1);
     await tab.waitForTimeout(3_000);
-    expect(passes).toHaveLength(sentAtStop);
+    expect(passes).toHaveLength(1);
     expect(await queuedOf(tab)).toEqual({ passed: true, total: 5, failedCheck: null });
     expect((await lessonRow(email))?.status).toBe("started");
     await signedInAgainRecords(page, tab, email);
