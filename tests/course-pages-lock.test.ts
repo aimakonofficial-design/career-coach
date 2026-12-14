@@ -515,6 +515,78 @@ export const Meta = async () => {
     ).toEqual([]);
   });
 
+  it("fails on a read in a nested function declaration, which is hoisted (security F1 on #221)", () => {
+    const gate = `access.getCourse(l, id);\n  if (await access.lockOf(id)) return redirect(x);`;
+    expect(
+      problems(
+        page(`const s = await load();
+  ${gate}
+  async function load() { return access.projectState(id); }`),
+      ),
+    ).toEqual([
+      "reads projectState in a nested function declaration, which can run before the lock",
+    ]);
+    // An arrow or a function expression made after the gate is made only once the lock is answered.
+    expect(problems(page(`${gate}\n  const load = async () => access.projectState(id);`))).toEqual(
+      [],
+    );
+    expect(
+      problems(
+        page(`${gate}\n  const load = async function () { return access.projectState(id); };`),
+      ),
+    ).toEqual([]);
+  });
+
+  it("fails on courseAccess under another name, and on a lock asked of another object (security F2 on #221)", () => {
+    const aliased = `import { courseAccess as ca } from "@/server/course-access";
+export default async function P() {
+  const a2 = await ca(uid);
+  return load(a2, id);
+}`;
+    expect(problems(aliased)).toEqual([
+      'imports from @/server/course-access other than `import { courseAccess } from "@/server/course-access"`',
+    ]);
+    for (const text of [
+      `import { courseAccess, type CourseAccess } from "@/server/course-access";`,
+      `import * as access from "@/server/course-access";`,
+      `import access from "@/server/course-access";`,
+      `import { courseAccess } from "../../../../server/course-access";`,
+      `export { courseAccess } from "@/server/course-access";`,
+      `export async function P() { const m = await import("@/server/course-access"); }`,
+    ])
+      expect(problems(text), text).toContain(
+        'imports from @/server/course-access other than `import { courseAccess } from "@/server/course-access"`',
+      );
+    expect(problems(`import { courseAccess } from "@/server/course-access";`)).toEqual([]);
+    // The lock asked of one object gates no read of another.
+    const two = (lockOn: string, askOn: string) => `export default async function P() {
+  const access = await courseAccess(uid);
+  const other = await courseAccess(uid);
+  ${askOn}.getCourse(l, id);
+  if (await ${lockOn}.lockOf(id)) return redirect(x);
+  return access.projectState(id);
+}`;
+    expect(problems(two("other", "other"))).toEqual([
+      "reads projectState of another access object than the lock was asked of",
+    ]);
+    expect(problems(two("access", "other"))).toEqual(["reads without asking getCourse first"]);
+    expect(problems(two("access", "access"))).toEqual([]);
+  });
+
+  it("fails on a reader that names no course: a page of one course reads only that course (reviewer on #221)", () => {
+    const gate = `access.getCourse(l, id);\n  if (await access.lockOf(id)) return redirect(x);\n  `;
+    expect(problems(page(`${gate}return access.doneCourseIds(passed);`))).toEqual([
+      "reads doneCourseIds, which names no course, on a page of one course",
+    ]);
+    expect(problems(page(`${gate}return access.pathState(l);`))).toEqual([
+      "reads pathState, which names no course, on a page of one course",
+    ]);
+    // Before the lock too: the same message, whatever its place.
+    expect(problems(page(`const d = access.doneCourseIds(passed);\n  ${gate}`))).toEqual([
+      "reads doneCourseIds, which names no course, on a page of one course",
+    ]);
+  });
+
   it("still refuses everything the text search it replaces refused (plan item J1b-1a)", () => {
     // The old test's own cases, each as the body of an exported function.
     const fn = (body: string) => `export default async function P() { ${body} }`;
