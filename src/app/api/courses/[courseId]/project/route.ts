@@ -25,8 +25,7 @@ const saveProject = guard(
 /**
  * Ticks, unticks, links or clears the link of one item of the learner's own project checklist
  * (plan section 7.4; decision 0027, P3 and P4), and answers the whole checklist. Not on a
- * locked course. Self-reported: a tick or a link proves nothing (section 4.5). A route and
- * not an action so that the page can abort a save that does not answer.
+ * locked course. Self-reported (section 4.5). A route, so that the page can abort a save.
  */
 export async function POST(
   request: Request,
