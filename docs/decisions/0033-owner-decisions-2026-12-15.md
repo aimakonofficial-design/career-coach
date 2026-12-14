@@ -20,7 +20,7 @@ Date: 2026-12-15. Status: decided by the owner.
 - **CLAUDE.md.** One sentence of its "CI gates" paragraph about the number of Playwright jobs was
   out of date after CI6. Agents do not change CLAUDE.md without the owner's say.
 - **L2c-2.** The architect's rulings of 2026-12-14 and 2026-12-15 accept differences in how some
-  text that Python refuses is coloured (a non-ASCII symbol in a name position).
+  text that Python refuses is coloured (a non-ASCII symbol in a name position). On 2026-12-15 the reviewer found a further class in text that Python accepts (see consequence 6).
 
 ## Decision
 
@@ -62,9 +62,5 @@ the owner's.
    owner accepted as public (decision 0032, third message, answer 1). The squash commit of #221, made after the owner's statement, still carries the account's address at the earlier mail provider as its author (checked by the main session on the commit; the address itself is not written here): so the setting did not take effect for that merge, or it needs a further step by the owner. Which of the two is not known.
 5. **One CLAUDE.md sentence is corrected, that sentence only** ("CLAUDE.md: you may correct "three parallel jobs" to the current eight, that sentence only."). It is the sentence of the
    "CI gates" paragraph about the Playwright jobs; it now names the eight jobs of `ci.yml`. Nothing
-   else in CLAUDE.md is changed.
-6. **L2c-2 proceeds on the architect's rulings.** The owner's condition is: "L2c-2: I wait for the architect's ruling on the "…" case. If it means a visible colour change in any text Python accepts, ask me; otherwise proceed on its ruling.". The main
-   session's reading, with the architect's rulings of 2026-12-14 and 2026-12-15: those rulings
-   concern only text that Python refuses, so no colour changes in any text Python accepts, and the
-   item proceeds on them. Any case where a visible colour change would reach text Python accepts is
-   asked of the owner first.
+   else in CLAUDE.md is changed. The sentence read "six parallel jobs" on `main` when it was corrected, while the owner's words name "three".
+6. **L2c-2 waits for the owner.** The owner's condition is: "L2c-2: I wait for the architect's ruling on the "…" case. If it means a visible colour change in any text Python accepts, ask me; otherwise proceed on its ruling." The main session first read the architect's rulings as concerning only text Python refuses. That was wrong: on 2026-12-15 the reviewer showed that for a few characters Python allows inside names (U+00B7 among them) the edited module colours a valid name differently from `main`'s, as one plain name where `main`'s coloured a keyword-spelling part of it. The edited result is Python's; no learner has seen either. Under the owner's condition this is asked of the owner, and L2c-2 neither measures nor is pushed until the answer.
