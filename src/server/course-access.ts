@@ -12,6 +12,7 @@ import {
   courseProgress,
   expandedParts,
   lockOf,
+  nextCourse,
   resumeTarget,
   type CourseProgress,
   type Lock,
@@ -100,10 +101,13 @@ export type CourseAccess = {
   /**
    * This user's own project checklist of a course, for the project page (plan item J1a):
    * every item in the content's order, keyed by its deliverable's id, ticked or not, with its
-   * link; and whether the course is done. Null, reading no row, for a course the user may not
-   * open and for a locked one (plan section 7.5).
+   * link; whether the course is done and, once it is, the course it leads to (`nextCourse`,
+   * P5; null when every course of its track is done). Null, reading no row, for a course the
+   * user may not open and for a locked one (plan section 7.5).
    */
-  projectState(courseId: string): Promise<{ items: ProjectItem[]; courseDone: boolean } | null>;
+  projectState(
+    courseId: string,
+  ): Promise<{ items: ProjectItem[]; courseDone: boolean; next: string | null } | null>;
   /**
    * The language a course's lessons are written in for this locale, and nothing else of
    * them: the course page's outline needs only that and the titles `getCourse` has. Null
@@ -330,7 +334,9 @@ export async function buildCourseAccess(deps: Deps): Promise<CourseAccess> {
     async projectState(courseId) {
       if (!may(courseId) || !exists(courseId) || (await access.lockOf(courseId))) return null;
       const [items, passed] = await Promise.all([deps.projects().get(courseId), doneSet()]);
-      return items && { items, courseDone: passed.has(courseId) };
+      const courseDone = passed.has(courseId);
+      const next = courseDone ? nextCourse(lockFacts(passed).tracks, courseId, passed) : null;
+      return items && { items, courseDone, next };
     },
     lessonsLocale: (locale, id) => (may(id) && store.getScreens(locale, id)?.sourceLocale) || null,
     async courseState(courseId) {

@@ -117,6 +117,7 @@ describe("saveProject against a real database", () => {
         { key: "d02", done: true, href: null },
       ],
       courseDone: false,
+      next: null,
     });
     expect(await row(b)).toBeNull();
     expect(await db.rateLimit.findMany({ where: { userId: { in: [a, b] } } })).toMatchObject([

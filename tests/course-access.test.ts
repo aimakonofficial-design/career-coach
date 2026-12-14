@@ -1232,15 +1232,45 @@ describe("projectState: the learner's own checklist of a course, for the project
 
   it("answers this course's items as the repository reads them, asking for that course only, and whether the course is done", async () => {
     const { access, get } = await withChecklist();
-    expect(await access.projectState("w01-a")).toEqual({ items, courseDone: false });
+    expect(await access.projectState("w01-a")).toEqual({ items, courseDone: false, next: null });
     expect(get).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledWith("w01-a");
     const done = await withChecklist({ passed: ["w01-a", "w03-c"] });
-    expect(await done.access.projectState("w01-a")).toEqual({ items, courseDone: true });
-    expect(await done.access.projectState("w02-b")).toEqual({ items, courseDone: false });
+    expect(await done.access.projectState("w01-a")).toEqual({
+      items,
+      courseDone: true,
+      next: "w02-b",
+    });
+    expect(await done.access.projectState("w02-b")).toEqual({
+      items,
+      courseDone: false,
+      next: null,
+    });
     // The content has no checklist for the course: nothing to show.
     const admin = await withChecklist({ role: "admin", trackIds: [] });
     expect(await admin.access.projectState("w03-c")).toBeNull();
+  });
+
+  it("a done course names the next course of the learner's track not done (P5), or null when every one is done", async () => {
+    const first = await withChecklist({ passed: ["w01-a"] });
+    expect((await first.access.projectState("w01-a"))?.next).toBe("w02-b");
+    // Wraps to the first course not done; with every course of the track done, none.
+    const wrap = await withChecklist({ passed: ["w02-b"] });
+    expect((await wrap.access.projectState("w02-b"))?.next).toBe("w01-a");
+    const all = await withChecklist({ passed: ["w01-a", "w02-b"] });
+    expect((await all.access.projectState("w02-b"))?.next).toBeNull();
+    // The other enrolled track's order, when only it lists the course.
+    const starter = await withChecklist({ trackIds: ["starter"], passed: ["w02-b"] });
+    expect((await starter.access.projectState("w02-b"))?.next).toBe("w03-c");
+  });
+
+  it("an admin's done course names no next course: the page offers the path (plan item J1b-1a)", async () => {
+    const admin = await withChecklist({ role: "admin", trackIds: ["frontier"], passed: ["w01-a"] });
+    expect(await admin.access.projectState("w01-a")).toEqual({
+      items,
+      courseDone: true,
+      next: null,
+    });
   });
 
   it("is null, reading nothing, for a course the user may not open or the content does not have", async () => {
@@ -1260,7 +1290,11 @@ describe("projectState: the learner's own checklist of a course, for the project
     expect(await locked.access.projectState("w02-b")).toBeNull();
     expect(locked.get).not.toHaveBeenCalled();
     const open = await withChecklist({ locksOn: true, passed: ["w01-a"] });
-    expect(await open.access.projectState("w02-b")).toEqual({ items, courseDone: false });
+    expect(await open.access.projectState("w02-b")).toEqual({
+      items,
+      courseDone: false,
+      next: null,
+    });
     // The passes are read once for the lock and the state together.
     expect(open.passedCourseIds).toHaveBeenCalledTimes(1);
   });
