@@ -117,7 +117,7 @@ metric, from Phase 6) · docs updated.
 
 ## CI gates (a PR cannot merge if any fails)
 
-Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile, in six parallel jobs (desktop with the fixture server; mobile with the fixture server; the runner in Chromium on desktop, followed by Lighthouse; the runner in Chromium on mobile, in Firefox and in WebKit), each followed by its no-skipped-test checks ·
+Typecheck · ESLint, Prettier · coverage ≥ 85% on `src/server` · Playwright on desktop and mobile, in eight parallel jobs (desktop with the fixture server; mobile with the fixture server; desktop lesson journeys; mobile lesson journeys; the runner in Chromium on desktop, followed by Lighthouse; the runner in Chromium on mobile; the runner in Firefox; the runner in WebKit), each followed by its no-skipped-test checks ·
 Lighthouse performance and accessibility ≥ 90 · gitleaks · `pnpm audit`, no high-severity findings ·
 migrations up/down/up on a fresh database and no schema drift · `pnpm content:validate --no-exec`,
 `pnpm content:kept-ids <base>` and `pnpm content:build` on every PR · course code
