@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Plan item J1a: saveProject as application code reaches it, over the real guard, the real
-// access layer and the real projects repository. Only the edges are stand-ins: the request's
+// Plan items J1a and J1b-1b: the project route as the page reaches it, over the real guard,
+// the real access layer and the real projects repository. Only the edges are stand-ins: the request's
 // headers, the session, the database client (which logs every call made to it), the compiled
 // content and Sentry. What a real database adds is in src/server/project-actions.db.test.ts.
 const ORIGIN = "https://app.example.test";
@@ -83,8 +83,8 @@ vi.mock("@/server/content", () => {
   };
 });
 
-import * as actions from "@/server/actions/project";
-import { saveProject } from "@/server/actions/project";
+import * as route from "@/app/api/courses/[courseId]/project/route";
+import { postProject, saveProject } from "./helpers/project-route";
 import { userTag } from "@/server/user-tag";
 
 /** The page's user tag: u1's, the session's, unless a test says otherwise (issue #166). */
@@ -111,9 +111,79 @@ beforeEach(() => {
   });
 });
 
-describe("saveProject (server action, plan item J1a)", () => {
-  it("the file exports the one action and nothing else", () => {
-    expect(Object.keys(actions)).toEqual(["saveProject"]);
+describe("POST /api/courses/[courseId]/project (plan items J1a and J1b-1b)", () => {
+  it("the file exports the one handler and nothing else", () => {
+    expect(Object.keys(route)).toEqual(["POST"]);
+  });
+
+  it("answers each refusal with its status, never cached, and nothing from the request", async () => {
+    const body = (change: object) => JSON.stringify({ key: "d02", user: ME, ...change });
+    const answer = async (response: Promise<Response>) => {
+      const sent = await response;
+      expect(sent.headers.get("cache-control")).toBe("private, no-store");
+      expect(sent.headers.get("access-control-allow-origin")).toBeNull();
+      return [sent.status, await sent.json()];
+    };
+    expect(await answer(postProject(COURSE, body({ done: true })))).toEqual([
+      200,
+      [
+        { key: "d01", done: false, href: null },
+        { key: "d02", done: true, href: null },
+      ],
+    ]);
+    expect(await answer(postProject(COURSE, body({ done: "yes" })))).toEqual([
+      400,
+      { error: "invalid" },
+    ]);
+    expect(await answer(postProject("w03-c", body({ done: true })))).toEqual([
+      404,
+      { error: "not_found" },
+    ]);
+    expect(await answer(postProject(COURSE, body({ done: true, user: userTag("u2") })))).toEqual([
+      403,
+      { error: "other_user" },
+    ]);
+    wired.hits = 31;
+    const [status, limited] = await answer(postProject(COURSE, body({ done: true })));
+    expect(status).toBe(429);
+    expect(limited).toMatchObject({ error: "rate_limited", retryAt: expect.any(String) });
+    wired.session = null;
+    expect(await answer(postProject(COURSE, body({ done: true })))).toEqual([
+      401,
+      { error: "signed_out" },
+    ]);
+    // Not said to be JSON: refused unread.
+    expect(await answer(postProject(COURSE, body({ done: true }), {}))).toEqual([
+      415,
+      { error: "invalid" },
+    ]);
+  });
+
+  it("a body above 16 kB is refused before it is parsed, and one just under it is read", async () => {
+    const padded = (length: number) => {
+      const start = `{"key":"d02","done":true,"user":"${ME}","pad":"`;
+      return `${start}${"a".repeat(length - start.length - 2)}"}`;
+    };
+    expect(padded(16 * 1024 + 1)).toHaveLength(16 * 1024 + 1);
+    const over = await postProject(COURSE, padded(16 * 1024 + 1));
+    expect([over.status, await over.json()]).toEqual([413, { error: "too_large" }]);
+    // Not valid JSON either: refused for its size, unread.
+    const broken = await postProject(COURSE, `{${"x".repeat(17 * 1024)}`);
+    expect([broken.status, await broken.json()]).toEqual([413, { error: "too_large" }]);
+    expect(wired.calls).toEqual([]);
+    // At 16 kB it is parsed, and refused by the strict schema for its extra field.
+    const at = await postProject(COURSE, padded(16 * 1024));
+    expect([at.status, await at.json()]).toEqual([400, { error: "invalid" }]);
+    expect(wired.calls).toEqual([]);
+  });
+
+  it("the course is the path's: a body naming another course changes nothing", async () => {
+    const sent = await postProject(
+      COURSE,
+      JSON.stringify({ courseId: "w03-c", key: "d02", done: true, user: ME }),
+    );
+    expect(sent.status).toBe(200);
+    expect(writes()[0]?.values.slice(1, 3)).toEqual(["u1", COURSE]);
   });
 
   it("stores the change for this user and course, counted once, and answers the whole checklist", async () => {
@@ -180,7 +250,6 @@ describe("saveProject (server action, plan item J1a)", () => {
       // Over 500 code points, within the schema's 1,000 units, and over them.
       { href: typed(501) },
       { href: typed(1001) },
-      { href: typed(100_000) },
       { done: true, courseId: "W01-A" },
     ];
     for (const change of refused) {
@@ -193,6 +262,8 @@ describe("saveProject (server action, plan item J1a)", () => {
       ok: false,
       error: "invalid",
     });
+    // Over the route's 16 kB, a link is refused before the body is parsed (plan item J1b-1b).
+    expect(await save({ href: typed(100_000) })).toEqual({ ok: false, error: "too_large" });
     expect(wired.calls).toEqual([]);
     // 500 code points typed is accepted.
     expect(await save({ href: typed(500) })).toMatchObject({ ok: true });

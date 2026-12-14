@@ -703,6 +703,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       "app/api/courses/[courseId]/lessons/[n]/code/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/run/route.ts",
       "app/api/courses/[courseId]/lessons/[n]/tests/route.ts",
+      "app/api/courses/[courseId]/project/route.ts",
     ]);
     for (const name of open) expect(routes.map((route) => route.name)).toContain(name);
     // Nothing else lives under the lesson routes, and each file has its one method.
@@ -716,6 +717,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
       ["[courseId]/lessons/[n]/code/route.ts", ["POST"]],
       ["[courseId]/lessons/[n]/run/route.ts", ["POST"]],
       ["[courseId]/lessons/[n]/tests/route.ts", ["dynamic", "GET"]],
+      ["[courseId]/project/route.ts", ["POST"]],
     ]);
     for (const { name, source } of routes) {
       if (!open.includes(name)) expect(routeFileProblems(name, source), name).toEqual([]);
@@ -990,7 +992,7 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
         /\b(quizAttempts|reviewItems|projects)\b/.test(source) && calls(source).length > 0,
     );
     expect(touching.map(({ name }) => name).sort()).toEqual([
-      "server/actions/project.ts",
+      "app/api/courses/[courseId]/project/route.ts",
       "server/actions/quiz.ts",
       "server/actions/review.ts",
     ]);
@@ -1036,7 +1038,9 @@ describe("server actions and the guard (plan phase 2, sections 4.5 and 6)", () =
     );
     expect(unreviewed).not.toBe(review);
     expect(untagged(unreviewed)).toEqual(["answerReview"]);
-    const project = touching.find(({ name }) => name === "server/actions/project.ts")!.source;
+    const project = touching.find(
+      ({ name }) => name === "app/api/courses/[courseId]/project/route.ts",
+    )!.source;
     const unprojected = project.replace(
       /\n\s*\/\/ A page rendered for another user[^\n]*\n\s*userTag: \(input\) => input\.user,/,
       "",
