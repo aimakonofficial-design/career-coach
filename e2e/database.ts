@@ -56,3 +56,25 @@ export async function withTestDatabase<T>(
     await client.end();
   }
 }
+
+type StoredChecklist = Record<string, { done?: boolean; href?: string }>;
+
+/**
+ * Test setup, straight in the test database: an e2e user's stored checklist of a course, in
+ * the shape J1a's repository stores (`{ [deliverable id]: { done, href } }`), for a user the
+ * journey created and granted, as `grant()` does (plan item J1b-1a). The page has no way to tick until J1b-1b, and state seeded
+ * here is never written through the page.
+ */
+export async function storeChecklist(email: string, courseId: string, items: StoredChecklist) {
+  if (!/^e2e-[^@]+@example\.test$/.test(email))
+    throw new Error("storeChecklist() is for e2e users only");
+  await withTestDatabase(async (client) => {
+    const done = await client.query(
+      `INSERT INTO projects (id, user_id, course_id, items, updated_at)
+       SELECT 'e2e-' || md5(random()::text), id, $2, $3::jsonb, now() FROM users WHERE email = $1
+       ON CONFLICT (user_id, course_id) DO UPDATE SET items = EXCLUDED.items, updated_at = now()`,
+      [email, courseId, JSON.stringify(items)],
+    );
+    if (done.rowCount !== 1) throw new Error("storeChecklist(): no such user");
+  });
+}

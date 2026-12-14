@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   courseProgress,
   expandedParts,
+  nextCourse,
   resumeTarget,
   type ResumeFacts,
   type ResumeRow,
@@ -433,5 +434,33 @@ describe("expandedParts: the current part and the next (decision 0011 Q20; rulin
 
   it("empty parts are counted in order and can be the part after", () => {
     expect(expandedParts([[C1], [], [C2]], C1, new Set())).toEqual([0, 1]);
+  });
+});
+
+describe("nextCourse: where a done course leads (rule 4; the project page's P5, plan item J1b-1)", () => {
+  it("the next course of the track that is not done, skipping done ones", () => {
+    expect(nextCourse([[C1, C2, C3]], C1, new Set([C1]))).toBe(C2);
+    expect(nextCourse([[C1, C2, C3]], C1, new Set([C1, C2]))).toBe(C3);
+  });
+
+  it("with no later course left, the first of the track not done; every course done, null", () => {
+    expect(nextCourse([[C1, C2, C3]], C3, new Set([C2, C3]))).toBe(C1);
+    expect(nextCourse([[C1, C2, C3]], C2, new Set([C1, C2, C3]))).toBeNull();
+  });
+
+  it("the first enrolled track that lists the course; a course in no track, null", () => {
+    expect(
+      nextCourse(
+        [
+          [C3, C1],
+          [C1, C2],
+        ],
+        C1,
+        new Set([C1]),
+      ),
+    ).toBe(C3);
+    expect(nextCourse([[C3], [C1, C2]], C1, new Set([C1]))).toBe(C2);
+    expect(nextCourse([[C2, C3]], C1, new Set([C1]))).toBeNull();
+    expect(nextCourse([], C1, new Set([C1]))).toBeNull();
   });
 });

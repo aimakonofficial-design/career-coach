@@ -64,6 +64,7 @@
     "lessons": "Darslar",
     "lessonsPending": "Bu kursning darslari tayyorlanmoqda.",
     "project": "Loyiha",
+    "projectCount": "{total} tadan {done} tasi bajarildi",
     "quiz": "Test",
     "quizStep": "10 ta savol, o‘tish bali 7",
     "yourProgress": "Bu kursdagi natijangiz",
@@ -98,9 +99,20 @@
       "watch": "Ko‘rish"
     }
   },
+  "project": {
+    "outcomes": "Oxirida sizda nima bo‘ladi",
+    "checklist": "Nazorat ro‘yxati",
+    "notDone": "Bajarilmagan",
+    "done": "✓ Bajarildi",
+    "yourLink": "Havolangiz:",
+    "quizNotOpen": "Kurs uning testidan o‘tganingizda tugallanadi. Test hozircha mavjud emas.",
+    "allDoneQuizNotOpen": "Barcha bandlar bajarildi. Kurs uning testidan o‘tganingizda tugallanadi; test hozircha mavjud emas.",
+    "courseDone": "✓ Test topshirildi. {week}-kurs tugallandi."
+  },
   "notFound": {
     "title": "Sahifa topilmadi",
     "body": "Bunday sahifa yo‘q yoki dars raqami noto‘g‘ri.",
+    "general": "Bu sahifa mavjud emas yoki siz uchun ochiq emas.",
     "back": "Boshiga qaytish"
   },
   "lesson": {
@@ -286,6 +298,7 @@
     "start": "Boshlash: {n}-dars · <name>{title}</name>",
     "now": "Hozir: {week}-kurs · <name>{title}</name>",
     "goToCourse": "{week}-kursga o‘tish",
+    "goToPath": "Yo‘lingizga o‘tish",
     "courseDoneNext": "{week}-kurs tugallandi. Keyingisi: {next}-kurs · <name>{title}</name>.",
     "allDone": "Bu yo‘nalishdagi barcha kurslar tugallandi.",
     "chipActive": "Joriy",

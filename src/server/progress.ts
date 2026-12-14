@@ -233,12 +233,24 @@ export function resumeTarget(facts: ResumeFacts): Resume {
     return { target, because: { kind } };
   }
   // Rule 4: the next course of the track that is not done, else the first; all done, the path.
-  const track = facts.tracks.find((courses) => courses.includes(current)) ?? [];
-  const later = track.slice(track.indexOf(current) + 1);
-  const next = later.find((id) => !done.has(id)) ?? track.find((id) => !done.has(id));
-  if (next === undefined) return path("all-done");
+  const next = nextCourse(facts.tracks, current, done);
+  if (next === null) return path("all-done");
   const started = rows.some((r) => r.courseId === next);
   return { target: enter(next), because: { kind: "next-course", doneCourseId: current, started } };
+}
+
+/**
+ * Where a done course leads (rule 4; the project page's "Go to Course N", P5): in the first
+ * track that lists it, the next course not done, else the track's first not done; else null.
+ */
+export function nextCourse(
+  tracks: readonly (readonly string[])[],
+  courseId: string,
+  done: ReadonlySet<string>,
+): string | null {
+  const track = tracks.find((courses) => courses.includes(courseId)) ?? [];
+  const later = track.slice(track.indexOf(courseId) + 1);
+  return later.find((id) => !done.has(id)) ?? track.find((id) => !done.has(id)) ?? null;
 }
 
 /**
