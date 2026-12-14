@@ -9,11 +9,21 @@ import { describe, expect, it } from "vitest";
 // Plan item J1b-1 made this pin fail when the order does not hold: it parses each file with the
 // TypeScript compiler (comments and strings are not code), so a reader is seen however it is
 // named in the source, and the lock's answer must gate the read, not merely come first.
+// Shapes the pin refuses, so write pages without them (reviewer and security on #221):
+// - `courseAccess` is imported by that name alone, and awaited on its own into a name
+//   (`const access = await courseAccess(id)`), not inside `Promise.all` or a helper;
+// - a reader names the lock's course by the same text that `lockOf` was given, on the same
+//   object, and a reader that names no course (`doneCourseIds`, `pathState`) is not used here;
+// - no read sits in a nested `function` declaration, which is hoisted and can run first;
+// - a component under a course takes no prop named like a `CourseAccess` member.
 const root = path.join(__dirname, "..");
 const courseDir = path.join(root, "src", "app", "[locale]", "courses", "[courseId]");
 
-/** The members of `CourseAccess`, read from its declaration, so a new reader is covered at once. */
-function accessMembers(): string[] {
+/**
+ * The members of `CourseAccess`, read from its declaration, so a new reader is covered at once,
+ * each with whether it takes a course: a parameter named `id` or `courseId`.
+ */
+function accessMembers(): Map<string, boolean> {
   const file = path.join(root, "src", "server", "course-access.ts");
   const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
   const found = source.statements.find(
@@ -21,11 +31,22 @@ function accessMembers(): string[] {
       ts.isTypeAliasDeclaration(s) && s.name.text === "CourseAccess",
   );
   if (!found || !ts.isTypeLiteralNode(found.type)) throw new Error("CourseAccess not found");
-  return found.type.members.flatMap((m) =>
-    m.name && ts.isIdentifier(m.name) ? [m.name.text] : [],
+  return new Map(
+    found.type.members.flatMap((m) =>
+      m.name && ts.isIdentifier(m.name)
+        ? [
+            [
+              m.name.text,
+              ts.isMethodSignature(m) &&
+                m.parameters.some((p) => ["id", "courseId"].includes(p.name.getText(source))),
+            ] as const,
+          ]
+        : [],
+    ),
   );
 }
-const MEMBERS = new Set(accessMembers());
+const TAKES_COURSE = accessMembers();
+const MEMBERS = new Set(TAKES_COURSE.keys());
 /** The two questions asked first; every other member reads something of the course. */
 const GATES = new Set(["getCourse", "lockOf"]);
 /**
@@ -78,6 +99,12 @@ const exits = (s: ts.Statement): boolean =>
     ["notFound", "redirect"].includes(s.expression.expression.text)) ||
   (ts.isBlock(s) && s.statements.length > 0 && exits(s.statements[s.statements.length - 1]!));
 
+/** The object a member is used on, as text: `access` in `access.projectState`. */
+const objectOf = (use: ts.Node) =>
+  ts.isPropertyAccessExpression(use) || ts.isElementAccessExpression(use)
+    ? use.expression.getText()
+    : null;
+
 /** `await <x>.lockOf(...)`, exactly. */
 const awaitedLock = (n: ts.Node) =>
   ts.isAwaitExpression(n) &&
@@ -118,8 +145,23 @@ function unitProblem(fn: Fn, reads: { name: string; node: ts.Node }[]): string |
   const body = fn.body && ts.isBlock(fn.body) ? fn.body.statements : null;
   if (!body) return "reads in a function without a block body";
   const at = (test: (n: ts.Node) => boolean) => body.findIndex((s) => contains(s, test));
-  const asked = at((n) => memberUse(n) === "getCourse");
+  for (const { name: reader, node } of reads) {
+    if (!TAKES_COURSE.get(reader))
+      return `reads ${reader}, which names no course, on a page of one course`;
+    for (let n = node.parent; n && n !== fn; n = n.parent)
+      if (ts.isFunctionDeclaration(n))
+        return `reads ${reader} in a nested function declaration, which can run before the lock`;
+  }
   const lock = at(awaitedLock);
+  // The object the lock is asked of: getCourse and every read must be on the same one.
+  let on: string | null = null;
+  if (lock >= 0)
+    contains(body[lock]!, (n) => {
+      if (!awaitedLock(n)) return false;
+      on = objectOf(((n as ts.AwaitExpression).expression as ts.CallExpression).expression);
+      return true;
+    });
+  const asked = at((n) => memberUse(n) === "getCourse" && (lock < 0 || objectOf(n) === on));
   if (asked < 0) return "reads without asking getCourse first";
   if (lock < 0) return "reads without awaiting lockOf as a statement of its own function";
   if (asked > lock) return "asks lockOf before getCourse";
@@ -141,6 +183,8 @@ function unitProblem(fn: Fn, reads: { name: string; node: ts.Node }[]): string |
   const course = lockArgument(gate);
   for (const { name: reader, node } of reads) {
     if (node.getStart() < gate.getEnd()) return `reads ${reader} before the lock is answered`;
+    if (objectOf(node) !== on)
+      return `reads ${reader} of another access object than the lock was asked of`;
     // The read names the course the lock was asked about (the same argument text).
     const args = ts.isCallExpression(node.parent) ? node.parent.arguments : [];
     if (!args.some((a) => a.getText() === course))
@@ -231,10 +275,41 @@ function accessProblems(source: ts.SourceFile): string[] {
   return found;
 }
 
+const ONLY_IMPORT = 'import { courseAccess } from "@/server/course-access"';
+/**
+ * Security F2 on #221: the access object is tracked by the name `courseAccess`, so the module
+ * is imported only as `import { courseAccess } from "@/server/course-access"`: no other name,
+ * path, member, re-export or dynamic import of it.
+ */
+function importProblems(source: ts.SourceFile): string[] {
+  const found: string[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isStringLiteralLike(n) && /course-access/.test(n.text)) {
+      const d = n.parent;
+      const named = ts.isImportDeclaration(d) && d.importClause?.namedBindings;
+      const exact =
+        ts.isImportDeclaration(d) &&
+        n.text === "@/server/course-access" &&
+        !d.importClause?.name &&
+        !d.importClause?.isTypeOnly &&
+        named &&
+        ts.isNamedImports(named) &&
+        named.elements.length === 1 &&
+        !named.elements[0]!.propertyName &&
+        !named.elements[0]!.isTypeOnly &&
+        named.elements[0]!.name.text === "courseAccess";
+      if (!exact) found.push(`imports from @/server/course-access other than \`${ONLY_IMPORT}\``);
+    }
+    n.forEachChild(visit);
+  };
+  visit(source);
+  return found;
+}
+
 /** Every problem in one source text. */
 function problems(text: string, file = "page.tsx"): string[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const found: string[] = accessProblems(source);
+  const found: string[] = [...importProblems(source), ...accessProblems(source)];
   const units = new Map<Fn, { name: string; node: ts.Node }[]>();
   const visit = (node: ts.Node) => {
     if (ts.isBindingElement(node)) {
@@ -513,6 +588,78 @@ export const Meta = async () => {
     expect(
       problems(`export async function M() { return (await courseAccess(id)).getCourse(l, id); }`),
     ).toEqual([]);
+  });
+
+  it("fails on a read in a nested function declaration, which is hoisted (security F1 on #221)", () => {
+    const gate = `access.getCourse(l, id);\n  if (await access.lockOf(id)) return redirect(x);`;
+    expect(
+      problems(
+        page(`const s = await load();
+  ${gate}
+  async function load() { return access.projectState(id); }`),
+      ),
+    ).toEqual([
+      "reads projectState in a nested function declaration, which can run before the lock",
+    ]);
+    // An arrow or a function expression made after the gate is made only once the lock is answered.
+    expect(problems(page(`${gate}\n  const load = async () => access.projectState(id);`))).toEqual(
+      [],
+    );
+    expect(
+      problems(
+        page(`${gate}\n  const load = async function () { return access.projectState(id); };`),
+      ),
+    ).toEqual([]);
+  });
+
+  it("fails on courseAccess under another name, and on a lock asked of another object (security F2 on #221)", () => {
+    const aliased = `import { courseAccess as ca } from "@/server/course-access";
+export default async function P() {
+  const a2 = await ca(uid);
+  return load(a2, id);
+}`;
+    expect(problems(aliased)).toEqual([
+      'imports from @/server/course-access other than `import { courseAccess } from "@/server/course-access"`',
+    ]);
+    for (const text of [
+      `import { courseAccess, type CourseAccess } from "@/server/course-access";`,
+      `import * as access from "@/server/course-access";`,
+      `import access from "@/server/course-access";`,
+      `import { courseAccess } from "../../../../server/course-access";`,
+      `export { courseAccess } from "@/server/course-access";`,
+      `export async function P() { const m = await import("@/server/course-access"); }`,
+    ])
+      expect(problems(text), text).toContain(
+        'imports from @/server/course-access other than `import { courseAccess } from "@/server/course-access"`',
+      );
+    expect(problems(`import { courseAccess } from "@/server/course-access";`)).toEqual([]);
+    // The lock asked of one object gates no read of another.
+    const two = (lockOn: string, askOn: string) => `export default async function P() {
+  const access = await courseAccess(uid);
+  const other = await courseAccess(uid);
+  ${askOn}.getCourse(l, id);
+  if (await ${lockOn}.lockOf(id)) return redirect(x);
+  return access.projectState(id);
+}`;
+    expect(problems(two("other", "other"))).toEqual([
+      "reads projectState of another access object than the lock was asked of",
+    ]);
+    expect(problems(two("access", "other"))).toEqual(["reads without asking getCourse first"]);
+    expect(problems(two("access", "access"))).toEqual([]);
+  });
+
+  it("fails on a reader that names no course: a page of one course reads only that course (reviewer on #221)", () => {
+    const gate = `access.getCourse(l, id);\n  if (await access.lockOf(id)) return redirect(x);\n  `;
+    expect(problems(page(`${gate}return access.doneCourseIds(passed);`))).toEqual([
+      "reads doneCourseIds, which names no course, on a page of one course",
+    ]);
+    expect(problems(page(`${gate}return access.pathState(l);`))).toEqual([
+      "reads pathState, which names no course, on a page of one course",
+    ]);
+    // Before the lock too: the same message, whatever its place.
+    expect(problems(page(`const d = access.doneCourseIds(passed);\n  ${gate}`))).toEqual([
+      "reads doneCourseIds, which names no course, on a page of one course",
+    ]);
   });
 
   it("still refuses everything the text search it replaces refused (plan item J1b-1a)", () => {

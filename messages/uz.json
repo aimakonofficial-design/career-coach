@@ -100,6 +100,7 @@
     }
   },
   "project": {
+    "lead": "Har bir bandni bajarganingizda belgilang.",
     "outcomes": "Oxirida sizda nima bo‘ladi",
     "checklist": "Nazorat ro‘yxati",
     "notDone": "Bajarilmagan",
@@ -107,6 +108,19 @@
     "yourLink": "Havolangiz:",
     "quizNotOpen": "Kurs uning testidan o‘tganingizda tugallanadi. Test hozircha mavjud emas.",
     "allDoneQuizNotOpen": "Barcha bandlar bajarildi. Kurs uning testidan o‘tganingizda tugallanadi; test hozircha mavjud emas.",
+    "review": "Tekshiruv",
+    "reviewFree": "Bepul tarifda loyihangizni hech kim tekshirmaydi: uni o‘zingiz tekshirasiz.",
+    "reviewLearner": "«O‘quvchi» tarifida loyihangizni sun’iy intellekt ko‘rib chiqadi.",
+    "reviewCoached": "«Murabbiy bilan» tarifida loyihangizni sun’iy intellekt ko‘rib chiqadi va murabbiy 48 soat ichida izoh qoldiradi.",
+    "notAvailableYet": "Hozircha mavjud emas.",
+    "rateLimited": "✗ Qisqa vaqt ichida juda ko‘p o‘zgarish bo‘ldi, shuning uchun bu saqlanmadi; avval saqlaganlaringiz joyida, bir daqiqadan so‘ng qayta urinib ko‘ring.",
+    "unreached": "✗ Saqlanmadi: saytga ulanib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.",
+    "unanswered": "✗ Bu saqlanmagan bo‘lishi mumkin: sayt javob bermadi. Nima saqlanganini ko‘rish uchun sahifani qayta yuklang yoki qayta urinib ko‘ring.",
+    "signedOut": "✗ Saqlanmadi: siz akkauntdan chiqqansiz. Qayta kiring va amalni takrorlang.",
+    "notFound": "✗ Saqlanmadi: bu kursning loyihasi hozir siz uchun ochiq emas. Kurs sahifasiga qayting va uni o‘sha yerdan oching.",
+    "otherUser": "✗ Bu sahifa o‘zgarishlarni saqlashni to‘xtatdi: boshqa oynada boshqa akkauntga kirildi. Sahifani qayta yuklang.",
+    "failed": "✗ Bizning tomonda xatolik yuz berdi va ma’lumot saqlanmadi. Birozdan so‘ng yana urinib ko‘ring.",
+    "invalid": "✗ Sayt bu so‘rovni o‘qiy olmadi. Sahifani qayta yuklab, yana urinib ko‘ring.",
     "courseDone": "✓ Test topshirildi. {week}-kurs tugallandi."
   },
   "notFound": {

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Plan item J1a against a real Postgres: the real saveProject, over the real guard, limiter,
-// access layer and projects repository. Stand-ins are only what a test cannot have: the
-// request's headers, the session, the compiled content and Sentry. The database is the one
+// Plan items J1a and J1b-1b against a real Postgres: the real project route, over the real
+// guard, limiter, access layer and projects repository. Stand-ins are only what a test cannot
+// have: the request's headers, the session, the compiled content and Sentry. The database is the one
 // `pnpm test:db` allows (its name ends in _test or _ci).
 const ORIGIN = "https://app.example.test";
 
@@ -52,12 +52,12 @@ vi.mock("./content", () => {
   };
 });
 
-import { saveProject } from "./actions/project";
+import { saveProject } from "../../tests/helpers/project-route";
 import { courseAccess } from "./course-access";
 import { db } from "./db";
 import { userTag } from "./user-tag";
 
-describe("saveProject against a real database", () => {
+describe("the project route against a real database", () => {
   const tag = `j1a-actions-${crypto.randomUUID()}`;
   const course = "w01-p";
   const link = "https://github.com/learner/project";

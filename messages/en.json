@@ -100,6 +100,7 @@
     }
   },
   "project": {
+    "lead": "Tick each item when you have done it.",
     "outcomes": "What you will have at the end",
     "checklist": "Checklist",
     "notDone": "Not done",
@@ -107,6 +108,19 @@
     "yourLink": "Your link:",
     "quizNotOpen": "The course is done when its quiz is passed. The quiz is not open yet.",
     "allDoneQuizNotOpen": "Every item is done. The course is done when its quiz is passed; the quiz is not open yet.",
+    "review": "Review",
+    "reviewFree": "On the Free plan, your project is not reviewed: you check it yourself.",
+    "reviewLearner": "On the Learner plan, your project gets an AI review.",
+    "reviewCoached": "On the Coached plan, your project gets an AI review and a mentor's comment within 48 hours.",
+    "notAvailableYet": "Not available yet.",
+    "rateLimited": "✗ Too many changes in a short time, so this one was not saved; everything you saved before is kept, and you can try again in a minute.",
+    "unreached": "✗ Not saved: the site could not be reached. Check your connection, then try again.",
+    "unanswered": "✗ This may not be saved: the site did not answer. Reload the page to see what was saved, or try again.",
+    "signedOut": "✗ Not saved: you are signed out. Sign in again, then repeat it.",
+    "notFound": "✗ Not saved: this course's project is not open to you now. Go back to the course page and open it from there.",
+    "otherUser": "✗ This page has stopped saving because another tab is now signed in to a different account. Reload the page.",
+    "failed": "✗ Something went wrong on our side and this was not saved. Try again in a moment.",
+    "invalid": "✗ The site could not read this request. Reload the page and try again.",
     "courseDone": "✓ Quiz passed. Course {week} is done."
   },
   "notFound": {

@@ -39,12 +39,12 @@ export async function expectWayBack(
   expect(reached, "Back to course is reached by Tab").toBe(true);
 }
 
-/** No sideways scroll, and every control's box at least 44 by 44 px, at `width`. */
+/** No sideways scroll, and every control's box (a checkbox's: its label) at least 44 by 44 px. */
 export async function fitsAt(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
   const found = await page.evaluate(() => ({
     scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    short: [...document.querySelectorAll("a, button")]
+    short: [...document.querySelectorAll("a, button, label:has(input)")]
       .filter((element) => element.getBoundingClientRect().width > 0)
       .map((element) => {
         const box = element.getBoundingClientRect();
