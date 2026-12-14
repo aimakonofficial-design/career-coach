@@ -62,8 +62,7 @@ type StoredChecklist = Record<string, { done?: boolean; href?: string }>;
 /**
  * Test setup, straight in the test database: an e2e user's stored checklist of a course, in
  * the shape J1a's repository stores (`{ [deliverable id]: { done, href } }`), for a user the
- * journey created and granted, as `grant()` does (plan item J1b-1a). The page has no way to tick until J1b-1b, and state seeded
- * here is never written through the page.
+ * journey created and granted, as `grant()` does (plan item J1b-1a).
  */
 export async function storeChecklist(email: string, courseId: string, items: StoredChecklist) {
   if (!/^e2e-[^@]+@example\.test$/.test(email))
@@ -76,5 +75,30 @@ export async function storeChecklist(email: string, courseId: string, items: Sto
       [email, courseId, JSON.stringify(items)],
     );
     if (done.rowCount !== 1) throw new Error("storeChecklist(): no such user");
+  });
+}
+
+/** Test setup: an e2e user's plan, as a paid subscription would set it (plan item J1b-1b). */
+export async function setPlan(email: string, plan: "free" | "learner" | "coached") {
+  if (!/^e2e-[^@]+@example\.test$/.test(email)) throw new Error("setPlan() is for e2e users only");
+  await withTestDatabase(async (client) => {
+    const done = await client.query(
+      `INSERT INTO subscriptions (id, user_id, plan, updated_at)
+       SELECT 'e2e-' || md5(random()::text), id, $2::"Plan", now() FROM users WHERE email = $1
+       ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan, updated_at = now()`,
+      [email, plan],
+    );
+    if (done.rowCount !== 1) throw new Error("setPlan(): no such user");
+  });
+}
+
+/** Test setup: takes every track away from an e2e user, so no course is open to them. */
+export async function withdraw(email: string) {
+  if (!/^e2e-[^@]+@example\.test$/.test(email)) throw new Error("withdraw() is for e2e users only");
+  await withTestDatabase(async (client) => {
+    await client.query(
+      "DELETE FROM enrollments WHERE user_id = (SELECT id FROM users WHERE email = $1)",
+      [email],
+    );
   });
 }
